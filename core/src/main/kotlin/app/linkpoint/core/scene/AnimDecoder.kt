@@ -519,7 +519,7 @@ object AnimDecoder {
             out.write((v ushr 16) and 0xFF)
             out.write((v ushr 24) and 0xFF)
         }
-        fun f32(v: Float) = s32(java.lang.Float.floatToRawIntBits(v))
+        fun f32(v: Float) = s32(v.toRawBits())
         fun cstr(s: String) {
             out.write(s.toByteArray(Charsets.UTF_8))
             out.write(0)

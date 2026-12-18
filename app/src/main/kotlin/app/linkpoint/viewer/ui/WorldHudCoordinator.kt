@@ -250,7 +250,9 @@ internal fun computeBottomCenterBandBottomPadding(
 /**
  * Computes the available horizontal width (in dp) for `BasicTextField` inside [WorldChatBar]
  * given the viewport width. On viewports narrower than 420dp, the range toggle and channel label
- * combine into a single 48dp stacked pill (`Say` over `Ch 0`), leaving >= 180dp on a 360dp phone.
+ * combine into a single 48dp stacked pill (`Say` over `Ch 0`), and secondary dictation/translation
+ * controls collapse into the trailing 48dp overflow/send slot so the primary row renders at most
+ * three 48dp buttons and leaves >= 180dp on a 360dp phone.
  */
 internal fun computeChatBarInputWidthDp(
     viewportWidthDp: Float,
@@ -264,11 +266,14 @@ internal fun computeChatBarInputWidthDp(
     wideChannelWidthDp: Float = 46f,
     wideInputInnerPaddingDp: Float = 8f,
     compactInputInnerPaddingDp: Float = 4f,
+    dictateButtonWidthDp: Float = 48f,
+    translateButtonWidthDp: Float = 48f,
+    speechRecognitionAvailable: Boolean = true,
 ): Float {
     val barWidth = (viewportWidthDp - outerHorizontalPaddingDp).coerceAtMost(680f).coerceAtLeast(0f)
     val isCompact = viewportWidthDp < HUD_COMPACT_CHAT_BAR_MAX_WIDTH.value
     val fixedChrome = if (isCompact) {
-        // 4 row items (history, stacked range+channel pill, input box, send) -> 3 gaps
+        // 4 row items (history, stacked range+channel pill, input box, trailing send/overflow slot) -> 3 gaps
         rowHorizontalPaddingDp +
             (itemSpacingDp * 3f) +
             historyButtonWidthDp +
@@ -276,13 +281,17 @@ internal fun computeChatBarInputWidthDp(
             sendButtonWidthDp +
             compactInputInnerPaddingDp
     } else {
-        // 4 row items + channel badge inside input row (6dp gap between badge and text field)
+        // 5 or 6 row items (history, range, input box with channel badge, optional dictate, translate, send)
+        val gapCount = if (speechRecognitionAvailable) 5f else 4f
+        val dictateChrome = if (speechRecognitionAvailable) dictateButtonWidthDp else 0f
         rowHorizontalPaddingDp +
-            (itemSpacingDp * 3f) +
+            (itemSpacingDp * gapCount) +
             historyButtonWidthDp +
             wideRangeWidthDp +
             wideChannelWidthDp +
             6f +
+            dictateChrome +
+            translateButtonWidthDp +
             sendButtonWidthDp +
             wideInputInnerPaddingDp
     }

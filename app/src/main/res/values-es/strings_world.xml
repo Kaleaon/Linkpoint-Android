@@ -230,6 +230,31 @@
     <string name="world_always_run_state_locked">Bloqueado por RLVa</string>
     <string name="world_always_run_state_off">Fuera.</string>
     <string name="world_always_run_state_on">Activado</string>
+    <string name="world_animation_explorer_action_blacklist">Bloquear</string>
+    <string name="world_animation_explorer_action_blacklisted">Bloqueado</string>
+    <string name="world_animation_explorer_action_preview">Vista previa</string>
+    <string name="world_animation_explorer_action_preview_stop">Parar vista</string>
+    <string name="world_animation_explorer_action_stop">Detener</string>
+    <string name="world_animation_explorer_action_stop_revoke">Detener y revocar</string>
+    <string name="world_animation_explorer_close_cd">Cerrar explorador de animaciones</string>
+    <string name="world_animation_explorer_empty_active">Sin animaciones activas</string>
+    <string name="world_animation_explorer_empty_recent">Sin animaciones recientes registradas</string>
+    <string name="world_animation_explorer_hide_owned">Ocultar propias</string>
+    <string name="world_animation_explorer_offline_hint">Sin conexión — conéctate para detener o revocar animaciones del simulador</string>
+    <string name="world_animation_explorer_owned_badge">Propia</string>
+    <string name="world_animation_explorer_priority_unknown">Prioridad —</string>
+    <string name="world_animation_explorer_priority_value">Prioridad %1$d</string>
+    <string name="world_animation_explorer_state_playing">Reproduciendo</string>
+    <string name="world_animation_explorer_state_stopped">Detenida</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s bloqueado</string>
+    <string name="world_animation_explorer_status_preview_stopped">Vista previa local detenida</string>
+    <string name="world_animation_explorer_status_previewing">Previsualizando %1$s</string>
+    <string name="world_animation_explorer_status_revoked">Detenida y revocada: %1$s</string>
+    <string name="world_animation_explorer_status_stopped">1 animación detenida de %1$s</string>
+    <string name="world_animation_explorer_tab_active">Activas (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Recientes (%1$d)</string>
+    <string name="world_animation_explorer_title">Explorador de animaciones</string>
+    <string name="world_animation_explorer_unknown_source">Origen desconocido</string>
     <string name="world_ao_add_animation_chip">Añadir animación</string>
     <string name="world_ao_client_enabled_summary">Anula estar de pie, caminar, correr, volar, flotar y sentarse sin HUDs con script</string>
     <string name="world_ao_client_enabled_title">AO del cliente activado</string>
@@ -393,6 +418,8 @@
         <item quantity="many">Objetos animadores</item>
         <item quantity="other">Objetos animadores</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Inspecciona animaciones activas y recientes, detén o bloquea orígenes</string>
+    <string name="world_avatar_health_animation_explorer_title">Explorador de animaciones</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="one">Control capturado</item>
         <item quantity="many">Controles capturados</item>
@@ -440,6 +467,73 @@
     <string name="world_beacon_width_label">Ancho de balizas</string>
     <string name="world_beacons_highlights_section">Balizas y resaltados</string>
     <string name="world_beacons_highlights_subtitle">Resalta superficies transparentes y localiza objetos con scripts, físicos, de sonido, partículas o multimedia en 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">Se omitió %1$d conjunto bloqueado</item>
+        <item quantity="many">Se omitieron %1$d conjuntos bloqueados</item>
+        <item quantity="other">Se omitieron %1$d conjuntos bloqueados</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Los conjuntos seleccionados ya están alineados</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Ya alineado · %1$d bloqueado omitido</item>
+        <item quantity="many">Ya alineado · %1$d bloqueados omitidos</item>
+        <item quantity="other">Ya alineado · %1$d bloqueados omitidos</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Anclar a la raíz (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Anclar a la raíz</string>
+    <string name="world_build_align_axis_section">Eje mundial</string>
+    <string name="world_build_align_distribute_action">Distribuir uniformemente</string>
+    <string name="world_build_align_distribute_section">Espaciado</string>
+    <string name="world_build_align_edge_center">Centro</string>
+    <string name="world_build_align_edge_max">Máx</string>
+    <string name="world_build_align_edge_min">Mín</string>
+    <string name="world_build_align_edge_section">Borde de alineación</string>
+    <string name="world_build_align_edit_kind">Alinear</string>
+    <string name="world_build_align_mode_distribute">Distribuir</string>
+    <string name="world_build_align_mode_flush">Al ras</string>
+    <string name="world_build_align_mode_section">Modo de alineación</string>
+    <string name="world_build_align_mode_stack">Apilar</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Alineación rehecha (%1$d conjunto actualizado)</item>
+        <item quantity="many">Alineación rehecha (%1$d conjuntos actualizados)</item>
+        <item quantity="other">Alineación rehecha (%1$d conjuntos actualizados)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d conjunto distribuido en %2$s · Toca Deshacer</item>
+        <item quantity="many">%1$d conjuntos distribuidos en %2$s · Toca Deshacer</item>
+        <item quantity="other">%1$d conjuntos distribuidos en %2$s · Toca Deshacer</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d conjunto distribuido en %2$s · %3$d omitidos</item>
+        <item quantity="many">%1$d conjuntos distribuidos en %2$s · %3$d omitidos</item>
+        <item quantity="other">%1$d conjuntos distribuidos en %2$s · %3$d omitidos</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d conjunto alineado a %2$s · Toca Deshacer</item>
+        <item quantity="many">%1$d conjuntos alineados a %2$s · Toca Deshacer</item>
+        <item quantity="other">%1$d conjuntos alineados a %2$s · Toca Deshacer</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d conjunto alineado a %2$s · %3$d omitidos</item>
+        <item quantity="many">%1$d conjuntos alineados a %2$s · %3$d omitidos</item>
+        <item quantity="other">%1$d conjuntos alineados a %2$s · %3$d omitidos</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d conjunto apilado en %2$s · Toca Deshacer</item>
+        <item quantity="many">%1$d conjuntos apilados en %2$s · Toca Deshacer</item>
+        <item quantity="other">%1$d conjuntos apilados en %2$s · Toca Deshacer</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d conjunto apilado en %2$s · %3$d omitidos</item>
+        <item quantity="many">%1$d conjuntos apilados en %2$s · %3$d omitidos</item>
+        <item quantity="other">%1$d conjuntos apilados en %2$s · %3$d omitidos</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Selecciona 3 o más conjuntos para distribuir.</string>
+    <string name="world_build_align_select_two_hint">Selecciona 2 o más prims para alinear o apilar.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Alineación deshecha (%1$d conjunto restaurado)</item>
+        <item quantity="many">Alineación deshecha (%1$d conjuntos restaurados)</item>
+        <item quantity="other">Alineación deshecha (%1$d conjuntos restaurados)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Disminuir %1$s en %2$s</string>
     <string name="world_build_axis_increase_cd">Aumentar %1$s en %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamaño del paso</string>
@@ -760,6 +854,7 @@
     <string name="world_build_studio_size_x">Tamaño X</string>
     <string name="world_build_studio_size_y">Tamaño Y</string>
     <string name="world_build_studio_size_z">Tamaño Z</string>
+    <string name="world_build_studio_tab_align">Alinear</string>
     <string name="world_build_studio_tab_contents">Índice</string>
     <string name="world_build_studio_tab_create">Crear</string>
     <string name="world_build_studio_tab_features">Funciones</string>
@@ -1299,7 +1394,12 @@
     <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Temperatura de color de la luz de estudio</string>
     <string name="world_phototools_studio_light_intensity">Intensidad de la luz de estudio</string>
+    <string name="world_phototools_studio_light_placement_fill">Relleno</string>
+    <string name="world_phototools_studio_light_placement_front">Frontal</string>
+    <string name="world_phototools_studio_light_placement_key">Principal</string>
+    <string name="world_phototools_studio_light_placement_overhead">Cenital</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato solo local: nunca se envía a la red</string>
+    <string name="world_phototools_studio_light_thermal_cap">La protección térmica limita la luz de estudio a %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Luz de estudio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato y fondo de estudio</string>
     <string name="world_phototools_sun_azimuth">Acimut solar</string>
@@ -1401,6 +1501,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Sensor de rotación no disponible en este dispositivo</string>
     <string name="world_quick_prefs_hover_text">Texto flotante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto mientras el Escudo de privacidad está activo (se conserva tu preferencia)</string>
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
     <string name="world_quick_prefs_land_owners">Propietarios de terreno</string>
     <string name="world_quick_prefs_parcel_section">Terrenos y parcelas</string>
@@ -1431,6 +1532,24 @@
     <string name="world_radial_pie_state_rlva_blocked">Bloqueado por RLVa</string>
     <string name="world_radial_pie_state_unavailable">No disponible</string>
     <string name="world_rlva_locked_state">Bloqueado por RLVa</string>
+    <string name="world_script_debug_action_clear_all_cd">Borrar todos los registros de depuración de scripts</string>
+    <string name="world_script_debug_action_clear_tab">Limpiar pestaña</string>
+    <string name="world_script_debug_action_copy">Copiar</string>
+    <string name="world_script_debug_action_inspect">Inspeccionar</string>
+    <string name="world_script_debug_action_mute">Silenciar</string>
+    <string name="world_script_debug_all_tab">Todos (%1$d)</string>
+    <string name="world_script_debug_badge_cd">Error de script en %1$s (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">Limpiar al cerrar</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">Copiado al portapapeles</string>
+    <string name="world_script_debug_copy_line_cd">Copiar línea de error</string>
+    <string name="world_script_debug_empty_body">Los errores de ejecución de LSL y avisos de DEBUG_CHANNEL aparecen aquí en lugar del chat local.</string>
+    <string name="world_script_debug_empty_title">Sin errores de script</string>
+    <string name="world_script_debug_hud_chip">Depurar scripts</string>
+    <string name="world_script_debug_hud_chip_cd">Depurar scripts (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">Reflejar en el chat local</string>
+    <string name="world_script_debug_out_of_scene_hint">El objeto ya no está en la escena activa</string>
+    <string name="world_script_debug_title">Depuración de scripts</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d bytes (caracteres)</string>
     <string name="world_shared_media_action_details">Detalles</string>
     <string name="world_shared_media_action_focus">Enfocar</string>
@@ -1522,6 +1641,7 @@
     <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
     <string name="world_tool_dock_drag_handle_cd">Cambiar tamaño del panel de herramientas acoplado</string>
     <string name="world_tool_dock_expand">Ampliar el panel de herramientas</string>
+    <string name="world_tools_animation_explorer">Explorador de animaciones</string>
     <string name="world_tools_avatar_health">Salud del avatar</string>
     <string name="world_tools_category_avatar_appearance">Avatar y apariencia</string>
     <string name="world_tools_category_camera_photo">Cámara y foto</string>

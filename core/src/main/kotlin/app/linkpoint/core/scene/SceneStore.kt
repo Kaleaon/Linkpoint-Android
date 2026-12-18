@@ -144,6 +144,15 @@ class SceneStore(
 
     val size: Int get() = objects.size
     fun get(localId: Long): SimObject? = objects[localId]
+
+    /**
+     * Allocation-free lookup using a pre-boxed [Long] key from a `List<Long>` / `Set<Long>`,
+     * avoiding `Long.valueOf` boxing on hot render-loop lookups for `localId`s outside the JVM
+     * `-128..127` integer cache.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun getByBoxedKey(boxedLocalId: Any): SimObject? = (objects as Map<Any, SimObject>)[boxedLocalId]
+
     fun snapshot(): List<SimObject> = objects.values.toList()
 
     /** Iterate live scene objects without allocating a snapshot list copy. */
@@ -486,6 +495,7 @@ class SceneStore(
         avatarStates.clear()
         serverAvatarAnimations.clear()
         localPreviewAnimations.clear()
+        recentAvatarAnimations.clear()
         objectAnimations.clear()
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
@@ -625,10 +635,23 @@ class SceneStore(
         version++
     }
 
+    /**
+     * Bounded recent animation history entry for an avatar, matching Firestorm's
+     * `RecentAnimationList` (`animationexplorer.h` / `animationexplorer.cpp`).
+     */
+    data class RecentAnimationEntry(
+        val animationId: java.util.UUID,
+        val sequenceId: Int,
+        val sourceObjectId: java.util.UUID?,
+        val startedAtMs: Long,
+        val active: Boolean,
+    )
+
     private data class ServerAvatarAnimState(
         val animations: List<java.util.UUID>,
         val animationSources: List<java.util.UUID>,
         val animationSequences: List<Pair<java.util.UUID, Int>>,
+        val animationEntries: List<AvatarAnimationSourceEntry>,
     )
 
     private data class LocalPreviewAnimState(
@@ -638,6 +661,7 @@ class SceneStore(
 
     private val serverAvatarAnimations = ConcurrentHashMap<java.util.UUID, ServerAvatarAnimState>()
     private val localPreviewAnimations = ConcurrentHashMap<java.util.UUID, LocalPreviewAnimState>()
+    private val recentAvatarAnimations = ConcurrentHashMap<java.util.UUID, List<RecentAnimationEntry>>()
     private val localPreviewSeqCounter = AtomicInteger(LOCAL_PREVIEW_SEQ_BASE)
 
     /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active animations, sequences, or sources change. */
@@ -646,6 +670,7 @@ class SceneStore(
         animations: List<java.util.UUID>,
         animationSources: List<java.util.UUID> = emptyList(),
         animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
+        timestampMs: Long = System.currentTimeMillis(),
     ) {
         val cleanSources = animationSources.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }.distinct()
         val resolvedSequences = if (animationSequences.isNotEmpty() || animations.isEmpty()) {
@@ -653,13 +678,143 @@ class SceneStore(
         } else {
             animations.mapIndexed { index, id -> id to index }
         }
+        val pairedEntries = animations.mapIndexed { index, animId ->
+            val seqId = resolvedSequences.getOrNull(index)?.second ?: index
+            val sourceId = animationSources.getOrNull(index)
+                ?.takeIf { it != app.linkpoint.core.net.Messages.NULL_UUID }
+            AvatarAnimationSourceEntry(
+                animationId = animId,
+                sequenceId = seqId,
+                sourceObjectId = sourceId,
+            )
+        }
         val serverState = ServerAvatarAnimState(
             animations = animations.toList(),
             animationSources = cleanSources,
             animationSequences = resolvedSequences,
+            animationEntries = pairedEntries,
         )
         serverAvatarAnimations[avatarId] = serverState
+        updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
         recomputeAvatarAnimationState(avatarId, serverState)
+    }
+
+    /**
+     * Bounded recent animation history for [avatarId] (newest-first, up to [MAX_RECENT_ANIMATION_HISTORY] entries).
+     */
+    fun recentAvatarAnimations(avatarId: java.util.UUID): List<RecentAnimationEntry> = recentAvatarAnimations[avatarId].orEmpty()
+
+    /**
+     * Clear recent animation history for [avatarId], or for all avatars when [avatarId] is null.
+     */
+    fun clearRecentAvatarAnimations(avatarId: java.util.UUID? = null) {
+        if (avatarId == null) {
+            recentAvatarAnimations.clear()
+        } else {
+            val _ = recentAvatarAnimations.remove(avatarId)
+        }
+        _appearanceRevision.update { it + 1L }
+    }
+
+    /**
+     * Optimistically mark [animationId] as stopped in both active state and recent history for [avatarId]
+     * so single-item Stop / Stop & Revoke immediately updates the Animation Explorer UI before the
+     * simulator's follow-up `AvatarAnimation` packet arrives.
+     */
+    fun markAvatarAnimationStopped(avatarId: java.util.UUID, animationId: java.util.UUID) {
+        if (animationId == app.linkpoint.core.net.Messages.NULL_UUID) return
+        var historyChanged = false
+        recentAvatarAnimations.computeIfPresent(avatarId) { _, current ->
+            var modified = false
+            val updated = current.map { entry ->
+                if (entry.animationId == animationId && entry.active) {
+                    modified = true
+                    entry.copy(active = false)
+                } else {
+                    entry
+                }
+            }
+            if (modified) {
+                historyChanged = true
+                updated
+            } else {
+                current
+            }
+        }
+        val updatedServer = serverAvatarAnimations.computeIfPresent(avatarId) { _, prev ->
+            if (animationId !in prev.animations) {
+                prev
+            } else {
+                val keptEntries = prev.animationEntries.filterNot { it.animationId == animationId }
+                val keptAnims = prev.animations.filterNot { it == animationId }
+                val keptSeqs = prev.animationSequences.filterNot { it.first == animationId }
+                val keptSources = keptEntries.mapNotNull { it.sourceObjectId }.distinct()
+                ServerAvatarAnimState(
+                    animations = keptAnims,
+                    animationSources = keptSources,
+                    animationSequences = keptSeqs,
+                    animationEntries = keptEntries,
+                )
+            }
+        }
+        if (updatedServer != null) {
+            recomputeAvatarAnimationState(avatarId, updatedServer)
+        }
+        if (historyChanged) {
+            _appearanceRevision.update { it + 1L }
+        }
+    }
+
+    private fun updateRecentAvatarAnimations(
+        avatarId: java.util.UUID,
+        incomingEntries: List<AvatarAnimationSourceEntry>,
+        timestampMs: Long,
+    ) {
+        val incomingByKey = LinkedHashMap<Pair<java.util.UUID, Int>, AvatarAnimationSourceEntry>(incomingEntries.size)
+        for (entry in incomingEntries) {
+            if (entry.animationId == app.linkpoint.core.net.Messages.NULL_UUID) continue
+            incomingByKey[entry.animationId to entry.sequenceId] = entry
+        }
+        recentAvatarAnimations.compute(avatarId) { _, prev ->
+            val existing = prev.orEmpty()
+            val matchedKeys = HashSet<Pair<java.util.UUID, Int>>(incomingByKey.size)
+            val updatedExisting = ArrayList<RecentAnimationEntry>(existing.size)
+            for (item in existing) {
+                val key = item.animationId to item.sequenceId
+                val live = incomingByKey[key]
+                if (live != null && matchedKeys.add(key)) {
+                    updatedExisting += item.copy(
+                        sourceObjectId = live.sourceObjectId ?: item.sourceObjectId,
+                        active = true,
+                    )
+                } else if (item.active) {
+                    updatedExisting += item.copy(active = false)
+                } else {
+                    updatedExisting += item
+                }
+            }
+            val newlyStarted = ArrayList<RecentAnimationEntry>()
+            for ((key, live) in incomingByKey) {
+                if (key !in matchedKeys) {
+                    newlyStarted += RecentAnimationEntry(
+                        animationId = live.animationId,
+                        sequenceId = live.sequenceId,
+                        sourceObjectId = live.sourceObjectId,
+                        startedAtMs = timestampMs,
+                        active = true,
+                    )
+                }
+            }
+            // Keep newest-first ordering (newly started entries first, then prior entries) and bound to 100 entries.
+            val combined = ArrayList<RecentAnimationEntry>(newlyStarted.size + updatedExisting.size)
+            combined.addAll(newlyStarted.asReversed())
+            combined.addAll(updatedExisting)
+            if (combined.size <= MAX_RECENT_ANIMATION_HISTORY) {
+                combined
+            } else {
+                combined.subList(0, MAX_RECENT_ANIMATION_HISTORY).toList()
+            }
+        }
     }
 
     /**
@@ -691,6 +846,7 @@ class SceneStore(
         val baseAnims = serverState?.animations ?: emptyList()
         val baseSources = serverState?.animationSources ?: emptyList()
         val baseSequences = serverState?.animationSequences ?: emptyList()
+        val baseEntries = serverState?.animationEntries ?: emptyList()
         val preview = localPreviewAnimations[avatarId]
         val effectiveAnims: List<java.util.UUID>
         val effectiveSequences: List<Pair<java.util.UUID, Int>>
@@ -707,7 +863,8 @@ class SceneStore(
             if (prev != null &&
                 prev.animations == effectiveAnims &&
                 prev.animationSequences == effectiveSequences &&
-                prev.animationSources == baseSources
+                prev.animationSources == baseSources &&
+                prev.animationEntries == baseEntries
             ) {
                 prev
             } else {
@@ -716,6 +873,7 @@ class SceneStore(
                     animations = effectiveAnims,
                     animationSources = baseSources,
                     animationSequences = effectiveSequences,
+                    animationEntries = baseEntries,
                     revision = (prev?.revision ?: 0L) + 1L,
                 )
             }
@@ -1779,6 +1937,7 @@ class SceneStore(
 
     companion object {
         const val LOCAL_PREVIEW_SEQ_BASE = 1_000_000_000
+        const val MAX_RECENT_ANIMATION_HISTORY = 100
         const val MAX_DIRTY_MOTION_IDS = 2_048
         private const val MAX_ATTACHMENT_LIFECYCLE_EVENTS = 512
         const val MAX_EXTRAPOLATION_SECONDS = 0.5f

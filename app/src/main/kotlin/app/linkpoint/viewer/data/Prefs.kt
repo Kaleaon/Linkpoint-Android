@@ -665,6 +665,8 @@ class Prefs(
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
+        internal const val KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT = "script_debug_mirror_local_chat"
+        internal const val KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE = "script_debug_clear_on_close"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
         internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
@@ -719,7 +721,7 @@ class Prefs(
         ): Boolean = !isLowRamDevice && (totalMemBytes <= 0L || totalMemBytes >= KEEP_WORLD_IN_BACKGROUND_MIN_RAM_BYTES)
 
         fun resolveDefaultKeepWorldSceneInBackground(context: Context): Boolean {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
+            val am = context.getSystemService(ActivityManager::class.java) ?: return true
             val memInfo = ActivityManager.MemoryInfo()
             am.getMemoryInfo(memInfo)
             return resolveDefaultKeepWorldSceneInBackground(
@@ -1254,6 +1256,11 @@ class Prefs(
         get() = sp.getBoolean("handheld_gyro_enabled", false)
         set(v) = sp.edit { putBoolean("handheld_gyro_enabled", v) }
 
+    /** Expand camera zoom range up to 496m and bypass simulator constraint planes while keeping RLVa limits (default off). */
+    var disableCameraConstraints: Boolean
+        get() = sp.getBoolean("disable_camera_constraints", false)
+        set(v) = sp.edit { putBoolean("disable_camera_constraints", v) }
+
     /** Serialized editable keyboard & game controller InputConfig. */
     var inputConfigRaw: String?
         get() = sp.getString("input_config_v1", null)
@@ -1666,6 +1673,16 @@ class Prefs(
     var notifyLocalChat: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_LOCAL_CHAT, false)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_LOCAL_CHAT, v) }
+
+    /** Duplicate incoming `CHAT_TYPE_DEBUG_MSG` (`chatType == 6`) script errors into local chat as well as the Script Debug console. */
+    var scriptDebugMirrorToLocalChat: Boolean
+        get() = sp.getBoolean(KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, false)
+        set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, v) }
+
+    /** Clear stored script debug entries automatically when closing the Script Debug console sheet. */
+    var scriptDebugClearOnClose: Boolean
+        get() = sp.getBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
+        set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
 
     /** Post notifications for incoming inventory offers while backgrounded. */
     var notifyInventoryOffers: Boolean
@@ -2088,6 +2105,13 @@ class Prefs(
     var auroraProgressiveAvatarStreaming: Boolean
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
+
+    /** Stylized loading silhouette & feet-up reveal presentation mode for streaming avatars. */
+    var auroraAvatarLoadingSilhouetteMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode
+        get() = app.linkpoint.core.env.AvatarLoadingSilhouetteMode.fromPrefKey(
+            sp.getString("aurora_avatar_loading_silhouette_mode", null),
+        )
+        set(v) = sp.edit { putString("aurora_avatar_loading_silhouette_mode", v.prefKey) }
 
     /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID, scoped per grid. */
     fun avatarHoverHeight(avatarId: UUID, gridScope: String = activeGridCacheKey): Float {
@@ -2575,6 +2599,10 @@ class Prefs(
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
         val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
+        val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
+        val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
+        val assetBlacklistKey = assetBlacklistStorageKey(gridKey, residentName)
+        val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -2595,8 +2623,50 @@ class Prefs(
             if (spendGuardrailsKey != null) {
                 remove(spendGuardrailsKey)
             }
+            if (aoProfileKey != null) {
+                remove(aoProfileKey)
+            }
+            if (legacyAoProfileKey != null && legacyAoProfileKey != aoProfileKey) {
+                remove(legacyAoProfileKey)
+            }
+            if (assetBlacklistKey != null) {
+                remove(assetBlacklistKey)
+            }
+            if (legacyAssetBlacklistKey != null && legacyAssetBlacklistKey != assetBlacklistKey) {
+                remove(legacyAssetBlacklistKey)
+            }
         }
         return updated
+    }
+
+    private fun aoProfileStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "ao_profile_${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun legacyAoProfileStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        return "ao_profile_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
+    }
+
+    private fun assetBlacklistStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "asset_blacklist_v1_${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun legacyAssetBlacklistStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        return "asset_blacklist_v1_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
     }
 
     private fun lindenSpendGuardrailsStorageKey(gridKey: String, residentName: String): String? {

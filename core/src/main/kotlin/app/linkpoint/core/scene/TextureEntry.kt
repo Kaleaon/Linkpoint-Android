@@ -1,6 +1,9 @@
 package app.linkpoint.core.scene
 
 import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Appearance of one prim face, from the TextureEntry block. */
 data class FaceAppearance(
@@ -117,15 +120,16 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
             for (s in 56 downTo 0 step 8) out.write(((u.leastSignificantBits ushr s) and 0xFF).toInt())
         }
         fun writeFloat(v: Float) {
-            val bits = java.lang.Float.floatToIntBits(v)
+            val bits = v.toBits()
             out.write(bits and 0xFF)
             out.write((bits ushr 8) and 0xFF)
             out.write((bits ushr 16) and 0xFF)
             out.write((bits ushr 24) and 0xFF)
         }
+        fun roundOrZero(v: Float): Int = if (v.isNaN()) 0 else v.roundToInt()
         fun writeColor(c: FloatArray) {
             for (i in 0 until 4) {
-                val inv = (255 - Math.round((c.getOrNull(i) ?: 1f).coerceIn(0f, 1f) * 255f)).coerceIn(0, 255)
+                val inv = (255 - roundOrZero((c.getOrNull(i) ?: 1f).coerceIn(0f, 1f) * 255f)).coerceIn(0, 255)
                 out.write(inv)
             }
         }
@@ -181,16 +185,16 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
         writeSection(default.color, { it.color }, { a, b -> a.contentEquals(b) }, ::writeColor)
         writeSection(default.repeatU, { it.repeatU }, { a, b -> a == b }, ::writeFloat)
         writeSection(default.repeatV, { it.repeatV }, { a, b -> a == b }, ::writeFloat)
-        writeSection(default.offsetU, { it.offsetU }, { a, b -> Math.abs(a - b) < 1e-4f }) { v ->
-            writeS16(Math.round(v.coerceIn(-1f, 1f) * 32767f))
+        writeSection(default.offsetU, { it.offsetU }, { a, b -> abs(a - b) < 1e-4f }) { v ->
+            writeS16(roundOrZero(v.coerceIn(-1f, 1f) * 32767f))
         }
-        writeSection(default.offsetV, { it.offsetV }, { a, b -> Math.abs(a - b) < 1e-4f }) { v ->
-            writeS16(Math.round(v.coerceIn(-1f, 1f) * 32767f))
+        writeSection(default.offsetV, { it.offsetV }, { a, b -> abs(a - b) < 1e-4f }) { v ->
+            writeS16(roundOrZero(v.coerceIn(-1f, 1f) * 32767f))
         }
-        writeSection(default.rotation, { it.rotation }, { a, b -> Math.abs(a - b) < 1e-4f }) { v ->
-            val twoPi = (2.0 * Math.PI).toFloat()
+        writeSection(default.rotation, { it.rotation }, { a, b -> abs(a - b) < 1e-4f }) { v ->
+            val twoPi = (2.0 * PI).toFloat()
             val norm = ((v % twoPi) + twoPi) % twoPi
-            writeU16(Math.round(norm / twoPi * 32768f).coerceIn(0, 65535))
+            writeU16(roundOrZero(norm / twoPi * 32768f).coerceIn(0, 65535))
         }
         writeSection(default.materialByte, { it.materialByte }, { a, b -> a == b }) { matByte ->
             out.write(matByte and 0xFF)
@@ -200,8 +204,8 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
             out.write(mediaByte and 0xFF)
         }
         // Glow section
-        writeSection(default.glow, { it.glow }, { a, b -> Math.abs(a - b) < 1f / 510f }) { g ->
-            out.write(Math.round(g.coerceIn(0f, 1f) * 255f).coerceIn(0, 255))
+        writeSection(default.glow, { it.glow }, { a, b -> abs(a - b) < 1f / 510f }) { g ->
+            out.write(roundOrZero(g.coerceIn(0f, 1f) * 255f).coerceIn(0, 255))
         }
         // Trailing legacy Blinn-Phong materialId hash section (16 bytes per face); omitted when all faces are null.
         if (default.materialId != FaceAppearance.NULL_ID || faces.values.any { it.materialId != FaceAppearance.NULL_ID }) {
@@ -250,7 +254,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
                 for (i in 8 until 16) lsb = (lsb shl 8) or (data[p + i].toLong() and 0xFF)
                 return UUID(msb, lsb)
             }
-            fun floatAt(p: Int) = java.lang.Float.intBitsToFloat(
+            fun floatAt(p: Int) = Float.fromBits(
                 (data[p].toInt() and 0xFF) or ((data[p + 1].toInt() and 0xFF) shl 8) or ((data[p + 2].toInt() and 0xFF) shl 16) or ((data[p + 3].toInt() and 0xFF) shl 24),
             )
 
@@ -262,7 +266,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
             fun s16(p: Int) = ((data[p].toInt() and 0xFF) or (data[p + 1].toInt() shl 8)).toShort().toInt()
             val offU = section(2) { p -> s16(p) / 32767f }
             val offV = section(2) { p -> s16(p) / 32767f }
-            val rot = section(2) { p -> ((data[p].toInt() and 0xFF) or ((data[p + 1].toInt() and 0xFF) shl 8)) / 32768f * (2f * Math.PI.toFloat()) }
+            val rot = section(2) { p -> ((data[p].toInt() and 0xFF) or ((data[p + 1].toInt() and 0xFF) shl 8)) / 32768f * (2f * PI.toFloat()) }
             val mat = section(1) { p -> data[p].toInt() and 0xFF }
             val media = section(1) { p -> data[p].toInt() and 0xFF }
             val glow = if (more()) section(1) { p -> (data[p].toInt() and 0xFF) / 255f } else 0f to emptyMap()

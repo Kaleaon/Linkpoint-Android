@@ -106,7 +106,6 @@ import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
-import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -299,10 +298,32 @@ internal object RadarAccessibility {
     )
 
     /**
+     * Round a meter value for display without ever throwing: Kotlin's
+     * roundToInt throws on NaN and on magnitudes outside the Int range,
+     * and radar distances come from the wire, where a corrupt or hostile
+     * value (NaN position, 1e30 explicit distance) must not crash the
+     * radar. NaN is unknown (null); infinities and overflow saturate to
+     * the Int bounds; in-range values round exactly as roundToInt does.
+     */
+    fun saturatingRoundedMeters(meters: Double): Int? = when {
+        meters.isNaN() -> null
+        meters >= Int.MAX_VALUE.toDouble() -> Int.MAX_VALUE
+        meters <= Int.MIN_VALUE.toDouble() -> Int.MIN_VALUE
+        else -> meters.roundToInt()
+    }
+
+    fun saturatingRoundedMeters(meters: Float): Int? =
+        saturatingRoundedMeters(meters.toDouble())
+
+    /**
      * Maps Second Life horizontal offset ([dx] East, [dy] North) to an 8-point compass bearing.
      * 0° = North (+Y), 90° = East (+X), 180° = South (-Y), 270° = West (-X).
+     * Null when the offset is non-finite: no bearing is known.
      */
-    fun compassBearing(dx: Double, dy: Double): String {
+    fun compassBearing(dx: Double, dy: Double): String? {
+        // A non-finite offset has no bearing; atan2(NaN, ..) would
+        // silently report North, inventing a direction.
+        if (!dx.isFinite() || !dy.isFinite()) return null
         val deg = Math.toDegrees(atan2(dx, dy))
         val normalized = ((deg % 360.0) + 360.0) % 360.0
         val sector = floor((normalized + 22.5) / 45.0).toInt() % 8
@@ -446,7 +467,8 @@ internal object RadarAccessibility {
         if (nearbyObjects.isEmpty()) return EMPTY_OBJECT_SUMMARY
         val countLabel = if (nearbyObjects.size == 1) "1 object nearby" else "${nearbyObjects.size} objects nearby"
         val nearest = findNearestObject(nearbyObjects) ?: return "Region radar: $countLabel"
-        val meters = nearest.distanceMeters.roundToInt()
+        val meters = saturatingRoundedMeters(nearest.distanceMeters)
+            ?: return "Region radar: $countLabel"
         val unit = if (meters == 1) "meter" else "meters"
         val self = selfPosition?.takeIf { it.size >= 2 && it[0].isFinite() && it[1].isFinite() }
             ?: return "Region radar: $countLabel, nearest $meters $unit"
@@ -456,11 +478,23 @@ internal object RadarAccessibility {
             "Region radar: $countLabel, nearest $meters $unit at current position"
         } else {
             val bearing = compassBearing(dx, dy)
-            "Region radar: $countLabel, nearest $meters $unit $bearing"
+            if (bearing == null) {
+                "Region radar: $countLabel, nearest $meters $unit"
+            } else {
+                "Region radar: $countLabel, nearest $meters $unit $bearing"
+            }
         }
     }
 
-    fun findNearestObject(nearbyObjects: List<AreaSearchItem>): AreaSearchItem? = nearbyObjects.minByOrNull { it.distanceMeters.takeIf { d -> d.isFinite() && d >= 0f } ?: Float.MAX_VALUE }
+    /**
+     * Nearest object by a usable distance only: a non-finite or negative
+     * wire distance is unknown, not "farthest", so an all-unknown list
+     * has no nearest instead of reporting a corrupt entry.
+     */
+    fun findNearestObject(nearbyObjects: List<AreaSearchItem>): AreaSearchItem? =
+        nearbyObjects
+            .filter { it.distanceMeters.isFinite() && it.distanceMeters >= 0f }
+            .minByOrNull { it.distanceMeters }
 
     fun summarizeRadar(
         nearby: List<NearbyAvatar>,
@@ -501,12 +535,15 @@ internal object RadarAccessibility {
             if (self == null) return null
             val dx = (avatar.x - self[0]).toDouble()
             val dy = (avatar.y - self[1]).toDouble()
-            return if (self.size >= 3 && self[2].isFinite()) {
+            val computed = if (self.size >= 3 && self[2].isFinite()) {
                 val dz = (avatar.z - self[2]).toDouble()
                 hypot(hypot(dx, dy), dz)
             } else {
                 hypot(dx, dy)
             }
+            // A non-finite computed distance is unknown; letting it into
+            // the min comparison would poison the nearest pick.
+            return computed.takeIf { it.isFinite() }
         }
 
         val nearest = nearby.minByOrNull { effectiveDistance(it) ?: Double.MAX_VALUE }
@@ -515,20 +552,26 @@ internal object RadarAccessibility {
         val nearestDistance = effectiveDistance(nearest)
         if (self == null) {
             if (nearestDistance == null) return "Region radar: $countLabel$roleSuffix"
-            val meters = nearestDistance.roundToInt()
+            val meters = saturatingRoundedMeters(nearestDistance)
+                ?: return "Region radar: $countLabel$roleSuffix"
             val unit = if (meters == 1) "meter" else "meters"
             return "Region radar: $countLabel, nearest $meters $unit$roleSuffix"
         }
 
         val dx = (nearest.x - self[0]).toDouble()
         val dy = (nearest.y - self[1]).toDouble()
-        val meters = (nearestDistance ?: hypot(dx, dy)).roundToInt()
+        val meters = saturatingRoundedMeters(nearestDistance ?: hypot(dx, dy))
+            ?: return "Region radar: $countLabel$roleSuffix"
         val unit = if (meters == 1) "meter" else "meters"
         return if (dx == 0.0 && dy == 0.0) {
             "Region radar: $countLabel, nearest $meters $unit at current position$roleSuffix"
         } else {
             val bearing = compassBearing(dx, dy)
-            "Region radar: $countLabel, nearest $meters $unit $bearing$roleSuffix"
+            if (bearing == null) {
+                "Region radar: $countLabel, nearest $meters $unit$roleSuffix"
+            } else {
+                "Region radar: $countLabel, nearest $meters $unit $bearing$roleSuffix"
+            }
         }
     }
 
@@ -537,14 +580,21 @@ internal object RadarAccessibility {
         val self = selfPosition?.takeIf {
             it.size >= 2 && it[0].isFinite() && it[1].isFinite()
         }
-        return nearby.minByOrNull { avatar ->
-            avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }
-                ?: if (self != null) {
-                    hypot((avatar.x - self[0]).toDouble(), (avatar.y - self[1]).toDouble())
-                } else {
-                    Double.MAX_VALUE
-                }
-        }
+        return nearby
+            .mapNotNull { avatar ->
+                val distance = avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }
+                    ?: if (self != null) {
+                        hypot(
+                            (avatar.x - self[0]).toDouble(),
+                            (avatar.y - self[1]).toDouble(),
+                        ).takeIf { it.isFinite() }
+                    } else {
+                        null
+                    }
+                distance?.let { avatar to it }
+            }
+            .minByOrNull { it.second }
+            ?.first
     }
 
     fun buildRadarCanvasSemantics(
@@ -1804,8 +1854,30 @@ internal fun RadarScreenContent(
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmEstateBanTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var pendingParcelBanTarget by remember { mutableStateOf<PendingParcelBanTarget?>(null) }
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
+    pendingParcelBanTarget?.let { target ->
+        ParcelBanDurationDialog(
+            residentName = target.displayName,
+            onDismiss = { pendingParcelBanTarget = null },
+            onConfirm = { expiryEpochSeconds ->
+                pendingParcelBanTarget = null
+                val _ = runConnectedSessionAction(host.session) {
+                    val updated = upsertParcelBanEntry(
+                        existing = parcelBannedList,
+                        agentId = target.agentId,
+                        expiryEpochSeconds = expiryEpochSeconds,
+                        name = target.entryName,
+                    )
+                    val _ = host.session.updateParcelAccessList(
+                        isBanList = true,
+                        entries = updated,
+                    )
+                }
+            },
+        )
+    }
     confirmEstateBanTarget?.let { (targetId, targetName) ->
         ConfirmDestructiveDialog(
             title = stringResource(R.string.radar_estate_ban_confirm_title),
@@ -2013,7 +2085,8 @@ internal fun RadarScreenContent(
             nearestObject?.distanceMeters
         } else {
             nearestAvatar?.let { av ->
-                av.distance?.toFloat() ?: hypot((av.x - selfX).toDouble(), (av.y - selfY).toDouble()).toFloat()
+                av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
+                    ?: hypot((av.x - selfX).toDouble(), (av.y - selfY).toDouble()).toFloat()
             }
         }
         val nearestBandLabel = nearestDistMeters?.let { dist ->
@@ -2024,8 +2097,11 @@ internal fun RadarScreenContent(
                 RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
             }
         }
-        val nearestReadoutText = if (nearestDistMeters != null && nearestBandLabel != null) {
-            stringResource(R.string.radar_nearest_readout, nearestDistMeters.roundToInt(), nearestBandLabel)
+        val nearestMeters = nearestDistMeters?.let {
+            RadarAccessibility.saturatingRoundedMeters(it)
+        }
+        val nearestReadoutText = if (nearestMeters != null && nearestBandLabel != null) {
+            stringResource(R.string.radar_nearest_readout, nearestMeters, nearestBandLabel)
         } else {
             stringResource(R.string.radar_nearest_none)
         }
@@ -2509,7 +2585,7 @@ internal fun RadarScreenContent(
                                     topLeft = Offset(p.x - half, p.y - half),
                                     size = Size(half * 2f, half * 2f),
                                 )
-                                drawElevationTag(p, zDelta, isSelectedObj)
+                                zDelta?.let { drawElevationTag(p, it, isSelectedObj) }
                             }
                         } else {
                             for (a in nearby) {
@@ -2598,7 +2674,7 @@ internal fun RadarScreenContent(
                                         drawCircle(bandColor, 6.5f, p)
                                     }
                                 }
-                                drawElevationTag(p, zDelta, isSelected)
+                                zDelta?.let { drawElevationTag(p, it, isSelected) }
                             }
                         }
 
@@ -3209,7 +3285,7 @@ internal fun RadarScreenContent(
                                         },
                                         supportingContent = {
                                             Text(
-                                                text = if (hideLocation) attrLabel else "$bearing · $attrLabel",
+                                                text = if (hideLocation || bearing == null) attrLabel else "$bearing · $attrLabel",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = cs.onSurfaceVariant,
                                                 maxLines = 1,
@@ -3568,7 +3644,7 @@ internal fun RadarScreenContent(
                             isFriend -> "Friend"
                             else -> "Resident"
                         }
-                        val baseDetail = if (hideLocation) roleLabel else "$bearing · $roleLabel"
+                        val baseDetail = if (hideLocation || bearing == null) roleLabel else "$bearing · $roleLabel"
                         val detail = if (!hideNames && resolvedSet.hasAlias && !a.name.isNullOrBlank()) {
                             "${a.name} · $baseDetail"
                         } else {
@@ -4063,14 +4139,11 @@ internal fun RadarScreenContent(
                                                         "resident",
                                                     ),
                                                     onClick = {
-                                                        val _ = runConnectedSessionAction(host.session) {
-                                                            val updated = (parcelBannedList.filterNot { it.agentId == a.id }) +
-                                                                ParcelAccessEntry(a.id, name = a.name.orEmpty())
-                                                            val _ = host.session.updateParcelAccessList(
-                                                                isBanList = true,
-                                                                entries = updated,
-                                                            )
-                                                        }
+                                                        pendingParcelBanTarget = PendingParcelBanTarget(
+                                                            agentId = a.id,
+                                                            displayName = residentDisplayName,
+                                                            entryName = a.name.orEmpty(),
+                                                        )
                                                     },
                                                     modifier = Modifier.testTag("radar_action_ban"),
                                                 )
@@ -4200,7 +4273,7 @@ internal fun RadarScreenContent(
                         collapsedNearestObject?.distanceMeters
                     } else {
                         collapsedNearestAvatar?.let { av ->
-                            av.distance?.toFloat()
+                            av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
                                 ?: hypot((av.x - refPos.x).toDouble(), (av.y - refPos.y).toDouble()).toFloat()
                         }
                     }
@@ -4212,10 +4285,13 @@ internal fun RadarScreenContent(
                             RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
                         }
                     }
-                    val collapsedNearestReadoutText = if (collapsedNearestDistMeters != null && collapsedNearestBandLabel != null) {
+                    val collapsedNearestMeters = collapsedNearestDistMeters?.let {
+                        RadarAccessibility.saturatingRoundedMeters(it)
+                    }
+                    val collapsedNearestReadoutText = if (collapsedNearestMeters != null && collapsedNearestBandLabel != null) {
                         stringResource(
                             R.string.radar_nearest_readout,
-                            collapsedNearestDistMeters.roundToInt(),
+                            collapsedNearestMeters,
                             collapsedNearestBandLabel,
                         )
                     } else {
@@ -4404,7 +4480,13 @@ internal object RadarElevationLogic {
         "W", "WNW", "NW", "NNW",
     )
 
-    fun computeElevationDeltaMeters(targetZ: Float, selfZ: Float): Int = (targetZ - selfZ).roundToInt()
+    /**
+     * Rounded elevation delta, or null when either altitude is NaN
+     * (unknown, shown as hidden by the badge). Infinite or overflowing
+     * deltas saturate instead of throwing in roundToInt.
+     */
+    fun computeElevationDeltaMeters(targetZ: Float, selfZ: Float): Int? =
+        RadarAccessibility.saturatingRoundedMeters(targetZ - selfZ)
 
     fun formatElevationDelta(deltaMeters: Int): String = when {
         deltaMeters > 0 -> "+${deltaMeters}m"
@@ -4412,7 +4494,9 @@ internal object RadarElevationLogic {
         else -> "LEVEL"
     }
 
-    fun computeCompassBearing(dx: Float, dy: Float): String {
+    fun computeCompassBearing(dx: Float, dy: Float): String? {
+        // Non-finite offset: no bearing, never a fabricated "N".
+        if (!dx.isFinite() || !dy.isFinite()) return null
         if (dx == 0f && dy == 0f) return "N"
         // In SL coordinates +Y is North and +X is East.
         val deg = (Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0
@@ -4487,7 +4571,8 @@ private fun RadarDistanceChip(
         border = BorderStroke(1.dp, borderColor),
     ) {
         Text(
-            text = "${distanceMeters.roundToInt()}m",
+            text = RadarAccessibility.saturatingRoundedMeters(distanceMeters)
+                ?.let { "${it}m" } ?: "—",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = textColor,
             maxLines = 1,

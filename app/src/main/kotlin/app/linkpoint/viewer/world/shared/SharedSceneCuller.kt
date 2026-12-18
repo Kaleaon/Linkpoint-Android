@@ -740,6 +740,6 @@ object LocalLightBudgeter {
         }
         while (i < mid) tmp[k++] = order[i++]
         while (j < toIndex) tmp[k++] = order[j++]
-        System.arraycopy(tmp, fromIndex, order, fromIndex, len)
+        tmp.copyInto(order, destinationOffset = fromIndex, startIndex = fromIndex, endIndex = fromIndex + len)
     }
 }
