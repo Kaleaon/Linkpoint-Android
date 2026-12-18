@@ -1487,6 +1487,9 @@ private fun ColumnScope.LoginStatusBanners(
         is PendingInboundUpload.SharedText ->
             stringResource(R.string.inbound_share_login_ready_text)
 
+        is PendingInboundUpload.LocalTexturePromotion ->
+            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
+
         null -> when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->

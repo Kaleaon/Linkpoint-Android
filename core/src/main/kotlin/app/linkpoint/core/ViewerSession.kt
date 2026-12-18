@@ -3810,6 +3810,9 @@ class ViewerSession(
     /** Objects of the current region, kept up to date from the simulator's object messages. */
     val scene = SceneStore()
 
+    /** Session-scoped client-only Local Textures (Firestorm parity) for zero-L$ prim preview. */
+    val localTextures = app.linkpoint.core.image.LocalTextureRegistry()
+
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
 
@@ -24817,9 +24820,148 @@ class ViewerSession(
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
         requireConnected()
         val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
-        circuit!!.send(Messages.objectImage(agentId, sessionId, localId, textureEntry.serialize(), mediaUrl))
+        val wireEntry = localTextures.sanitizeForSimulator(localId, textureEntry)
+        circuit!!.send(Messages.objectImage(agentId, sessionId, localId, wireEntry.serialize(), mediaUrl))
         scene.updateObjectLocal(localId) { it.copy(textures = textureEntry) }
     }
+
+    /**
+     * Apply a client-only Local Texture preview to [localId] on [faceIdx] (or all faces when
+     * `faceIdx < 0`) strictly inside [scene] without emitting any simulator packet.
+     */
+    fun applyLocalTextureOverride(
+        localId: Long,
+        faceIdx: Int,
+        localTextureId: UUID,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        val te = obj.textures ?: TextureEntry(
+            FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            emptyMap(),
+        )
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val updatedTe = if (faceIdx < 0) {
+            val origDefault = te.default.textureId
+            if (!localTextures.bindFace(localId, -1, localTextureId, origDefault)) return false
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (f in 0 until faceCount) {
+                val origFaceId = te.face(f).textureId
+                val _ = localTextures.bindFace(localId, f, localTextureId, origFaceId)
+            }
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx).copy(textureId = localTextureId)
+            }
+            TextureEntry(
+                default = te.default.copy(textureId = localTextureId),
+                faces = updatedFaces,
+            )
+        } else {
+            val curFace = te.face(faceIdx)
+            if (!localTextures.bindFace(localId, faceIdx, localTextureId, curFace.textureId)) return false
+            te.withFace(faceIdx, curFace.copy(textureId = localTextureId))
+        }
+        scene.updateObjectLocal(localId) { it.copy(textures = updatedTe) }
+        return true
+    }
+
+    /**
+     * Revert a client-only Local Texture preview on [localId] ([faceIdx], or all faces when
+     * `faceIdx < 0`) back to its original server texture UUID strictly locally.
+     */
+    fun clearLocalTextureOverride(localId: Long, faceIdx: Int) {
+        val obj = scene.get(localId) ?: return
+        val te = obj.textures ?: return
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        if (faceIdx < 0) {
+            val origDefault = localTextures.unbindFace(localId, -1)
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx)
+            }
+            for (f in 0 until faceCount) {
+                val origFace = localTextures.unbindFace(localId, f)
+                if (origFace != null) {
+                    updatedFaces[f] = te.face(f).copy(textureId = origFace)
+                }
+            }
+            val nextDefault = if (origDefault != null) te.default.copy(textureId = origDefault) else te.default
+            scene.updateObjectLocal(localId) { it.copy(textures = TextureEntry(nextDefault, updatedFaces)) }
+        } else {
+            val origFace = localTextures.unbindFace(localId, faceIdx) ?: return
+            val updatedTe = te.withFace(faceIdx, te.face(faceIdx).copy(textureId = origFace))
+            scene.updateObjectLocal(localId) { it.copy(textures = updatedTe) }
+        }
+    }
+
+    /**
+     * Remove a registered Local Texture and restore all prim faces referencing it back to their
+     * original server texture UUIDs locally (no simulator packets sent).
+     */
+    fun removeLocalTexture(localTextureId: UUID) {
+        val restores = localTextures.removeTexture(localTextureId)
+        val byObject = restores.groupBy { it.localId }
+        for ((objLocalId, faceRestores) in byObject) {
+            val obj = scene.get(objLocalId) ?: continue
+            val te = obj.textures ?: continue
+            var nextDefault = te.default
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx)
+            }
+            for (restore in faceRestores) {
+                if (restore.faceIndex < 0) {
+                    nextDefault = nextDefault.copy(textureId = restore.originalServerTextureId)
+                } else {
+                    updatedFaces[restore.faceIndex] = te.face(restore.faceIndex).copy(textureId = restore.originalServerTextureId)
+                }
+            }
+            scene.updateObjectLocal(objLocalId) { it.copy(textures = TextureEntry(nextDefault, updatedFaces)) }
+        }
+    }
+
+    /**
+     * Replace all active overrides of [localTextureId] with a newly uploaded [serverAssetId],
+     * sending real `ObjectImage` updates to the simulator for each affected prim.
+     */
+    fun promoteLocalTextureToServerAsset(
+        localTextureId: UUID,
+        serverAssetId: UUID,
+    ): Int {
+        val promotions = localTextures.promoteTexture(localTextureId, serverAssetId)
+        if (promotions.isEmpty()) return 0
+        val byObject = promotions.groupBy { it.localId }
+        var updatedObjects = 0
+        for ((objLocalId, facePromotions) in byObject) {
+            val obj = scene.get(objLocalId) ?: continue
+            val te = obj.textures ?: TextureEntry(
+                FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            )
+            var nextDefault = te.default
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx)
+            }
+            for (promotion in facePromotions) {
+                if (promotion.faceIndex < 0) {
+                    nextDefault = nextDefault.copy(textureId = serverAssetId)
+                } else {
+                    updatedFaces[promotion.faceIndex] = te.face(promotion.faceIndex).copy(textureId = serverAssetId)
+                }
+            }
+            val updatedTe = TextureEntry(default = nextDefault, faces = updatedFaces)
+            if (_state.value == ConnectionState.CONNECTED && circuit != null) {
+                updateObjectTextureEntry(objLocalId, updatedTe)
+            } else {
+                scene.updateObjectLocal(objLocalId) { it.copy(textures = updatedTe) }
+            }
+            updatedObjects += 1
+        }
+        return updatedObjects
+    }
+
+    /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
+    fun clearLocalTextures(): Set<UUID> = localTextures.clear()
 
     /**
      * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
@@ -30964,6 +31106,7 @@ class ViewerSession(
             inventoryFetchHandler.cancelPendingUdpFolderFetches()
             _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
             settingsAssets.clear()
+            val _ = localTextures.clear()
             rlvaSharedEffectsChannel?.close()
             rlvaSharedEffectsChannel = null
             val drainedSessionJobs = drainSessionJobs()

@@ -410,5 +410,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         flushGeometry: Boolean = true,
         flushMedia: Boolean = false,
     )
+
+    /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
+    fun evictTextures(ids: Collection<UUID>) = Unit
+
+    /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
+    fun evictLocalTextures() = Unit
     fun destroy()
 }

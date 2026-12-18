@@ -12,7 +12,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt:BuildStudi
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioContentsTab 735
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioPbrSection 743
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioSheet 2331
-app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioTextureTab 605
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt:GroupsChat 1054
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt:Messages 1137
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt:ControlsSettingsScreen 624
