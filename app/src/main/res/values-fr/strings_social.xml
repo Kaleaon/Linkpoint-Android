@@ -285,6 +285,8 @@
     <string name="social_alt_switch_biometric_subtitle">Vérifiez votre identité pour vous connecter en tant que %1$s</string>
     <string name="social_alt_switch_biometric_title">Déverrouiller le compte enregistré</string>
     <string name="social_chat_accept">Accepter</string>
+    <string name="social_chat_auto_replace_banner_summary">Développé « %1$s » → « %2$s »</string>
+    <string name="social_chat_auto_replace_undo">Annuler</string>
     <string name="social_chat_auto_translate_cd">Traduire automatiquement les messages entrants</string>
     <string name="social_chat_auto_translate_chip">Traduction auto</string>
     <string name="social_chat_auto_translate_pair">Traduction auto : %1$s -&gt; %2$s</string>

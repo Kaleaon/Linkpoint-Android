@@ -178,6 +178,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -2000,13 +2001,13 @@ internal fun SettingsScreen(
         }
     }
     if (showAutoReplaceManager) {
-        androidx.compose.ui.window.Dialog(
+        ThemedModalDialog(
             onDismissRequest = { showAutoReplaceManager = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
+        ) { dismiss ->
             AutoReplaceSettingsScreen(
                 host = host,
-                onBack = { showAutoReplaceManager = false },
+                onBack = dismiss,
             )
         }
     }

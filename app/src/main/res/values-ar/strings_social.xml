@@ -327,6 +327,8 @@
     <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
     <string name="social_alt_switch_biometric_title">فتح الحساب المحفوظ</string>
     <string name="social_chat_accept">قبول</string>
+    <string name="social_chat_auto_replace_banner_summary">تم التوسيع «%1$s» ← «%2$s»</string>
+    <string name="social_chat_auto_replace_undo">تراجع</string>
     <string name="social_chat_auto_translate_cd">ترجمة الرسائل الواردة تلقائيًا</string>
     <string name="social_chat_auto_translate_chip">ترجمة تلقائية</string>
     <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s -&gt; %2$s</string>

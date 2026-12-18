@@ -285,6 +285,8 @@
     <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
     <string name="social_alt_switch_biometric_title">Desbloquear cuenta guardada</string>
     <string name="social_chat_accept">Aceptar</string>
+    <string name="social_chat_auto_replace_banner_summary">Expandido «%1$s» → «%2$s»</string>
+    <string name="social_chat_auto_replace_undo">Deshacer</string>
     <string name="social_chat_auto_translate_cd">Traducir mensajes entrantes automáticamente</string>
     <string name="social_chat_auto_translate_chip">Traducir automáticamente</string>
     <string name="social_chat_auto_translate_pair">Traducción automática: %1$s -&gt; %2$s</string>

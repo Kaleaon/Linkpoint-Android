@@ -257,6 +257,8 @@
     <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
     <string name="social_alt_switch_biometric_title">解锁已保存的账号</string>
     <string name="social_chat_accept">接受</string>
+    <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
+    <string name="social_chat_auto_replace_undo">撤销</string>
     <string name="social_chat_auto_translate_cd">自动翻译收到的消息</string>
     <string name="social_chat_auto_translate_chip">自动翻译</string>
     <string name="social_chat_auto_translate_pair">自动翻译：%1$s -&gt; %2$s</string>
