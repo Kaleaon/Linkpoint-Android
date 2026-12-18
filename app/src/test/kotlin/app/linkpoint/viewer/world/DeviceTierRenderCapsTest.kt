@@ -361,6 +361,15 @@ class DeviceTierRenderCapsTest {
             ),
         )
 
+        assertTrue(
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+            ),
+        )
         assertFalse(
             WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
                 bloomEnabled = false,
@@ -368,6 +377,7 @@ class DeviceTierRenderCapsTest {
                 dofEnabled = false,
                 taaOrSsrRequired = false,
                 filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
             ),
         )
         assertTrue(
@@ -377,6 +387,7 @@ class DeviceTierRenderCapsTest {
                 dofEnabled = false,
                 taaOrSsrRequired = false,
                 filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
             ),
         )
         assertTrue(
@@ -386,6 +397,7 @@ class DeviceTierRenderCapsTest {
                 dofEnabled = false,
                 taaOrSsrRequired = true,
                 filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
             ),
         )
         assertTrue(
@@ -395,6 +407,7 @@ class DeviceTierRenderCapsTest {
                 dofEnabled = false,
                 taaOrSsrRequired = false,
                 filamentViewRequiresPostProcessing = true,
+                linearOutputRequiresSrgbEncode = false,
             ),
         )
     }
