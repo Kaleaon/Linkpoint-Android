@@ -68,6 +68,7 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             "materials/lit.mat",
             "materials/include/atmosphere.glsl",
             "build.gradle.kts",
+            "compose_stability.conf",
             "settings.gradle.kts",
             "gradle.properties",
             "gradlew",

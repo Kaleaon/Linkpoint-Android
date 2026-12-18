@@ -72,6 +72,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn(".gitattributes", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("LICENSE", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn(".gitignore", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("compose_stability.conf", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/compile_materials.sh", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/filament_matc.sha256", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/setup_filament_matc.sh", manifest.IMPORT_BUILD_EXACT_FILES)
@@ -105,6 +106,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             "LICENSE",
             "app/build.gradle.kts",
             "build.gradle.kts",
+            "compose_stability.conf",
             "core/build.gradle.kts",
             "gradle.properties",
             "gradlew",

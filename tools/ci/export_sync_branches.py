@@ -53,6 +53,7 @@ IMPORT_BUILD_DIR_PREFIXES: tuple[str, ...] = IMPORT_BUILD_PREFIXES
 REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "settings.gradle.kts",
     "build.gradle.kts",
+    "compose_stability.conf",
     "gradle.properties",
     "gradle/libs.versions.toml",
     "gradlew",
