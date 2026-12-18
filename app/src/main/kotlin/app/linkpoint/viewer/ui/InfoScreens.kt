@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -9456,7 +9455,7 @@ internal fun GroupMemberCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(cs.secondaryContainer, CircleShape),
+                    .background(cs.secondaryContainer, LocalLinkpointLook.current.badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
