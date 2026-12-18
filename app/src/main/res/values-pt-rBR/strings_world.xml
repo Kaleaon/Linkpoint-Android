@@ -1656,6 +1656,7 @@
     <string name="world_shared_media_error_page_load_failed">Não foi possível carregar esta página. Verifique sua conexão e tente novamente.</string>
     <string name="world_shared_media_error_playback_denied">Os controles de reprodução são restritos pelas permissões deste objeto.</string>
     <string name="world_shared_media_error_touch_rlva">O toque está bloqueado pelo RLVa além de %1$.1f m.</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">O toque está bloqueado pelo RLVa a esta distância.</string>
     <string name="world_shared_media_error_unsupported_scheme">Este link usa um tipo de endereço não suportado e foi bloqueado.</string>
     <string name="world_shared_media_error_video_generic">Não foi possível reproduzir este fluxo de mídia. Toque em Tentar novamente.</string>
     <string name="world_shared_media_error_video_http_auth">Este fluxo de mídia requer permissão ou o acesso foi negado (HTTP %1$d).</string>

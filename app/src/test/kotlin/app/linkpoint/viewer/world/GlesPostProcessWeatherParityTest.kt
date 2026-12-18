@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.DynamicSH
@@ -17,12 +18,14 @@ import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.PhototoolsCapabilityMode
 import app.linkpoint.viewer.ui.resolvePhototoolsBackendCapability
+import app.linkpoint.viewer.world.gles.GLES_GOD_RAYS_MIN_STRENGTH
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.modulateSunLightForLightning
 import app.linkpoint.viewer.world.gles.resolveEffectiveGlesRenderFilter
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
+import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -450,5 +453,192 @@ class GlesPostProcessWeatherParityTest {
                 0.04,
             )
         }
+    }
+
+    @Test
+    fun glesGodRaysGateAllowsMonoAndDisablesCubemapStereoBackdropIsolationLowStrengthAndBlockedPost() {
+        // Mono pass with sky visible, valid god-ray strength, and optional post enabled.
+        assertTrue(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = true,
+                gpuOverloaded = false,
+            ),
+        )
+
+        // 360-degree cubemap capture and side-by-side stereo passes disable screen-space overlays.
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = false,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.HIGH_END,
+                allowOptionalPostFx = true,
+                gpuOverloaded = false,
+            ),
+        )
+
+        // Sky hidden, studio backdrop override, god-rays toggle off, or avatar/object isolation disable god rays.
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = false,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = true,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = false,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = 42L,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+
+        // Threshold boundary: strength at or below 0.004f (or NaN) disables god rays; just above enables them.
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = GLES_GOD_RAYS_MIN_STRENGTH,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = Float.NaN,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = GLES_GOD_RAYS_MIN_STRENGTH + 0.0001f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+
+        // Optional post-processing gates: Battery Saver, CONSTRAINED tier, governor budget, GPU overload.
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = true,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = false,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = true,
+                studioOverride = false,
+                showGodRays = true,
+                isolatedLocalId = null,
+                godRaysStrength = 0.25f,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                gpuOverloaded = true,
+            ),
+        )
     }
 }

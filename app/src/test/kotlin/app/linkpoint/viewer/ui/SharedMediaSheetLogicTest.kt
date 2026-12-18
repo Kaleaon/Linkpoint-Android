@@ -442,6 +442,32 @@ class SharedMediaSheetLogicTest {
     }
 
     @Test
+    fun touchBlockedNoticeKeepsUnknownDistanceDistinctFromZero() {
+        val known = SharedMediaRecovery.touchBlockedNotice(2.5f)
+        assertEquals(R.string.world_shared_media_error_touch_rlva, known.message.resId)
+        assertEquals(listOf<Any>(2.5f), known.message.formatArgs)
+        assertEquals(SharedMediaStatusKind.POLICY_NOTICE, known.kind)
+        assertFalse(known.isRetryable)
+
+        // A genuinely known zero limit is still shown as zero.
+        val zero = SharedMediaRecovery.touchBlockedNotice(0f)
+        assertEquals(R.string.world_shared_media_error_touch_rlva, zero.message.resId)
+        assertEquals(listOf<Any>(0f), zero.message.formatArgs)
+
+        // Unknown / unusable limits never render as a fabricated 0 m.
+        for (unknown in listOf<Float?>(null, Float.NaN, Float.POSITIVE_INFINITY, -1f)) {
+            val notice = SharedMediaRecovery.touchBlockedNotice(unknown)
+            assertEquals(
+                R.string.world_shared_media_error_touch_rlva_unknown_distance,
+                notice.message.resId,
+            )
+            assertTrue(notice.message.formatArgs.isEmpty())
+            assertEquals(SharedMediaStatusKind.POLICY_NOTICE, notice.kind)
+            assertFalse(notice.isRetryable)
+        }
+    }
+
+    @Test
     fun recoveryStatusKindsExposeExpectedSeverityAndRetrySemantics() {
         val policy = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce)
         assertTrue(policy.isError)
