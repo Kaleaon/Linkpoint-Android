@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 
 /**
@@ -351,6 +353,7 @@ fun ThemedDockedSheetSurface(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     paneTitleText: String? = null,
     showDragHandle: Boolean = true,
+    applyTopSafeAreaPadding: Boolean = false,
     applyNavigationBarsPadding: Boolean = true,
     applyImePadding: Boolean = true,
     dragHandle: (@Composable (SheetDragHandleStyle, Color) -> Unit)? = null,
@@ -405,6 +408,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (applyTopSafeAreaPadding) Modifier.safeAreaChromePadding(WindowInsetsSides.Top) else Modifier)
                 .then(if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier)
                 .then(if (applyImePadding) Modifier.imePadding() else Modifier)
                 .then(contentModifier),
@@ -637,6 +641,7 @@ private fun ThemedBottomSheetImpl(
                 accentColor = accentColor,
                 paneTitleText = paneTitleText,
                 showDragHandle = displayDragHandle,
+                applyTopSafeAreaPadding = adaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
                 applyNavigationBarsPadding = true,
                 applyImePadding = true,
             ) {
@@ -710,6 +715,7 @@ private fun ThemedBottomSheetImpl(
                 onDismissRequest = handleDismissRequest,
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false,
                     dismissOnBackPress = canDismiss || onDismissBlocked != null,
                     dismissOnClickOutside = canDismiss || onDismissBlocked != null,
                 ),
@@ -743,6 +749,7 @@ private fun ThemedBottomSheetImpl(
                 onDismissRequest = handleDismissRequest,
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false,
                     dismissOnBackPress = canDismiss || onDismissBlocked != null,
                     dismissOnClickOutside = canDismiss || onDismissBlocked != null,
                 ),
@@ -753,6 +760,7 @@ private fun ThemedBottomSheetImpl(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .safeAreaChromePadding()
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {

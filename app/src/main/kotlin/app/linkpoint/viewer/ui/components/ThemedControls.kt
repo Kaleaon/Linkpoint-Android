@@ -584,7 +584,7 @@ fun ThemedAlertDialog(
     titleContentColor: Color = Color.Unspecified,
     textContentColor: Color = Color.Unspecified,
     tonalElevation: Dp = Dp.Unspecified,
-    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     scrollableBody: Boolean = true,
     canDismiss: Boolean = true,
