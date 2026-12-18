@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,8 +89,10 @@ class StaticCandidateCacheBenchmarkTest {
         var baselinePreparations = 0
         var baselineTransforms = 0
         var baselineChecksum = 0
+        val baselineSamplesNs = LongArray(iterations)
         val baselineStartNs = System.nanoTime()
-        repeat(iterations) {
+        repeat(iterations) { iter ->
+            val iterStart = System.nanoTime()
             for (i in 0 until objectCount) {
                 val prepared = prepareUncached(i)
                 baselinePreparations++
@@ -103,6 +106,7 @@ class StaticCandidateCacheBenchmarkTest {
             if (StaticInstancingPolicy.transformsDiffer(storedTransforms, scratchTransforms, objectCount * 16)) {
                 baselineChecksum++
             }
+            baselineSamplesNs[iter] = System.nanoTime() - iterStart
         }
         val baselineNs = System.nanoTime() - baselineStartNs
 
@@ -110,8 +114,10 @@ class StaticCandidateCacheBenchmarkTest {
         var optimizedPreparations = 0
         var optimizedTransforms = 0
         var optimizedChecksum = 0
+        val optimizedSamplesNs = LongArray(iterations)
         val optimizedStartNs = System.nanoTime()
         repeat(iterations) { iter ->
+            val iterStart = System.nanoTime()
             val mutatedIdx = iter % objectCount
             val _ = cache.markDirtyForTexture(textures[mutatedIdx * facesPerObject])
             for (i in 0 until objectCount) {
@@ -152,15 +158,21 @@ class StaticCandidateCacheBenchmarkTest {
                     optimizedTransforms++
                 }
             }
+            optimizedSamplesNs[iter] = System.nanoTime() - iterStart
         }
         val optimizedNs = System.nanoTime() - optimizedStartNs
 
-        val baselineMs = baselineNs / 1_000_000.0
-        val optimizedMs = optimizedNs / 1_000_000.0
-        println(
-            "BENCH StaticCandidateCache (1000 objects x 4 faces x $iterations syncs): " +
-                "baseline=${"%.2f".format(baselineMs)}ms (prep=$baselinePreparations, tx=$baselineTransforms) " +
-                "vs optimized=${"%.2f".format(optimizedMs)}ms (prep=$optimizedPreparations, tx=$optimizedTransforms)",
+        BenchmarkReporter.recordNanos(
+            suite = "StaticCandidateCacheBenchmarkTest",
+            metric = "optimized_sync_1000_objs",
+            samplesNanos = optimizedSamplesNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "StaticCandidateCacheBenchmarkTest",
+            metric = "baseline_sync_1000_objs",
+            samplesNanos = baselineSamplesNs,
+            unit = "ms",
         )
 
         assertEquals(baselineChecksum, optimizedChecksum)

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
@@ -207,6 +208,7 @@ import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -222,6 +224,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoPolicyBlockReason
+import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
@@ -234,6 +237,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -272,6 +276,7 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -452,6 +457,7 @@ fun WorldScreen(
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
+    onFirstViewportFrameReady: () -> Unit = {},
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -567,7 +573,10 @@ fun WorldScreen(
             createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
             requiresFirstFrame = { (engine, _) -> engine is WorldRenderer },
             attachFirstFrameListener = { (engine, _), onRendered ->
-                (engine as? WorldRenderer)?.onFirstFrameRendered = onRendered
+                (engine as? WorldRenderer)?.onFirstFrameRendered = {
+                    onRendered()
+                    onFirstViewportFrameReady()
+                }
             },
             onEngineReady = { selection ->
                 engineSelection = selection
@@ -896,6 +905,7 @@ fun WorldScreen(
     var selectedPickPresentation by remember { mutableStateOf(WorldPickPresentation.ACTION_SHEET) }
     var radialProfileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var sharedMediaTarget by remember { mutableStateOf<SharedMediaTarget?>(null) }
+    var visualLensTarget by remember { mutableStateOf<VisualLensSessionTarget?>(null) }
     var quickBuyTarget by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var selectedScriptDebugObjectId by remember { mutableStateOf<UUID?>(null) }
@@ -1027,6 +1037,9 @@ fun WorldScreen(
     var selectedVideoAudioMode by rememberSaveable {
         mutableStateOf(VideoAudioMode.WORLD_AUDIO)
     }
+    var selectedReplayWindowSeconds by rememberSaveable {
+        mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS)
+    }
     LaunchedEffect(deviceTier, batterySaver) {
         val clampedFormat = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
         if (clampedFormat != selectedSnapshotFormat) {
@@ -1043,6 +1056,7 @@ fun WorldScreen(
     }
     val videoRecordingState by renderer.videoRecordingState.collectAsState()
     val studioLightThermalCapActive by renderer.studioLightThermalCapActive.collectAsState()
+    val liveDofFocusDistanceMeters by renderer.liveDofFocusDistanceMeters.collectAsState()
     var lastHandledVideoClipUri by remember { mutableStateOf<String?>(null) }
     var lastObservedVideoState by remember { mutableStateOf(VideoRecordingState.IDLE) }
     LaunchedEffect(
@@ -1102,6 +1116,24 @@ fun WorldScreen(
     var snapshotPreviewIs360 by remember { mutableStateOf(false) }
     var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
     var retakingSnapshotPreview by remember { mutableStateOf(false) }
+    var freezeFrameEnabled by remember { mutableStateOf(false) }
+    fun setFreezeFrameEnabled(enabled: Boolean) {
+        freezeFrameEnabled = enabled
+        renderer.freezeFrameEnabled = enabled
+    }
+    LaunchedEffect(renderer) {
+        renderer.freezeFrameEnabled = freezeFrameEnabled
+    }
+    LaunchedEffect(videoRecordingState.isRecording) {
+        if (videoRecordingState.isRecording && freezeFrameEnabled) {
+            setFreezeFrameEnabled(false)
+        }
+    }
+    LaunchedEffect(activeTeleport) {
+        if (activeTeleport != null && freezeFrameEnabled) {
+            setFreezeFrameEnabled(false)
+        }
+    }
     DisposableEffect(snapshotPreviewBitmap) {
         val current = snapshotPreviewBitmap
         onDispose {
@@ -1332,6 +1364,9 @@ fun WorldScreen(
                     (previous.first != null && regionIdentity.first != null && previous.first != regionIdentity.first)
                 )
             if (regionChanged) {
+                if (freezeFrameEnabled) {
+                    setFreezeFrameEnabled(false)
+                }
                 selectedPick = null
                 radialProfileTarget = null
                 sharedMediaTarget = null
@@ -1365,6 +1400,9 @@ fun WorldScreen(
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
             captureStatus = null
+            if (freezeFrameEnabled) {
+                setFreezeFrameEnabled(false)
+            }
             movementPadRevealed = false
             lastRegionIdentity = null
         }
@@ -1433,6 +1471,7 @@ fun WorldScreen(
     val anyOverlayOpen = selectedPick != null ||
         radialProfileTarget != null ||
         sharedMediaTarget != null ||
+        visualLensTarget != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
@@ -2029,7 +2068,7 @@ fun WorldScreen(
     val worldBackPreviewState = rememberPredictiveBackPreviewState()
     val worldReducedMotion = rememberReducedMotionEnabled()
     // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -2051,6 +2090,8 @@ fun WorldScreen(
                 hudMenuOpen -> hudMenuOpen = false
 
                 camControlsExpanded -> camControlsExpanded = false
+
+                visualLensTarget != null -> visualLensTarget = null
 
                 sharedMediaTarget != null -> sharedMediaTarget = null
 
@@ -2755,6 +2796,66 @@ fun WorldScreen(
         )
     }
 
+    val armReplayBufferAction: () -> Unit = {
+        performHaptic(HapticEffect.CHIP_TAP)
+        val armed = renderer.armReplayBuffer(
+            resolution = selectedVideoResolution,
+            audioMode = selectedVideoAudioMode,
+            windowSeconds = selectedReplayWindowSeconds,
+        )
+        if (!armed) {
+            performHaptic(HapticEffect.REJECT)
+        }
+    }
+    val disarmReplayBufferAction: () -> Unit = {
+        performHaptic(HapticEffect.CHIP_TAP)
+        renderer.disarmReplayBuffer(VideoStopReason.USER_STOPPED)
+    }
+    val saveReplayClipAction: () -> Unit = {
+        performHaptic(HapticEffect.CHIP_TAP)
+        val saved = renderer.saveReplayClip(metadata = currentSnapshotMetadata())
+        if (!saved) {
+            performHaptic(HapticEffect.REJECT)
+        }
+    }
+    val previewCameraRailAction: (CameraRail) -> Unit = { rail ->
+        performHaptic(HapticEffect.CHIP_TAP)
+        val started = renderer.cameraRig.startCameraRail(rail = rail, recordingActive = false)
+        if (!started) {
+            performHaptic(HapticEffect.REJECT)
+        }
+    }
+    val recordCameraRailAction: (CameraRail) -> Unit = { rail ->
+        performHaptic(HapticEffect.CHIP_TAP)
+        val startedRecording = renderer.startVideoRecording(
+            resolution = selectedVideoResolution,
+            metadata = currentSnapshotMetadata(),
+            audioMode = selectedVideoAudioMode,
+        )
+        if (!startedRecording) {
+            performHaptic(HapticEffect.REJECT)
+        } else {
+            val startedRail = renderer.cameraRig.startCameraRail(
+                rail = rail,
+                recordingActive = true,
+                onCompleted = {
+                    renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+                },
+            )
+            if (!startedRail) {
+                renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+                performHaptic(HapticEffect.REJECT)
+            }
+        }
+    }
+    val stopCameraRailAction: () -> Unit = {
+        performHaptic(HapticEffect.CHIP_TAP)
+        renderer.cameraRig.cancelCameraRail()
+        if (videoRecordingState.isRecording) {
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        }
+    }
+
     fun trigger2dSnapshot() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
@@ -3283,6 +3384,7 @@ fun WorldScreen(
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
                     sharedMediaTarget != null ||
+                    visualLensTarget != null ||
                     quickBuyTarget != null ||
                     chatMiniFeedExpanded
 
@@ -3691,6 +3793,7 @@ fun WorldScreen(
                     renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
                     autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                     captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
+                    worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
                     cameraDecoupled = !zenMode && isCameraDecoupled,
                 )
                 LaunchedEffect(activeTopBanner) {
@@ -3755,6 +3858,10 @@ fun WorldScreen(
                         captureStatus = captureStatus,
                         captureInProgress = capturingPhoto || capturing360,
                         onDismissCaptureStatus = { captureStatus = null },
+                        onResumeFreezeFrame = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            setFreezeFrameEnabled(false)
+                        },
                         camMode = camMode,
                         camFocusTarget = camFocusTarget,
                     )
@@ -4150,6 +4257,10 @@ fun WorldScreen(
                                                         activeTool = ActiveWorldTool.EEP_EDITOR
                                                     }
                                                 },
+                                                onOpenVisualLens = {
+                                                    activeTool = ActiveWorldTool.NONE
+                                                    visualLensTarget = VisualLensSessionTarget.ViewportLens
+                                                },
                                                 onHideHud = {
                                                     activeTool = ActiveWorldTool.NONE
                                                     onToggleZen()
@@ -4188,6 +4299,12 @@ fun WorldScreen(
                                                 videoRecordingSupported = renderer.supportsViewportVideoRecording,
                                                 videoRecordingState = videoRecordingState,
                                                 studioLightThermalCapActive = studioLightThermalCapActive,
+                                                liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+                                                freezeFrameEnabled = freezeFrameEnabled,
+                                                onToggleFreezeFrame = { enabled ->
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    setFreezeFrameEnabled(enabled)
+                                                },
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
                                                 selectedVideoAudioMode = selectedVideoAudioMode,
@@ -4199,7 +4316,9 @@ fun WorldScreen(
                                                         metadata = currentSnapshotMetadata(),
                                                         audioMode = selectedVideoAudioMode,
                                                     )
-                                                    if (!started) {
+                                                    if (started) {
+                                                        setFreezeFrameEnabled(false)
+                                                    } else {
                                                         performHaptic(HapticEffect.REJECT)
                                                     }
                                                 },
@@ -4209,12 +4328,24 @@ fun WorldScreen(
                                                 },
                                                 onShareVideoClip = { clip ->
                                                     performHaptic(HapticEffect.CHIP_TAP)
-                                                    ViewportVideoMediaStore.launchVideoShareIntent(
+                                                    val launched = ViewportVideoMediaStore.launchVideoShareIntent(
                                                         context = ctx,
                                                         clip = clip,
                                                         chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
                                                     )
+                                                    if (!launched) {
+                                                        performHaptic(HapticEffect.REJECT)
+                                                        captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+                                                    }
                                                 },
+                                                selectedReplayWindowSeconds = selectedReplayWindowSeconds,
+                                                onSelectReplayWindowSeconds = { selectedReplayWindowSeconds = it },
+                                                onArmReplayBuffer = armReplayBufferAction,
+                                                onDisarmReplayBuffer = disarmReplayBufferAction,
+                                                onSaveReplayClip = saveReplayClipAction,
+                                                onPreviewCameraRail = previewCameraRailAction,
+                                                onRecordCameraRail = recordCameraRailAction,
+                                                onStopCameraRail = stopCameraRailAction,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
@@ -4473,6 +4604,20 @@ fun WorldScreen(
                                         selectedPick = null
                                         sharedMediaTarget = SharedMediaTarget(hit = targetHit, faceIndex = faceIndex)
                                     },
+                                    onScanSign = { targetHit ->
+                                        selectedPick = null
+                                        val targetId = targetHit.fullId ?: targetHit.obj.fullId
+                                        val props = targetId?.let { host.session.objectProperties.value[it] }
+                                            ?: host.session.objectPropertiesFor(targetHit.obj.localId, targetId)
+                                        val label = props?.name?.takeIf { it.isNotBlank() }
+                                            ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                                            ?: "Object #${targetHit.obj.localId}"
+                                        visualLensTarget = VisualLensSessionTarget.PrimSign(
+                                            hit = targetHit,
+                                            displayName = label,
+                                            faceIndex = targetHit.faceIndex.coerceAtLeast(0),
+                                        )
+                                    },
                                     onDismiss = { selectedPick = null },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -4519,6 +4664,14 @@ fun WorldScreen(
                             },
                             onDismiss = { sharedMediaTarget = null },
                             isHud = target.isHud,
+                        )
+                    }
+                    visualLensTarget?.let { lensTarget ->
+                        VisualLensHost(
+                            host = host,
+                            target = lensTarget,
+                            surfaceViewProvider = { surfaceViewRef },
+                            onDismiss = { visualLensTarget = null },
                         )
                     }
                     quickBuyTarget?.let { rawBuyHit ->
@@ -4955,6 +5108,9 @@ fun WorldScreen(
                             onCapture2d = { trigger2dSnapshot() },
                             onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
                             onCapture360 = { trigger360Panorama() },
+                            onOpenVisualLens = {
+                                visualLensTarget = VisualLensSessionTarget.ViewportLens
+                            },
                             onOpenEepEditor = {
                                 if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
                                     activeTool = ActiveWorldTool.EEP_EDITOR
@@ -4992,15 +5148,27 @@ fun WorldScreen(
                             onSelectCaptureMode = { phototoolsCaptureMode = it },
                             videoRecordingSupported = renderer.supportsViewportVideoRecording,
                             videoRecordingState = videoRecordingState,
+                            studioLightThermalCapActive = studioLightThermalCapActive,
+                            liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+                            freezeFrameEnabled = freezeFrameEnabled,
+                            onToggleFreezeFrame = { enabled ->
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                setFreezeFrameEnabled(enabled)
+                            },
                             selectedVideoResolution = selectedVideoResolution,
                             onSelectVideoResolution = { selectedVideoResolution = it },
+                            selectedVideoAudioMode = selectedVideoAudioMode,
+                            onSelectVideoAudioMode = { selectedVideoAudioMode = it },
                             onStartVideoRecording = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 val started = renderer.startVideoRecording(
                                     resolution = selectedVideoResolution,
                                     metadata = currentSnapshotMetadata(),
+                                    audioMode = selectedVideoAudioMode,
                                 )
-                                if (!started) {
+                                if (started) {
+                                    setFreezeFrameEnabled(false)
+                                } else {
                                     performHaptic(HapticEffect.REJECT)
                                 }
                             },
@@ -5010,12 +5178,24 @@ fun WorldScreen(
                             },
                             onShareVideoClip = { clip ->
                                 performHaptic(HapticEffect.CHIP_TAP)
-                                ViewportVideoMediaStore.launchVideoShareIntent(
+                                val launched = ViewportVideoMediaStore.launchVideoShareIntent(
                                     context = ctx,
                                     clip = clip,
                                     chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
                                 )
+                                if (!launched) {
+                                    performHaptic(HapticEffect.REJECT)
+                                    captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+                                }
                             },
+                            selectedReplayWindowSeconds = selectedReplayWindowSeconds,
+                            onSelectReplayWindowSeconds = { selectedReplayWindowSeconds = it },
+                            onArmReplayBuffer = armReplayBufferAction,
+                            onDisarmReplayBuffer = disarmReplayBufferAction,
+                            onSaveReplayClip = saveReplayClipAction,
+                            onPreviewCameraRail = previewCameraRailAction,
+                            onRecordCameraRail = recordCameraRailAction,
+                            onStopCameraRail = stopCameraRailAction,
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
@@ -5036,6 +5216,11 @@ fun WorldScreen(
                 onSelectFormat = { selectedSnapshotFormat = it },
                 onSelectResolution = { selectedSnapshotResolution = it },
                 onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
+                freezeFrameEnabled = freezeFrameEnabled,
+                onFreezeFrameEnabledChange = { enabled ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    setFreezeFrameEnabled(enabled)
+                },
                 onRetake = { retakeSnapshotPreview() },
                 onDismiss = {
                     showSnapshotPreview = false
@@ -5083,6 +5268,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     captureStatus: String?,
     captureInProgress: Boolean,
     onDismissCaptureStatus: () -> Unit,
+    onResumeFreezeFrame: () -> Unit,
     camMode: CameraMode,
     camFocusTarget: CameraFocusTarget?,
 ) {
@@ -5173,6 +5359,12 @@ private fun BoxScope.WorldTopCenterBannerSlot(
                         onDismiss = onDismissCaptureStatus,
                     )
                 }
+            }
+
+            TopCenterBannerKind.WORLD_FROZEN -> {
+                WorldFrozenBanner(
+                    onResume = onResumeFreezeFrame,
+                )
             }
 
             TopCenterBannerKind.CAMERA_RESET -> {
@@ -7701,6 +7893,67 @@ internal fun DecoupledCameraResetPill(
 }
 
 @Composable
+internal fun WorldFrozenBanner(
+    onResume: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        contentColor = cs.onSurface,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_frozen_banner"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AcUnit,
+                contentDescription = null,
+                tint = cs.secondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_frozen_banner_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                maxLines = 1,
+            )
+            val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
+            Surface(
+                onClick = onResume,
+                shape = CircleShape,
+                color = cs.secondary.copy(alpha = 0.20f),
+                contentColor = cs.secondary,
+                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = resumeCd }
+                    .testTag("world_frozen_resume_button"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_frozen_banner_resume),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.secondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun WorldCaptureStatusBanner(
     status: String,
     captureInProgress: Boolean,
@@ -8668,7 +8921,7 @@ private fun WorldWornHudSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.world_hud_panel_title),
         sheetState = hudSheetState,
-        playTransitionSound = false,
+        playTransitionSound = true,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
     ) {

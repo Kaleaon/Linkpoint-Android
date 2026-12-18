@@ -57,7 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.chat.AutoReplaceImportError
+import app.linkpoint.core.chat.AutoReplaceImportFailureReason
 import app.linkpoint.core.chat.AutoReplaceImportResult
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.AutoReplaceLlsdCodec
@@ -153,7 +153,7 @@ internal fun AutoReplaceSettingsScreen(
 
                             is AutoReplaceImportResult.Failure -> {
                                 statusIsError = true
-                                statusBanner = formatAutoReplaceImportError(ctx, parsed.error, parsed.detail)
+                                statusBanner = formatAutoReplaceImportError(ctx, parsed.reason)
                             }
                         }
                     }
@@ -303,7 +303,10 @@ internal fun AutoReplaceSettingsScreen(
                 ) {
                     ThemedButton(
                         onClick = {
-                            importLauncher.launch(arrayOf("text/xml", "application/xml", "*/*"))
+                            val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
+                                statusIsError = true
+                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                            }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         shape = cardShape,
@@ -322,7 +325,10 @@ internal fun AutoReplaceSettingsScreen(
                     }
                     ThemedButton(
                         onClick = {
-                            exportLauncher.launch(DEFAULT_EXPORT_FILENAME)
+                            val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
+                                statusIsError = true
+                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                            }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         shape = cardShape,
@@ -934,17 +940,5 @@ private fun AutoReplaceEntryEditorDialog(
 
 private fun formatAutoReplaceImportError(
     ctx: android.content.Context,
-    error: AutoReplaceImportError,
-    detail: String?,
-): String = when (error) {
-    AutoReplaceImportError.EMPTY_INPUT -> ctx.getString(R.string.settings_auto_replace_import_empty)
-
-    AutoReplaceImportError.MALFORMED_XML -> ctx.getString(
-        R.string.settings_auto_replace_import_malformed,
-        detail ?: "XML error",
-    )
-
-    AutoReplaceImportError.INVALID_SCHEMA -> ctx.getString(R.string.settings_auto_replace_import_invalid_schema)
-
-    AutoReplaceImportError.NO_VALID_LISTS -> ctx.getString(R.string.settings_auto_replace_import_no_lists)
-}
+    reason: AutoReplaceImportFailureReason,
+): String = reason.formatLocalized(ctx)

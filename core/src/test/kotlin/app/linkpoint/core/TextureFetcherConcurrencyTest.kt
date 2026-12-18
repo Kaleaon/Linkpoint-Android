@@ -5,6 +5,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.HttpStatusException
+import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -711,6 +713,92 @@ class TextureFetcherConcurrencyTest {
                 "Expected diskCache hits >= 6, was ${diskCache.statsSnapshot().hits}",
                 diskCache.statsSnapshot().hits >= 6,
             )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun bomSentinelsAreRejectedWithoutHttpCallsOrDiskCacheLookups(): Unit = runBlocking {
+        val diskCache = DiskByteCache(File(tempRoot, "bom_sentinel_guard"), initialMaxBytes = 4L * 1024 * 1024)
+        val diskLookupCount = AtomicInteger(0)
+        // Pre-populate disk cache with sentinel keys to prove the guard returns before touching diskCache.
+        for (sentinel in AvatarTextureSlots.BOM_UUID_TO_SLOT.keys) {
+            diskCache.putImmediate("tex_$sentinel", rev5Bytes)
+        }
+        diskCache.pendingReader = {
+            diskLookupCount.incrementAndGet()
+            null
+        }
+
+        val httpCallCount = AtomicInteger(0)
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    httpCallCount.incrementAndGet()
+                    return HttpResponse(200, rev5Bytes)
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher =
+                TextureFetcher(
+                    http = http,
+                    scope = scope,
+                    capability = { "https://sim.example/GetTexture" },
+                    diskCache = diskCache,
+                )
+
+            assertEquals(11, AvatarTextureSlots.BOM_UUID_TO_SLOT.size)
+            for (sentinel in AvatarTextureSlots.BOM_UUID_TO_SLOT.keys) {
+                assertFalse(
+                    "requestForDistance must reject BoM sentinel $sentinel",
+                    fetcher.requestForDistance(sentinel, targetMaxDimension = 256),
+                )
+                assertFalse(
+                    "request must reject BoM sentinel $sentinel",
+                    fetcher.request(sentinel),
+                )
+                assertFalse(
+                    "requestMip must reject BoM sentinel $sentinel",
+                    fetcher.requestMip(sentinel, targetMaxDimension = 64),
+                )
+                assertNull(
+                    "awaitTexture must return null for BoM sentinel $sentinel",
+                    fetcher.awaitTexture(sentinel),
+                )
+                assertNull("Rejected sentinel must not populate fullCache", fetcher.peek(sentinel))
+                assertNull("Rejected sentinel must not populate mipCache", fetcher.peekMip(sentinel))
+                assertNull("Rejected sentinel must not record requestedTargets", fetcher.requestedTargetDimension(sentinel))
+            }
+
+            assertEquals("Zero HTTP calls must occur for BoM sentinels", 0, httpCallCount.get())
+            assertEquals("Zero disk-cache lookups must occur for BoM sentinels", 0, diskLookupCount.get())
+            val stats = diskCache.statsSnapshot()
+            assertEquals("Zero diskCache hits expected for BoM sentinels", 0L, stats.hits)
+            assertEquals("Zero diskCache misses expected for BoM sentinels", 0L, stats.misses)
+
+            // Non-sentinel texture still works normally.
+            val normalId = UUID.randomUUID()
+            val decoded = fetcher.awaitTexture(normalId)
+            assertNotNull("Non-sentinel texture should still fetch and decode", decoded)
+            assertEquals(61, decoded!!.width)
+            assertEquals(1, httpCallCount.get())
         } finally {
             scope.cancel()
         }
