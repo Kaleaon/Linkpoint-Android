@@ -116,8 +116,10 @@ data class RenderTierPolicy(
      * Returns whether the Filament material identified by [name] is enabled on this tier.
      *
      * On [DeviceTier.CONSTRAINED], optional post-FX (`aurora_sky`, `god_rays`), local reflection
-     * probe GGX prefiltering (`probe_ggx_prefilter`), and dedicated planar mirrors (`prim_mirror`)
-     * are disabled, while `beacon`, `weather_precip`, and core world materials remain enabled.
+     * probe GGX prefiltering (`probe_ggx_prefilter`), dedicated planar mirrors (`prim_mirror`),
+     * lit translucent blending (`prim_lit_blend`), and two-pass blend materials
+     * (`prim_blend_2pass`, `prim_lit_blend_2pass`) are disabled, while `beacon`,
+     * `weather_precip`, and remaining core world materials remain enabled.
      */
     fun isMaterialEnabled(name: String): Boolean = when (name) {
         MATERIAL_AURORA_SKY,
@@ -127,6 +129,12 @@ data class RenderTierPolicy(
         MATERIAL_PROBE_GGX_PREFILTER -> allowLocalProbeCapture
 
         MATERIAL_PRIM_MIRROR -> allowPlanarMirrors
+
+        MATERIAL_PRIM_BLEND_2PASS -> allowTwoPassBlend
+
+        MATERIAL_PRIM_LIT_BLEND -> allowLitBlend
+
+        MATERIAL_PRIM_LIT_BLEND_2PASS -> allowLitBlend && allowTwoPassBlend
 
         else -> true
     }
@@ -174,7 +182,7 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_UNLIT_INSTANCES: Int = 256
         const val CONSTRAINED_MAX_LIT_INSTANCES: Int = 256
         const val CONSTRAINED_MAX_LIT_MASKED_INSTANCES: Int = 128
-        const val CONSTRAINED_MAX_LIT_BLEND_INSTANCES: Int = 128
+        const val CONSTRAINED_MAX_LIT_BLEND_INSTANCES: Int = 0
 
         const val STANDARD_MAX_UNLIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_INSTANCES: Int = 512
@@ -209,6 +217,7 @@ data class RenderTierPolicy(
         const val MATERIAL_PROBE_GGX_PREFILTER: String = "probe_ggx_prefilter"
         const val MATERIAL_PRIM_MIRROR: String = "prim_mirror"
         const val MATERIAL_PRIM_BLEND_2PASS: String = "prim_blend_2pass"
+        const val MATERIAL_PRIM_LIT_BLEND: String = "prim_lit_blend"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS: String = "prim_lit_blend_2pass"
 
         fun isTwoPassBlendMaterial(name: String): Boolean = name == MATERIAL_PRIM_BLEND_2PASS || name == MATERIAL_PRIM_LIT_BLEND_2PASS

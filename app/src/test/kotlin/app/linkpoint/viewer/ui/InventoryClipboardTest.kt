@@ -237,4 +237,110 @@ class InventoryClipboardTest {
         )
         assertFalse(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, null, customId))
     }
+
+    @Test
+    fun captureSelectionSkipsTrashAndCurrentOutfitAndDedupesInOrder() {
+        val state = state()
+        val captured = InventoryClipboardPolicy.captureSelection(
+            state,
+            listOf(linkToNotecard, trashed, notecard, wornLink, notecard, noCopy),
+        )
+        assertEquals(
+            listOf(linkToNotecard.id, notecard.id, noCopy.id),
+            captured.map { it.itemId },
+        )
+        assertTrue(
+            InventoryClipboardPolicy.captureSelection(state, listOf(trashed, wornLink))
+                .isEmpty(),
+        )
+        assertTrue(InventoryClipboardPolicy.captureSelection(state, emptyList()).isEmpty())
+    }
+
+    @Test
+    fun pasteCopyEntriesKeepOnlyOwnerCopyableNonLinks() {
+        val state = state()
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            state,
+            listOf(notecard, noCopy, linkToNotecard),
+        )
+        assertTrue(InventoryClipboardPolicy.canPasteAny(state, customId, clipboard))
+        assertEquals(
+            listOf(notecard.id),
+            InventoryClipboardPolicy.pasteCopyEntries(state, customId, clipboard)
+                .map { it.itemId },
+        )
+        assertFalse(InventoryClipboardPolicy.canPasteAny(state, trashId, clipboard))
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(state, cofId, clipboard).isEmpty(),
+        )
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAny(
+                state,
+                customId,
+                listOf(InventoryClipboardItem.from(noCopy)),
+            ),
+        )
+        assertFalse(InventoryClipboardPolicy.canPasteAny(state, customId, emptyList()))
+    }
+
+    @Test
+    fun pasteLinkPayloadsDedupeItemAndItsLinkAndSkipUnresolvable() {
+        val state = state()
+        val folderLink = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000098"),
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            name = "Folder link",
+            description = "",
+            canOwnerCopy = true,
+            assetId = customId,
+        )
+        val clipboard = listOf(
+            InventoryClipboardItem.from(notecard),
+            InventoryClipboardItem.from(linkToNotecard),
+            folderLink,
+            InventoryClipboardItem.from(noCopy),
+        )
+        assertTrue(InventoryClipboardPolicy.canPasteAsLinkAny(state, customId, clipboard))
+        assertEquals(
+            listOf(notecard.id, noCopy.id),
+            InventoryClipboardPolicy.pasteLinkPayloads(state, customId, clipboard)
+                .map { it.targetId },
+        )
+        assertFalse(InventoryClipboardPolicy.canPasteAsLinkAny(state, libraryId, clipboard))
+        assertTrue(
+            InventoryClipboardPolicy.pasteLinkPayloads(state, trashId, clipboard).isEmpty(),
+        )
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAsLinkAny(state, customId, listOf(folderLink)),
+        )
+    }
+
+    @Test
+    fun pruneDropsOnlyDeletedEntriesAndKeepsSurvivors() {
+        val state = state()
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            state,
+            listOf(notecard, noCopy, linkToNotecard),
+        )
+        assertEquals(
+            listOf(noCopy.id, linkToNotecard.id),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(clipboard, listOf(notecard.id))
+                .map { it.itemId },
+        )
+        assertEquals(
+            clipboard,
+            InventoryClipboardPolicy.pruneOnItemsDeleted(clipboard, emptyList()),
+        )
+        // notecard + noCopy live under nestedId; the link lives in customId.
+        assertEquals(
+            listOf(linkToNotecard.id),
+            InventoryClipboardPolicy.pruneOnFolderDeleted(state, clipboard, nestedId)
+                .map { it.itemId },
+        )
+        assertEquals(
+            clipboard,
+            InventoryClipboardPolicy.pruneOnFolderDeleted(state, clipboard, trashId),
+        )
+    }
 }
