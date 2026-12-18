@@ -1025,7 +1025,11 @@ class SceneStore(
     fun process(rx: Received): List<Long> {
         if (rx.id !in ObjectDecoder.MESSAGE_IDS) return emptyList()
         val now = clockNanos()
-        val need = ArrayList<Long>()
+        var need: LinkedHashSet<Long>? = null
+        fun addNeed(localId: Long) {
+            val set = need ?: LinkedHashSet<Long>().also { need = it }
+            set += localId
+        }
         var structuralChanged = false
         var appearanceChanged = false
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
@@ -1143,7 +1147,7 @@ class SceneStore(
                         updateSpatialSubtree(updatedObj, movedIds)
                         for (q in motionQueues) q.addAll(movedIds)
                     } else {
-                        need.add(c.localId) // motion for an object we never heard of: ask for it
+                        addNeed(c.localId) // motion for an object we never heard of: ask for it
                     }
                 }
 
@@ -1166,13 +1170,20 @@ class SceneStore(
                     }
                 }
 
-                is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
+                is ObjectChange.NeedsFull -> {
+                    for (entry in c.entries) {
+                        val existing = objects[entry.localId]
+                        if (existing == null || existing.crc != entry.crc || existing.updateFlags != entry.updateFlags) {
+                            addNeed(entry.localId)
+                        }
+                    }
+                }
             }
         }
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
         if (structuralChanged) bumpStructuralVersion()
         version++
-        return need
+        return need?.toList() ?: emptyList()
     }
 
     /**

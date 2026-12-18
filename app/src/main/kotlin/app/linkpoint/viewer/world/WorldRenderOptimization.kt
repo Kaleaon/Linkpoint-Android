@@ -1068,8 +1068,10 @@ object WorldRenderOptimization {
 
     /**
      * Resolve whether Filament's main View post-processing stage should be enabled for the active
-     * pass and view configuration (bloom, color grading, depth of field, TAA/SSR, or view-level
-     * features such as dynamic resolution, FXAA, or temporal dithering that require post-processing).
+     * pass and view configuration (bloom, color grading, depth of field, TAA/SSR, view-level
+     * features such as dynamic resolution, FXAA, or temporal dithering, or linear world shader
+     * output that requires Filament's post-processing `ColorGrading` stage for linear-to-sRGB
+     * encoding even when all optional passes are off).
      */
     fun resolveMainViewPostProcessingEnabled(
         bloomEnabled: Boolean,
@@ -1077,11 +1079,13 @@ object WorldRenderOptimization {
         dofEnabled: Boolean,
         taaOrSsrRequired: Boolean,
         filamentViewRequiresPostProcessing: Boolean,
+        linearOutputRequiresSrgbEncode: Boolean = true,
     ): Boolean = bloomEnabled ||
         colorGradingActive ||
         dofEnabled ||
         taaOrSsrRequired ||
-        filamentViewRequiresPostProcessing
+        filamentViewRequiresPostProcessing ||
+        linearOutputRequiresSrgbEncode
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
