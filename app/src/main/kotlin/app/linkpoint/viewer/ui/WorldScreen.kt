@@ -531,9 +531,6 @@ fun WorldScreen(
             }
         }
 
-        val initialOptionalNames = RenderTierPolicy.forTier(host.deviceTier)
-            .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
-
         val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             isActive = isActiveFlow,
@@ -547,7 +544,10 @@ fun WorldScreen(
             },
             completeAttempt = { host.completeRenderAttempt() },
             shouldPreloadCore = { needsCorePreload },
-            optionalNames = initialOptionalNames,
+            resolveOptionalNames = {
+                RenderTierPolicy.forTier(host.deviceTier)
+                    .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+            },
             prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
