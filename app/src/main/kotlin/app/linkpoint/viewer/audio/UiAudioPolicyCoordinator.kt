@@ -112,12 +112,20 @@ class UiAudioPolicyCoordinator internal constructor(
     }
 
     /**
+     * Immediately abandons any held UI chime transient focus and invalidates outstanding leases
+     * without invalidating cached OS audio policy state (for foreground call/ringtone preemption).
+     */
+    fun abandonFocus() {
+        audioFocusCoordinator.abandonUiChimeFocus()
+    }
+
+    /**
      * Immediately abandons any held UI chime transient focus when the app leaves the foreground,
      * invalidates cached OS audio policy state, and invalidates outstanding leases so late
      * `finally` releases do not double-abandon.
      */
     fun abandonFocusOnBackground() {
-        audioFocusCoordinator.abandonUiChimeFocus()
+        abandonFocus()
         policyGate.invalidateCachedState()
     }
 

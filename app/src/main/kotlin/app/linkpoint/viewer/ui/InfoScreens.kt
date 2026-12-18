@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -62,8 +63,10 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -80,6 +83,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
@@ -87,6 +91,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -96,9 +101,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -108,6 +115,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -2502,6 +2510,11 @@ private fun InventoryContextualActionSheetHost(
 
         // Long-press / More contextual ModalBottomSheet for folders & items
         activeSheetTarget?.let { target ->
+            val clipboard = LocalClipboard.current
+            val ctx = LocalContext.current
+            val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
+            val unresolvedLandmarkMsg = stringResource(R.string.world_places_landmark_unresolved)
+            val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
             InventoryActionBottomSheet(
                 target = target,
                 inv = inv,
@@ -2510,6 +2523,61 @@ private fun InventoryContextualActionSheetHost(
                 onPrimaryLandmarkTeleport = { item ->
                     activeSheetTarget = null
                     confirmLandmarkTeleport = item
+                },
+                onAboutLandmark = { item ->
+                    activeSheetTarget = null
+                    confirmLandmarkTeleport = item
+                },
+                onShowLandmarkOnMap = { item ->
+                    activeSheetTarget = null
+                    uiScope.launch {
+                        val resolvedDest = PlacesUiLogic.resolveLandmarkDestination(
+                            item = item,
+                            inv = inv,
+                            resolvedLandmarks = host.session.resolvedLandmarks.value,
+                            mapBlocks = host.session.mapBlocks.value,
+                            currentRegion = host.session.region.value,
+                            fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+                        )
+                        if (resolvedDest != null) {
+                            host.openLocationOnMap(resolvedDest.destination)
+                        } else {
+                            outfitNotice = unresolvedLandmarkMsg
+                        }
+                    }
+                },
+                onCopyLandmarkSlurl = { item ->
+                    activeSheetTarget = null
+                    uiScope.launch {
+                        val resolvedDest = PlacesUiLogic.resolveLandmarkDestination(
+                            item = item,
+                            inv = inv,
+                            resolvedLandmarks = host.session.resolvedLandmarks.value,
+                            mapBlocks = host.session.mapBlocks.value,
+                            currentRegion = host.session.region.value,
+                            fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+                        )
+                        if (resolvedDest != null) {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText("SLurl", resolvedDest.slurl).toClipEntry(),
+                            )
+                            outfitNotice = slurlCopiedMsg
+                        } else {
+                            outfitNotice = unresolvedLandmarkMsg
+                        }
+                    }
+                },
+                onToggleLandmarkFavorite = { item, currentlyPinned ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else if (currentlyPinned) {
+                        host.session.unpinLandmarkFromFavorites(item.id)
+                        outfitNotice = ctx.getString(R.string.inventory_landmark_unpinned_notice, item.name)
+                    } else {
+                        host.session.pinLandmarkToFavorites(item.id)
+                        outfitNotice = ctx.getString(R.string.inventory_landmark_pinned_notice, item.name)
+                    }
                 },
                 onPrimaryReadNotecard = { item ->
                     activeSheetTarget = null
@@ -3230,54 +3298,15 @@ private fun InventoryPreviewAndEditorModalsHost(
     items: List<InventoryItem>,
 ) {
     with(uiState) {
-        // Landmark Teleport Confirmation Dialog
+        // About Landmark Inspector Bottom Sheet
         confirmLandmarkTeleport?.let { landmark ->
-            val assetId = landmark.assetId
-            ThemedDialog(
-                title = stringResource(R.string.social_info_teleport_to_landmark),
-                onDismissRequest = { confirmLandmarkTeleport = null },
-                modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        onClick = {
-                            confirmLandmarkTeleport = null
-                            if (assetId != null) {
-                                host.session.teleportToLandmark(assetId, landmark.name)
-                            }
-                        },
-                        enabled = assetId != null,
-                    ) { Text(stringResource(R.string.social_info_teleport)) }
-                },
-                dismissButton = {
-                    ThemedButton(onClick = { confirmLandmarkTeleport = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
-                },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = landmark.name,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    if (landmark.description.isNotBlank()) {
-                        Text(
-                            text = landmark.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (assetId == null) {
-                        Text(
-                            text = stringResource(R.string.social_info_landmark_no_destination_asset),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.social_info_landmark_confirm_teleport),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
+            InventoryLandmarkInspectorSheet(
+                landmark = landmark,
+                inv = inv,
+                host = host,
+                onDismiss = { confirmLandmarkTeleport = null },
+                onNotice = { message -> outfitNotice = message },
+            )
         }
 
         // Notecard UTF-8 Reader Bottom Sheet (with embedded items copy, direct open, & SLurl extraction)
@@ -4637,6 +4666,487 @@ private fun InventoryActionSheetLinkItems(
     }
 }
 
+@Composable
+private fun InventoryActionFolderCreateRows(
+    folderId: UUID,
+    onNewNotecard: (UUID) -> Unit,
+    onNewScript: (UUID) -> Unit,
+    onNewClothes: (UUID) -> Unit,
+    onNewBodyParts: (UUID) -> Unit,
+) {
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
+        leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button) { onNewNotecard(folderId) }
+            .testTag("inventory_sheet_new_notecard"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
+        leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button) { onNewScript(folderId) }
+            .testTag("inventory_sheet_new_script"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
+        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button) { onNewClothes(folderId) }
+            .testTag("inventory_sheet_new_clothes"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
+        leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button) { onNewBodyParts(folderId) }
+            .testTag("inventory_sheet_new_body_parts"),
+    )
+}
+
+@Composable
+private fun InventoryActionLandmarkRows(
+    item: InventoryItem,
+    inv: InventoryState,
+    favoriteLandmarks: List<InventoryItem>,
+    canUseItemActions: Boolean,
+    onTeleport: () -> Unit,
+    onAbout: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onCopySlurl: () -> Unit,
+    onToggleFavorite: (currentlyPinned: Boolean) -> Unit,
+) {
+    val isPinned = remember(item, favoriteLandmarks, inv) {
+        PlacesUiLogic.isLandmarkPinned(item, favoriteLandmarks, inv)
+    }
+    val canToggleFavorite = remember(item, inv) {
+        PlacesUiLogic.canToggleLandmarkFavorite(item, inv)
+    }
+    if (canUseItemActions) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
+            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button, onClick = onTeleport)
+                .testTag("inventory_sheet_landmark_teleport"),
+        )
+    }
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_landmark_about_title)) },
+        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button, onClick = onAbout)
+            .testTag("inventory_sheet_landmark_about"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.world_places_action_show_on_map)) },
+        leadingContent = { Icon(Icons.Filled.Map, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button, onClick = onShowOnMap)
+            .testTag("inventory_sheet_landmark_show_on_map"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
+        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(role = Role.Button, onClick = onCopySlurl)
+            .testTag("inventory_sheet_landmark_copy_slurl"),
+    )
+    if (canUseItemActions && canToggleFavorite) {
+        SafeListItem(
+            headlineContent = {
+                Text(
+                    stringResource(
+                        if (isPinned) {
+                            R.string.inventory_landmark_unpin_from_favorites
+                        } else {
+                            R.string.world_map_bookmark_pin_to_favorites
+                        },
+                    ),
+                )
+            },
+            leadingContent = {
+                Icon(
+                    imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = null,
+                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button) { onToggleFavorite(isPinned) }
+                .testTag("inventory_sheet_landmark_favorite"),
+        )
+    }
+}
+
+@Composable
+private fun LandmarkSummaryRow(
+    label: String,
+    value: String,
+    valueTestTag: String,
+    tabularNumbers: Boolean = false,
+    secondaryValueStyle: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = when {
+                secondaryValueStyle -> MaterialTheme.typography.bodySmall
+                tabularNumbers -> MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                else -> MaterialTheme.typography.bodyMedium
+            },
+            color = if (secondaryValueStyle) cs.onSurfaceVariant else cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier
+                .weight(1f)
+                .testTag(valueTestTag),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun InventoryLandmarkInspectorSheet(
+    landmark: InventoryItem,
+    inv: InventoryState,
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    onNotice: (String) -> Unit = {},
+    fetchLandmarkAssetOverride: (suspend (UUID) -> app.linkpoint.core.tools.LandmarkAssetData?)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val clipboard = LocalClipboard.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
+    val mapBlocks by host.session.mapBlocks.collectAsState()
+    val currentRegion by host.session.region.collectAsState()
+
+    val resolvedItem = remember(inv, landmark) { inv.resolveItem(landmark) }
+    val assetId = resolvedItem.assetId ?: landmark.assetId
+    val canToggleFavorite = remember(landmark, inv) {
+        PlacesUiLogic.canToggleLandmarkFavorite(landmark, inv)
+    }
+    val isPinned = remember(landmark, favoriteLandmarks, inv) {
+        PlacesUiLogic.isLandmarkPinned(landmark, favoriteLandmarks, inv)
+    }
+    val cachedNow = remember(landmark, inv, resolvedLandmarks) {
+        PlacesUiLogic.resolveCachedLandmarkDestination(landmark, inv, resolvedLandmarks)
+    }
+
+    var resolvedDestination by remember(landmark.id, assetId) { mutableStateOf(cachedNow) }
+    var isResolving by remember(landmark.id, assetId) { mutableStateOf(cachedNow == null) }
+    var copiedSlurl by remember(landmark.id, assetId) { mutableStateOf(false) }
+
+    val effectiveResolved = resolvedDestination ?: cachedNow
+    val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
+    val unknownPlaceholder = "—"
+
+    LaunchedEffect(landmark.id, assetId) {
+        if (cachedNow != null) {
+            resolvedDestination = cachedNow
+            isResolving = false
+            return@LaunchedEffect
+        }
+        isResolving = true
+        try {
+            resolvedDestination = PlacesUiLogic.resolveLandmarkDestination(
+                item = landmark,
+                inv = inv,
+                resolvedLandmarks = resolvedLandmarks,
+                mapBlocks = mapBlocks,
+                currentRegion = currentRegion,
+                fetchLandmarkAsset = fetchLandmarkAssetOverride ?: host.session::fetchLandmarkAsset,
+            )
+        } finally {
+            isResolving = false
+        }
+    }
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.inventory_landmark_about_title),
+        scrollableBody = true,
+        modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 1. Landmark Title & Description
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Place,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(20.dp),
+                    )
+                    Text(
+                        text = landmark.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (landmark.description.isNotBlank()) {
+                    Text(
+                        text = landmark.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 30.dp),
+                    )
+                }
+            }
+
+            // 2. Destination Summary Card
+            Surface(
+                shape = look.cardShape,
+                color = cs.surfaceContainer,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (isResolving) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("inventory_landmark_inspector_loading"),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = stringResource(R.string.world_map_landmarks_resolving),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    }
+                    LandmarkSummaryRow(
+                        label = stringResource(R.string.world_area_search_range_region),
+                        value = effectiveResolved?.destination?.region ?: unknownPlaceholder,
+                        valueTestTag = "inventory_landmark_inspector_region",
+                    )
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    LandmarkSummaryRow(
+                        label = stringResource(R.string.inventory_landmark_coordinates_label),
+                        value = effectiveResolved?.destination?.let { "${it.x}, ${it.y}, ${it.z}" }
+                            ?: unknownPlaceholder,
+                        valueTestTag = "inventory_landmark_inspector_coordinates",
+                        tabularNumbers = true,
+                    )
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    LandmarkSummaryRow(
+                        label = stringResource(R.string.qr_summary_slurl),
+                        value = effectiveResolved?.slurl ?: unknownPlaceholder,
+                        valueTestTag = "inventory_landmark_inspector_slurl",
+                        secondaryValueStyle = true,
+                    )
+                }
+            }
+
+            if (assetId == null) {
+                Text(
+                    text = stringResource(R.string.social_info_landmark_no_destination_asset),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("inventory_landmark_inspector_no_asset"),
+                )
+            } else if (!isResolving && effectiveResolved == null) {
+                Text(
+                    text = stringResource(R.string.world_places_landmark_unresolved),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("inventory_landmark_inspector_unresolved"),
+                )
+            }
+
+            // 3. Primary Full-width Teleport Button
+            ThemedButton(
+                onClick = {
+                    onDismiss()
+                    if (assetId != null) {
+                        host.session.teleportToLandmark(assetId, landmark.name)
+                    }
+                },
+                enabled = assetId != null,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_landmark_inspector_teleport"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.NearMe,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.social_info_teleport))
+            }
+
+            // 4. Secondary Outlined Action Buttons
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        val dest = effectiveResolved?.destination ?: return@ThemedButton
+                        onDismiss()
+                        host.openLocationOnMap(dest)
+                    },
+                    enabled = effectiveResolved != null,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_landmark_inspector_show_on_map"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Map,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(stringResource(R.string.world_places_action_show_on_map))
+                    }
+                }
+
+                ThemedButton(
+                    onClick = {
+                        val slurl = effectiveResolved?.slurl ?: return@ThemedButton
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                            )
+                        }
+                        copiedSlurl = true
+                        onNotice(slurlCopiedMsg)
+                    },
+                    enabled = effectiveResolved != null,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_landmark_inspector_copy_slurl"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            stringResource(
+                                if (copiedSlurl) {
+                                    R.string.inventory_landmark_slurl_copied_label
+                                } else {
+                                    R.string.world_places_action_copy_slurl
+                                },
+                            ),
+                        )
+                    }
+                }
+
+                if (canToggleFavorite) {
+                    ThemedButton(
+                        onClick = {
+                            if (isPinned) {
+                                host.session.unpinLandmarkFromFavorites(landmark.id)
+                                onNotice(ctx.getString(R.string.inventory_landmark_unpinned_notice, landmark.name))
+                            } else {
+                                host.session.pinLandmarkToFavorites(landmark.id)
+                                onNotice(ctx.getString(R.string.inventory_landmark_pinned_notice, landmark.name))
+                            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        checked = isPinned,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_landmark_inspector_favorite"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = null,
+                                tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                stringResource(
+                                    if (isPinned) {
+                                        R.string.inventory_landmark_unpin_from_favorites
+                                    } else {
+                                        R.string.world_map_bookmark_pin_to_favorites
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryActionBottomSheet(
@@ -4645,6 +5155,10 @@ internal fun InventoryActionBottomSheet(
     host: ViewerHost,
     onDismiss: () -> Unit,
     onPrimaryLandmarkTeleport: (InventoryItem) -> Unit,
+    onAboutLandmark: (InventoryItem) -> Unit = {},
+    onShowLandmarkOnMap: (InventoryItem) -> Unit = {},
+    onCopyLandmarkSlurl: (InventoryItem) -> Unit = {},
+    onToggleLandmarkFavorite: (InventoryItem, Boolean) -> Unit = { _, _ -> },
     onPrimaryReadNotecard: (InventoryItem) -> Unit,
     onPreviewTexture: (InventoryItem) -> Unit,
     onPreviewMedia: (InventoryItem) -> Unit = {},
@@ -4693,6 +5207,7 @@ internal fun InventoryActionBottomSheet(
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val activeGestures by host.session.activeGestures.collectAsState()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val unpackProgress by host.unpackProgress.collectAsState()
@@ -4919,37 +5434,12 @@ internal fun InventoryActionBottomSheet(
                         )
                     }
                     if (caps.canCreateSubfolder) {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
-                            leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
-                                .testTag("inventory_sheet_new_notecard"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
-                            leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { onNewScript(target.folder.id) }
-                                .testTag("inventory_sheet_new_script"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { onNewClothes(target.folder.id) }
-                                .testTag("inventory_sheet_new_clothes"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
-                            leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { onNewBodyParts(target.folder.id) }
-                                .testTag("inventory_sheet_new_body_parts"),
+                        InventoryActionFolderCreateRows(
+                            folderId = target.folder.id,
+                            onNewNotecard = onNewNotecard,
+                            onNewScript = onNewScript,
+                            onNewClothes = onNewClothes,
+                            onNewBodyParts = onNewBodyParts,
                         )
                     }
                 }
@@ -4972,15 +5462,17 @@ internal fun InventoryActionBottomSheet(
                         }
 
                         InventoryActionLogic.ASSET_LANDMARK -> {
-                            if (caps.canUseItemActions) {
-                                SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
-                                    leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
-                                )
-                            }
+                            InventoryActionLandmarkRows(
+                                item = resolved,
+                                inv = inv,
+                                favoriteLandmarks = favoriteLandmarks,
+                                canUseItemActions = caps.canUseItemActions,
+                                onTeleport = { onPrimaryLandmarkTeleport(resolved) },
+                                onAbout = { onAboutLandmark(resolved) },
+                                onShowOnMap = { onShowLandmarkOnMap(resolved) },
+                                onCopySlurl = { onCopyLandmarkSlurl(resolved) },
+                                onToggleFavorite = { pinned -> onToggleLandmarkFavorite(resolved, pinned) },
+                            )
                         }
 
                         InventoryActionLogic.ASSET_NOTECARD -> {

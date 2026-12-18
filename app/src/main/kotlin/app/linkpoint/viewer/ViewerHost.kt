@@ -32,6 +32,7 @@ import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
@@ -1026,8 +1027,17 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
-                bytesUsedProvider = { webViewStorageRef?.cachedSharedStorageBytes() ?: 0L },
-                perGridBytesProvider = { webViewStorageRef?.cachedPerGridStorageBytes() ?: emptyMap() },
+                snapshotProvider = {
+                    val snapshot = webViewStorageRef?.cachedStorageSnapshot()
+                    if (snapshot == null) {
+                        ExternalStorageSnapshot()
+                    } else {
+                        ExternalStorageSnapshot(
+                            sharedBytes = snapshot.sharedBytes,
+                            perGridBytes = snapshot.perGridBytes,
+                        )
+                    }
+                },
                 reclaimer = { bytesToFree ->
                     webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
                 },
@@ -1509,6 +1519,10 @@ class ViewerHost(
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
+        policyGate = systemAudioPolicyGate,
+        audioFocusCoordinator = audioFocusCoordinator,
+        isAppInForeground = { appInForeground.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -2644,6 +2658,7 @@ class ViewerHost(
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
+            soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
             inventorySoundPreview.stop()
             scheduleBackgroundWorldTeardown()
@@ -3522,6 +3537,7 @@ class ViewerHost(
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             systemAudioPolicyGate.stopObserving()
+            soundController.release()
             uiSounds.release()
             notificationTonePreview.release()
             inventorySoundPreview.release()
@@ -4656,22 +4672,35 @@ class ViewerHost(
                     activeCallLabel = callLabel,
                 )
             }
+            val telecomIncomingFlow = kotlinx.coroutines.flow.combine(
+                session.voice.incomingCall,
+                session.doNotDisturb,
+                notifyIncomingVoiceCalls,
+                silencedIncomingCallId,
+            ) { incoming, dnd, notifyCalls, silencedId ->
+                resolveTelecomIncomingCall(
+                    incoming = incoming,
+                    doNotDisturb = dnd,
+                    notifyIncomingVoiceCalls = notifyCalls,
+                    silencedCallId = silencedId,
+                )
+            }
             kotlinx.coroutines.flow.combine(
                 voiceCoreFlow,
                 session.region,
-                session.voice.incomingCall,
-            ) { core, region, incoming ->
-                Triple(core, region?.name, incoming)
-            }.collect { (core, regionName, incoming) ->
+                telecomIncomingFlow,
+            ) { core, region, telecomIncoming ->
+                Triple(core, region?.name, telecomIncoming)
+            }.collect { (core, regionName, telecomIncoming) ->
                 voiceTelecomCoordinator.syncVoiceSession(
                     voiceState = core.voiceState,
                     voiceContinuityActive = core.voiceContinuityActive,
                     isSpatialChannel = core.isSpatialChannel,
                     activeCallLabel = core.activeCallLabel,
                     regionName = regionName,
-                    incomingCall = incoming,
+                    incomingCall = telecomIncoming,
                 )
-                if (incoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
+                if (telecomIncoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
                         VoiceCallNotifications.syncWithTelecomState(
                             context = app,
@@ -4722,6 +4751,8 @@ class ViewerHost(
                     "Voice=${snap.voiceState.name} Continuity=${snap.voiceContinuityActive} Muted=${snap.microphoneMuted} Speaker=${snap.voiceSpeakerOn} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
                 )
                 if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
+                    soundController.cancelStereoPanTest()
+                    uiSounds.stop()
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
@@ -4810,6 +4841,8 @@ class ViewerHost(
                         IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
                             VoiceCallNotifications.dismissIncomingCall(app)
                             if (incoming != null) {
+                                soundController.cancelStereoPanTest()
+                                uiSounds.stop()
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
                                 incomingCallRingtone.start(incoming.callId)
@@ -12196,6 +12229,24 @@ internal fun resolveIncomingCallAlertMode(
     } else {
         IncomingCallAlertMode.BACKGROUND_NOTIFICATION
     }
+}
+
+/**
+ * Filters [incoming] before syncing with [VoiceTelecomCoordinator]: returns `null` when
+ * Do Not Disturb is active, Incoming Voice Calls alerts are disabled, or [silencedCallId]
+ * matches [incoming.callId], so Android Telecom does not ring or cancels an unanswered invite.
+ */
+internal fun resolveTelecomIncomingCall(
+    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    doNotDisturb: Boolean,
+    notifyIncomingVoiceCalls: Boolean,
+    silencedCallId: String?,
+): app.linkpoint.core.voice.IncomingVoiceCall? {
+    if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
+        return null
+    }
+    if (silencedCallId != null && silencedCallId == incoming?.callId) return null
+    return incoming
 }
 
 internal fun upsertSavedLookPreset(
