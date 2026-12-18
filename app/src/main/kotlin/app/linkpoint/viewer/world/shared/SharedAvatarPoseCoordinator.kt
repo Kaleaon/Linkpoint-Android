@@ -569,7 +569,7 @@ class SharedAvatarPoseCoordinator(
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
             val poser = if (isSelf) selfPoserOverrides else emptyMap()
             val poserPos = if (isSelf) selfPoserPositionOverrides else emptyMap()
-            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val hoverZ = VisualParams.effectiveHoverHeightZ(appState?.hoverHeight?.z ?: 0f, morph.shapeHoverZ)
             val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
             val useWorkspaceAnim = allowCustomAnims && animFetcher != null &&
@@ -701,7 +701,10 @@ class SharedAvatarPoseCoordinator(
                 }
             }
 
-            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val hoverZ = VisualParams.effectiveHoverHeightZ(
+                appState?.hoverHeight?.z ?: 0f,
+                existing.shapeMorph.shapeHoverZ,
+            )
             val hoverChanged = abs(hoverZ - existing.cachedHoverZ) > 1e-4f
             if (hoverChanged) {
                 existing.cachedHoverZ = hoverZ
@@ -829,7 +832,7 @@ class SharedAvatarPoseCoordinator(
      */
     fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float {
         val scaleZ = avatar?.scale?.z ?: AvatarRig.REST_HEIGHT
-        val hoverZ = avatar?.let { scene.avatarAppearance(it.fullId)?.hoverHeight?.z } ?: 0f
+        val hoverZ = VisualParams.effectiveHoverHeightZ(avatar?.let { scene.avatarAppearance(it.fullId) })
         val motion = avatar?.let { states[it.localId]?.motion }
             ?: if (isSeated) AvatarMotionPose.SIT else AvatarMotionPose.STAND
         return AvatarRig.eyeOffsetZ(avatarScaleZ = scaleZ, hoverZ = hoverZ, motion = motion)

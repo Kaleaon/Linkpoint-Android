@@ -331,6 +331,10 @@ class GlesWorldRenderer(
     private val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
+    private val _liveDofFocusDistanceMeters = MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters)
+    override val liveDofFocusDistanceMeters: StateFlow<Float> =
+        _liveDofFocusDistanceMeters.asStateFlow()
+    private var appliedDofFocusDistanceMeters: Float = Float.NaN
 
     // ---- Camera & settings contract ----
     override val cameraRig = CameraRig()
@@ -3475,6 +3479,7 @@ class GlesWorldRenderer(
                 studioOverride = studioOverride,
                 directToneMap = true,
                 categoryBeacons = frameCategoryBeacons,
+                allowScreenSpaceOverlays = false,
             )
         } else if (stereoPreviewEnabled && viewportWidth >= 2) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -3508,6 +3513,7 @@ class GlesWorldRenderer(
                 studioOverride = studioOverride,
                 directToneMap = true,
                 categoryBeacons = frameCategoryBeacons,
+                allowScreenSpaceOverlays = false,
             )
             renderWorldViewport(
                 halfW,
@@ -3527,6 +3533,7 @@ class GlesWorldRenderer(
                 studioOverride = studioOverride,
                 directToneMap = true,
                 categoryBeacons = frameCategoryBeacons,
+                allowScreenSpaceOverlays = false,
             )
         } else {
             if (lastStereoEyes != null) {
@@ -3632,8 +3639,26 @@ class GlesWorldRenderer(
                 studioOverride = studioOverride,
                 directToneMap = !usePostComposite,
                 categoryBeacons = frameCategoryBeacons,
+                allowScreenSpaceOverlays = true,
             )
             if (usePostComposite) {
+                val liveDofTargetDistance = if (wantDofDepth) {
+                    val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
+                        pose = lastCameraPose,
+                        fallbackMeters = grade.dofFocusDistanceMeters,
+                    )
+                    val resolvedDistance = CinematicLook.resolveLiveDofFocusDistanceMeters(
+                        grade = grade,
+                        cameraTargetDistanceMeters = cameraTargetDistance,
+                    )
+                    if (CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, resolvedDistance)) {
+                        appliedDofFocusDistanceMeters = resolvedDistance
+                        _liveDofFocusDistanceMeters.value = resolvedDistance
+                    }
+                    appliedDofFocusDistanceMeters
+                } else {
+                    null
+                }
                 post.finishAndComposite(
                     program = lib[GlesShaderProgramId.POST_BLOOM],
                     viewportWidth = viewportWidth,
@@ -3642,6 +3667,7 @@ class GlesWorldRenderer(
                     grade = grade,
                     cameraNear = CAMERA_NEAR,
                     cameraFar = CAMERA_FAR,
+                    cameraTargetDistanceMeters = liveDofTargetDistance,
                 )
             } else if (usingOffscreen) {
                 post.finishAndBlitToDefault(
@@ -3695,6 +3721,7 @@ class GlesWorldRenderer(
         studioOverride: Boolean,
         directToneMap: Boolean,
         categoryBeacons: List<CategoryBeacon>,
+        allowScreenSpaceOverlays: Boolean = true,
     ) {
         GLES20.glViewport(vx, vy, vw, vh)
         viewCamPos[0] = pose.eye.x
@@ -3914,15 +3941,18 @@ class GlesWorldRenderer(
         }
 
         // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
-        if (effectiveFilter.showSky && !studioOverride && effectiveFilter.showGodRays &&
-            effectiveFilter.isolatedLocalId == null &&
-            isGlesOptionalPostAllowed(
+        if (shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = allowScreenSpaceOverlays,
+                showSky = effectiveFilter.showSky,
+                studioOverride = studioOverride,
+                showGodRays = effectiveFilter.showGodRays,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                godRaysStrength = aurora.godRaysStrength,
                 batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-            ) &&
-            aurora.godRaysStrength > 0.004f
+            )
         ) {
             post?.drawGodRays(
                 lib[GlesShaderProgramId.GOD_RAYS],
@@ -5792,6 +5822,38 @@ internal fun isGlesOptionalPostAllowed(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
 ): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED && allowOptionalPostFx && !gpuOverloaded
+
+internal const val GLES_GOD_RAYS_MIN_STRENGTH: Float = 0.004f
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES screen-space crepuscular god rays may execute
+ * for the active viewport pass. Screen-space overlays must be disabled in 360-degree cubemap
+ * capture and side-by-side stereo preview passes so mono-projected sun coordinates do not
+ * create phantom bursts or binocular mismatch.
+ */
+internal fun shouldDrawGlesGodRays(
+    allowScreenSpaceOverlays: Boolean,
+    showSky: Boolean,
+    studioOverride: Boolean,
+    showGodRays: Boolean,
+    isolatedLocalId: Long?,
+    godRaysStrength: Float,
+    batterySaverEnabled: Boolean,
+    deviceTier: DeviceTier,
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+): Boolean = allowScreenSpaceOverlays &&
+    showSky &&
+    !studioOverride &&
+    showGodRays &&
+    isolatedLocalId == null &&
+    isGlesOptionalPostAllowed(
+        batterySaverEnabled = batterySaverEnabled,
+        deviceTier = deviceTier,
+        allowOptionalPostFx = allowOptionalPostFx,
+        gpuOverloaded = gpuOverloaded,
+    ) &&
+    godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH
 
 /**
  * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy], Battery Saver,
