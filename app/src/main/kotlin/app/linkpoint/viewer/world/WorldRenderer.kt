@@ -10182,11 +10182,12 @@ class WorldRenderer(
      * (`prim.mat:54`), pushing glowing faces over 1.0. Runs on the ~1/s
      * environment cadence, not per frame: the options only move when the
      * glow flag flips, so the apply is gated on the last applied options.
-     * Post-processing is on iff glow is on (bloom only runs inside the
-     * post chain — the viewer's `sRenderGlow` gate, `pipeline.cpp:7370`),
-     * and the tone mapping is LINEAR when it is on, because the trunk's
-     * materials already output display-ready colour and the post chain
-     * must not tone-map twice. Off restores the post-processing-off view.
+     * World materials bind `uOutputLinear = 1f` and emit linear HDR radiance,
+     * so the main 3D view keeps post-processing enabled under all tone mapper
+     * and quality combinations — Filament's `ColorGrading` stage always
+     * performs linear-to-sRGB encoding (even under `ToneMapperCurve.LINEAR`
+     * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
+     * temporal dithering disabled).
      */
     private fun syncStudioBackdrop(mode: StudioBackdropMode) {
         if (appliedStudioBackdrop == mode) return
@@ -10499,6 +10500,7 @@ class WorldRenderer(
             dofEnabled = dofEnabled,
             taaOrSsrRequired = qualityRequiresPost,
             filamentViewRequiresPostProcessing = filamentViewRequiresPost,
+            linearOutputRequiresSrgbEncode = true,
         )
         if (appliedPostProcessingEnabled != targetPostProcessingEnabled) {
             view.isPostProcessingEnabled = targetPostProcessingEnabled
