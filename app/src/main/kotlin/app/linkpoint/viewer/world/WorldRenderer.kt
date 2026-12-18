@@ -2295,13 +2295,17 @@ class WorldRenderer(
      * Returns true when this device, OS version (API 34+), power mode, and Filament GPU backend
      * support on-demand offscreen `RGBA16F` linear HDR snapshot capture.
      */
-    override fun isHdrSnapshotEligible(batterySaverActive: Boolean): Boolean {
-        if (!SnapshotCapture.isUltraHdrSupported(deviceTier = deviceTier, batterySaverEnabled = batterySaverActive)) {
-            return false
-        }
-        if (!started || destroyed || viewportWidth <= 0 || viewportHeight <= 0) return false
-        return isRgba16fColorAttachmentSupported()
-    }
+    override fun isHdrSnapshotEligible(batterySaverActive: Boolean): Boolean = isHdrSnapshotRenderStateEligible(
+        deviceTier = deviceTier,
+        batterySaverActive = batterySaverActive,
+        started = started,
+        destroyed = destroyed,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        stereoPreviewEnabled = stereoPreviewEnabled,
+        cubemapCaptureActive = cubemapPoseOverride != null,
+        externalDisplayOnlyMode = externalDisplayOnlyMode,
+    ) && isRgba16fColorAttachmentSupported()
 
     private fun isRgba16fColorAttachmentSupported(): Boolean {
         cachedRgba16fRenderable?.let { return it }
@@ -12310,6 +12314,26 @@ internal data class ResolvedWorldViewSsaoOptions(
         const val DEFAULT_SSCT_SAMPLE_COUNT: Int = 4
         const val DEFAULT_SSCT_RAY_COUNT: Int = 1
     }
+}
+
+internal fun isHdrSnapshotRenderStateEligible(
+    deviceTier: DeviceTier,
+    batterySaverActive: Boolean,
+    started: Boolean,
+    destroyed: Boolean,
+    viewportWidth: Int,
+    viewportHeight: Int,
+    stereoPreviewEnabled: Boolean,
+    cubemapCaptureActive: Boolean,
+    externalDisplayOnlyMode: Boolean,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean {
+    if (!SnapshotCapture.isUltraHdrSupported(deviceTier = deviceTier, batterySaverEnabled = batterySaverActive, sdkInt = sdkInt)) {
+        return false
+    }
+    if (!started || destroyed || viewportWidth <= 0 || viewportHeight <= 0) return false
+    if (stereoPreviewEnabled || cubemapCaptureActive || externalDisplayOnlyMode) return false
+    return true
 }
 
 /**

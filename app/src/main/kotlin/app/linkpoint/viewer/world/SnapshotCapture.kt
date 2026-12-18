@@ -721,13 +721,11 @@ object SnapshotCapture {
                 rendered
             }
             try {
-                val baos = ByteArrayOutputStream()
-                val compressFormat = when (effectiveFormat) {
-                    SnapshotFormat.JPEG, SnapshotFormat.ULTRA_HDR -> Bitmap.CompressFormat.JPEG
-                    SnapshotFormat.PNG -> Bitmap.CompressFormat.PNG
-                }
-                encodeBitmap.compress(compressFormat, if (is360Panorama) 92 else 95, baos)
-                val rawBytes = baos.toByteArray()
+                val rawBytes = compressSnapshotBitmap(
+                    encodeBitmap = encodeBitmap,
+                    effectiveFormat = effectiveFormat,
+                    quality = if (is360Panorama) 92 else 95,
+                ) ?: return@withContext null
                 if (effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) {
                     injectJpegMetadata(
                         jpegBytes = rawBytes,
@@ -904,6 +902,78 @@ object SnapshotCapture {
         return attachUltraHdrGainmapApi34(sdrBitmap, hdrFrame)
     }
 
+    internal fun extractSdrArgbPixelsForGainmap(sdrBitmap: Bitmap): Pair<IntArray, Boolean> {
+        val w = sdrBitmap.width
+        val h = sdrBitmap.height
+        val count = w * h
+        val sdrPixels = IntArray(count)
+        val isDisplayP3 = sdrBitmap.colorSpace == ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        if (isDisplayP3 && sdrBitmap.config == Bitmap.Config.ARGB_8888) {
+            val rawBuffer = ByteBuffer.allocate(count * 4)
+            sdrBitmap.copyPixelsToBuffer(rawBuffer)
+            val bytes = rawBuffer.array()
+            val premultiplied = sdrBitmap.isPremultiplied
+            var src = 0
+            for (i in 0 until count) {
+                var r = bytes[src++].toInt() and 0xFF
+                var g = bytes[src++].toInt() and 0xFF
+                var b = bytes[src++].toInt() and 0xFF
+                val a = bytes[src++].toInt() and 0xFF
+                if (premultiplied && a in 1..254) {
+                    val halfA = a ushr 1
+                    r = ((r * 255 + halfA) / a).coerceIn(0, 255)
+                    g = ((g * 255 + halfA) / a).coerceIn(0, 255)
+                    b = ((b * 255 + halfA) / a).coerceIn(0, 255)
+                } else if (premultiplied && a == 0) {
+                    r = 0
+                    g = 0
+                    b = 0
+                }
+                sdrPixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            return sdrPixels to true
+        }
+        sdrBitmap.getPixels(sdrPixels, 0, w, 0, 0, w, h)
+        return sdrPixels to false
+    }
+
+    internal fun compressSnapshotBitmap(
+        encodeBitmap: Bitmap,
+        effectiveFormat: SnapshotFormat,
+        quality: Int,
+        compressor: (Bitmap, Bitmap.CompressFormat, Int, ByteArrayOutputStream) -> Boolean = { bmp, fmt, q, out ->
+            bmp.compress(fmt, q, out)
+        },
+    ): ByteArray? {
+        val compressFormat = when (effectiveFormat) {
+            SnapshotFormat.JPEG, SnapshotFormat.ULTRA_HDR -> Bitmap.CompressFormat.JPEG
+            SnapshotFormat.PNG -> Bitmap.CompressFormat.PNG
+        }
+        val baos = ByteArrayOutputStream()
+        val compressed = compressor(encodeBitmap, compressFormat, quality, baos)
+        val rawBytes = if (compressed) baos.toByteArray() else ByteArray(0)
+        if (rawBytes.isNotEmpty()) return rawBytes
+
+        if (
+            effectiveFormat == SnapshotFormat.ULTRA_HDR &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            hasGainmapCompat(encodeBitmap)
+        ) {
+            val sdrFallback = copyWithoutGainmap(encodeBitmap)
+            try {
+                val fallbackBaos = ByteArrayOutputStream()
+                val fallbackOk = compressor(sdrFallback, Bitmap.CompressFormat.JPEG, quality, fallbackBaos)
+                val fallbackBytes = if (fallbackOk) fallbackBaos.toByteArray() else ByteArray(0)
+                if (fallbackBytes.isNotEmpty()) return fallbackBytes
+            } finally {
+                if (!sdrFallback.isRecycled) {
+                    sdrFallback.recycle()
+                }
+            }
+        }
+        return null
+    }
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun attachUltraHdrGainmapApi34(
         sdrBitmap: Bitmap,
@@ -911,16 +981,17 @@ object SnapshotCapture {
     ): Boolean {
         val w = sdrBitmap.width
         val h = sdrBitmap.height
-        val sdrPixels = IntArray(w * h)
-        sdrBitmap.getPixels(sdrPixels, 0, w, 0, 0, w, h)
-        val isDisplayP3 = sdrBitmap.colorSpace == ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        val (sdrPixels, sdrIsDisplayP3) = extractSdrArgbPixelsForGainmap(sdrBitmap)
         val computed = UltraHdrGainmapMath.computeLuminanceGainmap(
             sdrArgbPixels = sdrPixels,
             sdrWidth = w,
             sdrHeight = h,
-            sdrIsDisplayP3 = isDisplayP3,
+            sdrIsDisplayP3 = sdrIsDisplayP3,
             hdrFrame = hdrFrame,
         )
+        if (!computed.hasHdrHeadroom || computed.displayRatioForFullHdr <= computed.minDisplayRatioForHdrTransition) {
+            return false
+        }
         val gainmapBitmap = createBitmap(computed.width, computed.height, Bitmap.Config.ALPHA_8)
         gainmapBitmap.copyPixelsFromBuffer(ByteBuffer.wrap(computed.alphaBytes))
         val gainmap = Gainmap(gainmapBitmap).apply {

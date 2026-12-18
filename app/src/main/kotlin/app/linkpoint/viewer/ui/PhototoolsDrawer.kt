@@ -1959,13 +1959,12 @@ internal suspend fun runPhototools2dSnapshot(
 }
 
 /** Localized chip label for a studio light placement preset. */
-private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int =
-    when (placement) {
-        StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
-        StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
-        StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
-        StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
-    }
+private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int = when (placement) {
+    StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
+    StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
+    StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
+    StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
+}
 
 /**
  * The thermal-cap notice shows only while the studio light is on and the

@@ -20,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -608,5 +609,187 @@ class UltraHdrGainmapAndMetadataTest {
         val primarySize = readU32(entryTablePos + 4)
         val secondaryOffset = readU32(entryTablePos + 16 + 8)
         return primarySize to secondaryOffset
+    }
+
+    @Test
+    fun extractSdrArgbPixelsPreservesRawDisplayP3ChannelsAndUnpremultipliesAlpha() {
+        val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        val p3Bitmap = createBitmap(2, 1, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = p3)
+        val rawRgba = byteArrayOf(
+            // Pixel 0: opaque raw Display P3 (R=200, G=40, B=20, A=255)
+            200.toByte(),
+            40.toByte(),
+            20.toByte(),
+            255.toByte(),
+            // Pixel 1: premultiplied semi-transparent (R=100, G=50, B=25, A=128)
+            100.toByte(),
+            50.toByte(),
+            25.toByte(),
+            128.toByte(),
+        )
+        p3Bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rawRgba))
+
+        val srgbBitmap = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        srgbBitmap.eraseColor(Color.rgb(120, 140, 160))
+
+        val p3F16Bitmap = createBitmap(1, 1, Bitmap.Config.RGBA_F16, hasAlpha = true, colorSpace = p3)
+
+        try {
+            val (p3Pixels, p3Flag) = SnapshotCapture.extractSdrArgbPixelsForGainmap(p3Bitmap)
+            assertTrue("Display P3 ARGB_8888 must report sdrIsDisplayP3 = true", p3Flag)
+            assertEquals(Color.argb(255, 200, 40, 20), p3Pixels[0])
+            assertEquals(Color.argb(128, 199, 100, 50), p3Pixels[1])
+
+            val (_, srgbFlag) = SnapshotCapture.extractSdrArgbPixelsForGainmap(srgbBitmap)
+            assertFalse("sRGB bitmap must report sdrIsDisplayP3 = false", srgbFlag)
+
+            val (_, f16Flag) = SnapshotCapture.extractSdrArgbPixelsForGainmap(p3F16Bitmap)
+            assertFalse("Non-ARGB_8888 fallback using getPixels() must report sdrIsDisplayP3 = false", f16Flag)
+        } finally {
+            p3Bitmap.recycle()
+            srgbBitmap.recycle()
+            p3F16Bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun attachUltraHdrGainmapReturnsFalseWithoutAttachingWhenNoHdrHeadroom() {
+        val w = 4
+        val h = 4
+        val sdrBitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        sdrBitmap.eraseColor(Color.rgb(180, 180, 180))
+        val sdrLin = UltraHdrGainmapMath.srgbToLinear(180)
+        val hdrBytes = packRgba16f(w, h) { _, _ -> Triple(sdrLin, sdrLin, sdrLin) }
+        val hdrFrame = HdrLinearFrame(hdrBytes, w, h, isBottomUp = false)
+
+        try {
+            val attached = SnapshotCapture.attachUltraHdrGainmap(sdrBitmap, hdrFrame)
+            assertFalse("Pure-SDR scene without HDR headroom must not attach a Gainmap", attached)
+            assertFalse("Bitmap must not carry a Gainmap when attachUltraHdrGainmap returns false", sdrBitmap.hasGainmap())
+        } finally {
+            sdrBitmap.recycle()
+        }
+    }
+
+    @Test
+    fun compressSnapshotBitmapFallsBackToSdrCopyWhenUltraHdrEncodeFailsAndReturnsNullOnTotalFailure() {
+        val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        val bitmap = createBitmap(16, 16, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = p3)
+        bitmap.eraseColor(Color.rgb(200, 200, 200))
+        val hdrBytes = packRgba16f(16, 16) { _, _ -> Triple(4.0f, 4.0f, 4.0f) }
+        val hdrFrame = HdrLinearFrame(hdrBytes, 16, 16, isBottomUp = false)
+
+        try {
+            assertTrue(SnapshotCapture.attachUltraHdrGainmap(bitmap, hdrFrame))
+            assertTrue(bitmap.hasGainmap())
+
+            // Case 1: Ultra HDR compress returns false -> falls back to gainmap-stripped SDR copy.
+            var sawFallbackWithoutGainmap = false
+            val recoveredOnFalse = SnapshotCapture.compressSnapshotBitmap(
+                encodeBitmap = bitmap,
+                effectiveFormat = SnapshotFormat.ULTRA_HDR,
+                quality = 95,
+            ) { bmp, fmt, q, out ->
+                if (bmp.hasGainmap()) {
+                    false
+                } else {
+                    sawFallbackWithoutGainmap = true
+                    bmp.compress(fmt, q, out)
+                }
+            }
+            assertTrue("Fallback must compress a gainmap-stripped SDR copy", sawFallbackWithoutGainmap)
+            assertNotNull("SDR fallback must return non-null JPEG bytes", recoveredOnFalse)
+            assertTrue("SDR fallback must return non-empty JPEG bytes", recoveredOnFalse!!.size > 2)
+            assertEquals(0xFF.toByte(), recoveredOnFalse[0])
+            assertEquals(0xD8.toByte(), recoveredOnFalse[1])
+
+            // Case 2: Ultra HDR compress returns true with 0 bytes -> falls back to gainmap-stripped SDR copy.
+            sawFallbackWithoutGainmap = false
+            val recoveredOnEmpty = SnapshotCapture.compressSnapshotBitmap(
+                encodeBitmap = bitmap,
+                effectiveFormat = SnapshotFormat.ULTRA_HDR,
+                quality = 95,
+            ) { bmp, fmt, q, out ->
+                if (bmp.hasGainmap()) {
+                    true // Simulates encoder returning true while writing 0 bytes
+                } else {
+                    sawFallbackWithoutGainmap = true
+                    bmp.compress(fmt, q, out)
+                }
+            }
+            assertTrue("Empty buffer must trigger SDR fallback", sawFallbackWithoutGainmap)
+            assertNotNull("SDR fallback after empty buffer must succeed", recoveredOnEmpty)
+            assertTrue(recoveredOnEmpty!!.isNotEmpty())
+
+            // Case 3: Both Ultra HDR and SDR fallback fail -> returns null (never 0-byte JPEG).
+            val failed = SnapshotCapture.compressSnapshotBitmap(
+                encodeBitmap = bitmap,
+                effectiveFormat = SnapshotFormat.ULTRA_HDR,
+                quality = 95,
+            ) { _, _, _, _ -> false }
+            assertNull("Must return null when compression fails completely", failed)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun isHdrSnapshotRenderStateEligibleRejectsStereoCubemapAndExternalDisplayOnlyModes() {
+        assertTrue(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = false,
+                sdkInt = 35,
+            ),
+        )
+        assertFalse(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = true,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = false,
+                sdkInt = 35,
+            ),
+        )
+        assertFalse(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = true,
+                externalDisplayOnlyMode = false,
+                sdkInt = 35,
+            ),
+        )
+        assertFalse(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = true,
+                sdkInt = 35,
+            ),
+        )
     }
 }
