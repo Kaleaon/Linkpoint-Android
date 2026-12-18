@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -237,27 +238,21 @@ class PrivacyShieldComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun topOverlayStackStacksAlertToastAndScreenshotBannerWithoutOverlap() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        // The host is shared across tests in this JVM: a leaked Do Not Disturb flag would
+        // silently drop the toast, and leftover toasts/coalesce state could suppress or
+        // evict it, so start from a clean presentation state and restore DND afterwards.
+        val wasDoNotDisturb = host.session.doNotDisturb.value
+        host.session.setDoNotDisturb(false)
         host.setPrivacyShieldManualEnabled(false)
         host.onScreenRecordingStateChanged(false)
         host.onScreenCaptured()
+        host.notificationPresentation.reset()
 
         val toastId = "privacy-stack-toast"
-        host.notificationPresentation.onLiveNotification(
-            NotificationRecord(
-                id = toastId,
-                category = NotificationCategory.ALERTS,
-                kind = NotificationKind.FRIEND_PRESENCE,
-                title = "Alice Resident is online",
-                subtitle = "Friend",
-                body = "Alice Resident signed in",
-                timestampMs = 1_700_000_000_000L,
-                modal = false,
-            ),
-        )
-
         try {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -270,6 +265,29 @@ class PrivacyShieldComposeRobolectricTest {
                         )
                     }
                 }
+            }
+            composeRule.waitForIdle()
+
+            // Enqueue only once composition is up: the toast auto-dismisses 6 seconds after
+            // enqueue (NotificationPresentationCoordinator.TOAST_AUTO_DISMISS_MS) on a
+            // background dispatcher, so enqueueing before setContent lets a slow first
+            // composition under CI load expire it before the assertions below run.
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = toastId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.FRIEND_PRESENCE,
+                    title = "Alice Resident is online",
+                    subtitle = "Friend",
+                    body = "Alice Resident signed in",
+                    timestampMs = 1_700_000_000_000L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_host").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("privacy_shield_screenshot_banner")
+                        .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
 
@@ -287,6 +305,7 @@ class PrivacyShieldComposeRobolectricTest {
         } finally {
             host.dismissAlertToast(toastId)
             host.dismissPrivacyShieldScreenshotNotice()
+            host.session.setDoNotDisturb(wasDoNotDisturb)
         }
     }
 
