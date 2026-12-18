@@ -135,6 +135,7 @@ import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
@@ -3188,6 +3189,7 @@ class ViewerHost(
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
+    val cameraRails = MutableStateFlow<List<app.linkpoint.core.scene.CameraRail>>(prefs.loadCameraRails())
 
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<CameraFocusTarget?>(null)
@@ -10073,6 +10075,22 @@ class ViewerHost(
             list.filterNot { it.name == name }
         }
         prefs.saveCameraBookmarks(updated)
+    }
+
+    fun addCameraRail(rail: CameraRail) {
+        if (!rail.isValid) return
+        val updated = cameraRails.updateAndGet { list ->
+            val filtered = list.filterNot { it.id == rail.id || it.name.equals(rail.name, ignoreCase = true) }
+            (filtered + rail).takeLast(CameraRail.MAX_SAVED_RAILS)
+        }
+        prefs.saveCameraRails(updated)
+    }
+
+    fun removeCameraRail(id: String) {
+        val updated = cameraRails.updateAndGet { list ->
+            list.filterNot { it.id == id }
+        }
+        prefs.saveCameraRails(updated)
     }
 
     fun updateInputConfig(newConfig: InputConfig) {
