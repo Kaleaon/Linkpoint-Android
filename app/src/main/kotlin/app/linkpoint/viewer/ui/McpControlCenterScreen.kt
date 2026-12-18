@@ -653,8 +653,7 @@ fun McpControlCenterScreen(
                     var showMcpQrSheet by remember { mutableStateOf(false) }
                     var includeMcpQrSecrets by remember { mutableStateOf(false) }
 
-                    fun buildClientConfigSnippet(): String =
-                        buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
+                    fun buildClientConfigSnippet(): String = buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
 
                     McpCopyConnectionBlockButton(
                         accessScope = accessScope,
@@ -1230,44 +1229,42 @@ private fun buildMcpClientConfigSnippet(
     token: String,
     relayToken: String,
     tlsFingerprint: String?,
-): String {
-    return if (accessScope == McpAccessScope.INTERNET_RELAY) {
-        """
-            {
-              "mcpServers": {
-                "linkpoint": {
-                  "type": "websocket-relay",
-                  "relayUrl": "$primaryDisplayUrl",
-                  "headers": {
-                    "Authorization": "Bearer $relayToken"
-                  },
-                  "envelope": {
-                    "bearerToken": "$token"
-                  }
-                }
+): String = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+    """
+        {
+          "mcpServers": {
+            "linkpoint": {
+              "type": "websocket-relay",
+              "relayUrl": "$primaryDisplayUrl",
+              "headers": {
+                "Authorization": "Bearer $relayToken"
+              },
+              "envelope": {
+                "bearerToken": "$token"
               }
             }
-        """.trimIndent()
-    } else {
-        val tlsLine =
-            tlsFingerprint
-                ?.let { fp ->
-                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
-                }.orEmpty()
-        """
-            {
-              "mcpServers": {
-                "linkpoint": {
-                  "type": "streamable-http",
-                  "url": "$primaryDisplayUrl"$tlsLine,
-                  "headers": {
-                    "Authorization": "Bearer $token"
-                  }
-                }
+          }
+        }
+    """.trimIndent()
+} else {
+    val tlsLine =
+        tlsFingerprint
+            ?.let { fp ->
+                ",\n          \"tlsFingerprintSha256\": \"$fp\""
+            }.orEmpty()
+    """
+        {
+          "mcpServers": {
+            "linkpoint": {
+              "type": "streamable-http",
+              "url": "$primaryDisplayUrl"$tlsLine,
+              "headers": {
+                "Authorization": "Bearer $token"
               }
             }
-        """.trimIndent()
-    }
+          }
+        }
+    """.trimIndent()
 }
 
 @Composable
