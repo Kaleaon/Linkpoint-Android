@@ -1699,6 +1699,8 @@ class ViewerSession(
         confirmedMissingItemIds = { confirmedMissingInventoryItemIds },
     )
     private val outfitMutationMutex = kotlinx.coroutines.sync.Mutex()
+    private val outfitMutationStateLock = Any()
+    private var outfitMutationGeneration = 0L
     private val _activeOutfitOperationFolderId = MutableStateFlow<UUID?>(null)
     private val _isOutfitMutationBusy = MutableStateFlow(false)
 
@@ -1714,16 +1716,48 @@ class ViewerSession(
     private suspend fun <T> withOutfitMutationLock(
         folderId: UUID? = null,
         block: suspend () -> T,
-    ): T = outfitMutationMutex.withLock {
-        _isOutfitMutationBusy.value = true
-        _activeOutfitOperationFolderId.value = folderId
+    ): T {
+        outfitMutationMutex.lock()
+        val generation = synchronized(outfitMutationStateLock) {
+            outfitMutationGeneration += 1
+            _isOutfitMutationBusy.value = true
+            _activeOutfitOperationFolderId.value = folderId
+            outfitMutationGeneration
+        }
         try {
-            block()
+            return block()
         } finally {
-            _activeOutfitOperationFolderId.value = null
-            _isOutfitMutationBusy.value = false
+            // Clear the busy flag only after unlocking: clearing it first let
+            // observers see "idle" while the mutex was still held, so the next
+            // outfit action failed fast with the busy error even though the
+            // previous (often background prefetch-completion) operation was
+            // already finished. The generation check keeps a finishing holder
+            // from clearing the flag of a successor that already took the lock.
+            outfitMutationMutex.unlock()
+            synchronized(outfitMutationStateLock) {
+                if (outfitMutationGeneration == generation) {
+                    _activeOutfitOperationFolderId.value = null
+                    _isOutfitMutationBusy.value = false
+                }
+            }
         }
     }
+
+    /**
+     * True when wearing [item] only needs its unloaded link target prefetched:
+     * the fetch runs in the background and the actual mutation already
+     * serializes behind [outfitMutationMutex] on completion, so such a wear
+     * can queue quietly behind an in-progress outfit operation instead of
+     * failing with the busy error. Resolved items mutate immediately and
+     * keep failing fast while the guard is held.
+     */
+    private fun canQueueWearLinkTargetPrefetch(item: InventoryItem): Boolean =
+        hasItemFetchCapability() && needsLinkTargetFetch(item)
+
+    /** Attach counterpart of [canQueueWearLinkTargetPrefetch]. */
+    private fun canQueueAttachLinkTargetPrefetch(item: InventoryItem): Boolean =
+        hasItemFetchCapability() &&
+            wearingLinkResolver.resolve(item, _inventory.value) is WearingLinkResolution.NeedsFetch
 
     private fun outfitMutationBusyResult(): OutfitActionResult.Failed? {
         if (!outfitMutationMutex.isLocked) return null
@@ -15003,7 +15037,9 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        outfitMutationBusyResult()?.let { return it }
+        if (!canQueueWearLinkTargetPrefetch(item)) {
+            outfitMutationBusyResult()?.let { return it }
+        }
         return wearItemResultInternal(item, replace)
     }
 
@@ -19034,7 +19070,9 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        outfitMutationBusyResult()?.let { return it }
+        if (!canQueueAttachLinkTargetPrefetch(item)) {
+            outfitMutationBusyResult()?.let { return it }
+        }
         return attachInventoryItemResultInternal(item, attachmentPt, add)
     }
 
