@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -166,12 +167,19 @@ class StaticInstanceDeferredFlushBenchmarkTest {
         deferredTimingsNs.sort()
         val eagerMedianUs = eagerTimingsNs[runs / 2] / (framesPerRun * 1_000.0)
         val deferredMedianUs = deferredTimingsNs[runs / 2] / (framesPerRun * 1_000.0)
-        val speedup = eagerMedianUs / deferredMedianUs.coerceAtLeast(1e-6)
-        println(
-            "StaticInstanceDeferredFlushBenchmark (64 members moved): " +
-                "eager=${"%.2f".format(eagerMedianUs)} us/frame (64 uploads, 64 bounds scans), " +
-                "deferred=${"%.2f".format(deferredMedianUs)} us/frame (1 upload, 1 bounds scan), " +
-                "speedup=${"%.2f".format(speedup)}x",
+        BenchmarkReporter.recordNanos(
+            suite = "StaticInstanceDeferredFlushBenchmarkTest",
+            metric = "deferred_flush_64_members",
+            samplesNanos = deferredTimingsNs,
+            unit = "us/frame",
+            scaleDivisor = framesPerRun * 1_000.0,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "StaticInstanceDeferredFlushBenchmarkTest",
+            metric = "eager_flush_64_members",
+            samplesNanos = eagerTimingsNs,
+            unit = "us/frame",
+            scaleDivisor = framesPerRun * 1_000.0,
         )
         assertTrue(
             "Expected deferred single-flush (${"%.2f".format(deferredMedianUs)} us/frame) to be faster than eager per-member flush (${"%.2f".format(eagerMedianUs)} us/frame)",

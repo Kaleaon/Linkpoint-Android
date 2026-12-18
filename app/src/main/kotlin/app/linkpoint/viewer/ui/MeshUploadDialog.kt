@@ -475,7 +475,7 @@ internal fun decodeAndEncodeImageForUpload(
  * - **Images / Textures**: Photo Picker / Document Picker → pure-Kotlin JPEG2000 `.j2c` (`<= 1024 px`
  *   power-of-two, lossless alpha).
  * - **Animations**: `.bvh` → SL binary `.anim` v1.0 with priority and loop settings (60s max).
- * - **Sounds**: `.wav` → 44.1 kHz mono Ogg Vorbis via `MediaCodec` (30s max).
+ * - **Sounds**: `.wav` → 44.1 kHz mono Ogg Vorbis via bundled native `libvorbisenc` (30s max).
  * - **PBR Materials**: glTF 2.0 PBR material JSON (`AT_MATERIAL = 57`).
  * - **Notecards & LSL Scripts**: `.txt` and `.lsl` UTF-8 assets.
  */
@@ -1332,11 +1332,7 @@ fun AssetUploadScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
+                        onClick = { val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { parseError = ctx.getString(R.string.picker_photo_unavailable) } },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -1347,7 +1343,7 @@ fun AssetUploadScreen(
                         Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
                     ThemedButton(
-                        onClick = { documentPicker.launch(arrayOf("image/*", "*/*")) },
+                        onClick = { val _ = documentPicker.safeLaunch(arrayOf("image/*", "*/*")) { parseError = ctx.getString(R.string.picker_file_unavailable) } },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_file_btn"),
@@ -1360,7 +1356,7 @@ fun AssetUploadScreen(
                 }
             } else {
                 ThemedButton(
-                    onClick = { documentPicker.launch(mimeFilterForKind(kind)) },
+                    onClick = { val _ = documentPicker.safeLaunch(mimeFilterForKind(kind)) { parseError = ctx.getString(R.string.picker_file_unavailable) } },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -1421,7 +1417,7 @@ fun AssetUploadScreen(
                     },
                     onExportGlb = {
                         val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
-                        glbSaver.launch(suggested)
+                        val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
                     },
                 )
             } else {

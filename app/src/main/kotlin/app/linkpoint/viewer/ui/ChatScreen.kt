@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -131,10 +129,14 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -929,6 +931,9 @@ private fun LocalChat(
         }
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val activeChannel = resolveActiveChatChannel(text)
+        val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
+        val activeInputDescription = resolveWorldChatInputDescription(text, range)
         Composer(
             host = host,
             text = text,
@@ -941,6 +946,7 @@ private fun LocalChat(
                 LocalChatRange.SHOUT -> "Shout to region (or /tp, /home…)"
                 LocalChatRange.WHISPER -> "Whisper nearby (or /tp, /home…)"
             },
+            accessibilityLabel = activeInputDescription,
             errorMessage = commandError,
             onFocusChange = { focused ->
                 inputFocused = focused
@@ -986,40 +992,66 @@ private fun LocalChat(
                 }
                 val nextRange = range.next()
                 val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, range.shortLabel, nextRange.shortLabel)
-                Surface(
-                    shape = pillShape,
-                    color = pillBg,
-                    border = BorderStroke(layout.borderWidth, pillBorder),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(pillShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = "Switch to ${nextRange.shortLabel} range",
-                            onClick = { range = range.next() },
-                        )
-                        .semantics {
-                            contentDescription = rangeSwitchCd
-                        }
-                        .testTag("chat_shout_switch"),
+                val isNonZeroChannel = activeChannel != 0
+                val channelBg = if (isNonZeroChannel) cs.primaryContainer else cs.surfaceContainerHighest
+                val channelFg = if (isNonZeroChannel) cs.onPrimaryContainer else cs.onSurfaceVariant
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Surface(
+                        shape = pillShape,
+                        color = pillBg,
+                        border = BorderStroke(layout.borderWidth, pillBorder),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(pillShape)
+                            .audioClickable(
+                                role = Role.Button,
+                                onClickLabel = "Switch to ${nextRange.shortLabel} range",
+                                onClick = { range = range.next() },
+                            )
+                            .semantics {
+                                contentDescription = rangeSwitchCd
+                            }
+                            .testTag("chat_shout_switch"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Campaign,
-                            contentDescription = null,
-                            tint = pillFg,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Campaign,
+                                contentDescription = null,
+                                tint = pillFg,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = range.shortLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
+                                color = pillFg,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = channelBg,
+                        contentColor = channelFg,
+                        modifier = Modifier
+                            .widthIn(max = 60.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("local_chat_channel_label"),
+                    ) {
                         Text(
-                            text = range.shortLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
-                            color = pillFg,
+                            text = activeChannelLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isNonZeroChannel) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -1219,9 +1251,7 @@ private fun Messages(
     }
 
     fun openImThread(peerId: UUID, peerName: String) {
-        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, peerId) } ?: peerId
         host.dismissedImThreads.reopen(peerId)
-        host.session.markImSessionRead(sessionKey)
         openConferenceId = null
         openId = peerId
         openName = peerName
@@ -1712,13 +1742,10 @@ private fun Messages(
         ) {
             Column(Modifier.fillMaxSize()) {
                 val sid = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
-                val sessionUnread = sid?.let { unreadIms[it] } ?: 0
-                LaunchedEffect(sid, sessionUnread) {
-                    if (sid != null && sessionUnread > 0) {
-                        host.session.markImSessionRead(sid)
-                    }
-                }
-                val lines = imsBySession[sid].orEmpty()
+                val imSessionKey = sid ?: id
+                val lines = imsBySession[imSessionKey].orEmpty()
+                val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
+                ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
                 val peerLures = remember(offers, id, openName) {
                     matchLuresForPeer(offers, id, openName)
                 }
@@ -1966,6 +1993,7 @@ private fun Messages(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("im_header_close_button"),
                             )
+                            ChatAiOptOutMenuItem(host, imAiThreadKey, { showImOverflowMenu = false }, "im_overflow_ai_optout_item")
                             if (id != me) {
                                 ThemedDropdownMenuItem(
                                     enabled = isConnected,
@@ -2055,6 +2083,7 @@ private fun Messages(
                     KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
                 }
                 val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
+                ChatThreadDigestHeader(host = host, threadKey = imAiThreadKey)
                 val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
                 TranscriptList(
                     messages = transcriptMessages,
@@ -2183,6 +2212,7 @@ private fun Messages(
                     },
                     replyTranslateEnabled = replyTranslateEnabled,
                     onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+                    smartReplyBanner = { ImSmartReplyBanner(host, id, openName, lines, blocked, imDraftKey, disconnectedMsg) { imError = it } },
                     previewBanner = if (replyTranslateEnabled) {
                         {
                             OutgoingTranslationPreviewStrip(
@@ -2658,7 +2688,7 @@ internal fun ConferenceConversationView(
                                 )
                             },
                             modifier = Modifier
-                                .clickable(role = Role.Button) {
+                                .audioClickable(role = Role.Button) {
                                     showRoster = false
                                     host.openProfile(pid, pname)
                                 }
@@ -3014,9 +3044,9 @@ private fun GroupsChat(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             if (noticeCount > 0) {
-                                                Surface(
-                                                    shape = MaterialTheme.shapes.extraSmall,
-                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                ThemedSurface(
+                                                    role = ThemedSurfaceRole.BADGE,
+                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 ) {
                                                     Text(
@@ -3027,9 +3057,9 @@ private fun GroupsChat(
                                                 }
                                             }
                                             if (isActive) {
-                                                Surface(
-                                                    shape = MaterialTheme.shapes.extraSmall,
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                ThemedSurface(
+                                                    role = ThemedSurfaceRole.BADGE,
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 ) {
                                                     Text(
@@ -3066,11 +3096,9 @@ private fun GroupsChat(
             val text = chatDrafts[groupDraftKey].orEmpty()
             var groupError by remember(gid) { mutableStateOf<String?>(null) }
             Column(Modifier.fillMaxSize()) {
-                // Lazily start the group session on demand when opened and mark its messages read.
-                val currentGroupUnread = unreadGroups[gid] ?: 0
-                LaunchedEffect(gid) {
-                    host.session.markGroupChatRead(gid)
-                }
+                val lines = groupChat[gid].orEmpty()
+                val groupAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(gid.toString())
+                GroupUnreadCaptureEffect(host, gid, resolvedGroupName, unreadGroups[gid] ?: 0, lines)
                 LaunchedEffect(gid, isConnected) {
                     if (isConnected) {
                         val _ = runConnectedSessionAction(host.session) {
@@ -3078,13 +3106,6 @@ private fun GroupsChat(
                         }
                     }
                 }
-                LaunchedEffect(gid, currentGroupUnread) {
-                    if (currentGroupUnread > 0) {
-                        host.session.markGroupChatRead(gid)
-                    }
-                }
-
-                val lines = groupChat[gid].orEmpty()
                 val sessionNotices = remember(groupNotices, gid) { groupNotices.filter { it.groupId == gid } }
                 val hasPendingNoticeAttachment = sessionNotices.any {
                     it.hasAttachment && it.attachmentState == NoticeAttachmentState.AVAILABLE
@@ -3392,6 +3413,7 @@ private fun GroupsChat(
                                             .testTag("group_overflow_logs_item"),
                                     )
                                 }
+                                ChatAiOptOutMenuItem(host, groupAiThreadKey, { showGroupOverflowMenu = false }, "group_overflow_ai_optout_item")
                                 if (gid in activeSessions) {
                                     ThemedDropdownMenuItem(
                                         enabled = isConnected,
@@ -3489,6 +3511,7 @@ private fun GroupsChat(
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ChatThreadDigestHeader(host = host, threadKey = groupAiThreadKey)
 
                     if (showNotices) {
                         Surface(
@@ -3685,6 +3708,7 @@ private fun GroupsChat(
                         onDictationError = { groupError = it },
                         replyTranslateEnabled = replyTranslateEnabled,
                         onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+                        smartReplyBanner = { GroupSmartReplyBanner(host, gid, resolvedGroupName, lines, groupDraftKey, disconnectedMsg) { groupError = it } },
                         previewBanner = if (replyTranslateEnabled) {
                             {
                                 OutgoingTranslationPreviewStrip(
@@ -4219,19 +4243,20 @@ internal fun TranscriptList(
                             )
                         }
                     }
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = bubbleBg,
-                        border = BorderStroke(1.dp, bubbleBorder),
+                    val bubbleLook = LocalLinkpointLook.current
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = bubbleBg,
+                        border = BorderStroke(bubbleLook.controlBorderWidth.coerceAtLeast(1.dp), bubbleBorder),
                         modifier = Modifier
                             .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
-                            .clip(MaterialTheme.shapes.medium)
+                            .clip(bubbleLook.cardShape)
                             .semantics {
                                 if (isKeywordMatch) {
                                     stateDescription = keywordAlertStateA11y
                                 }
                             }
-                            .combinedClickable(
+                            .audioCombinedClickable(
                                 onClick = openActions,
                                 onLongClick = openActions,
                             )
@@ -4369,10 +4394,11 @@ private fun QueuedChatBubble(
                 softWrap = false,
             )
         }
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = bubbleBg,
-            border = BorderStroke(1.dp, bubbleBorder),
+        val queuedLook = LocalLinkpointLook.current
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = bubbleBg,
+            border = BorderStroke(queuedLook.controlBorderWidth.coerceAtLeast(1.dp), bubbleBorder),
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             Column(
@@ -4460,6 +4486,7 @@ private fun Composer(
     text: String,
     onText: (String) -> Unit,
     hint: String,
+    accessibilityLabel: String = hint,
     errorMessage: String? = null,
     onFocusChange: (Boolean) -> Unit = {},
     dictationKey: Any = Unit,
@@ -4469,6 +4496,7 @@ private fun Composer(
     leadingControl: (@Composable () -> Unit)? = null,
     replyTranslateEnabled: Boolean = false,
     onToggleReplyTranslate: (() -> Unit)? = null,
+    smartReplyBanner: (@Composable () -> Unit)? = null,
     previewBanner: (@Composable () -> Unit)? = null,
     onSend: (String) -> Unit,
 ) {
@@ -4590,9 +4618,9 @@ private fun Composer(
                 } else {
                     stringResource(R.string.world_world_chat_bar_dictate_listening)
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.primaryContainer,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.primaryContainer,
                     contentColor = cs.onPrimaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4625,6 +4653,7 @@ private fun Composer(
                 onUndo = autoReplace.onUndo,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
+            smartReplyBanner?.invoke()
             previewBanner?.invoke()
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
             Row(
@@ -4645,7 +4674,7 @@ private fun Composer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    accessibilityLabel = hint,
+                    accessibilityLabel = accessibilityLabel,
                     isError = errorMessage != null,
                     supportingText = errorMessage?.let { msg ->
                         {

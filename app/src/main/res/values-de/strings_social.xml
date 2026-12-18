@@ -3,6 +3,26 @@
     <string name="chat_action_back_cd">Rücken</string>
     <string name="chat_action_block">Blockieren</string>
     <string name="chat_action_unblock">Entsperrung</string>
+    <string name="chat_ai_digest_collapse_cd">Zusammenfassung einklappen</string>
+    <string name="chat_ai_digest_dismiss_cd">Zusammenfassung schließen</string>
+    <string name="chat_ai_digest_expand_cd">Zusammenfassung ausklappen</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Zusammenfassung (%1$d Nachricht)</item>
+        <item quantity="other">Zusammenfassung (%1$d Nachrichten)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Wird lokal zusammengefasst…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d Erwähnung</item>
+        <item quantity="other">%1$d Erwähnungen</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="other">%1$d SLURLs</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">KI-Hilfe in diesem Chat pausieren</string>
+    <string name="chat_ai_thread_resume">KI-Hilfe in diesem Chat fortsetzen</string>
+    <string name="chat_ai_tier_aicore">KI-Zusammenfassung auf dem Gerät</string>
+    <string name="chat_ai_tier_extractive">Highlights auf dem Gerät</string>
     <string name="chat_conference_decline">Ablehnen</string>
     <string name="chat_conference_empty_transcript">Noch keine Nachrichten in dieser Konferenz.</string>
     <string name="chat_conference_invite_from">Eingeladen von %1$s</string>
@@ -133,6 +153,7 @@
     <string name="mic_permission_recovery_voice_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff für Sprachchat und Anrufe zuzulassen.</string>
     <string name="mic_permission_recovery_voice_title">Mikrofonzugriff für Sprache</string>
     <string name="notif_action_reply">Antwort</string>
+    <string name="notif_catch_up_sender_label">Kurz-Zusammenfassung</string>
     <string name="notif_channel_group_chat_desc">Eingehende Gruppenchat-Nachrichten und Gruppenhinweise, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_group_chat_name">Gruppenchat &amp; Hinweise</string>
     <string name="notif_channel_inventory_offers_desc">Eingehende Inventargegenstände, Objekte und Landmarken, während Linkpoint im Hintergrund läuft</string>
@@ -605,6 +626,7 @@
     <string name="social_people_hub_tab_friends">Freunde</string>
     <string name="social_people_hub_tab_groups">Gruppen</string>
     <string name="social_people_hub_tab_nearby">In der Nähe</string>
+    <string name="social_people_hub_tab_recent">Kürzlich</string>
     <string name="social_people_locate_on_map">Auf der Karte finden</string>
     <string name="social_people_look_at">Schaut her</string>
     <string name="social_people_map_location">Kartenstandort</string>
@@ -824,6 +846,31 @@
     <string name="social_profile_your_resident_profile">Ihr Resident Profil</string>
     <string name="social_radar_freeze_order">Einfrieren-Order</string>
     <string name="social_radar_legend_cd">Radarlegende: Raute ist Freund, Kreis ist Bewohner, durchgestrichenes Quadrat ist blockiert, Fadenkreuz sind Sie</string>
+    <string name="social_recent_clear">Leeren</string>
+    <string name="social_recent_clear_confirm_action">Kürzlich leeren</string>
+    <string name="social_recent_clear_confirm_message">Dadurch werden alle kürzlich getroffenen Einwohner für dieses Konto auf diesem Gerät entfernt.</string>
+    <string name="social_recent_clear_confirm_title">Kürzliche Einwohner leeren?</string>
+    <string name="social_recent_empty">Einwohner, denen du im lokalen Chat, per IM oder im Radar begegnest, erscheinen hier.</string>
+    <string name="social_recent_filter_all">Alle</string>
+    <string name="social_recent_filter_chat">Chat</string>
+    <string name="social_recent_filter_im">IM</string>
+    <string name="social_recent_filter_nearby">In der Nähe</string>
+    <string name="social_recent_filtered_empty">Keine kürzlichen Einwohner entsprechen deiner Suche oder deinem Filter.</string>
+    <string name="social_recent_search_placeholder">Kürzliche Einwohner suchen</string>
+    <string name="social_recent_sort_label">Sortieren: %1$s</string>
+    <string name="social_recent_sort_most_recent">Neueste</string>
+    <string name="social_recent_sort_name">Name</string>
+    <string name="social_recent_source_im">IM</string>
+    <string name="social_recent_source_left_region">Region verlassen</string>
+    <string name="social_recent_source_local_chat">Lokaler Chat</string>
+    <string name="social_recent_source_nearby">In der Nähe</string>
+    <string name="social_recent_status_blocked">Blockiert</string>
+    <string name="social_recent_status_friend">Freund</string>
+    <string name="social_recent_status_non_friend">Kein Freund</string>
+    <string name="social_recent_time_days_ago">vor %1$d Tg.</string>
+    <string name="social_recent_time_hours_ago">vor %1$d Std.</string>
+    <string name="social_recent_time_just_now">Gerade eben</string>
+    <string name="social_recent_time_minutes_ago">vor %1$d Min.</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d aktive Einschränkung</item>
         <item quantity="other">%1$d aktive Einschränkungen</item>

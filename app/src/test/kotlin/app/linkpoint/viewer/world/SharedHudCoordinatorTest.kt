@@ -1288,7 +1288,7 @@ class SharedHudCoordinatorTest {
         val projected = HudLayout.applyMatrix(fit, sampleLocal)
         val px = ((projected.x / aspect) + 1f) * 0.5f * viewWidth
         val py = (1f - projected.y) * 0.5f * viewHeight
-        val expectedPos = Vec3(0f, point.anchorY + sampleLocal.y, point.anchorZ + sampleLocal.z)
+        val expectedPos = Vec3(0f, point.anchorY * aspect + sampleLocal.y, point.anchorZ + sampleLocal.z)
 
         val passTouches = ArrayList<RecordedTouch>()
         val passCoordinator = SharedHudPassCoordinator(

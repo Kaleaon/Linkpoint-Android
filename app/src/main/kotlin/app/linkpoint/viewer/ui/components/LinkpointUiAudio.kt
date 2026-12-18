@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -12,6 +17,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -131,6 +141,156 @@ object LinkpointUiAudio {
     ) {
         performAudio(if (checked) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF)
     }
+}
+
+/**
+ * Audio-aware [clickable] modifier that reads [LocalUiAudioFeedback] and dispatches [sound]
+ * (defaulting to [UiInteractionSound.BUTTON_TAP]) before invoking [onClick] when [enabled] is
+ * `true`. Pass `sound = null` to keep an interaction quiet (for example when re-selecting an
+ * already active tab).
+ */
+fun Modifier.audioClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val performUiAudio = LocalUiAudioFeedback.current
+    this.clickable(
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onClick = {
+            if (sound != null) {
+                performUiAudio(sound)
+            }
+            onClick()
+        },
+    )
+}
+
+/**
+ * Audio-aware [combinedClickable] modifier that reads [LocalUiAudioFeedback] and dispatches
+ * [sound] on click/double-click and [longClickSound] (defaulting to [sound]) on long-click when
+ * [enabled] is `true`. Preserves `onLongClick = null` so drag-and-drop gestures are not
+ * intercepted when no long-click handler is provided.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.audioCombinedClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
+    hapticFeedbackEnabled: Boolean = true,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    longClickSound: UiInteractionSound? = sound,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val performUiAudio = LocalUiAudioFeedback.current
+    this.combinedClickable(
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onLongClickLabel = onLongClickLabel,
+        onLongClick = onLongClick?.let { handler ->
+            {
+                if (longClickSound != null) {
+                    performUiAudio(longClickSound)
+                }
+                handler()
+            }
+        },
+        onDoubleClick = onDoubleClick?.let { handler ->
+            {
+                if (sound != null) {
+                    performUiAudio(sound)
+                }
+                handler()
+            }
+        },
+        hapticFeedbackEnabled = hapticFeedbackEnabled,
+        onClick = {
+            if (sound != null) {
+                performUiAudio(sound)
+            }
+            onClick()
+        },
+    )
+}
+
+/**
+ * Audio-aware [toggleable] modifier that reads [LocalUiAudioFeedback] and dispatches
+ * [LinkpointUiAudio.performToggle] (`TOGGLE_ON` / `TOGGLE_OFF`) by default, or the cue returned
+ * by [sound] when overridden, before invoking [onValueChange] when [enabled] is `true`.
+ */
+fun Modifier.audioToggleable(
+    value: Boolean,
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    sound: ((Boolean) -> UiInteractionSound?)? = null,
+    onValueChange: (Boolean) -> Unit,
+): Modifier = composed {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val base = if (onClickLabel != null) {
+        this.semantics {
+            onClick(label = onClickLabel, action = null)
+        }
+    } else {
+        this
+    }
+    base.toggleable(
+        value = value,
+        enabled = enabled,
+        role = role,
+        onValueChange = { nextValue ->
+            if (sound != null) {
+                sound(nextValue)?.let(performUiAudio)
+            } else {
+                LinkpointUiAudio.performToggle(performUiAudio, nextValue)
+            }
+            onValueChange(nextValue)
+        },
+    )
+}
+
+/**
+ * Audio-aware [selectable] modifier that reads [LocalUiAudioFeedback] and dispatches [sound]
+ * (defaulting to [UiInteractionSound.SELECTION_TICK]) before invoking [onClick] when [enabled] is
+ * `true`. When [suppressWhenSelected] is `true` (the default), tapping an already selected item
+ * stays quiet.
+ */
+fun Modifier.audioSelectable(
+    selected: Boolean,
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
+    suppressWhenSelected: Boolean = true,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val base = if (onClickLabel != null) {
+        this.semantics {
+            onClick(label = onClickLabel, action = null)
+        }
+    } else {
+        this
+    }
+    base.selectable(
+        selected = selected,
+        enabled = enabled,
+        role = role,
+        onClick = {
+            if (sound != null && (!suppressWhenSelected || !selected)) {
+                performUiAudio(sound)
+            }
+            onClick()
+        },
+    )
 }
 
 /**

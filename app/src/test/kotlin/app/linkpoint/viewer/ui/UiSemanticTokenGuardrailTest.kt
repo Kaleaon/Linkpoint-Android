@@ -87,6 +87,103 @@ class UiSemanticTokenGuardrailTest {
     private val rawNavigationBarsPaddingRegex = Regex("""\.navigationBarsPadding\s*\(""")
     private val redundantSheetInsetRegex = Regex("""\.(navigationBarsPadding|imePadding)\s*\(""")
     private val themedBottomSheetCallRegex = Regex("""\bThemedBottomSheet\s*\(""")
+    private val rawSnackbarHostCallRegex = Regex("""(?<![A-Za-z0-9_])SnackbarHost\s*\(""")
+    private val rawSurfaceCallRegex = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
+    private val materialThemeShapeArgRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\b""")
+
+    private val rawSnackbarHostExemptFiles = setOf(
+        "components/UndoSnackbar.kt",
+    )
+
+    /**
+     * Ratcheted legacy allowlist of UI files that still call raw `Surface(shape = MaterialTheme.shapes.*)`
+     * mapped to their maximum allowed occurrence count. Migrate these incrementally to `ThemedSurface`,
+     * `ThemedCard`, or `ThemedInlineStatusBanner` and lower/remove entries as files are migrated.
+     */
+    private val legacyRawSurfaceMaterialShapesAllowlist = mapOf(
+        "AreaSearchPanel.kt" to 3,
+        "AssetUploadPreviewCards.kt" to 12,
+        "AutoReplaceSettingsScreen.kt" to 2,
+        "AvatarHealthSheet.kt" to 2,
+        "BlockedListScreen.kt" to 2,
+        "BodyShapeStudio.kt" to 4,
+        "BomLayerCards.kt" to 6,
+        "BomLayerManagerTab.kt" to 1,
+        "BugReportUi.kt" to 8,
+        "BuildStudioAlignTab.kt" to 4,
+        "BuildStudioSheet.kt" to 18,
+        "BuyLandModal.kt" to 3,
+        "CacheSettingsSection.kt" to 4,
+        "ChangeThumbnailSheet.kt" to 1,
+        "ChatAutoReplaceUi.kt" to 1,
+        "ChatRichContent.kt" to 1,
+        "ConnectedSessionActions.kt" to 1,
+        "ControllerMappingDiagram.kt" to 4,
+        "ControlsSettingsScreen.kt" to 1,
+        "DeveloperSettingsScreen.kt" to 3,
+        "EstateAdminTabs.kt" to 6,
+        "EstateTopObjectsSheet.kt" to 1,
+        "GestureEditorDialog.kt" to 3,
+        "GesturesScreen.kt" to 2,
+        "GraphicsSettingsSection.kt" to 4,
+        "GridSearchScreen.kt" to 2,
+        "GridSplashPanel.kt" to 8,
+        "GroupAdminPanels.kt" to 3,
+        "GroupLandAndMoneyTab.kt" to 2,
+        "HelpAndGridStatusScreen.kt" to 2,
+        "InfoScreens.kt" to 7,
+        "InventoryAssetPickerSheet.kt" to 3,
+        "InventoryDialogs.kt" to 1,
+        "InventoryLinkManagerSheet.kt" to 9,
+        "InventoryMediaPreviewSheet.kt" to 4,
+        "InventorySharePickerSheet.kt" to 3,
+        "InventoryShoppingToolsUi.kt" to 2,
+        "LindenPaymentModal.kt" to 4,
+        "LindenSpendGuardrailUi.kt" to 1,
+        "LslScriptEditorDialog.kt" to 1,
+        "MapScreen.kt" to 10,
+        "McpHudOverlays.kt" to 1,
+        "MeshUploadDialog.kt" to 3,
+        "MyEnvironmentsPickerSheet.kt" to 1,
+        "NotificationCenterUi.kt" to 8,
+        "NotificationsAndConnectionSettingsSection.kt" to 4,
+        "ObjectBuySheet.kt" to 4,
+        "OutfitBomDialogs.kt" to 3,
+        "OutfitsAppearanceScreen.kt" to 12,
+        "ParcelAdminScreen.kt" to 10,
+        "PeopleScreens.kt" to 7,
+        "PhototoolsDrawer.kt" to 2,
+        "PostDisconnectChatSheet.kt" to 3,
+        "PresenceAndLogsUi.kt" to 2,
+        "PrivacyShieldBanner.kt" to 1,
+        "ProfileExtrasDialog.kt" to 5,
+        "ProfileExtrasSupport.kt" to 1,
+        "ProfileInventoryTexturePicker.kt" to 1,
+        "ProfileScreen.kt" to 1,
+        "ProfileSocialSheets.kt" to 1,
+        "QuickRoutinesSection.kt" to 5,
+        "RegionRestartEvacuationUi.kt" to 2,
+        "ReportAbuseDialog.kt" to 3,
+        "ResourceInfoComponents.kt" to 2,
+        "Root.kt" to 3,
+        "RoutinesAndRulesScreen.kt" to 3,
+        "SellLandModal.kt" to 2,
+        "SharedMediaSheet.kt" to 2,
+        "SnapshotPreviewSheet.kt" to 1,
+        "SoundScreen.kt" to 1,
+        "SystemDialogSheetHost.kt" to 2,
+        "VoiceUi.kt" to 4,
+        "WardrobeLayerPickerSheet.kt" to 4,
+        "WorldActionSheet.kt" to 2,
+        "WorldAoDrawer.kt" to 2,
+        "WorldChatBar.kt" to 5,
+        "WorldMapLandmarksPanel.kt" to 1,
+        "WorldMapSimInfoCard.kt" to 2,
+        "WorldScreen.kt" to 5,
+        "components/AccessibleControls.kt" to 5,
+        "components/KeywordAlertBadge.kt" to 1,
+        "crystal/TeleportModalSheet.kt" to 2,
+    )
 
     private val shellAndSheetSafeBottomBarFiles = listOf(
         "CanonicalPackShells.kt",
@@ -676,6 +773,79 @@ class UiSemanticTokenGuardrailTest {
             "Found raw .navigationBarsPadding() in shell/sheet primitives or redundant .navigationBarsPadding()/.imePadding() " +
                 "inside ThemedBottomSheet caller bodies (use Modifier.safeBottomBarPadding() in shells/ThemedDockedSheetSurface " +
                 "and let ThemedBottomSheet own sheet insets):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noUiScreenCallsRawSnackbarHostOutsideUndoSnackbar() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in rawSnackbarHostExemptFiles) continue
+            readSourceLines(file).forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                if (rawSnackbarHostCallRegex.find(line) != null) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden raw SnackbarHost( calls under viewer/ui/ outside components/UndoSnackbar.kt " +
+                "(use LinkpointSnackbarHost instead so snackbars inherit active pack chrome and accessibility timeout scaling):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun countRawSurfaceWithMaterialShapes(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val match = rawSurfaceCallRegex.find(line) ?: return@forEachIndexed
+            val topLevelArgs = extractTopLevelCallArgs(lines, idx, match.range.first)
+            if (materialThemeShapeArgRegex.find(topLevelArgs) != null) {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    @Test
+    fun noNewRawSurfaceWithMaterialThemeShapesOutsideAllowlist() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = countRawSurfaceWithMaterialShapes(readSourceLines(file))
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = legacyRawSurfaceMaterialShapesAllowlist[relPath]
+            if (ceiling == null) {
+                for ((lineNo, trimmed) in hits) {
+                    violations += "$relPath:$lineNo (unlisted raw Surface with MaterialTheme.shapes): $trimmed"
+                }
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: raw Surface(shape = MaterialTheme.shapes.*) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in legacyRawSurfaceMaterialShapesAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacy allowlist entry (0 remaining raw Surface calls; remove from allowlist, ceiling was $ceiling)"
+            }
+        }
+
+        assertTrue(
+            "Found new raw Surface(shape = MaterialTheme.shapes.*) calls outside the ratcheted legacy allowlist " +
+                "(use ThemedSurface, ThemedCard, or ThemedInlineStatusBanner instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
