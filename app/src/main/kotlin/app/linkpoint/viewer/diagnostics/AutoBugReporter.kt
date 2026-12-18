@@ -362,7 +362,7 @@ class AutoBugReporter(
      * sites are sparse, and a queued async write is exactly what a native crash loses.
      */
     private fun persistSessionContext() {
-        runCatching {
+        val _ = runCatching {
             val snap = runCatching { contextProvider?.invoke() }.getOrNull()
             val context = PersistedSessionContext(
                 savedAtMs = System.currentTimeMillis(),
