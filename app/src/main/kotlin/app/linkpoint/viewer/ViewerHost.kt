@@ -3720,8 +3720,12 @@ class ViewerHost(
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
 
-    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
-    val inventoryClipboard = MutableStateFlow<InventoryClipboardItem?>(null)
+    /**
+     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
+     * entries from the last Copy, single item or multi-selection; empty
+     * when nothing is copied. Never persisted.
+     */
+    val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -6851,7 +6855,7 @@ class ViewerHost(
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
-        inventoryClipboard.value = null
+        inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
     }
 

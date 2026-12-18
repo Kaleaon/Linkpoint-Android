@@ -2329,6 +2329,7 @@ private fun ColumnScope.InventoryContentListSection(
     val bulkPastRestored = stringResource(R.string.inventory_bulk_past_restored)
     val bulkPastWorn = stringResource(R.string.inventory_bulk_past_worn)
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
+    val ctx = LocalContext.current
     with(uiState) {
         if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
             val q = filterQuery.trim()
@@ -2431,6 +2432,24 @@ private fun ColumnScope.InventoryContentListSection(
                 outfitMutationBusy = isOutfitMutationBusy,
                 progress = bulkProgress,
                 progressVerb = bulkActionVerb,
+                canCopySelection = InventoryClipboardPolicy.captureSelection(
+                    inv,
+                    selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                ).isNotEmpty(),
+                onCopySelection = {
+                    val entries = InventoryClipboardPolicy.captureSelection(
+                        inv,
+                        selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                    )
+                    if (entries.isNotEmpty()) {
+                        host.inventoryClipboard.value = entries
+                        outfitNotice = if (entries.size == 1) {
+                            ctx.getString(R.string.inventory_clipboard_copied, entries.single().name)
+                        } else {
+                            ctx.getString(R.string.inventory_clipboard_copied_many, entries.size)
+                        }
+                    }
+                },
                 onMove = {
                     showBulkMovePicker = true
                 },
@@ -2743,37 +2762,62 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null
-                    host.inventoryClipboard.value = InventoryClipboardItem.from(item)
+                    host.inventoryClipboard.value = listOf(InventoryClipboardItem.from(item))
                     outfitNotice = ctx.getString(R.string.inventory_clipboard_copied, item.name)
                 },
                 onPasteIntoFolder = { folder ->
                     activeSheetTarget = null
-                    val clipboard = host.inventoryClipboard.value
-                    if (clipboard != null && InventoryClipboardPolicy.canPaste(inv, folder.id, clipboard)) {
+                    val entries = InventoryClipboardPolicy.pasteCopyEntries(
+                        inv,
+                        folder.id,
+                        host.inventoryClipboard.value,
+                    )
+                    if (entries.isNotEmpty()) {
                         runMutation("paste") {
-                            host.session.copyInventoryItemAsync(clipboard.itemId, folder.id)
-                            outfitNotice = ctx.getString(
-                                R.string.inventory_clipboard_pasted,
-                                clipboard.name,
-                                folder.name.ifBlank { "My Inventory" },
-                            )
+                            entries.forEach { entry ->
+                                host.session.copyInventoryItemAsync(entry.itemId, folder.id)
+                            }
+                            outfitNotice = if (entries.size == 1) {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted,
+                                    entries.single().name,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            } else {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted_many,
+                                    entries.size,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            }
                         }
                     }
                 },
                 onPasteLinkIntoFolder = { folder ->
                     activeSheetTarget = null
-                    val payload = InventoryClipboardPolicy.resolvePasteLinkTarget(
+                    val payloads = InventoryClipboardPolicy.pasteLinkPayloads(
                         inv,
+                        folder.id,
                         host.inventoryClipboard.value,
                     )
-                    if (payload != null && InventoryClipboardPolicy.canReceivePaste(inv, folder.id)) {
+                    if (payloads.isNotEmpty()) {
                         runMutation("paste as link") {
-                            host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
-                            outfitNotice = ctx.getString(
-                                R.string.inventory_clipboard_pasted_link,
-                                payload.name,
-                                folder.name.ifBlank { "My Inventory" },
-                            )
+                            payloads.forEach { payload ->
+                                host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
+                            }
+                            outfitNotice = if (payloads.size == 1) {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted_link,
+                                    payloads.single().name,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            } else {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted_link_many,
+                                    payloads.size,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            }
                         }
                     }
                 },
@@ -2841,16 +2885,19 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onMoveToTrash = { t ->
                     activeSheetTarget = null
-                    val clipboard = host.inventoryClipboard.value
-                    if (when (t) {
-                            is InventoryTarget.Item ->
-                                InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, t.item.id)
+                    host.inventoryClipboard.value = when (t) {
+                        is InventoryTarget.Item ->
+                            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                host.inventoryClipboard.value,
+                                listOf(t.item.id),
+                            )
 
-                            is InventoryTarget.Folder ->
-                                InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, t.folder.id)
-                        }
-                    ) {
-                        host.inventoryClipboard.value = null
+                        is InventoryTarget.Folder ->
+                            InventoryClipboardPolicy.pruneOnFolderDeleted(
+                                inv,
+                                host.inventoryClipboard.value,
+                                t.folder.id,
+                            )
                     }
                     runMutation("move to Trash") {
                         when (t) {
@@ -3289,16 +3336,19 @@ private fun InventoryOrganizeDialogsHost(
                         ),
                         onClick = {
                             confirmPermanentDelete = null
-                            val clipboard = host.inventoryClipboard.value
-                            if (when (target) {
-                                    is InventoryTarget.Item ->
-                                        InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, target.item.id)
+                            host.inventoryClipboard.value = when (target) {
+                                is InventoryTarget.Item ->
+                                    InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                        host.inventoryClipboard.value,
+                                        listOf(target.item.id),
+                                    )
 
-                                    is InventoryTarget.Folder ->
-                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, target.folder.id)
-                                }
-                            ) {
-                                host.inventoryClipboard.value = null
+                                is InventoryTarget.Folder ->
+                                    InventoryClipboardPolicy.pruneOnFolderDeleted(
+                                        inv,
+                                        host.inventoryClipboard.value,
+                                        target.folder.id,
+                                    )
                             }
                             runMutation("delete") {
                                 when (target) {
@@ -3650,14 +3700,13 @@ private fun InventoryBulkActionDialogsHost(
                             confirmBulkDelete = false
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                            val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (
-                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                    }
-                                    )
-                            ) {
-                                host.inventoryClipboard.value = null
+                            host.inventoryClipboard.value = folderIds.fold(
+                                InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                    host.inventoryClipboard.value,
+                                    itemIds,
+                                ),
+                            ) { entries, folderId ->
+                                InventoryClipboardPolicy.pruneOnFolderDeleted(inv, entries, folderId)
                             }
                             runBulkOperation(bulkVerbDeleting, bulkPastTrashed) { onProgress ->
                                 host.session.trashInventoryTargetsBulkAsync(
@@ -3698,14 +3747,13 @@ private fun InventoryBulkActionDialogsHost(
                             confirmBulkPermanentDelete = false
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                            val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (
-                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                    }
-                                    )
-                            ) {
-                                host.inventoryClipboard.value = null
+                            host.inventoryClipboard.value = folderIds.fold(
+                                InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                    host.inventoryClipboard.value,
+                                    itemIds,
+                                ),
+                            ) { entries, folderId ->
+                                InventoryClipboardPolicy.pruneOnFolderDeleted(inv, entries, folderId)
                             }
                             runBulkOperation(bulkVerbPurging, bulkPastDeleted) { onProgress ->
                                 host.session.deleteInventoryTargetsPermanentlyBulkAsync(
@@ -3833,6 +3881,8 @@ private fun InventoryBulkActionBar(
     outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
+    canCopySelection: Boolean,
+    onCopySelection: () -> Unit,
     onMove: () -> Unit,
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
@@ -3891,6 +3941,22 @@ private fun InventoryBulkActionBar(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.inventory_bulk_move))
+                    }
+                    ThemedButton(
+                        onClick = onCopySelection,
+                        enabled = !busy && canCopySelection,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_bulk_copy"),
+                    ) {
+                        Icon(
+                            Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inventory_action_copy))
                     }
                     if (capabilities.canRestoreFromTrash) {
                         ThemedButton(
@@ -5463,84 +5529,16 @@ internal fun InventoryActionBottomSheet(
                 .fillMaxWidth()
                 .padding(bottom = 24.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                InventoryActionSheetHeaderThumbnail(
-                    host = host,
-                    inv = inv,
-                    target = target,
-                    headerIcon = headerIcon,
-                    isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
-                    Text(
-                        text = target.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (actionHeaderFocusRequester != null) {
-                            Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
-                        } else {
-                            Modifier.linkpointHeading()
-                        },
-                    )
-                    val meta = when (target) {
-                        is InventoryTarget.Folder -> {
-                            if (inv.isLibraryFolder(target.folder.id)) {
-                                "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
-                            } else if (caps.isProtectedSystemFolder) {
-                                "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                            } else {
-                                "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                            }
-                        }
-
-                        is InventoryTarget.Item -> {
-                            val resolvedItem = inv.resolveItem(target.item)
-                            val wt = wornHeaderEntry?.wearableType ?: inv.resolveWearableType(target.item)
-                            val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
-                            val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
-                            if (wt != null) {
-                                "$typeLabel · ${wt.label} · $permLabel"
-                            } else {
-                                "$typeLabel · $permLabel"
-                            }
-                        }
-                    }
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("inventory_sheet_header_meta"),
-                    )
-                    if (wornHeaderEntry != null) {
-                        InventoryActionSheetWornBadge(wornHeaderEntry.wearableType.label)
-                    }
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_action_sheet_close"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            InventoryActionSheetHeader(
+                host = host,
+                inv = inv,
+                target = target,
+                caps = caps,
+                headerIcon = headerIcon,
+                isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
+                wornWearableType = wornHeaderEntry?.wearableType,
+                onDismiss = onDismiss,
+            )
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
@@ -6380,12 +6378,21 @@ internal fun InventoryActionBottomSheet(
                 }
 
                 if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPaste(inv, target.folder.id, inventoryClipboard)
+                    InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
                 ) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-                        supportingContent = inventoryClipboard?.let { clipboard ->
-                            { Text(clipboard.name) }
+                        supportingContent = {
+                            Text(
+                                if (inventoryClipboard.size == 1) {
+                                    inventoryClipboard.single().name
+                                } else {
+                                    stringResource(
+                                        R.string.inventory_clipboard_count,
+                                        inventoryClipboard.size,
+                                    )
+                                },
+                            )
                         },
                         leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
                         modifier = Modifier
@@ -6395,12 +6402,21 @@ internal fun InventoryActionBottomSheet(
                 }
 
                 if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAsLink(inv, target.folder.id, inventoryClipboard)
+                    InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
                 ) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-                        supportingContent = inventoryClipboard?.let { clipboard ->
-                            { Text(clipboard.name) }
+                        supportingContent = {
+                            Text(
+                                if (inventoryClipboard.size == 1) {
+                                    inventoryClipboard.single().name
+                                } else {
+                                    stringResource(
+                                        R.string.inventory_clipboard_count,
+                                        inventoryClipboard.size,
+                                    )
+                                },
+                            )
                         },
                         leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
                         modifier = Modifier
@@ -6456,6 +6472,97 @@ internal fun InventoryActionBottomSheet(
                     onEmptyLostAndFoundRequest = onEmptyLostAndFoundRequest,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun InventoryActionSheetHeader(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    headerIcon: ImageVector,
+    isHighlighted: Boolean,
+    wornWearableType: WearableType?,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+    ) {
+        InventoryActionSheetHeaderThumbnail(
+            host = host,
+            inv = inv,
+            target = target,
+            headerIcon = headerIcon,
+            isHighlighted = isHighlighted,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
+            Text(
+                text = target.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (actionHeaderFocusRequester != null) {
+                    Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
+                } else {
+                    Modifier.linkpointHeading()
+                },
+            )
+            val meta = when (target) {
+                is InventoryTarget.Folder -> {
+                    if (inv.isLibraryFolder(target.folder.id)) {
+                        "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else if (caps.isProtectedSystemFolder) {
+                        "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else {
+                        "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    }
+                }
+
+                is InventoryTarget.Item -> {
+                    val resolvedItem = inv.resolveItem(target.item)
+                    val wt = wornWearableType ?: inv.resolveWearableType(target.item)
+                    val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
+                    val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
+                    if (wt != null) {
+                        "$typeLabel · ${wt.label} · $permLabel"
+                    } else {
+                        "$typeLabel · $permLabel"
+                    }
+                }
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("inventory_sheet_header_meta"),
+            )
+            if (wornWearableType != null) {
+                InventoryActionSheetWornBadge(wornWearableType.label)
+            }
+        }
+        ThemedIconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_action_sheet_close"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
