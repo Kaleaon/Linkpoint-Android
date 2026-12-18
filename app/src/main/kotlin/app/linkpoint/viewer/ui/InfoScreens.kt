@@ -5485,7 +5485,6 @@ internal fun InventoryActionBottomSheet(
     aisThumbnailSupportedOverride: Boolean? = null,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
-    val inventoryClipboard by host.inventoryClipboard.collectAsState()
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
@@ -6397,65 +6396,14 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (target is InventoryTarget.Item &&
-                    InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
-                        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
-                            .testTag("inventory_sheet_copy_clipboard"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-                        supportingContent = {
-                            Text(
-                                if (inventoryClipboard.size == 1) {
-                                    inventoryClipboard.single().name
-                                } else {
-                                    stringResource(
-                                        R.string.inventory_clipboard_count,
-                                        inventoryClipboard.size,
-                                    )
-                                },
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-                        supportingContent = {
-                            Text(
-                                if (inventoryClipboard.size == 1) {
-                                    inventoryClipboard.single().name
-                                } else {
-                                    stringResource(
-                                        R.string.inventory_clipboard_count,
-                                        inventoryClipboard.size,
-                                    )
-                                },
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste_as_link"),
-                    )
-                }
+                InventoryClipboardActionSection(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    onCopyToClipboard = onCopyToClipboard,
+                    onPasteIntoFolder = onPasteIntoFolder,
+                    onPasteLinkIntoFolder = onPasteLinkIntoFolder,
+                )
 
                 if (caps.canRestoreFromTrash) {
                     SafeListItem(
@@ -6757,6 +6705,78 @@ private fun InventoryChangeThumbnailActionRow(
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onChangeThumbnail.invoke(target) }
                 .testTag("inventory_sheet_change_thumbnail"),
+        )
+    }
+}
+
+@Composable
+private fun InventoryClipboardActionSection(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onCopyToClipboard: (InventoryItem) -> Unit,
+    onPasteIntoFolder: (InventoryFolder) -> Unit,
+    onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
+) {
+    val inventoryClipboard by host.inventoryClipboard.collectAsState()
+
+    if (target is InventoryTarget.Item &&
+        InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
+            leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
+                .testTag("inventory_sheet_copy_clipboard"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+            supportingContent = {
+                Text(
+                    if (inventoryClipboard.size == 1) {
+                        inventoryClipboard.single().name
+                    } else {
+                        stringResource(
+                            R.string.inventory_clipboard_count,
+                            inventoryClipboard.size,
+                        )
+                    },
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+            supportingContent = {
+                Text(
+                    if (inventoryClipboard.size == 1) {
+                        inventoryClipboard.single().name
+                    } else {
+                        stringResource(
+                            R.string.inventory_clipboard_count,
+                            inventoryClipboard.size,
+                        )
+                    },
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste_as_link"),
         )
     }
 }

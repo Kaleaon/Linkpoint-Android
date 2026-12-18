@@ -280,6 +280,35 @@ object SharedMediaLogic {
     }
 
     /**
+     * Evaluates whether a tap on [pickedFaceIndex] should focus an unfocused
+     * `firstClickInteract = false` Shared Media face (first tap of the Second Life two-tap flow)
+     * instead of opening the sheet or falling through to LSL touch.
+     */
+    fun shouldFocusSharedMediaOnFirstClick(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        settingAllows: Boolean = true,
+    ): ResolvedMediaFace? {
+        if (!settingAllows) return null
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
+        val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
+            focused = mediaImpl?.focused == true,
+            firstClickInteract = entry.firstClickInteract,
+            settingAllows = settingAllows,
+        )
+        return if (!shouldInteract) {
+            ResolvedMediaFace(
+                faceIndex = pickedFaceIndex,
+                entry = entry,
+                isPickedFace = true,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
      * Evaluates a two-tap Shared Media interaction on [pickedFaceIndex]:
      * - When [mediaEnabled] is false, always returns [SharedMediaTapDecision.Fallthrough].
      * - When the face qualifies for immediate interaction (either `firstClickInteract = true` or
