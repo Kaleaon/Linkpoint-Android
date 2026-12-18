@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">Отключено симулятором: %1$s</string>
     <string name="core_disconnect_kicked_generic">Вы были отключены симулятором</string>
     <string name="core_disconnect_simulator_unresponsive">Потеряно соединение с симулятором (нет ответа)</string>
+    <string name="core_error_capability_unavailable">Эта функция сейчас недоступна в этом регионе.</string>
+    <string name="core_error_generic">Что-то пошло не так. Пожалуйста, повторите попытку.</string>
+    <string name="core_error_offline">Не удалось связаться с сервером. Проверьте подключение к интернету и повторите попытку.</string>
+    <string name="core_error_server_request_failed">Сервер не смог выполнить этот запрос. Пожалуйста, повторите попытку.</string>
+    <string name="core_error_timeout">Превышено время ожидания запроса. Пожалуйста, повторите попытку.</string>
     <string name="core_login_account_disabled">Учётная запись приостановлена или отключена</string>
     <string name="core_login_already_logged_in">Учётная запись ещё выходит из другого сеанса. Подождите немного и повторите попытку.</string>
     <string name="core_login_bad_credentials">Неверное имя пользователя или пароль</string>

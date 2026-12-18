@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -692,7 +694,7 @@ private suspend fun executeOutfitWearActionInternal(
     throw e
 } catch (e: Exception) {
     OutfitStatusMessage(
-        text = e.message?.takeIf { it.isNotBlank() }
+        text = context?.let { e.toUserFacingError(it) }
             ?: if (replace) "Could not wear $folderName" else "Could not add $folderName",
         isError = true,
     )
@@ -755,7 +757,7 @@ private suspend fun executeOutfitRemoveActionInternal(
     throw e
 } catch (e: Exception) {
     OutfitStatusMessage(
-        text = e.message?.takeIf { it.isNotBlank() } ?: fallbackError,
+        text = context?.let { e.toUserFacingError(it) } ?: fallbackError,
         isError = true,
     )
 }
@@ -766,6 +768,7 @@ private suspend fun executeOutfitRemoveActionInternal(
  */
 internal suspend fun executeInventoryFolderFetch(
     fallbackError: String = "Could not load inventory folder.",
+    context: android.content.Context? = null,
     fetch: suspend () -> Unit,
 ): String? = try {
     fetch()
@@ -773,7 +776,7 @@ internal suspend fun executeInventoryFolderFetch(
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+    context?.let { e.toUserFacingError(it) } ?: fallbackError
 }
 
 /**
@@ -810,6 +813,7 @@ internal suspend fun fetchOutfitScreenFolders(
     loadedFolders: Set<UUID>?,
     expandedOutfitIds: Collection<UUID> = emptyList(),
     fallbackError: String = "Could not load outfit folders.",
+    context: android.content.Context? = null,
     fetchFolders: suspend (List<UUID>) -> Unit,
 ): String? {
     val folderIds =
@@ -823,7 +827,7 @@ internal suspend fun fetchOutfitScreenFolders(
             }
         }
     if (folderIds.isEmpty()) return null
-    return executeInventoryFolderFetch(fallbackError) {
+    return executeInventoryFolderFetch(fallbackError, context = context) {
         fetchFolders(folderIds)
     }
 }
@@ -835,6 +839,7 @@ internal suspend fun fetchOutfitScreenFolders(
 internal suspend fun executeShapeSyncAction(
     isConnected: Boolean,
     disconnectedError: String = "Disconnected from grid. Reconnect to save and sync your shape.",
+    context: android.content.Context? = null,
     action: suspend () -> Boolean,
 ): String? = if (!isConnected) {
     disconnectedError
@@ -845,7 +850,7 @@ internal suspend fun executeShapeSyncAction(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed."
+        context?.let { e.toUserFacingError(it) } ?: "Shape sync failed."
     }
 }
 
@@ -870,6 +875,7 @@ internal suspend fun executeShapeSync(
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
     fallbackError: String = "Shape sync failed.",
+    context: android.content.Context? = null,
     action: suspend () -> Boolean,
 ): ShapeSyncUiOutcome {
     if (!isConnected) {
@@ -880,6 +886,7 @@ internal suspend fun executeShapeSync(
     val err = executeShapeSyncAction(
         isConnected = true,
         disconnectedError = disconnectedError,
+        context = context,
     ) {
         syncedOk = action()
         syncedOk
@@ -919,6 +926,7 @@ internal suspend fun executeWearableInPlaceSave(
     disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    context: android.content.Context? = null,
     action: suspend () -> Unit,
 ): WearableSaveUiOutcome {
     if (!isConnected) {
@@ -941,7 +949,7 @@ internal suspend fun executeWearableInPlaceSave(
     } catch (e: Exception) {
         WearableSaveUiOutcome(
             saved = false,
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+            errorMessage = context?.let { e.toUserFacingError(it) } ?: "Could not save wearable",
         )
     }
 }
@@ -966,6 +974,7 @@ internal suspend fun executeWearableCopySave(
     disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    context: android.content.Context? = null,
     action: suspend () -> WornWearable,
 ): WearableCopySaveUiOutcome {
     if (!isConnected) {
@@ -988,7 +997,7 @@ internal suspend fun executeWearableCopySave(
     } catch (e: Exception) {
         WearableCopySaveUiOutcome(
             newWorn = null,
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+            errorMessage = context?.let { e.toUserFacingError(it) } ?: "Could not save wearable copy",
         )
     }
 }
@@ -1000,6 +1009,7 @@ internal suspend fun executeWearableCopySave(
 internal fun executeRebakeAction(
     isConnected: Boolean,
     disconnectedError: String = "Not connected to a grid.",
+    context: android.content.Context? = null,
     action: () -> Unit,
 ): String? = if (!isConnected) {
     disconnectedError
@@ -1008,7 +1018,7 @@ internal fun executeRebakeAction(
         action()
         null
     } catch (e: Exception) {
-        e.message?.takeIf { it.isNotBlank() } ?: "Rebake unavailable."
+        context?.let { e.toUserFacingError(it) } ?: "Rebake unavailable."
     }
 }
 
@@ -1141,6 +1151,7 @@ private fun OutfitsAndWornTab(
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
+    val ctx = LocalContext.current
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
     val activeBaseOutfitId = remember(inv, cofId) { host.session.activeBaseOutfitFolderId() }
@@ -1164,6 +1175,7 @@ private fun OutfitsAndWornTab(
                     myOutfitsId = myOutfitsId,
                     loadedFolders = inv.loaded,
                     fallbackError = "Could not load outfit folders.",
+                    context = ctx,
                     fetchFolders = host.session::fetchInventoryFolders,
                 )
             if (fetchError != null) status = OutfitStatusMessage(fetchError, isError = true)
@@ -1196,7 +1208,7 @@ private fun OutfitsAndWornTab(
         scope.launch {
             try {
                 val err =
-                    executeInventoryFolderFetch(loadContentsFailedMsg) {
+                    executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                         host.session.fetchInventoryFolders(toReload)
                     }
                 if (err != null) {
@@ -1274,7 +1286,6 @@ private fun OutfitsAndWornTab(
                 pinnedIds,
             )
         }
-    val ctx = LocalContext.current
     val filteredWornWearables =
         remember(wornWearablesList, searchQuery) {
             InventoryActionLogic.filterWornWearables(wornWearablesList, searchQuery)
@@ -1311,7 +1322,7 @@ private fun OutfitsAndWornTab(
     val isSearchActive = searchQuery.isNotBlank()
     val onRebakeAction: () -> Unit = {
         val err =
-            executeRebakeAction(isConnected = isConnected) {
+            executeRebakeAction(isConnected = isConnected, context = ctx) {
                 host.session.rebakeAvatarTextures()
             }
         if (err != null) {
@@ -1355,6 +1366,7 @@ private fun OutfitsAndWornTab(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
     ) {
+        outfitsReconnectingBannerItem(isConnected)
         item(key = "outfits_header") {
             ThemedToolPanel(
                 title = stringResource(R.string.settings_outfits_panel_title),
@@ -1375,6 +1387,7 @@ private fun OutfitsAndWornTab(
                                             loadedFolders = null,
                                             expandedOutfitIds = toRefreshExpanded,
                                             fallbackError = "Could not refresh outfit folders.",
+                                            context = ctx,
                                             fetchFolders = host.session::fetchInventoryFolders,
                                         )
                                     if (fetchError != null) {
@@ -1432,7 +1445,7 @@ private fun OutfitsAndWornTab(
                                 } catch (e: Exception) {
                                     status =
                                         OutfitStatusMessage(
-                                            text = e.message?.takeIf { it.isNotBlank() } ?: "Save failed",
+                                            text = e.toUserFacingError(ctx),
                                             isError = true,
                                         )
                                 } finally {
@@ -1659,7 +1672,7 @@ private fun OutfitsAndWornTab(
                                 scope.launch {
                                     try {
                                         val err =
-                                            executeInventoryFolderFetch(loadContentsFailedMsg) {
+                                            executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                                                 host.session.fetchInventoryFolders(listOf(folder.id))
                                             }
                                         if (err != null) {
@@ -1972,7 +1985,7 @@ private fun OutfitsAndWornTab(
                         throw e
                     } catch (e: Exception) {
                         status = OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename outfit",
+                            text = e.toUserFacingError(ctx),
                             isError = true,
                         )
                     }
@@ -2013,8 +2026,7 @@ private fun OutfitsAndWornTab(
                             } catch (e: Exception) {
                                 status =
                                     OutfitStatusMessage(
-                                        text = e.message?.takeIf { it.isNotBlank() }
-                                            ?: "Could not delete outfit \"${target.name}\"",
+                                        text = e.toUserFacingError(ctx),
                                         isError = true,
                                     )
                             }
@@ -2797,6 +2809,7 @@ internal fun SavedOutfitLookbookCard(
 
 private fun launchAppearanceTabShapeSync(
     host: ViewerHost,
+    context: Context,
     selfId: UUID?,
     isConnected: Boolean,
     disconnectedMessage: String,
@@ -2818,6 +2831,7 @@ private fun launchAppearanceTabShapeSync(
                     disconnectedError = disconnectedMessage,
                     clearSyncStatus = host.session::clearAppearanceSyncStatus,
                     currentSyncState = { host.session.appearanceSyncState.value },
+                    context = context,
                 ) {
                     saveAndSyncShapeAction(
                         paramsToSave,
@@ -2875,6 +2889,7 @@ private fun AppearanceWearableFetchEffect(
     loadRetryNonce: Int,
     onClearError: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
         if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
@@ -2889,7 +2904,7 @@ private fun AppearanceWearableFetchEffect(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failureReason = e.message?.takeIf { it.isNotBlank() }
+                failureReason = e.toUserFacingError(ctx)
                 null
             }
         if (loaded != null) {
@@ -3131,6 +3146,7 @@ internal fun AppearanceEditorTab(
         savingWearable = true
         launchAppearanceTabShapeSync(
             host = host,
+            context = ctx,
             selfId = selfId,
             isConnected = isConnected,
             disconnectedMessage = disconnectedMessage,
@@ -3452,7 +3468,6 @@ internal fun AppearanceEditorTab(
                             syncState = syncState,
                             errorMessage = errorMessage,
                             isConnected = isConnected,
-                            disconnectedMessage = disconnectedMessage,
                             selectedSlot = selectedSlot,
                             onSaveAsNewShape = { showSaveAsDialog = true },
                             onRetry = {
@@ -3465,6 +3480,7 @@ internal fun AppearanceEditorTab(
                                     executeRebakeAction(
                                         isConnected = isConnected,
                                         disconnectedError = disconnectedMessage,
+                                        context = ctx,
                                     ) { rebakeAction() }?.let {
                                         errorMessage = it
                                     }
@@ -3494,6 +3510,7 @@ internal fun AppearanceEditorTab(
                                                     disconnectedError = disconnectedMessage,
                                                     clearSyncStatus = host.session::clearAppearanceSyncStatus,
                                                     currentSyncState = { host.session.appearanceSyncState.value },
+                                                    context = ctx,
                                                 ) {
                                                     val _ =
                                                         saveWearableInPlaceAction(
@@ -4161,6 +4178,7 @@ internal fun AppearanceEditorTab(
                                         disconnectedError = disconnectedMessage,
                                         clearSyncStatus = host.session::clearAppearanceSyncStatus,
                                         currentSyncState = { host.session.appearanceSyncState.value },
+                                        context = ctx,
                                     ) {
                                         saveWearableAsCopyAction(
                                             slotToCopy,
@@ -4332,7 +4350,6 @@ private fun AppearanceEditorSyncStatusBanner(
     syncState: AppearanceSyncState,
     errorMessage: String?,
     isConnected: Boolean,
-    disconnectedMessage: String,
     selectedSlot: WearableType,
     onSaveAsNewShape: () -> Unit,
     onRetry: () -> Unit,
@@ -4340,6 +4357,9 @@ private fun AppearanceEditorSyncStatusBanner(
     val cs = MaterialTheme.colorScheme
     val activeSyncError = errorMessage ?: (syncState as? AppearanceSyncState.Failed)?.message
     val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
+    if (!isConnected) {
+        SimulatorReconnectingBanner(testTag = "appearance_reconnecting_banner")
+    }
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
             Surface(
@@ -4435,34 +4455,6 @@ private fun AppearanceEditorSyncStatusBanner(
             }
         }
 
-        !isConnected -> {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth().testTag("shape_disconnected_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        Icons.Filled.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.error,
-                    )
-                    Text(
-                        text = disconnectedMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
-                    )
-                }
-            }
-        }
-
         syncState is AppearanceSyncState.Succeeded -> {
             Surface(
                 shape = MaterialTheme.shapes.small,
@@ -4492,6 +4484,14 @@ private fun AppearanceEditorSyncStatusBanner(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun LazyListScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
+    if (!isConnected) {
+        item(key = "outfits_reconnecting_banner") {
+            SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
         }
     }
 }
