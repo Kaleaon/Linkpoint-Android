@@ -4646,22 +4646,35 @@ class ViewerHost(
                     activeCallLabel = callLabel,
                 )
             }
+            val telecomIncomingFlow = kotlinx.coroutines.flow.combine(
+                session.voice.incomingCall,
+                session.doNotDisturb,
+                notifyIncomingVoiceCalls,
+                silencedIncomingCallId,
+            ) { incoming, dnd, notifyCalls, silencedId ->
+                resolveTelecomIncomingCall(
+                    incoming = incoming,
+                    doNotDisturb = dnd,
+                    notifyIncomingVoiceCalls = notifyCalls,
+                    silencedCallId = silencedId,
+                )
+            }
             kotlinx.coroutines.flow.combine(
                 voiceCoreFlow,
                 session.region,
-                session.voice.incomingCall,
-            ) { core, region, incoming ->
-                Triple(core, region?.name, incoming)
-            }.collect { (core, regionName, incoming) ->
+                telecomIncomingFlow,
+            ) { core, region, telecomIncoming ->
+                Triple(core, region?.name, telecomIncoming)
+            }.collect { (core, regionName, telecomIncoming) ->
                 voiceTelecomCoordinator.syncVoiceSession(
                     voiceState = core.voiceState,
                     voiceContinuityActive = core.voiceContinuityActive,
                     isSpatialChannel = core.isSpatialChannel,
                     activeCallLabel = core.activeCallLabel,
                     regionName = regionName,
-                    incomingCall = incoming,
+                    incomingCall = telecomIncoming,
                 )
-                if (incoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
+                if (telecomIncoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
                         VoiceCallNotifications.syncWithTelecomState(
                             context = app,
@@ -12154,6 +12167,24 @@ internal fun resolveIncomingCallAlertMode(
     } else {
         IncomingCallAlertMode.BACKGROUND_NOTIFICATION
     }
+}
+
+/**
+ * Filters [incoming] before syncing with [VoiceTelecomCoordinator]: returns `null` when
+ * Do Not Disturb is active, Incoming Voice Calls alerts are disabled, or [silencedCallId]
+ * matches [incoming.callId], so Android Telecom does not ring or cancels an unanswered invite.
+ */
+internal fun resolveTelecomIncomingCall(
+    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    doNotDisturb: Boolean,
+    notifyIncomingVoiceCalls: Boolean,
+    silencedCallId: String?,
+): app.linkpoint.core.voice.IncomingVoiceCall? {
+    if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
+        return null
+    }
+    if (silencedCallId != null && silencedCallId == incoming?.callId) return null
+    return incoming
 }
 
 internal fun upsertSavedLookPreset(

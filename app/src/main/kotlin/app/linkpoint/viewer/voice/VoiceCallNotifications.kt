@@ -329,9 +329,11 @@ object VoiceCallNotifications {
             importance,
         ).apply {
             if (priorChannel != null) {
-                enableVibration(priorChannel.shouldVibrate())
-                if (priorChannel.vibrationPattern != null) {
-                    vibrationPattern = priorChannel.vibrationPattern
+                val shouldVibrate = priorChannel.shouldVibrate()
+                enableVibration(shouldVibrate)
+                val pattern = priorChannel.vibrationPattern
+                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
+                    vibrationPattern = pattern.copyOf()
                 }
                 lightColor = priorChannel.lightColor
                 enableLights(priorChannel.shouldShowLights())
