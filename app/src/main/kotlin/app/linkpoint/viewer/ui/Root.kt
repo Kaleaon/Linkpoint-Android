@@ -498,6 +498,10 @@ private fun Main(
             when (n) {
                 is ViewerNotice.Teleport -> Unit
 
+                is ViewerNotice.Info -> {
+                    val _ = snack.showSnackbar(n.text)
+                }
+
                 // Presented in branded TeleportModalSheet
                 is ViewerNotice.Disconnected -> snack.showSnackbar(
                     context.getString(R.string.shell_root_disconnected_reason, n.typedReason.formatLocalized(context)),

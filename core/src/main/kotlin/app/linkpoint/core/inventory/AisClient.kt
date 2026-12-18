@@ -139,6 +139,23 @@ interface AisOperations {
         newName: String,
     ): String = throw AisCapabilityUnavailableException(501, "renameFolder not implemented by ${this::class.simpleName}")
 
+    suspend fun updateCategoryThumbnail(
+        folderId: String,
+        thumbnailId: UUID?,
+    ): String = throw AisCapabilityUnavailableException(
+        501,
+        "updateCategoryThumbnail not implemented by ${this::class.simpleName}",
+    )
+
+    suspend fun updateCategoryThumbnailWithVersions(
+        folderId: String,
+        thumbnailId: UUID?,
+    ): AisMutationResult<String> = AisMutationResult(
+        value = updateCategoryThumbnail(folderId, thumbnailId),
+        categoryVersions = emptyMap(),
+        usedAis = true,
+    )
+
     suspend fun renameItem(
         itemId: String,
         newName: String,
@@ -487,6 +504,36 @@ class AisClient(
         return extractIdFromResponse(response.body, folderId)
     }
 
+    override suspend fun updateCategoryThumbnail(folderId: String, thumbnailId: UUID?): String = updateCategoryThumbnailWithVersions(folderId, thumbnailId).value
+
+    override suspend fun updateCategoryThumbnailWithVersions(
+        folderId: String,
+        thumbnailId: UUID?,
+    ): AisMutationResult<String> {
+        val effectiveThumbnail = thumbnailId?.takeUnless { it == Llsd.NIL_UUID }
+        val thumbnailMap: Map<String, Any> = if (effectiveThumbnail != null) {
+            mapOf("asset_id" to effectiveThumbnail)
+        } else {
+            emptyMap()
+        }
+        val bodyPayload = Llsd.toXml(mapOf("thumbnail" to thumbnailMap))
+        val response = executeWithRetry(
+            method = "PATCH",
+            url = "$baseUrl/category/$folderId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+        )
+        val versions = extractCategoryVersions(response.body)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
+        return AisMutationResult(
+            value = extractIdFromResponse(response.body, folderId),
+            categoryVersions = versions,
+            usedAis = true,
+        )
+    }
+
     override suspend fun renameItem(itemId: String, newName: String): String {
         val bodyPayload = Llsd.toXml(mapOf("name" to newName))
         val response = executeWithRetry(
@@ -531,6 +578,16 @@ class AisClient(
             update.saleType?.let { saleInfo["sale_type"] = it }
             update.salePrice?.let { saleInfo["sale_price"] = it }
             fields["sale_info"] = saleInfo
+        }
+        if (update.clearThumbnail) {
+            fields["thumbnail"] = emptyMap<String, Any>()
+        } else if (update.thumbnailId != null) {
+            val effectiveThumbnail = update.thumbnailId.takeUnless { it == Llsd.NIL_UUID }
+            fields["thumbnail"] = if (effectiveThumbnail != null) {
+                mapOf("asset_id" to effectiveThumbnail)
+            } else {
+                emptyMap<String, Any>()
+            }
         }
         val bodyPayload = Llsd.toXml(fields)
         val response =
