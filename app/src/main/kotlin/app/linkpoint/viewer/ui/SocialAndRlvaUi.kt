@@ -39,6 +39,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -111,6 +112,7 @@ fun RlvaAuditSheet(
                 rlva.maxCameraDistanceMeters()?.let { cap ->
                     add("Cam ≤ ${"%.1f".format(cap)}m")
                 }
+                if (!rlva.canUnlockCamera()) add("Camera locked")
                 if (rlva.visionSphereState().active) add("Vision sphere")
             }
             if (activeFlags.isNotEmpty()) {
@@ -268,8 +270,7 @@ fun LovenseConsentBanner(
                 announcement = "Lovense haptic request from $objectLabel, owner $ownerLabel. Command: ${prompt.commandSummary}",
             ),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             val denyLovenseCd = stringResource(R.string.social_lovense_deny_control_cd, objectLabel)

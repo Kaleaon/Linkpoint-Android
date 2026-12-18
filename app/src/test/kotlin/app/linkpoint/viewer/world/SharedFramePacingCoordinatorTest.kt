@@ -418,7 +418,8 @@ class SharedFramePacingCoordinatorTest {
             forceSync = true,
         )
         assertFalse(coordinator.effectiveBatterySaver)
-        assertEquals(60f, initialSync.decision.targetFps, 0.01f)
+        assertEquals(30f, initialSync.decision.targetFps, 0.01f)
+        assertEquals(2, initialSync.decision.vsyncInterval)
         assertEquals(
             RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).dynamicResMaxScale,
             resolveGlesSurfaceScale(
@@ -1338,5 +1339,90 @@ class SharedFramePacingCoordinatorTest {
         }
         assertFalse("Fallback swapInterval healthy frames must clear isGpuOverloaded", coordinator.isGpuOverloaded)
         assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `CONSTRAINED coordinator caps Auto pacing to 30 FPS across 60Hz 90Hz and 120Hz and honors runtime tier reclassification`() {
+        // Initial V-Sync decision reflects constructor deviceTier immediately.
+        val constrainedCoordinator = createCoordinator(deviceTier = DeviceTier.CONSTRAINED)
+        assertEquals(30f, constrainedCoordinator.currentVSyncDecision.targetFps, 0.01f)
+        assertEquals(2, constrainedCoordinator.currentVSyncDecision.vsyncInterval)
+
+        val standardCoordinator = createCoordinator(deviceTier = DeviceTier.STANDARD)
+        assertEquals(60f, standardCoordinator.currentVSyncDecision.targetFps, 0.01f)
+        assertEquals(1, standardCoordinator.currentVSyncDecision.vsyncInterval)
+
+        val chargingPower = DevicePowerState(isCharging = true, batteryPercent = 90)
+        for ((hz, expectedDivisor) in listOf(60f to 2, 90f to 3, 120f to 4)) {
+            val autoSync = constrainedCoordinator.syncDisplayTelemetry(
+                telemetry = DisplayPowerTelemetry(refreshRateHz = hz, powerState = chargingPower),
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = true,
+            )
+            assertEquals("Expected 30 FPS Auto cap on CONSTRAINED @ ${hz}Hz", 30f, autoSync.decision.targetFps, 0.01f)
+            assertEquals(expectedDivisor, autoSync.decision.vsyncInterval)
+            assertEquals(30f, autoSync.decision.surfaceFrameRateHint, 0.01f)
+        }
+
+        // Explicit user overrides (e.g. 60 FPS, 24 FPS) are preserved on CONSTRAINED.
+        val telemetry120 = DisplayPowerTelemetry(refreshRateHz = 120f, powerState = chargingPower)
+        val explicit60 = constrainedCoordinator.syncDisplayTelemetry(
+            telemetry = telemetry120,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_60,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(60f, explicit60.decision.targetFps, 0.01f)
+        assertEquals(2, explicit60.decision.vsyncInterval)
+
+        val explicit24 = constrainedCoordinator.syncDisplayTelemetry(
+            telemetry = telemetry120,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(24f, explicit24.decision.targetFps, 0.01f)
+        assertEquals(5, explicit24.decision.vsyncInterval)
+
+        // Runtime tier reclassification on STANDARD -> CONSTRAINED -> STANDARD updates Auto pacing cleanly.
+        val initialStandard120 = standardCoordinator.syncDisplayTelemetry(
+            telemetry = telemetry120,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(120f, initialStandard120.decision.targetFps, 0.01f)
+        assertEquals(1, initialStandard120.decision.vsyncInterval)
+
+        val downgraded = standardCoordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(downgraded.tierChanged)
+        val afterDowngrade = standardCoordinator.syncDisplayTelemetry(
+            telemetry = telemetry120,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertTrue(afterDowngrade.vsyncDirty)
+        assertEquals(30f, afterDowngrade.decision.targetFps, 0.01f)
+        assertEquals(4, afterDowngrade.decision.vsyncInterval)
+
+        val upgraded = standardCoordinator.updateDeviceTier(DeviceTier.STANDARD)
+        assertTrue(upgraded.tierChanged)
+        val afterUpgrade = standardCoordinator.syncDisplayTelemetry(
+            telemetry = telemetry120,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertTrue(afterUpgrade.vsyncDirty)
+        assertEquals(120f, afterUpgrade.decision.targetFps, 0.01f)
+        assertEquals(1, afterUpgrade.decision.vsyncInterval)
     }
 }

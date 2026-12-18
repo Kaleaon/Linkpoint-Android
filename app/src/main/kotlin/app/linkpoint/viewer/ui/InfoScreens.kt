@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
@@ -231,6 +232,8 @@ fun InventoryScreen(
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val isOutfitSwapBusy = isOutfitMutationBusy
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -306,7 +309,12 @@ fun InventoryScreen(
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     val editingScriptIsNewState = remember { mutableStateOf(false) }
     var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
-    var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
+    val notecardEditorModeSaver = remember(host) {
+        notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
+    }
+    var notecardEditorMode by rememberSaveable(stateSaver = notecardEditorModeSaver) {
+        mutableStateOf<NotecardEditMode?>(null)
+    }
     val createMenuStateHolder = remember { mutableStateOf<InventoryCreateMenuState?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
@@ -1630,7 +1638,7 @@ fun InventoryScreen(
                         val activeFolderName = tabContext.actionFolder?.name ?: folderFallbackName
                         OutfitFolderActionBar(
                             entityName = activeFolderName,
-                            enabled = !isOutfitSwapBusy,
+                            enabled = isConnected && !isOutfitSwapBusy,
                             itemCount = wearableCountInFolder,
                             layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
                             wearTestTag = "inventory_wear_current_folder",
@@ -1642,7 +1650,7 @@ fun InventoryScreen(
                                 fallbackEntity = folderFallbackName,
                             ),
                             onWear = {
-                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                if (!isConnected || isOutfitMutationBusy) return@OutfitFolderActionBar
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
@@ -1661,7 +1669,7 @@ fun InventoryScreen(
                                 }
                             },
                             onAdd = {
-                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                if (!isConnected || isOutfitMutationBusy) return@OutfitFolderActionBar
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
@@ -1680,7 +1688,7 @@ fun InventoryScreen(
                                 }
                             },
                             onRemove = {
-                                if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                if (!isConnected || isOutfitMutationBusy) return@OutfitFolderActionBar
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 uiScope.launch {
                                     outfitNotice = try {
@@ -3145,7 +3153,7 @@ private fun InventoryNotecardEditLoadDialog(
                             .fillMaxWidth()
                             .padding(vertical = 24.dp),
                         layout = LinkpointLoadingLayout.Block,
-                        label = "Loading notecard…",
+                        label = stringResource(R.string.commerce_notecard_loading_label),
                     )
                 }
 
@@ -4158,6 +4166,9 @@ internal fun InventoryActionBottomSheet(
     onUseSharedEnvironment: () -> Unit = {},
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val activeGestures by host.session.activeGestures.collectAsState()
@@ -4584,6 +4595,117 @@ internal fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) { onOpenAttachmentPicker(item) }
                                         .testTag("inventory_sheet_attach_slot"),
+                                )
+                            }
+                            if (isAttachedItem) {
+                                val liveAttachedObj = remember(targetId, item.id, sceneStructuralRevision) {
+                                    host.session.scene.findByAttachItemId(targetId)
+                                        ?: if (item.id != targetId) {
+                                            host.session.scene.findByAttachItemId(item.id)
+                                        } else {
+                                            null
+                                        }
+                                }
+                                val canActOnLiveAttachment = isConnected && !isOutfitSwapBusy && liveAttachedObj != null
+                                val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
+                                val editLabel = stringResource(R.string.outfits_worn_attachment_edit)
+                                val sceneUnavailableText =
+                                    stringResource(R.string.outfits_worn_attachment_scene_unavailable)
+                                SafeListItem(
+                                    headlineContent = { Text(touchLabel) },
+                                    supportingContent = {
+                                        Text(
+                                            if (liveAttachedObj != null) {
+                                                stringResource(R.string.outfits_worn_attachment_touch_desc)
+                                            } else {
+                                                sceneUnavailableText
+                                            },
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.TouchApp,
+                                            contentDescription = null,
+                                            tint = if (canActOnLiveAttachment) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .alpha(if (canActOnLiveAttachment) 1f else 0.5f)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription =
+                                                AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name)
+                                        }
+                                        .clickable(enabled = canActOnLiveAttachment, role = Role.Button) {
+                                            val obj = liveAttachedObj ?: return@clickable
+                                            onDismiss()
+                                            val touched = try {
+                                                host.session.touchObject(
+                                                    localId = obj.localId,
+                                                    faceIndex = 0,
+                                                    position = Vec3.ZERO,
+                                                    uv = Vec3.ZERO,
+                                                    st = Vec3.ZERO,
+                                                )
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                false
+                                            }
+                                            if (touched) {
+                                                onOutfitNotice(
+                                                    sheetCtx.getString(R.string.outfits_worn_attachment_touched, item.name),
+                                                )
+                                            } else {
+                                                onOutfitError(
+                                                    sheetCtx.getString(
+                                                        R.string.outfits_worn_attachment_touch_failed,
+                                                        item.name,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        .testTag("inventory_sheet_touch_item"),
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(editLabel) },
+                                    supportingContent = {
+                                        Text(
+                                            if (liveAttachedObj != null) {
+                                                stringResource(R.string.outfits_worn_attachment_edit_desc)
+                                            } else {
+                                                sceneUnavailableText
+                                            },
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.Tune,
+                                            contentDescription = null,
+                                            tint = if (canActOnLiveAttachment) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .alpha(if (canActOnLiveAttachment) 1f else 0.5f)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription =
+                                                AccessibleControlsDefaults.formatEntityActionLabel(editLabel, item.name)
+                                        }
+                                        .clickable(enabled = canActOnLiveAttachment, role = Role.Button) {
+                                            val obj = liveAttachedObj ?: return@clickable
+                                            onDismiss()
+                                            host.requestBuildStudioEdit(obj.localId, BuildStudioTab.OBJECT)
+                                        }
+                                        .testTag("inventory_sheet_edit_item"),
                                 )
                             }
                             if (caps.canUseItemActions || isAttachedItem) {
@@ -5364,9 +5486,33 @@ fun GroupsScreen(host: ViewerHost) {
     val hostSnack = LocalSnackbarHostState.current
     val ctx = LocalContext.current
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val titleUpdateFailedMsg = stringResource(R.string.group_title_update_failed)
+    val prefUpdateFailedMsg = stringResource(R.string.group_preference_update_failed)
+    val roleTitleLoadFailedMsg = stringResource(R.string.group_role_title_load_failed)
+    val roleTitleLoadTimeoutMsg = stringResource(R.string.group_role_title_load_timeout)
+    val rolesLoadFailedMsg = stringResource(R.string.group_roles_load_failed)
+    val rolesLoadTimeoutMsg = stringResource(R.string.group_roles_load_timeout)
     val showMemberSnackbar: (String) -> Unit = { message ->
         val _ = uiScope.launch {
             val _ = hostSnack?.showSnackbar(message)
+        }
+    }
+    fun runGroupInlineSessionAction(
+        failureFallback: String,
+        action: () -> Unit,
+    ) {
+        val _ = runConnectedSessionAction(
+            session = host.session,
+            disconnectedMessage = disconnectedMsg,
+            onDisconnected = showMemberSnackbar,
+        ) {
+            val _ = runCatching(action).onFailure { err ->
+                if (err is CancellationException || err is IllegalStateException) {
+                    throw err
+                }
+                val msg = err.message?.trim()?.takeIf { it.isNotEmpty() } ?: failureFallback
+                showMemberSnackbar(msg)
+            }
         }
     }
     val cs = MaterialTheme.colorScheme
@@ -5421,6 +5567,14 @@ fun GroupsScreen(host: ViewerHost) {
             titlesMap = titlesMap,
             rolesMap = rolesMap,
             profiles = profiles,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            titleUpdateFailedMsg = titleUpdateFailedMsg,
+            roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
+            roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
+            rolesLoadFailedMsg = rolesLoadFailedMsg,
+            rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
+            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
         )
     } else if (current != null) {
         GroupDetailView(
@@ -5444,6 +5598,13 @@ fun GroupsScreen(host: ViewerHost) {
             onBanActionErrorChange = { banActionError = it },
             uiScope = uiScope,
             disconnectedMsg = disconnectedMsg,
+            titleUpdateFailedMsg = titleUpdateFailedMsg,
+            prefUpdateFailedMsg = prefUpdateFailedMsg,
+            roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
+            roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
+            rolesLoadFailedMsg = rolesLoadFailedMsg,
+            rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
+            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
             showMemberSnackbar = showMemberSnackbar,
             onBack = { selectedGroup = null },
             onShowPostNotice = { showPostNoticeFor = it },
@@ -5584,13 +5745,33 @@ fun GroupsScreen(host: ViewerHost) {
 
     confirmDeleteRole?.let { (grp, role) ->
         val grpOwnerRole = profiles[grp.id]?.ownerRole ?: Messages.NULL_UUID
+        val deleteRoleRejectedMsg = stringResource(R.string.group_role_delete_rejected)
+        val deleteRoleFailedMsg = stringResource(R.string.group_role_delete_failed)
         DeleteRoleConfirmDialog(
             role = role,
             groupName = grp.name.ifBlank { "—" },
+            isConnected = isConnected,
             onConfirm = {
-                confirmDeleteRole = null
-                val _ = runCatching {
-                    val _ = host.session.deleteGroupRole(grp.id, role.roleId, grpOwnerRole)
+                var errorMsg: String? = null
+                var deleted = false
+                val dispatched = try {
+                    runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { errorMsg = it },
+                    ) {
+                        deleted = host.session.deleteGroupRole(grp.id, role.roleId, grpOwnerRole)
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: deleteRoleFailedMsg
+                    false
+                }
+                when {
+                    !dispatched -> errorMsg ?: disconnectedMsg
+                    !deleted -> deleteRoleRejectedMsg
+                    else -> null
                 }
             },
             onDismiss = { confirmDeleteRole = null },
@@ -5603,6 +5784,8 @@ fun GroupsScreen(host: ViewerHost) {
         val grpOwnerRole = grpProfile?.ownerRole ?: Messages.NULL_UUID
         val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
         val assigned = roleMembersMap[grp.id]?.get(member.agentId).orEmpty()
+        val assignRolesRejectedMsg = stringResource(R.string.group_assign_roles_rejected)
+        val assignRolesFailedMsg = stringResource(R.string.group_assign_roles_failed)
         AssignMemberRolesDialog(
             member = member,
             memberName = memberName,
@@ -5611,16 +5794,35 @@ fun GroupsScreen(host: ViewerHost) {
             ownerRoleId = grpOwnerRole,
             selfId = host.session.selfId ?: Messages.NULL_UUID,
             effectivePowers = grpPowers,
+            isConnected = isConnected,
             onSave = { addIds, removeIds ->
-                val _ = runCatching {
-                    val _ = host.session.updateMemberRoles(
-                        groupId = grp.id,
-                        memberId = member.agentId,
-                        addRoleIds = addIds,
-                        removeRoleIds = removeIds,
-                        ownerRoleId = grpOwnerRole,
-                        targetIsOwner = member.isOwner,
-                    )
+                var errorMsg: String? = null
+                var applied = false
+                val dispatched = try {
+                    runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { errorMsg = it },
+                    ) {
+                        applied = host.session.updateMemberRoles(
+                            groupId = grp.id,
+                            memberId = member.agentId,
+                            addRoleIds = addIds,
+                            removeRoleIds = removeIds,
+                            ownerRoleId = grpOwnerRole,
+                            targetIsOwner = member.isOwner,
+                        )
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: assignRolesFailedMsg
+                    false
+                }
+                when {
+                    !dispatched -> errorMsg ?: disconnectedMsg
+                    !applied -> assignRolesRejectedMsg
+                    else -> null
                 }
             },
             onDismiss = { assignRolesTarget = null },
@@ -5677,6 +5879,14 @@ private fun GroupsRolesSubView(
     titlesMap: Map<UUID, List<GroupTitle>>,
     rolesMap: Map<UUID, List<GroupRoleData>>,
     profiles: Map<UUID, GroupProfile>,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    titleUpdateFailedMsg: String,
+    roleTitleLoadFailedMsg: String,
+    roleTitleLoadTimeoutMsg: String,
+    rolesLoadFailedMsg: String,
+    rolesLoadTimeoutMsg: String,
+    runGroupInlineSessionAction: (failureFallback: String, action: () -> Unit) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val roleGroup = groups.firstOrNull { it.id == rolesGroupId }
@@ -5695,13 +5905,28 @@ private fun GroupsRolesSubView(
             locale = rolesDefaultLocale,
         )
     }
-    LaunchedEffect(roleGroupId) {
-        val targetId = roleGroupId ?: return@LaunchedEffect
-        val _ = runCatching {
-            host.session.requestGroupTitles(targetId)
-            host.session.requestGroupRoles(targetId)
-        }
-    }
+    val roleTitlesForSelected = roleGroup?.let { titlesMap[it.id].orEmpty() }.orEmpty()
+    val roleListForSelected = roleGroup?.let { rolesMap[it.id].orEmpty() }.orEmpty()
+    val roleTitlesLoader = rememberGroupInlineLoader(
+        groupId = roleGroupId,
+        hasData = roleTitlesForSelected.isNotEmpty(),
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = roleTitleLoadTimeoutMsg,
+        failureMessage = roleTitleLoadFailedMsg,
+        request = { targetId -> host.session.requestGroupTitles(targetId) },
+    )
+    val roleListLoader = rememberGroupInlineLoader(
+        groupId = roleGroupId,
+        hasData = roleListForSelected.isNotEmpty(),
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = rolesLoadTimeoutMsg,
+        failureMessage = rolesLoadFailedMsg,
+        request = { targetId -> host.session.requestGroupRoles(targetId) },
+    )
     ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_roles_view"),
@@ -5751,10 +5976,13 @@ private fun GroupsRolesSubView(
                     subtitle = activeTitle,
                 ) {
                     if (roleTitles.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.group_role_title_loading),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                        GroupInlineLoaderStateView(
+                            state = roleTitlesLoader.state,
+                            loadingText = stringResource(R.string.group_role_title_loading),
+                            onRetry = roleTitlesLoader.retry,
+                            loadingTestTag = "group_roles_titles_loading",
+                            errorTestTag = "group_roles_titles_error",
+                            retryTestTag = "group_roles_titles_retry",
                         )
                     } else {
                         FlowRow(
@@ -5768,7 +5996,7 @@ private fun GroupsRolesSubView(
                                     icon = Icons.Filled.Badge,
                                     selected = roleTitle.selected,
                                     onClick = {
-                                        val _ = runCatching {
+                                        runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                             host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)
                                         }
                                     },
@@ -5785,13 +6013,16 @@ private fun GroupsRolesSubView(
             if (roleList.isEmpty()) {
                 item(key = "roles_loading") {
                     val fallbackGroupName = stringResource(R.string.group_roles_this_group)
-                    Text(
-                        text = stringResource(
+                    GroupInlineLoaderStateView(
+                        state = roleListLoader.state,
+                        loadingText = stringResource(
                             R.string.group_roles_loading_hint,
                             roleGroup.name.ifBlank { fallbackGroupName },
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        onRetry = roleListLoader.retry,
+                        loadingTestTag = "group_roles_list_loading",
+                        errorTestTag = "group_roles_list_error",
+                        retryTestTag = "group_roles_list_retry",
                     )
                 }
             } else {
@@ -5870,6 +6101,13 @@ private fun GroupDetailView(
     onBanActionErrorChange: (String?) -> Unit,
     uiScope: kotlinx.coroutines.CoroutineScope,
     disconnectedMsg: String,
+    titleUpdateFailedMsg: String,
+    prefUpdateFailedMsg: String,
+    roleTitleLoadFailedMsg: String,
+    roleTitleLoadTimeoutMsg: String,
+    rolesLoadFailedMsg: String,
+    rolesLoadTimeoutMsg: String,
+    runGroupInlineSessionAction: (failureFallback: String, action: () -> Unit) -> Unit,
     showMemberSnackbar: (String) -> Unit,
     onBack: () -> Unit,
     onShowPostNotice: (GroupInfo) -> Unit,
@@ -5988,8 +6226,60 @@ private fun GroupDetailView(
     var noticeSortMenuExpanded by remember(current.id) { mutableStateOf(false) }
     var expandedNoticeId by remember(current.id) { mutableStateOf<UUID?>(null) }
     var loadingNoticeId by remember(current.id) { mutableStateOf<UUID?>(null) }
+    var noticeLoadError by remember(current.id) { mutableStateOf<Pair<UUID, String>?>(null) }
+    var noticeLoadAttempt by remember(current.id) { mutableIntStateOf(0) }
     var noticesRefreshing by remember(current.id) { mutableStateOf(false) }
     var noticeRefreshNonce by remember(current.id) { mutableIntStateOf(0) }
+    val noticeLoadFailedMsg = stringResource(R.string.group_notice_load_failed)
+    val noticeLoadTimeoutMsg = stringResource(R.string.group_notice_load_timeout)
+    fun requestNoticeBodySafe(noticeId: UUID) {
+        noticeLoadError = null
+        loadingNoticeId = noticeId
+        noticeLoadAttempt++
+        var errorMsg: String? = null
+        val dispatched = try {
+            runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { errorMsg = it },
+            ) {
+                host.session.requestGroupNoticeBody(noticeId)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: noticeLoadFailedMsg
+            false
+        }
+        if (!dispatched) {
+            loadingNoticeId = null
+            noticeLoadError = noticeId to (errorMsg ?: noticeLoadFailedMsg)
+        }
+    }
+    val groupTitlesLoader = rememberGroupInlineLoader(
+        groupId = current.id,
+        hasData = groupTitles.isNotEmpty(),
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = roleTitleLoadTimeoutMsg,
+        failureMessage = roleTitleLoadFailedMsg,
+        request = { targetId -> host.session.requestGroupTitles(targetId) },
+    )
+    val groupRolesLoader = rememberGroupInlineLoader(
+        groupId = current.id,
+        hasData = groupRoles.isNotEmpty(),
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = rolesLoadTimeoutMsg,
+        failureMessage = rolesLoadFailedMsg,
+        enabled = activeTab == GroupDetailTab.ROLES,
+        request = { targetId ->
+            host.session.requestGroupRoles(targetId)
+            host.session.requestGroupRoleMembers(targetId)
+        },
+    )
     val liveNoticesById = remember(groupLiveNotices) { groupLiveNotices.associateBy { it.id } }
     val topLiveNotices = remember(groupLiveNotices, expandedNoticeId) {
         val expanded = expandedNoticeId
@@ -6055,15 +6345,27 @@ private fun GroupDetailView(
         host.session.markGroupNoticesRead(current.id)
         val _ = runCatching {
             host.session.requestGroupProfile(current.id)
-            host.session.requestGroupTitles(current.id)
             host.session.requestGroupNotices(current.id)
         }
     }
 
-    LaunchedEffect(loadingNoticeId, liveNoticesById) {
+    LaunchedEffect(loadingNoticeId, noticeLoadError, liveNoticesById) {
         val target = loadingNoticeId
         if (target != null && liveNoticesById.containsKey(target)) {
             loadingNoticeId = null
+        }
+        val failedTarget = noticeLoadError?.first
+        if (failedTarget != null && liveNoticesById.containsKey(failedTarget)) {
+            noticeLoadError = null
+        }
+    }
+
+    LaunchedEffect(loadingNoticeId, noticeLoadAttempt) {
+        val target = loadingNoticeId ?: return@LaunchedEffect
+        delay(GROUP_INLINE_LOAD_TIMEOUT_MS)
+        if (loadingNoticeId == target && !liveNoticesById.containsKey(target)) {
+            loadingNoticeId = null
+            noticeLoadError = target to noticeLoadTimeoutMsg
         }
     }
 
@@ -6098,12 +6400,7 @@ private fun GroupDetailView(
                 }
             }
 
-            GroupDetailTab.ROLES -> {
-                val _ = runCatching {
-                    host.session.requestGroupRoles(current.id)
-                    host.session.requestGroupRoleMembers(current.id)
-                }
-            }
+            GroupDetailTab.ROLES -> Unit
 
             GroupDetailTab.BANS -> {
                 if (canBanAccess) {
@@ -6237,12 +6534,16 @@ private fun GroupDetailView(
                             current = current,
                             profile = profile,
                             groupTitles = groupTitles,
+                            groupTitlesLoader = groupTitlesLoader,
                             groupRoles = groupRoles,
                             activeRoleTitle = activeRoleTitle,
                             totalRolesCount = totalRolesCount,
                             canSendNotices = canSendNotices,
                             canInvite = canInvite,
                             canChangeIdentity = canChangeIdentity,
+                            titleUpdateFailedMsg = titleUpdateFailedMsg,
+                            prefUpdateFailedMsg = prefUpdateFailedMsg,
+                            runGroupInlineSessionAction = runGroupInlineSessionAction,
                             onShowPostNotice = { onShowPostNotice(current) },
                             onShowInvite = { onShowInvite(current) },
                             onShowEditInfo = { onShowEditInfo(current) },
@@ -6272,6 +6573,13 @@ private fun GroupDetailView(
                             onExpandedNoticeIdChange = { expandedNoticeId = it },
                             loadingNoticeId = loadingNoticeId,
                             onLoadingNoticeIdChange = { loadingNoticeId = it },
+                            noticeLoadError = noticeLoadError,
+                            onClearNoticeLoadError = { noticeId ->
+                                if (noticeLoadError?.first == noticeId) {
+                                    noticeLoadError = null
+                                }
+                            },
+                            onRequestNoticeBody = ::requestNoticeBodySafe,
                             onRefreshNotices = { noticeRefreshNonce += 1 },
                             onShowPostNotice = { onShowPostNotice(current) },
                         )
@@ -6324,6 +6632,8 @@ private fun GroupDetailView(
                             onCreateRole = { onRoleEditor(current, null) },
                             onEditRole = { role -> onRoleEditor(current, role) },
                             onDeleteRole = { role -> onConfirmDeleteRole(current, role) },
+                            rolesLoadState = groupRolesLoader.state,
+                            onRetryRoles = groupRolesLoader.retry,
                         )
                     }
 
@@ -6450,12 +6760,16 @@ private fun LazyListScope.groupOverviewTabContent(
     current: GroupInfo,
     profile: GroupProfile?,
     groupTitles: List<GroupTitle>,
+    groupTitlesLoader: GroupInlineLoaderController,
     groupRoles: List<GroupRoleData>,
     activeRoleTitle: String,
     totalRolesCount: Int,
     canSendNotices: Boolean,
     canInvite: Boolean,
     canChangeIdentity: Boolean,
+    titleUpdateFailedMsg: String,
+    prefUpdateFailedMsg: String,
+    runGroupInlineSessionAction: (failureFallback: String, action: () -> Unit) -> Unit,
     onShowPostNotice: () -> Unit,
     onShowInvite: () -> Unit,
     onShowEditInfo: () -> Unit,
@@ -6478,16 +6792,18 @@ private fun LazyListScope.groupOverviewTabContent(
     }
 
     item(key = "grp_titles_picker") {
-        val cs = MaterialTheme.colorScheme
         ThemedToolPanel(
             title = stringResource(R.string.group_role_title_section),
             subtitle = activeRoleTitle,
         ) {
             if (groupTitles.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.group_role_title_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                GroupInlineLoaderStateView(
+                    state = groupTitlesLoader.state,
+                    loadingText = stringResource(R.string.group_role_title_loading),
+                    onRetry = groupTitlesLoader.retry,
+                    loadingTestTag = "group_detail_titles_loading",
+                    errorTestTag = "group_detail_titles_error",
+                    retryTestTag = "group_detail_titles_retry",
                 )
             } else {
                 FlowRow(
@@ -6502,7 +6818,7 @@ private fun LazyListScope.groupOverviewTabContent(
                             icon = Icons.Filled.Badge,
                             selected = roleTitle.selected,
                             onClick = {
-                                val _ = runCatching {
+                                runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                     host.session.updateGroupTitle(current.id, roleTitle.roleId)
                                 }
                             },
@@ -6525,7 +6841,7 @@ private fun LazyListScope.groupOverviewTabContent(
                 description = stringResource(R.string.group_pref_receive_notices_desc),
                 checked = current.acceptNotices,
                 onCheckedChange = { enabled ->
-                    val _ = runCatching {
+                    runGroupInlineSessionAction(prefUpdateFailedMsg) {
                         host.session.setGroupAcceptNotices(
                             groupId = current.id,
                             acceptNotices = enabled,
@@ -6541,7 +6857,7 @@ private fun LazyListScope.groupOverviewTabContent(
                 description = stringResource(R.string.group_pref_show_in_profile_desc),
                 checked = current.listInProfile,
                 onCheckedChange = { visible ->
-                    val _ = runCatching {
+                    runGroupInlineSessionAction(prefUpdateFailedMsg) {
                         host.session.setGroupAcceptNotices(
                             groupId = current.id,
                             acceptNotices = current.acceptNotices,
@@ -6638,6 +6954,9 @@ private fun LazyListScope.groupNoticesTabContent(
     onExpandedNoticeIdChange: (UUID?) -> Unit,
     loadingNoticeId: UUID?,
     onLoadingNoticeIdChange: (UUID?) -> Unit,
+    noticeLoadError: Pair<UUID, String>?,
+    onClearNoticeLoadError: (UUID) -> Unit,
+    onRequestNoticeBody: (UUID) -> Unit,
     onRefreshNotices: () -> Unit,
     onShowPostNotice: () -> Unit,
 ) {
@@ -6871,6 +7190,7 @@ private fun LazyListScope.groupNoticesTabContent(
             val isExpanded = expandedNoticeId == n.noticeId
             val isLoading = loadingNoticeId == n.noticeId
             val loadedNotice = liveNoticesById[n.noticeId]
+            val noticeError = noticeLoadError?.takeIf { it.first == n.noticeId }?.second
             val formattedDate = remember(n.timestamp) {
                 GroupNoticeSortFilter.formatTimestamp(n.timestamp)
             }
@@ -6905,15 +7225,14 @@ private fun LazyListScope.groupNoticesTabContent(
                                 if (loadingNoticeId == n.noticeId) {
                                     onLoadingNoticeIdChange(null)
                                 }
+                                onClearNoticeLoadError(n.noticeId)
                             } else {
                                 onExpandedNoticeIdChange(n.noticeId)
                                 if (loadedNotice == null) {
-                                    onLoadingNoticeIdChange(n.noticeId)
-                                    val _ = runCatching {
-                                        host.session.requestGroupNoticeBody(n.noticeId)
-                                    }
+                                    onRequestNoticeBody(n.noticeId)
                                 } else {
                                     onLoadingNoticeIdChange(null)
+                                    onClearNoticeLoadError(n.noticeId)
                                 }
                             }
                         },
@@ -7030,6 +7349,29 @@ private fun LazyListScope.groupNoticesTabContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                             )
+                        }
+                    } else if (noticeError != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("group_notice_error_${n.noticeId}"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = noticeError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                            )
+                            ThemedButton(
+                                onClick = { onRequestNoticeBody(n.noticeId) },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("group_notice_retry_${n.noticeId}"),
+                            ) {
+                                Text(stringResource(R.string.action_retry))
+                            }
                         }
                     }
                 }
@@ -7918,16 +8260,36 @@ private fun PostGroupNoticeDialog(
     onDismiss: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     PostGroupNoticeDialogContent(
         inv = inv,
+        isConnected = isConnected,
         onSendNotice = { subject, body, attachment ->
-            runCatching {
-                host.session.sendGroupNotice(
-                    groupId = group.id,
-                    subject = subject,
-                    body = body,
-                    attachment = attachment,
-                )
+            var disconnectedError: String? = null
+            val dispatched = try {
+                runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { disconnectedError = it },
+                ) {
+                    host.session.sendGroupNotice(
+                        groupId = group.id,
+                        subject = subject,
+                        body = body,
+                        attachment = attachment,
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                return@PostGroupNoticeDialogContent Result.failure(e)
+            }
+            if (dispatched) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(disconnectedError ?: disconnectedMsg))
             }
         },
         onDismiss = onDismiss,
@@ -7953,6 +8315,7 @@ internal fun PostGroupNoticeDialogContent(
     ) -> Unit,
     modifier: Modifier = Modifier,
     inputModifier: Modifier = Modifier,
+    isConnected: Boolean = true,
 ) {
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
         inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
@@ -8005,6 +8368,9 @@ internal fun PostGroupNoticeDialogContent(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "group_post_notice_reconnecting_banner")
+            }
             ThemedTextField(
                 value = subject,
                 onValueChange = {
@@ -8126,10 +8492,15 @@ private fun InviteGroupMemberDialog(
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val gridSearch by host.session.gridSearch.collectAsState()
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
     var searchQuery by remember { mutableStateOf("") }
     var selectedInvitee by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var selectedRoleId by remember { mutableStateOf(Messages.NULL_UUID) }
     var roleMenuExpanded by remember { mutableStateOf(false) }
+    var submitError by remember { mutableStateOf<String?>(null) }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val inviteFailedMsg = stringResource(R.string.group_invite_failed)
     val cs = MaterialTheme.colorScheme
 
     val candidates = remember(friends, nearby, gridSearch.people, searchQuery) {
@@ -8165,25 +8536,49 @@ private fun InviteGroupMemberDialog(
                 enabled = selectedInvitee != null,
                 onClick = {
                     val target = selectedInvitee ?: return@ThemedButton
-                    val _ = runCatching {
-                        host.session.inviteGroupMember(
-                            groupId = group.id,
-                            inviteeId = target.first,
-                            roleId = selectedRoleId,
-                        )
+                    submitError = null
+                    val succeeded = try {
+                        runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { submitError = it },
+                        ) {
+                            host.session.inviteGroupMember(
+                                groupId = group.id,
+                                inviteeId = target.first,
+                                roleId = selectedRoleId,
+                            )
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        submitError = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: inviteFailedMsg
+                        false
                     }
-                    onDismiss()
+                    if (succeeded) {
+                        onDismiss()
+                    }
                 },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_invite_send_button"),
             ) { Text(stringResource(R.string.group_invite_send)) }
         },
         dismissButton = {
-            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "group_invite_reconnecting_banner")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -8191,15 +8586,28 @@ private fun InviteGroupMemberDialog(
             ) {
                 ThemedTextField(
                     value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    onValueChange = {
+                        searchQuery = it
+                        submitError = null
+                    },
                     label = { Text(stringResource(R.string.group_invite_search_hint)) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("group_invite_search_input"),
                 )
                 ThemedButton(
                     onClick = {
                         if (searchQuery.trim().length >= 2) {
-                            val _ = runCatching { host.session.searchPeople(searchQuery.trim()) }
+                            submitError = null
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { submitError = it },
+                            ) {
+                                host.session.searchPeople(searchQuery.trim())
+                            }
                         }
                     },
                     variant = ThemedButtonVariant.TONAL,
@@ -8267,10 +8675,14 @@ private fun InviteGroupMemberDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_invite_candidate_$id")
                                 .selectable(
                                     selected = isSelected,
                                     role = Role.RadioButton,
-                                    onClick = { selectedInvitee = id to name },
+                                    onClick = {
+                                        selectedInvitee = id to name
+                                        submitError = null
+                                    },
                                 ),
                         ) {
                             Row(
@@ -8286,6 +8698,14 @@ private fun InviteGroupMemberDialog(
                         }
                     }
                 }
+            }
+            if (submitError != null) {
+                Text(
+                    text = submitError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("group_invite_error"),
+                )
             }
         }
     }

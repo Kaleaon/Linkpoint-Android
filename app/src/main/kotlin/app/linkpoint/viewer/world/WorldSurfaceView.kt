@@ -54,7 +54,7 @@ class WorldSurfaceView @JvmOverloads constructor(
 ) : SurfaceView(context, attrs, defStyleAttr) {
 
     private val accessibilityManager: AccessibilityManager? =
-        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        context.getSystemService(AccessibilityManager::class.java)
 
     private var pendingTapX: Float = Float.NaN
     private var pendingTapY: Float = Float.NaN
@@ -106,6 +106,9 @@ class WorldSurfaceView @JvmOverloads constructor(
 
     /** Invoked on vertical scroll wheel movement while hardware pointer capture is active. */
     var onCapturedPointerScroll: ((vscroll: Float) -> Unit)? = null
+
+    /** Invoked on uncaptured vertical mouse scroll wheel movement over this 3D viewport. */
+    var onMouseScroll: ((vscroll: Float) -> Boolean)? = null
 
     /** Invoked whenever hardware pointer capture is acquired or released on this surface view. */
     var onPointerCaptureStateChanged: ((hasCapture: Boolean) -> Unit)? = null
@@ -354,6 +357,15 @@ class WorldSurfaceView @JvmOverloads constructor(
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (dispatchViewportMouseScroll(
+                source = event.source,
+                actionMasked = event.actionMasked,
+                vscroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL),
+                onMouseScroll = onMouseScroll,
+            )
+        ) {
+            return true
+        }
         if (!isTouchExplorationEnabled() && event.pointerCount > 0) {
             val toolType = event.getToolType(0)
             when (event.actionMasked) {
@@ -422,7 +434,7 @@ class WorldSurfaceView @JvmOverloads constructor(
     ) : AccessibilityDelegateCompat() {
 
         private val manager: AccessibilityManager? =
-            host.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            host.context.getSystemService(AccessibilityManager::class.java)
 
         private val screenOffset = IntArray(2)
         private val tempScreenRect = Rect()
@@ -668,4 +680,21 @@ class WorldSurfaceView @JvmOverloads constructor(
 
         fun sceneVirtualId(localId: Long): Int = 0x2000_0000 or (localId.toInt() and 0x0FFF_FFFF)
     }
+}
+
+/**
+ * Pure-Kotlin helper used by [WorldSurfaceView.onGenericMotionEvent] and JVM unit tests to route
+ * uncaptured mouse `ACTION_SCROLL` events over the 3D viewport to [onMouseScroll].
+ */
+internal fun dispatchViewportMouseScroll(
+    source: Int,
+    actionMasked: Int,
+    vscroll: Float,
+    onMouseScroll: ((Float) -> Boolean)?,
+): Boolean {
+    val isMouse = (source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+        (source and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
+    if (!isMouse || actionMasked != MotionEvent.ACTION_SCROLL) return false
+    if (!vscroll.isFinite() || vscroll == 0f) return false
+    return onMouseScroll?.invoke(vscroll) == true
 }

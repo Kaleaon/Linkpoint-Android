@@ -539,4 +539,51 @@ class PrivacyShieldTest {
         assertFalse(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED))
         assertNotNull(PrefsKeyRegistry.resolve(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED))
     }
+
+    @Test
+    fun headerPillTapDisablesManualShieldOnlyWhenScreenRecordingIsInactive() {
+        var disableCalls = 0
+
+        // Inactive shield -> no-op.
+        assertEquals(
+            PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
+            PrivacyShieldPolicy.handleHeaderPillTap(PrivacyShieldState()) {
+                disableCalls += 1
+            },
+        )
+        assertEquals(0, disableCalls)
+
+        // Manual shield without screen recording -> disables manual shield.
+        assertEquals(
+            PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
+            PrivacyShieldPolicy.handleHeaderPillTap(
+                PrivacyShieldState(manualEnabled = true, screenRecordingActive = false),
+            ) {
+                disableCalls += 1
+            },
+        )
+        assertEquals(1, disableCalls)
+
+        // Automatic screen recording protection -> stays active, shows notice, does not disable.
+        assertEquals(
+            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE,
+            PrivacyShieldPolicy.handleHeaderPillTap(
+                PrivacyShieldState(manualEnabled = false, screenRecordingActive = true),
+            ) {
+                disableCalls += 1
+            },
+        )
+        assertEquals(1, disableCalls)
+
+        // Both manual and screen recording active -> keeps manual untouched while recording is active.
+        assertEquals(
+            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE,
+            PrivacyShieldPolicy.handleHeaderPillTap(
+                PrivacyShieldState(manualEnabled = true, screenRecordingActive = true),
+            ) {
+                disableCalls += 1
+            },
+        )
+        assertEquals(1, disableCalls)
+    }
 }

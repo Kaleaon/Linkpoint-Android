@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
@@ -33,6 +34,12 @@ private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnaps
 
 private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
     MutableStateFlow<ViewportHoverTarget?>(null).asStateFlow()
+
+private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptErrorBadge>> =
+    MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList()).asStateFlow()
+
+private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
+    MutableStateFlow(false).asStateFlow()
 
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
@@ -231,8 +238,18 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = BanLineMode.HIDE
         set(_) {}
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
+    val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>>
+        get() = DefaultEmptyScriptErrorBadgesState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
         get() = DefaultEmptyHoverTargetState
+
+    /**
+     * True exactly while the renderer is reducing the client-only studio
+     * light's effective intensity below the requested value for thermal
+     * protection. Renderers without a studio light report false.
+     */
+    val studioLightThermalCapActive: StateFlow<Boolean>
+        get() = DefaultStudioLightThermalCapState
 
     val stats: WorldStats
     val supportsViewportVideoRecording: Boolean
@@ -302,6 +319,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?
     fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = null
+    fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = null
     fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? = null
     fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean = false
     fun pickDiagnosticCenter(): Boolean
@@ -346,6 +364,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(flushTextures: Boolean = true, flushGeometry: Boolean = true)
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
     fun destroy()
 }

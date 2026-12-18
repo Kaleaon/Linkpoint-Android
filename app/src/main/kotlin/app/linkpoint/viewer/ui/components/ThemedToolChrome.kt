@@ -468,14 +468,18 @@ internal fun ToolPanelCloseButton(
     iconSize: Dp?,
     closeTestTag: String? = null,
     playInteractionSound: Boolean = true,
+    closeEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
+    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = 0.38f)
     val handleClose = {
-        if (playInteractionSound) {
-            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        if (closeEnabled) {
+            if (playInteractionSound) {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+            }
+            onClose()
         }
-        onClose()
     }
     val tagModifier = Modifier
         .testTag("tool_panel_close")
@@ -483,6 +487,7 @@ internal fun ToolPanelCloseButton(
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> ThemedIconButton(
             onClick = handleClose,
+            enabled = closeEnabled,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
@@ -492,7 +497,7 @@ internal fun ToolPanelCloseButton(
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = contentDescription,
-                tint = tint,
+                tint = effectiveTint,
                 modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier,
             )
         }
@@ -500,7 +505,7 @@ internal fun ToolPanelCloseButton(
         PanelCloseStyle.BEVELED_SQUARE -> Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = handleClose)
+                .clickable(enabled = closeEnabled, role = Role.Button, onClick = handleClose)
                 .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -514,7 +519,7 @@ internal fun ToolPanelCloseButton(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = contentDescription,
-                    tint = tint,
+                    tint = effectiveTint,
                     modifier = Modifier.size(iconSize ?: 13.dp),
                 )
             }
@@ -856,6 +861,7 @@ fun ThemedToolPanel(
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    closeEnabled: Boolean = true,
     showBody: Boolean = true,
     collapsible: Boolean = false,
     expanded: Boolean = true,
@@ -890,8 +896,10 @@ fun ThemedToolPanel(
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val resolvedOnClose: (() -> Unit)? = onClose?.let { closeCallback ->
         {
-            modalTransitionCloseAudio?.invoke()
-            closeCallback()
+            if (closeEnabled) {
+                modalTransitionCloseAudio?.invoke()
+                closeCallback()
+            }
         }
     }
 
@@ -924,6 +932,7 @@ fun ThemedToolPanel(
                 onClose = resolvedOnClose,
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseContentDescription,
+                closeEnabled = closeEnabled,
                 playCloseSound = playCloseSound,
                 playToggleSound = playToggleSound,
                 showDividerAndBelowSubtitle = effectiveShowBody,
@@ -1044,6 +1053,7 @@ internal fun PanelChromeHeader(
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
     closeContentDescription: String = "Close $title",
+    closeEnabled: Boolean = true,
     playCloseSound: Boolean = true,
     playToggleSound: Boolean = true,
     showDividerAndBelowSubtitle: Boolean = true,
@@ -1179,6 +1189,7 @@ internal fun PanelChromeHeader(
                 iconSize = style.closeIconSize,
                 closeTestTag = closeTestTag,
                 playInteractionSound = playCloseSound,
+                closeEnabled = closeEnabled,
             )
         }
     }

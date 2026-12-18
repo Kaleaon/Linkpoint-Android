@@ -1,0 +1,586 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.core.terrain.TerrainPatch
+import app.linkpoint.core.terrain.TerrainRebuildThrottle
+import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
+import app.linkpoint.viewer.world.gles.GlesTerrainChunkSink
+import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
+import app.linkpoint.viewer.world.gles.GlesTerrainGrid
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
+
+class GlesTerrainChunkUpdaterTest {
+    private data class FakeChunkHandle(
+        val id: Int,
+        val vertexCount: Int,
+        val indexCount: Int,
+        val lastPositions: FloatArray,
+        val lastNormals: FloatArray,
+        val lastUvs: FloatArray,
+    )
+
+    private data class CompositionUploadRecord(
+        val size: Int,
+        val rect: TerrainComposition.DirtyRect,
+        val fullUpload: Boolean,
+        val bytes: ByteArray,
+    )
+
+    private class RecordingTerrainSink : GlesTerrainChunkSink<FakeChunkHandle> {
+        private var nextId = 1
+        val liveHandles = LinkedHashSet<Int>()
+        val destroyedHandles = mutableListOf<Int>()
+        val updatedChunks = mutableListOf<Int>()
+        val uploadedChunks = mutableListOf<Int>()
+        val compositionUploads = mutableListOf<CompositionUploadRecord>()
+        var compositionUploadSucceeds = true
+        var totalVerticesUploaded = 0
+        var totalVertexBytesUploaded = 0L
+
+        override fun chunkVertexCount(chunk: FakeChunkHandle): Int = chunk.vertexCount
+
+        override fun chunkIndexCount(chunk: FakeChunkHandle): Int = chunk.indexCount
+
+        override fun updateChunkVertices(
+            chunk: FakeChunkHandle,
+            face: MeshFace,
+        ): Boolean {
+            require(face.vertexCount <= 65535) { "Chunk vertex count ${face.vertexCount} exceeds 16-bit USHORT limit" }
+            System.arraycopy(face.positions, 0, chunk.lastPositions, 0, face.positions.size)
+            System.arraycopy(face.normals, 0, chunk.lastNormals, 0, face.normals.size)
+            System.arraycopy(face.uvs, 0, chunk.lastUvs, 0, face.uvs.size)
+            updatedChunks += chunk.id
+            totalVerticesUploaded += face.vertexCount
+            totalVertexBytesUploaded += face.vertexCount.toLong() * GlesGeometryBuilder.STATIC_STRIDE
+            return true
+        }
+
+        override fun uploadChunk(face: MeshFace): FakeChunkHandle {
+            require(face.vertexCount <= 65535) { "Chunk vertex count ${face.vertexCount} exceeds 16-bit USHORT limit" }
+            require(face.indices.all { it in 0 until face.vertexCount }) { "Chunk indices out of bounds" }
+            val handle =
+                FakeChunkHandle(
+                    id = nextId++,
+                    vertexCount = face.vertexCount,
+                    indexCount = face.indices.size,
+                    lastPositions = face.positions.copyOf(),
+                    lastNormals = face.normals.copyOf(),
+                    lastUvs = face.uvs.copyOf(),
+                )
+            liveHandles += handle.id
+            uploadedChunks += handle.id
+            totalVerticesUploaded += face.vertexCount
+            totalVertexBytesUploaded += face.vertexCount.toLong() * GlesGeometryBuilder.STATIC_STRIDE
+            return handle
+        }
+
+        override fun destroyChunk(chunk: FakeChunkHandle) {
+            liveHandles.remove(chunk.id)
+            destroyedHandles += chunk.id
+        }
+
+        override fun uploadComposition(
+            size: Int,
+            bytes: ByteArray,
+            rect: TerrainComposition.DirtyRect,
+            fullUpload: Boolean,
+        ): Boolean {
+            compositionUploads +=
+                CompositionUploadRecord(
+                    size = size,
+                    rect = rect,
+                    fullUpload = fullUpload,
+                    bytes = bytes.copyOf(rect.sampleCount),
+                )
+            return compositionUploadSucceeds
+        }
+
+        fun resetFrameCounters() {
+            updatedChunks.clear()
+            uploadedChunks.clear()
+            compositionUploads.clear()
+            totalVerticesUploaded = 0
+            totalVertexBytesUploaded = 0L
+        }
+    }
+
+    private fun testTerrainInfo(
+        startOffset: Float = 0f,
+    ): TerrainInfo = TerrainInfo(
+        detailTextureIds = List(4) { FaceAppearance.NULL_ID },
+        startHeights = floatArrayOf(10f + startOffset, 12f + startOffset, 11f + startOffset, 13f + startOffset),
+        heightRanges = floatArrayOf(36f, 40f, 38f, 42f),
+    )
+
+    private fun populateFullHeightmap(baseHeight: Float = 22f): Heightmap {
+        val h = Heightmap()
+        for (py in 0 until Heightmap.PATCHES_PER_EDGE) {
+            for (px in 0 until Heightmap.PATCHES_PER_EDGE) {
+                val patchHeights =
+                    FloatArray(256) { idx ->
+                        val lx = idx % 16
+                        val ly = idx / 16
+                        val x = px * 16 + lx
+                        val y = py * 16 + ly
+                        baseHeight + 4f * sin(x * 0.06f) + 3f * cos(y * 0.08f)
+                    }
+                h.put(TerrainPatch(px, py, patchHeights))
+            }
+        }
+        return h
+    }
+
+    @Test
+    fun singlePatchEditRebuildsOnlyDirtyChunksInPlaceAndUploadsDirtyCompositionSubRect() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        // Initial full build of all 64 chunks.
+        val initialRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, initialRebuilt)
+        assertTrue(updater.isReady)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(sink.compositionUploads.single().fullUpload)
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        sink.resetFrameCounters()
+
+        // Edit a single 16x16 patch (5, 6) after throttle cooldown.
+        val px = 5
+        val py = 6
+        h.put(TerrainPatch(px, py, FloatArray(256) { 45f }))
+        val expectedDirtyPatches = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE)
+        expectedDirtyPatches[py * Heightmap.PATCHES_PER_EDGE + px] = true
+        val expectedDirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(expectedDirtyPatches)
+        val expectedDirtyChunkCount = expectedDirtyChunks.count { it }
+        assertTrue("Single patch must dirty 1..4 chunks", expectedDirtyChunkCount in 1..4)
+
+        val rebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_000_000_000L)
+        assertEquals("Only dirty chunks should rebuild", expectedDirtyChunkCount, rebuilt)
+        assertEquals(
+            "Same-stride edits must update VBOs in place without reallocating",
+            0,
+            sink.uploadedChunks.size,
+        )
+        assertEquals(expectedDirtyChunkCount, sink.updatedChunks.size)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+        assertTrue(
+            "Single-patch edit must upload <= 4,356 vertices, got ${sink.totalVerticesUploaded}",
+            sink.totalVerticesUploaded <= 4_356,
+        )
+        assertTrue(
+            "Single-patch edit must upload <= 139,392 bytes, got ${sink.totalVertexBytesUploaded}",
+            sink.totalVertexBytesUploaded <= 4_356L * GlesGeometryBuilder.STATIC_STRIDE,
+        )
+
+        // Verify composition texture uploaded only the 16x16 dirty sub-rectangle and matches full compose.
+        assertEquals(1, sink.compositionUploads.size)
+        val compUpload = sink.compositionUploads.single()
+        assertFalse("Partial patch edit must use sub-rect glTexSubImage2D", compUpload.fullUpload)
+        assertEquals(TerrainComposition.DirtyRect(px * 16, py * 16, 16, 16), compUpload.rect)
+        assertEquals(256, compUpload.bytes.size)
+
+        val fullValues =
+            TerrainComposition.compose(
+                h.snapshotHeights(),
+                Heightmap.SIZE,
+                TerrainComposition.Params(info.startHeights, info.heightRanges, 1000.0 * 256.0, 1000.0 * 256.0),
+            )
+        val fullBytes = TerrainComposition.toBytes(fullValues)
+        val expectedSubBytes =
+            TerrainComposition.toSubRectBytes(
+                fullValues,
+                Heightmap.SIZE,
+                compUpload.rect,
+                ByteArray(compUpload.rect.sampleCount),
+            )
+        assertArrayEquals(expectedSubBytes, compUpload.bytes)
+        // Double-check against fullBytes directly at the patch's coordinates.
+        for (dy in 0 until 16) {
+            for (dx in 0 until 16) {
+                val expectedByte = fullBytes[(py * 16 + dy) * Heightmap.SIZE + (px * 16 + dx)]
+                assertEquals(expectedByte, compUpload.bytes[dy * 16 + dx])
+            }
+        }
+    }
+
+    @Test
+    fun initialAttachmentToAlreadyConsumedHeightmapMarksAllLoadedPatchesDirty() {
+        val h = Heightmap()
+        h.put(TerrainPatch(2, 3, FloatArray(256) { 28f }))
+        h.put(TerrainPatch(3, 3, FloatArray(256) { 30f }))
+        // Simulate another renderer already consuming the dirty patch flags.
+        val consumed = h.consumeDirtyPatches()
+        assertTrue(consumed.any { it })
+        assertFalse(h.isPatchDirty(2, 3))
+        assertFalse(h.isPatchDirty(3, 3))
+
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+        val rebuilt = updater.update(h, testTerrainInfo(), gridX = 1000, gridY = 1000, nowNanos = 0L)
+        assertTrue("Initial attach must build chunks for already-loaded patches", rebuilt > 0)
+        assertTrue(updater.isReady)
+        assertEquals(rebuilt, updater.activeChunkCount)
+    }
+
+    @Test
+    fun perFrameChunkBudgetDrainsInitialLoadAndStrideChangesAcrossFrames() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val budget = 8
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = budget,
+            )
+
+        var now = 0L
+        var totalBuilt = 0
+        for (frame in 1..8) {
+            val rebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = now, step = TerrainLodPolicy.STEP_FULL)
+            assertEquals("Frame $frame must build exactly $budget chunks", budget, rebuilt)
+            assertTrue("isReady must become true as soon as first chunk uploads", updater.isReady)
+            totalBuilt += rebuilt
+            assertEquals(TerrainChunkGrid.CHUNK_COUNT - totalBuilt, updater.pendingChunkCount)
+            now += 16_666_667L
+        }
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+        assertEquals(0, updater.pendingChunkCount)
+        assertEquals(
+            "Frame 9 with no dirty chunks must do zero work",
+            0,
+            updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = now, step = TerrainLodPolicy.STEP_FULL),
+        )
+
+        // Stride change before MIN_STRIDE_REBUILD_INTERVAL_NANOS is deferred.
+        assertEquals(
+            0,
+            updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 500_000_000L, step = TerrainLodPolicy.STEP_MEDIUM),
+        )
+
+        // Stride change after interval drains 8 chunks per frame, reallocating each chunk via uploadChunk.
+        sink.resetFrameCounters()
+        now = TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS + 100_000_000L
+        for (frame in 1..8) {
+            val rebuilt =
+                updater.update(
+                    h,
+                    info,
+                    gridX = 1000,
+                    gridY = 1000,
+                    nowNanos = now,
+                    step = TerrainLodPolicy.STEP_MEDIUM,
+                )
+            assertEquals("Stride transition frame $frame must respect budget", budget, rebuilt)
+            now += 16_666_667L
+        }
+        assertEquals(TerrainLodPolicy.STEP_MEDIUM, updater.currentStep)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.uploadedChunks.size)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.destroyedHandles.size)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+        assertEquals("Stride-only rebuild must not re-upload composition texture", 0, sink.compositionUploads.size)
+    }
+
+    @Test
+    fun regionParameterChangeTriggersFullCompositionReupload() {
+        val h = populateFullHeightmap()
+        val infoA = testTerrainInfo(startOffset = 0f)
+        val infoB = testTerrainInfo(startOffset = 5f)
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, infoA, gridX = 1000, gridY = 1000, nowNanos = 0L))
+        sink.resetFrameCounters()
+
+        // Changing startHeights without a heightmap version bump must still refresh full composition.
+        assertEquals(0, updater.update(h, infoB, gridX = 1000, gridY = 1000, nowNanos = 100_000_000L))
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(sink.compositionUploads.single().fullUpload)
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+    }
+
+    @Test
+    fun destroyAndContextLostReleaseResourcesWithoutLeaking() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+        assertTrue(updater.isReady)
+
+        // destroy() must delete every chunk handle.
+        updater.destroy()
+        assertFalse(updater.isReady)
+        assertEquals(0, updater.activeChunkCount)
+        assertEquals(0, sink.liveHandles.size)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.destroyedHandles.size)
+
+        // Re-attaching after destroy rebuilds cleanly (even though dirty patches were already consumed).
+        sink.destroyedHandles.clear()
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 1_000_000_000L))
+        assertTrue(updater.isReady)
+
+        // handleContextLost() drops handles without issuing GL delete calls, then rebuilds cleanly.
+        updater.handleContextLost()
+        assertFalse(updater.isReady)
+        assertEquals(0, updater.activeChunkCount)
+        assertEquals("handleContextLost must not call destroyChunk", 0, sink.destroyedHandles.size)
+
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_000_000_000L))
+        assertTrue(updater.isReady)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+    }
+
+    @Test
+    fun chunkSeamsMatchAcrossAll64BoundariesAtAllStrides() {
+        val h = populateFullHeightmap()
+        val heights = h.snapshotHeights()
+        for (step in listOf(TerrainLodPolicy.STEP_FULL, TerrainLodPolicy.STEP_MEDIUM, TerrainLodPolicy.STEP_COARSE)) {
+            val meshes = Array(TerrainChunkGrid.CHUNK_COUNT) { idx ->
+                val cx = idx % TerrainChunkGrid.CHUNKS_PER_EDGE
+                val cy = idx / TerrainChunkGrid.CHUNKS_PER_EDGE
+                TerrainChunkGrid.buildChunkMesh(heights, cx, cy, step = step)
+            }
+            for (cy in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+                for (cx in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+                    val b = TerrainChunkGrid.chunkBounds(cx, cy)
+                    val w = (b.xEnd - b.xStart + step - 1) / step + 1
+                    val hSamples = (b.yEnd - b.yStart + step - 1) / step + 1
+                    val mesh = meshes[TerrainChunkGrid.chunkIndex(cx, cy)]
+                    assertTrue("Chunk ($cx,$cy) step=$step exceeds 16-bit USHORT", mesh.vertexCount <= 1089)
+
+                    if (cx + 1 < TerrainChunkGrid.CHUNKS_PER_EDGE) {
+                        val right = meshes[TerrainChunkGrid.chunkIndex(cx + 1, cy)]
+                        val rb = TerrainChunkGrid.chunkBounds(cx + 1, cy)
+                        val rw = (rb.xEnd - rb.xStart + step - 1) / step + 1
+                        for (lj in 0 until hSamples) {
+                            val lv = lj * w + (w - 1)
+                            val rv = lj * rw
+                            for (c in 0 until 3) {
+                                assertEquals(mesh.positions[lv * 3 + c], right.positions[rv * 3 + c], 1e-6f)
+                                assertEquals(mesh.normals[lv * 3 + c], right.normals[rv * 3 + c], 1e-6f)
+                            }
+                            for (c in 0 until 2) {
+                                assertEquals(mesh.uvs[lv * 2 + c], right.uvs[rv * 2 + c], 1e-6f)
+                            }
+                        }
+                    }
+                    if (cy + 1 < TerrainChunkGrid.CHUNKS_PER_EDGE) {
+                        val top = meshes[TerrainChunkGrid.chunkIndex(cx, cy + 1)]
+                        for (li in 0 until w) {
+                            val bv = (hSamples - 1) * w + li
+                            val tv = li
+                            for (c in 0 until 3) {
+                                assertEquals(mesh.positions[bv * 3 + c], top.positions[tv * 3 + c], 1e-6f)
+                                assertEquals(mesh.normals[bv * 3 + c], top.normals[tv * 3 + c], 1e-6f)
+                            }
+                            for (c in 0 until 2) {
+                                assertEquals(mesh.uvs[bv * 2 + c], top.uvs[tv * 2 + c], 1e-6f)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun singlePatchUpdateAvoidsFullRegionRebuildAndCutsVertexAndCompositionWork() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 0L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
+
+        val n = Heightmap.SIZE
+        val fullCols = GlesTerrainGrid.gridColsForStep(n, TerrainLodPolicy.STEP_FULL)
+        val fullVertCount = fullCols * fullCols
+        val fullPos = FloatArray(fullVertCount * 3)
+        val fullNrm = FloatArray(fullVertCount * 3)
+        val fullUv = FloatArray(fullVertCount * 2)
+        val fullCompVals = FloatArray(n * n)
+        val fullCompBytes = ByteArray(n * n)
+        val compParams = TerrainComposition.Params(info.startHeights, info.heightRanges, 1000.0 * 256.0, 1000.0 * 256.0)
+
+        // Verify single-patch dirty-chunk updates avoid full-region rebuilds across repeated edits.
+        val patchHeights = FloatArray(256) { 35f }
+        var chunkVerts = 0
+        var chunkVertBytes = 0L
+        var chunkCompBytes = 0
+        for (iter in 0 until 25) {
+            patchHeights[0] = 30f + iter
+            h.put(TerrainPatch(4, 4, patchHeights))
+            sink.resetFrameCounters()
+            val rebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = (iter + 10) * 1_000_000L)
+            assertTrue("Regression: single-patch edit rebuilt $rebuilt chunks (> 4)", rebuilt in 1..4)
+            assertEquals("Single-patch edit must not reallocate chunk VBOs", 0, sink.uploadedChunks.size)
+            chunkVerts = sink.totalVerticesUploaded
+            chunkVertBytes = sink.totalVertexBytesUploaded
+            chunkCompBytes = sink.compositionUploads.single().bytes.size
+        }
+
+        // Compare against legacy full-region vertex/composition upload counts.
+        val snap = h.snapshotHeights()
+        GlesTerrainGrid.fillVertices(snap, n, TerrainLodPolicy.STEP_FULL, fullCols, fullPos, fullNrm, fullUv)
+        val composed = TerrainComposition.compose(snap, n, compParams, fullCompVals)
+        val fullBytes = TerrainComposition.toBytes(composed, fullCompBytes)
+        val fullVertBytes = fullVertCount.toLong() * GlesGeometryBuilder.STATIC_STRIDE
+
+        // Structural guarantees: >= 15x fewer vertices/bytes and 256x fewer composition bytes uploaded.
+        assertEquals(65_536, fullVertCount)
+        assertEquals(n * n, fullBytes.size)
+        assertTrue(
+            "Expected >= 15x vertex reduction: chunkVerts=$chunkVerts vs fullVertCount=$fullVertCount",
+            fullVertCount / chunkVerts >= 15,
+        )
+        assertTrue(
+            "Expected >= 15x vertex byte reduction: chunkVertBytes=$chunkVertBytes vs fullVertBytes=$fullVertBytes",
+            fullVertBytes / chunkVertBytes >= 15L,
+        )
+        assertEquals(256, chunkCompBytes)
+    }
+
+    @Test
+    fun initialAttachAndContextLossWithSingleConcurrentlyDirtyPatchStillBuildAllLoadedChunks() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        // Simulate another renderer (e.g. Filament) consuming all dirty patches before fallback.
+        val consumed = h.consumeDirtyPatches()
+        assertTrue(consumed.any { it })
+
+        // A single new patch arrives right before GLES initial attach.
+        h.put(TerrainPatch(5, 6, FloatArray(256) { 42f }))
+
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 0L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        val initialRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L)
+        assertEquals(
+            "Initial attach with a single concurrently dirty patch must still build all 64 loaded chunks",
+            TerrainChunkGrid.CHUNK_COUNT,
+            initialRebuilt,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+
+        // Simulate EGL context loss followed by a single new patch arriving before recovery update.
+        updater.handleContextLost()
+        assertFalse(updater.isReady)
+        assertEquals(0, updater.activeChunkCount)
+        h.put(TerrainPatch(1, 2, FloatArray(256) { 38f }))
+
+        val recoveredRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 1_000_000_000L)
+        assertEquals(
+            "Post-handleContextLost() with a single concurrently dirty patch must still build all 64 loaded chunks",
+            TerrainChunkGrid.CHUNK_COUNT,
+            recoveredRebuilt,
+        )
+        assertTrue(updater.isReady)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+    }
+
+    @Test
+    fun failedInitialCompositionUploadDoesNotRecordParamsAndRetriesFullUpload() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink().apply { compositionUploadSucceeds = false }
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 0L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        // First update: composition upload fails (returns false).
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(sink.compositionUploads.single().fullUpload)
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        // Subsequent update with a single dirty patch while upload still fails must still request fullUpload = true.
+        sink.resetFrameCounters()
+        h.put(TerrainPatch(5, 6, FloatArray(256) { 44f }))
+        val dirtyRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 1_000_000_000L)
+        assertTrue(dirtyRebuilt in 1..4)
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(
+            "Retry after failed initial upload must still request fullUpload = true",
+            sink.compositionUploads.single().fullUpload,
+        )
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        // Subsequent update without any new patch retries fullUpload = true and succeeds once sink recovers.
+        sink.resetFrameCounters()
+        sink.compositionUploadSucceeds = true
+        assertEquals(0, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 2_000_000_000L))
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue(
+            "Retry without a new patch after failed upload must request fullUpload = true",
+            sink.compositionUploads.single().fullUpload,
+        )
+        assertEquals(TerrainComposition.DirtyRect(0, 0, 256, 256), sink.compositionUploads.single().rect)
+
+        // Once the full upload succeeded and params were recorded, a single patch edit uses sub-rect upload.
+        sink.resetFrameCounters()
+        h.put(TerrainPatch(3, 4, FloatArray(256) { 46f }))
+        val subRectRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 3_000_000_000L)
+        assertTrue(subRectRebuilt in 1..4)
+        assertEquals(1, sink.compositionUploads.size)
+        assertFalse(
+            "After a successful full upload, single patch edits must use partial sub-rect uploads",
+            sink.compositionUploads.single().fullUpload,
+        )
+        assertEquals(TerrainComposition.DirtyRect(3 * 16, 4 * 16, 16, 16), sink.compositionUploads.single().rect)
+    }
+}

@@ -6,6 +6,7 @@ import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import com.google.android.filament.Texture
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -34,6 +35,7 @@ class TerrainPbrSliceAndArrayUploadTest {
         val id: Int,
         val dim: Int,
         val mipPlan: GpuTextures.Companion.UncompressedMipPlan,
+        val isSrgb: Boolean = false,
     )
 
     private data class QueuedUpload(
@@ -334,9 +336,13 @@ class TerrainPbrSliceAndArrayUploadTest {
             val uploader = TerrainPbrArrayUploader(
                 dim = dim,
                 supportsRgba8Mipmaps = supportsMipmaps,
+                supportsSrgb8A8Mipmaps = supportsMipmaps,
                 stagingPool = pool,
                 createTexture = { d, plan ->
-                    FakeArrayTex(createdTextures.size + 1, d, plan).also { createdTextures += it }
+                    FakeArrayTex(createdTextures.size + 1, d, plan, isSrgb = false).also { createdTextures += it }
+                },
+                createSrgbTexture = { d, plan ->
+                    FakeArrayTex(createdTextures.size + 1, d, plan, isSrgb = true).also { createdTextures += it }
                 },
                 bindTexture = { _, _ -> },
                 uploadSlice = { _, _, _, _, _, cb -> callbacks += cb },
@@ -345,18 +351,24 @@ class TerrainPbrSliceAndArrayUploadTest {
             )
 
             val matIds = List(4) { i -> UUID(0L, 100L + i) }
+            val detailIds = List(4) { i -> UUID(0L, 150L + i) }
             val normIds = List(4) { i -> UUID(0L, 200L + i) }
             val mrIds = List(4) { i -> UUID(0L, 300L + i) }
+            val emissiveIds = List(4) { i -> UUID(0L, 400L + i) }
             val mats = matIds.indices.associate { i ->
                 matIds[i] to GltfMaterial(
+                    emissive = floatArrayOf(1f, 0.5f, 0.25f),
+                    emissiveStrength = 2f,
                     textures = mapOf(
+                        TextureSlot.BASE_COLOR to detailIds[i],
                         TextureSlot.NORMAL to normIds[i],
                         TextureSlot.METALLIC_ROUGHNESS to mrIds[i],
+                        TextureSlot.EMISSIVE to emissiveIds[i],
                     ),
                 )
             }
-            val slices = (normIds + mrIds).associateWith { ByteArray(sliceBytes) { 0x5A } }
-            val state = TerrainPbrLayerState(arrayOfNulls<String>(4))
+            val slices = (detailIds + normIds + mrIds + emissiveIds).associateWith { ByteArray(sliceBytes) { 0x5A } }
+            val state = TerrainPbrLayerState()
             val info = TerrainInfo(
                 detailTextureIds = List(4) { FaceAppearance.NULL_ID },
                 startHeights = floatArrayOf(10f, 10f, 10f, 10f),
@@ -368,20 +380,23 @@ class TerrainPbrSliceAndArrayUploadTest {
                 reconcileTerrainPbrLayers(
                     info = info,
                     state = state,
-                    fallbackTexture = "white",
                     requestMaterial = {},
                     peekMaterial = { mats[it] },
-                    resolveBaseColorTexture = { null },
+                    resolveDetailSlice = { slices[it] },
                     resolveNormalSlice = { slices[it] },
                     resolveMrSlice = { slices[it] },
-                    bindDetailSlot = { _, _ -> },
+                    resolveEmissiveSlice = { slices[it] },
+                    uploadDetailSlice = { slot, rgba -> uploader.uploadDetailSlice(slot, rgba) },
                     uploadNormalSlice = { slot, rgba -> uploader.uploadNormalSlice(slot, rgba) },
                     uploadMrSlice = { slot, rgba -> uploader.uploadMrSlice(slot, rgba) },
+                    uploadEmissiveSlice = { slot, rgba -> uploader.uploadEmissiveSlice(slot, rgba) },
                     updateDetailUse = {},
                     updateNormalUse = {},
                     updateMrUse = {},
+                    updateEmissiveUse = {},
                     updateFallbackColor = { _, _, _, _ -> },
                     updateBaseColorFactor = { _, _, _, _ -> },
+                    updateEmissiveFactor = { _, _, _, _ -> },
                     updateRoughnessFactors = {},
                     updateMetallicFactors = {},
                     updateNormalScales = {},
@@ -392,13 +407,19 @@ class TerrainPbrSliceAndArrayUploadTest {
                     updateNormalOffsets = {},
                     updateMrTransform = { _, _ -> },
                     updateMrOffsets = {},
+                    updateEmissiveTransform = { _, _ -> },
+                    updateEmissiveOffsets = {},
                 )
                 uploader.flushDirtyMipmaps()
             }
 
-            // Frame 1: all 4 layers upload normal + MR slices (8 slices total + 8 default init slices).
+            // Frame 1: all 4 layers upload detail + normal + MR + emissive slices.
             tick()
-            assertEquals(2, createdTextures.size)
+            assertEquals(4, createdTextures.size)
+            assertTrue("Detail array must be created in sRGB", uploader.detailArrayTex!!.isSrgb)
+            assertFalse("Normal array must be created in linear RGBA8", uploader.normalArrayTex!!.isSrgb)
+            assertFalse("MR array must be created in linear RGBA8", uploader.mrArrayTex!!.isSrgb)
+            assertTrue("Emissive array must be created in sRGB", uploader.emissiveArrayTex!!.isSrgb)
             for (tex in createdTextures) {
                 if (supportsMipmaps) {
                     assertEquals(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE, tex.mipPlan.usage)
@@ -410,13 +431,13 @@ class TerrainPbrSliceAndArrayUploadTest {
             }
             if (supportsMipmaps) {
                 assertEquals(
-                    "4 normal + 4 MR uploads in one frame must trigger at most 1 generateMipmaps per array",
-                    2,
+                    "4 detail + 4 normal + 4 MR + 4 emissive uploads in one frame must trigger at most 1 generateMipmaps per array",
+                    4,
                     mipmapCalls.size,
                 )
                 assertEquals(createdTextures.toSet(), mipmapCalls.toSet())
             } else {
-                assertEquals("Non-mipmappable RGBA8 must omit generateMipmaps", 0, mipmapCalls.size)
+                assertEquals("Non-mipmappable formats must omit generateMipmaps", 0, mipmapCalls.size)
             }
 
             // Frame 2: steady state with no new slice uploads -> zero generateMipmaps calls.
@@ -428,14 +449,494 @@ class TerrainPbrSliceAndArrayUploadTest {
             callbacks.forEach { it.run() }
             assertTrue(pool.pooledCount > 0)
             uploader.destroy()
-            assertEquals(2, destroyedTextures.size)
+            assertEquals(4, destroyedTextures.size)
+            assertNull(uploader.detailArrayTex)
             assertNull(uploader.normalArrayTex)
             assertNull(uploader.mrArrayTex)
+            assertNull(uploader.emissiveArrayTex)
             assertEquals(0, pool.pooledCount)
             assertEquals(0L, pool.pooledBytes)
         }
 
         runScenario(supportsMipmaps = true)
         runScenario(supportsMipmaps = false)
+    }
+
+    @Test
+    fun detailAndEmissiveArrayLifecycleUsesSrgbMipPlanDetachesAndDestroysCleanly() {
+        val dim = 8
+        val sliceBytes = dim * dim * 4
+        val pool = NativeBufferPool(
+            minSlabBytes = 256,
+            maxRetainedSlabBytes = 1024,
+            maxTotalRetainedBytes = 8L * 1024L,
+        )
+        val bindings = mutableListOf<Pair<String, FakeArrayTex>>()
+        val uploads = mutableListOf<QueuedUpload>()
+        val mipmapCalls = mutableListOf<FakeArrayTex>()
+        val destroyed = mutableListOf<FakeArrayTex>()
+        var nextId = 1
+
+        // Linear RGBA8 mipmaps enabled, sRGB mipmaps disabled -> verifies independent mip plan gating.
+        val uploader = TerrainPbrArrayUploader(
+            dim = dim,
+            supportsRgba8Mipmaps = true,
+            supportsSrgb8A8Mipmaps = false,
+            stagingPool = pool,
+            createTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = false) },
+            createSrgbTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = true) },
+            bindTexture = { name, tex -> bindings += name to tex },
+            uploadSlice = { tex, layer, d, buf, exec, cb ->
+                uploads += QueuedUpload(tex, layer, d, buf, exec, cb)
+            },
+            generateMipmaps = { mipmapCalls += it },
+            destroyTexture = { destroyed += it },
+        )
+
+        val detailPayload = ByteArray(sliceBytes) { 0x3A }
+        val emissivePayload = ByteArray(sliceBytes) { 0x6C }
+        val normalPayload = ByteArray(sliceBytes) { 0x7F }
+
+        uploader.uploadDetailSlice(1, detailPayload)
+        uploader.uploadEmissiveSlice(2, emissivePayload)
+        uploader.uploadNormalSlice(0, normalPayload)
+
+        val detailTex = uploader.detailArrayTex
+        val emissiveTex = uploader.emissiveArrayTex
+        val normalTex = uploader.normalArrayTex
+        assertNotNull(detailTex)
+        assertNotNull(emissiveTex)
+        assertNotNull(normalTex)
+        assertTrue(detailTex!!.isSrgb)
+        assertTrue(emissiveTex!!.isSrgb)
+        assertFalse(normalTex!!.isSrgb)
+        assertEquals(1, detailTex.mipPlan.levels)
+        assertEquals(1, emissiveTex.mipPlan.levels)
+        assertTrue(normalTex.mipPlan.levels > 1)
+        assertEquals(
+            listOf("uDetailArray" to detailTex, "uEmissiveArray" to emissiveTex, "uNormalArray" to normalTex),
+            bindings,
+        )
+
+        // Only the linear normal array may run generateMipmaps when supportsSrgb8A8Mipmaps=false.
+        uploader.flushDirtyMipmaps()
+        assertEquals(listOf(normalTex), mipmapCalls)
+
+        // Verify detachArrays returns all arrays and clears internal references.
+        val detached = uploader.detachArrays()
+        assertEquals(detailTex, detached.detail)
+        assertEquals(normalTex, detached.normal)
+        assertNull(detached.mr)
+        assertEquals(emissiveTex, detached.emissive)
+        assertNull(uploader.detailArrayTex)
+        assertNull(uploader.normalArrayTex)
+        assertNull(uploader.emissiveArrayTex)
+
+        // Re-uploading after detach creates fresh arrays, and destroy() releases them + clears pool.
+        uploads.forEach { it.callbackExecutor.execute(it.callback) }
+        uploader.uploadDetailSlice(0, detailPayload)
+        uploader.uploadEmissiveSlice(3, emissivePayload)
+        val recreatedDetail = uploader.detailArrayTex!!
+        val recreatedEmissive = uploader.emissiveArrayTex!!
+        assertNotSame(detailTex, recreatedDetail)
+        assertNotSame(emissiveTex, recreatedEmissive)
+
+        uploader.destroy()
+        assertEquals(listOf(recreatedDetail, recreatedEmissive), destroyed)
+        assertEquals(0, pool.pooledCount)
+    }
+
+    @Test
+    fun reconcileTerrainPbrLayersScalesEmissiveFactorWithStrengthAndHandlesFallbackWithoutTexture() {
+        val matTexturedGlowId = UUID.fromString("12121212-0000-0000-0000-000000000001")
+        val matSolidGlowId = UUID.fromString("12121212-0000-0000-0000-000000000002")
+        val matSanitizedGlowId = UUID.fromString("12121212-0000-0000-0000-000000000003")
+        val emissiveTexId = UUID.fromString("34343434-0000-0000-0000-000000000001")
+        val emissiveSlice = ByteArray(16) { 0x80.toByte() }
+
+        // Direct unit check on resolveTerrainEmissiveFactor clamping and HDR scaling.
+        assertArrayEquals(
+            floatArrayOf(2.5f, 1.25f, 0.5f),
+            resolveTerrainEmissiveFactor(floatArrayOf(1.0f, 0.5f, 0.2f), emissiveStrength = 2.5f),
+            1e-6f,
+        )
+        assertArrayEquals(
+            floatArrayOf(0f, 0f, 0f),
+            resolveTerrainEmissiveFactor(floatArrayOf(1.0f, 1.0f, 1.0f), emissiveStrength = -3f),
+            1e-6f,
+        )
+        assertArrayEquals(
+            floatArrayOf(0f, 0.4f, 0f),
+            resolveTerrainEmissiveFactor(floatArrayOf(Float.NaN, 0.4f, -0.5f), emissiveStrength = Float.POSITIVE_INFINITY),
+            1e-6f,
+        )
+
+        val materials = mapOf(
+            // Layer 0: HDR emissiveFactor * emissiveStrength + emissiveTexture + KHR_texture_transform.
+            matTexturedGlowId to GltfMaterial(
+                emissive = floatArrayOf(1.0f, 0.5f, 0.25f),
+                emissiveStrength = 4.0f,
+                textures = mapOf(TextureSlot.EMISSIVE to emissiveTexId),
+                transforms = mapOf(TextureSlot.EMISSIVE to TextureTransform(0.25f, 0.75f, 2f, 3f, 0f)),
+            ),
+            // Layer 1: solid emissive factor with NO emissiveTexture -> factor stands alone, uEmissiveUse = false.
+            matSolidGlowId to GltfMaterial(
+                emissive = floatArrayOf(0.2f, 0.6f, 1.0f),
+                emissiveStrength = 3.0f,
+            ),
+            // Layer 2: zero emissiveStrength silences emissiveFactor.
+            matSanitizedGlowId to GltfMaterial(
+                emissive = floatArrayOf(1.0f, 1.0f, 1.0f),
+                emissiveStrength = 0.0f,
+            ),
+        )
+
+        val state = TerrainPbrLayerState()
+        val uploadedEmissiveSlots = mutableListOf<Int>()
+        val lastEmissiveUse = BooleanArray(4)
+        val lastEmissiveFactors = Array(4) { floatArrayOf(0f, 0f, 0f) }
+        val lastEmissiveXforms = Array(4) { TerrainAffineTransform.IDENTITY }
+        var emissiveOffsetUpdates = 0
+        val unboundIds = mutableListOf<UUID>()
+
+        fun tick(info: TerrainInfo) {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                resolveDetailSlice = { null },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { null },
+                resolveEmissiveSlice = { if (it == emissiveTexId) emissiveSlice else null },
+                uploadDetailSlice = { _, _ -> },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
+                uploadEmissiveSlice = { slot, _ -> uploadedEmissiveSlots += slot },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateEmissiveUse = { it.copyInto(lastEmissiveUse) },
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateEmissiveFactor = { slot, r, g, b -> lastEmissiveFactors[slot] = floatArrayOf(r, g, b) },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+                updateEmissiveTransform = { slot, xf -> lastEmissiveXforms[slot] = xf },
+                updateEmissiveOffsets = { emissiveOffsetUpdates++ },
+                onUnbindTexture = { unboundIds += it },
+            )
+        }
+
+        val info = TerrainInfo(
+            detailTextureIds = List(4) { FaceAppearance.NULL_ID },
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(matTexturedGlowId, matSolidGlowId, matSanitizedGlowId, null),
+            materialTransforms = listOf(
+                TextureTransform(0f, 0f, 2f, 2f, 0f),
+                TextureTransform(),
+                TextureTransform(),
+                TextureTransform(),
+            ),
+        )
+        tick(info)
+
+        // Layer 0: textured emissive active with HDR factor (4, 2, 1) and composed transform.
+        assertEquals(listOf(0), uploadedEmissiveSlots)
+        assertTrue(lastEmissiveUse[0])
+        assertArrayEquals(floatArrayOf(4.0f, 2.0f, 1.0f), lastEmissiveFactors[0], 1e-6f)
+        assertEquals(4f, lastEmissiveXforms[0].m00, 1e-6f)
+        assertEquals(6f, lastEmissiveXforms[0].m11, 1e-6f)
+        assertEquals(0.25f, lastEmissiveXforms[0].offsetU, 1e-6f)
+        assertEquals(0.75f, lastEmissiveXforms[0].offsetV, 1e-6f)
+        assertEquals(1, emissiveOffsetUpdates)
+
+        // Layer 1: no emissive texture -> uEmissiveUse = false, factor stands alone (0.6, 1.8, 3.0).
+        assertFalse(lastEmissiveUse[1])
+        assertArrayEquals(floatArrayOf(0.6f, 1.8f, 3.0f), lastEmissiveFactors[1], 1e-5f)
+
+        // Layer 2: zero emissiveStrength -> (0, 0, 0).
+        assertFalse(lastEmissiveUse[2])
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), lastEmissiveFactors[2], 1e-6f)
+
+        // Layer 3: legacy layer -> (0, 0, 0) and uEmissiveUse = false.
+        assertFalse(lastEmissiveUse[3])
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), lastEmissiveFactors[3], 1e-6f)
+
+        // Active texture collector includes emissive texture UUID.
+        val active = LinkedHashSet<UUID>()
+        state.collectActiveTextures(active)
+        assertTrue(emissiveTexId in active)
+
+        // Switching layer 0 back to legacy unbinds emissive texture and zeroes emissive factor.
+        tick(
+            TerrainInfo(
+                detailTextureIds = info.detailTextureIds,
+                startHeights = info.startHeights,
+                heightRanges = info.heightRanges,
+                materialIds = listOf(null, matSolidGlowId, matSanitizedGlowId, null),
+            ),
+        )
+        assertFalse(lastEmissiveUse[0])
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), lastEmissiveFactors[0], 1e-6f)
+        assertTrue(emissiveTexId in unboundIds)
+    }
+
+    @Test
+    fun resetTerrainPbrCachesResetsEmissiveAndOcclusionTransformsAndOffsetsToIdentity() {
+        val matRotatedId = UUID.fromString("56565656-0000-0000-0000-000000000001")
+        val matIdentityId = UUID.fromString("56565656-0000-0000-0000-000000000002")
+        val emissiveTexId = UUID.fromString("56565656-0000-0000-0000-000000000010")
+        val occTexId = UUID.fromString("56565656-0000-0000-0000-000000000011")
+        val slice = ByteArray(16) { 0x7F }
+
+        val materials = mapOf(
+            matRotatedId to GltfMaterial(
+                emissive = floatArrayOf(0.5f, 0.25f, 1.0f),
+                emissiveStrength = 2.0f,
+                occlusionStrength = 0.8f,
+                textures = mapOf(
+                    TextureSlot.EMISSIVE to emissiveTexId,
+                    TextureSlot.OCCLUSION to occTexId,
+                ),
+                transforms = mapOf(
+                    TextureSlot.EMISSIVE to TextureTransform(0.3f, 0.6f, 2f, 3f, 0f),
+                    TextureSlot.OCCLUSION to TextureTransform(0.15f, 0.45f, 4f, 5f, 0f),
+                ),
+            ),
+            matIdentityId to GltfMaterial(
+                emissive = floatArrayOf(1.0f, 1.0f, 1.0f),
+                occlusionStrength = 0.5f,
+                textures = mapOf(
+                    TextureSlot.EMISSIVE to emissiveTexId,
+                    TextureSlot.OCCLUSION to occTexId,
+                ),
+            ),
+        )
+
+        val state = TerrainPbrLayerState()
+        val gpuFloat3 = mutableMapOf<String, FloatArray>()
+        val gpuFloat4 = mutableMapOf<String, FloatArray>()
+        val unboundIds = mutableListOf<UUID>()
+
+        fun tick(matId: UUID) {
+            reconcileTerrainPbrLayers(
+                info = TerrainInfo(
+                    detailTextureIds = List(4) { FaceAppearance.NULL_ID },
+                    startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+                    heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+                    materialIds = listOf(matId, null, null, null),
+                ),
+                state = state,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                resolveDetailSlice = { null },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { null },
+                resolveOcclusionSlice = { if (it == occTexId) slice else null },
+                resolveEmissiveSlice = { if (it == emissiveTexId) slice else null },
+                uploadDetailSlice = { _, _ -> },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
+                uploadOcclusionSlice = { _, _ -> },
+                uploadEmissiveSlice = { _, _ -> },
+                updateDetailUse = { a -> gpuFloat4["uDetailUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateNormalUse = { a -> gpuFloat4["uNormalUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateMrUse = { a -> gpuFloat4["uMrUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateOcclusionUse = { f -> gpuFloat4["uOcclusionUse"] = f.copyOf() },
+                updateEmissiveUse = { a -> gpuFloat4["uEmissiveUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateEmissiveFactor = { slot, r, g, b -> gpuFloat3["uEmissiveFactor$slot"] = floatArrayOf(r, g, b) },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+                updateOcclusionTransform = { slot, xf ->
+                    gpuFloat4["uOcclusionXform$slot"] = floatArrayOf(xf.m00, xf.m01, xf.m10, xf.m11)
+                },
+                updateOcclusionOffsets = { xfs ->
+                    gpuFloat4["uOcclusionOffset01"] = floatArrayOf(xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    gpuFloat4["uOcclusionOffset23"] = floatArrayOf(xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateEmissiveTransform = { slot, xf ->
+                    gpuFloat4["uEmissiveXform$slot"] = floatArrayOf(xf.m00, xf.m01, xf.m10, xf.m11)
+                },
+                updateEmissiveOffsets = { xfs ->
+                    gpuFloat4["uEmissiveOffset01"] = floatArrayOf(xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    gpuFloat4["uEmissiveOffset23"] = floatArrayOf(xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+            )
+        }
+
+        // Apply non-identity emissive and occlusion transforms to GPU uniforms.
+        tick(matRotatedId)
+        assertArrayEquals(floatArrayOf(2f, 0f, 0f, 3f), gpuFloat4["uEmissiveXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0.3f, 0.6f, 0f, 0f), gpuFloat4["uEmissiveOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(4f, 0f, 0f, 5f), gpuFloat4["uOcclusionXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0.15f, 0.45f, 0f, 0f), gpuFloat4["uOcclusionOffset01"], 1e-6f)
+
+        // Resetting caches must reset all transform/offset/factor/use GPU uniforms alongside pbrState.
+        var sliceCacheResetCount = 0
+        resetTerrainPbrCaches(
+            state = state,
+            onUnbindTexture = { unboundIds += it },
+            resetSliceCache = { sliceCacheResetCount++ },
+            isMaterialAlive = { true },
+            setFloat3 = { name, x, y, z -> gpuFloat3[name] = floatArrayOf(x, y, z) },
+            setFloat4 = { name, x, y, z, w -> gpuFloat4[name] = floatArrayOf(x, y, z, w) },
+        )
+        assertEquals(1, sliceCacheResetCount)
+        assertTrue(emissiveTexId in unboundIds)
+        assertTrue(occTexId in unboundIds)
+        for (i in 0..3) {
+            assertArrayEquals(floatArrayOf(0f, 0f, 0f), gpuFloat3["uEmissiveFactor$i"], 1e-6f)
+            assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uEmissiveXform$i"], 1e-6f)
+            assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uOcclusionXform$i"], 1e-6f)
+        }
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveOffset23"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionOffset23"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uDetailUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uNormalUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uMrUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveUse"], 1e-6f)
+
+        // Subsequent material with IDENTITY transforms relies on the reset GPU uniforms staying identity.
+        tick(matIdentityId)
+        assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uEmissiveXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uOcclusionXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionOffset01"], 1e-6f)
+
+        // Dead material instance must skip uniform writes while still clearing state and slice cache.
+        var uniformWritesWhileDead = 0
+        resetTerrainPbrCaches(
+            state = state,
+            resetSliceCache = { sliceCacheResetCount++ },
+            isMaterialAlive = { false },
+            setFloat3 = { _, _, _, _ -> uniformWritesWhileDead++ },
+            setFloat4 = { _, _, _, _, _ -> uniformWritesWhileDead++ },
+        )
+        assertEquals(2, sliceCacheResetCount)
+        assertEquals(0, uniformWritesWhileDead)
+        assertFalse(state.emissiveApplied[0])
+        assertFalse(state.occlusionApplied[0])
+    }
+
+    @Test
+    fun resolveTerrainSrgbArrayMipmappableUsesRgba8CapabilityWhenSrgb8A8Unsupported() {
+        assertTrue(
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = true,
+                supportsSrgb8A8Mipmaps = true,
+                supportsRgba8Mipmaps = false,
+            ),
+        )
+        assertFalse(
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = true,
+                supportsSrgb8A8Mipmaps = false,
+                supportsRgba8Mipmaps = true,
+            ),
+        )
+        assertTrue(
+            "RGBA8 fallback must use supportsRgba8Mipmaps instead of supportsSrgb8A8Mipmaps",
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = false,
+                supportsSrgb8A8Mipmaps = false,
+                supportsRgba8Mipmaps = true,
+            ),
+        )
+        assertFalse(
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = false,
+                supportsSrgb8A8Mipmaps = true,
+                supportsRgba8Mipmaps = false,
+            ),
+        )
+    }
+
+    @Test
+    fun sliceCacheEvictAllFreesUploadedSlicesAndPreservesSameFrameSharedUuids() {
+        val dim = 4
+        val sample = TextureData(
+            width = dim,
+            height = dim,
+            hasAlpha = false,
+            levels = listOf(ByteArray(dim * dim * 4) { 0x42 }),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+        val cache = TerrainPbrSliceCache(
+            dim = dim,
+            maxEntries = 4,
+            dispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+        )
+        try {
+            val sharedId = UUID.fromString("78787878-0000-0000-0000-000000000001")
+            val uniqueIds = List(8) { i -> UUID.fromString("78787878-0000-0000-0000-00000000001$i") }
+            var fetchCalls = 0
+            val fetched = mutableSetOf<UUID>()
+
+            // First batch of 4 slices (including sharedId) populates cache; reading sharedId twice in the
+            // same reconcile pass hits cache both times before post-upload evictAll clears the batch.
+            assertNull(
+                cache.requestOrGet(sharedId) {
+                    fetchCalls++
+                    sample
+                },
+            )
+            assertEquals(1, fetchCalls)
+            val firstHit = cache.requestOrGet(sharedId) {
+                fetchCalls++
+                sample
+            }
+            val secondHit = cache.requestOrGet(sharedId) {
+                fetchCalls++
+                sample
+            }
+            assertNotNull(firstHit)
+            assertNotNull(secondHit)
+            assertEquals("Same-frame shared UUID must hit sliceCache without re-fetching", 1, fetchCalls)
+
+            fetched += sharedId
+            cache.evictAll(fetched)
+            assertEquals("Post-upload evictAll must release uploaded slices", 0, cache.readyCount)
+
+            // Process 8 more slices in batches of 4 without any eviction thrashing.
+            for (batch in uniqueIds.chunked(4)) {
+                val uploaded = mutableListOf<UUID>()
+                for (id in batch) {
+                    assertNull(cache.requestOrGet(id) { sample })
+                }
+                assertEquals(4, cache.readyCount)
+                for (id in batch) {
+                    assertNotNull(cache.requestOrGet(id) { sample })
+                    uploaded += id
+                }
+                cache.evictAll(uploaded)
+                assertEquals(0, cache.readyCount)
+            }
+        } finally {
+            cache.clear()
+        }
     }
 }
