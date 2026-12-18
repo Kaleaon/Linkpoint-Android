@@ -9,6 +9,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.PendingWearableEditRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -719,5 +720,99 @@ class OutfitsTabLogicTest {
                 resolveTrackedPointId = { if (it == hudId) AttachmentPoint.HUD_CENTER else null },
             ),
         )
+    }
+
+    @Test
+    fun resolvePendingWearableEditTargetSelectsRequestedSlotAndSpecificLayer() {
+        val tattooLayer1Id = UUID.randomUUID()
+        val tattooLayer2Id = UUID.randomUUID()
+        val wornWearables = mapOf(
+            WearableType.SHAPE to listOf(
+                WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID(), "Everyday Shape"),
+            ),
+            WearableType.TATTOO to listOf(
+                WornWearable(WearableType.TATTOO, tattooLayer1Id, UUID.randomUUID(), "Base Tattoo"),
+                WornWearable(WearableType.TATTOO, tattooLayer2Id, UUID.randomUUID(), "Floral Tattoo"),
+            ),
+        )
+        val availableSlots = listOf(
+            WearableType.SHAPE,
+            WearableType.SKIN,
+            WearableType.HAIR,
+            WearableType.EYES,
+            WearableType.TATTOO,
+        )
+
+        val resolved = resolvePendingWearableEditTarget(
+            request = PendingWearableEditRequest(
+                requestId = 42L,
+                wearableType = WearableType.TATTOO,
+                itemId = tattooLayer2Id,
+            ),
+            availableSlots = availableSlots,
+            wornWearables = wornWearables,
+            currentSelectedLayerIds = emptyMap(),
+        )
+
+        assertEquals(WearableType.TATTOO, resolved.selectedSlot)
+        assertEquals(tattooLayer2Id, resolved.selectedLayerIds[WearableType.TATTOO])
+    }
+
+    @Test
+    fun resolvePendingWearableEditTargetFallsBackToShapeWhenWearableWasRemoved() {
+        val removedJacketId = UUID.randomUUID()
+        val existingShirtId = UUID.randomUUID()
+        val availableSlots = listOf(
+            WearableType.SHAPE,
+            WearableType.SKIN,
+            WearableType.HAIR,
+            WearableType.EYES,
+        )
+
+        val resolved = resolvePendingWearableEditTarget(
+            request = PendingWearableEditRequest(
+                requestId = 43L,
+                wearableType = WearableType.JACKET,
+                itemId = removedJacketId,
+            ),
+            availableSlots = availableSlots,
+            wornWearables = emptyMap(),
+            currentSelectedLayerIds = mapOf(WearableType.SHIRT to existingShirtId),
+        )
+
+        assertEquals(WearableType.SHAPE, resolved.selectedSlot)
+        assertEquals(mapOf(WearableType.SHIRT to existingShirtId), resolved.selectedLayerIds)
+    }
+
+    @Test
+    fun resolvePendingWearableEditTargetKeepsSlotWhenRequestedLayerWasRemoved() {
+        val remainingLayerId = UUID.randomUUID()
+        val removedLayerId = UUID.randomUUID()
+        val wornWearables = mapOf(
+            WearableType.TATTOO to listOf(
+                WornWearable(WearableType.TATTOO, remainingLayerId, UUID.randomUUID(), "Base Tattoo"),
+            ),
+        )
+        val availableSlots = listOf(
+            WearableType.SHAPE,
+            WearableType.SKIN,
+            WearableType.HAIR,
+            WearableType.EYES,
+            WearableType.TATTOO,
+        )
+
+        val resolved = resolvePendingWearableEditTarget(
+            request = PendingWearableEditRequest(
+                requestId = 44L,
+                wearableType = WearableType.TATTOO,
+                itemId = removedLayerId,
+            ),
+            availableSlots = availableSlots,
+            wornWearables = wornWearables,
+            currentSelectedLayerIds = mapOf(WearableType.TATTOO to remainingLayerId),
+        )
+
+        assertEquals(WearableType.TATTOO, resolved.selectedSlot)
+        assertEquals(remainingLayerId, resolved.selectedLayerIds[WearableType.TATTOO])
     }
 }

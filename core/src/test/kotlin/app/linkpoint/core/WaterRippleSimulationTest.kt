@@ -16,39 +16,46 @@ class WaterRippleSimulationTest {
 
     @Test
     fun tierPolicyDisablesOnConstrainedLowBatteryThermalAndConserve() {
-        assertEquals(WaterRippleTierConfig.DISABLED, WaterRipplePolicy.resolve(DeviceTier.CONSTRAINED, presetLevel = 3))
+        assertEquals(WaterRippleTierConfig.DISABLED, WaterRipplePolicy.resolve(DeviceTier.CONSTRAINED, presetLevel = 6))
+        assertEquals(WaterRippleTierConfig.DISABLED, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = -1))
         assertEquals(WaterRippleTierConfig.DISABLED, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 0))
+        assertEquals(WaterRippleTierConfig.DISABLED, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 1))
+        assertEquals(WaterRippleTierConfig.DISABLED, WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 1))
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 3, batterySaverEnabled = true),
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, batterySaverEnabled = true),
         )
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 3, thermalThrottling = true),
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, thermalThrottling = true),
         )
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 3, conserveMode = true),
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, conserveMode = true),
         )
     }
 
     @Test
     fun tierPolicyScalesResolutionAndStepRateByHardwareAndPreset() {
-        val standardMid = WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 1)
+        val standardMid = WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 2)
         assertTrue(standardMid.enabled)
         assertEquals(32, standardMid.gridSize)
         assertEquals(20f, standardMid.stepHz, 1e-4f)
 
-        val standardHigh = WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 3)
-        assertEquals(WaterRippleTierConfig.STANDARD, standardHigh)
+        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 3))
+        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 4))
+        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 6))
+        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 7))
 
-        val highEndMid = WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 1)
-        assertEquals(WaterRippleTierConfig.STANDARD, highEndMid)
+        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 2))
+        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 3))
 
-        val highEndHigh = WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 2)
+        val highEndHigh = WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 4)
         assertTrue(highEndHigh.enabled)
         assertEquals(64, highEndHigh.gridSize)
         assertEquals(30f, highEndHigh.stepHz, 1e-4f)
+        assertEquals(WaterRippleTierConfig.HIGH, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6))
+        assertEquals(WaterRippleTierConfig.HIGH, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 7))
     }
 
     @Test

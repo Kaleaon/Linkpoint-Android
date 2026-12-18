@@ -508,6 +508,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">버팀대 HTTPS 엔드포인트</string>
     <string name="shell_bug_report_capabilities">기능 (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">캡처된 보고서 (%1$d)</string>
+    <string name="shell_bug_report_captured_test">민감 정보가 제거된 테스트 버그 보고서를 수집했습니다.</string>
     <string name="shell_bug_report_capturing_and_sending">수집 및 전송 중…</string>
     <string name="shell_bug_report_circuit">회로: %1$s</string>
     <string name="shell_bug_report_clear">지우기</string>
@@ -521,9 +522,11 @@
     <string name="shell_bug_report_confirm_clear_shader_cache_action">명확한 캐시</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">모든 컴파일된 모바일 .filamat 셰이퍼 캐시 파일을 삭제합니다. 그들은 다음 3D 뷰로드에 다시 컴파일됩니다.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">명확한 그늘 캐시?</string>
+    <string name="shell_bug_report_copied_fingerprint">보고서 %1$s을(를) 클립보드에 복사했습니다.</string>
     <string name="shell_bug_report_copy_markdown">복사 Markdown</string>
     <string name="shell_bug_report_copy_report">관련 링크</string>
     <string name="shell_bug_report_copy_report_cd">보고서 복사</string>
+    <string name="shell_bug_report_could_not_load_image">선택한 이미지를 불러올 수 없습니다.</string>
     <string name="shell_bug_report_crash_banner_title">충돌 감지됨 — 버그 보고서 보내기</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">사용자 정의 .mat 쉐이더는 모바일 OpenGL ES .filamat binaries 및 캐시의 persist로 기본적으로 On-device를 컴파일합니다.</string>
     <string name="shell_bug_report_delete_report_cd">보고서 삭제</string>
@@ -532,6 +535,7 @@
 지역: %4$s · 테마: %5$s/%6$s · 머티리얼: %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">충돌 보고서 알림 닫기</string>
     <string name="shell_bug_report_downloads">다운로드: %1$s</string>
+    <string name="shell_bug_report_downloads_export_failed">다운로드 폴더로 내보내기 실패: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">엔드포인트는 유효한 https:// URL(또는 로컬 테스트용 http://localhost)이어야 합니다.</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Filament를 초기화하기 위해 3D 세계 탭을 입력하고 라이브 자료 메트릭스를 포괄합니다.</string>
     <plurals name="shell_bug_report_env_profile_matches">
@@ -592,10 +596,12 @@
     <string name="shell_bug_report_save_all_downloads_cd">캡처된 모든 버그 보고서를 다운로드 폴더에 저장</string>
     <string name="shell_bug_report_save_crash_downloads_cd">다운로드 폴더에 충돌 보고서 저장</string>
     <string name="shell_bug_report_save_endpoint">Endpoint를 저장하십시오</string>
+    <string name="shell_bug_report_save_failed">저장 실패: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">다운로드 폴더에 수동 버그 보고서 저장</string>
     <string name="shell_bug_report_save_report_downloads_cd">다운로드에 보고서 저장</string>
     <string name="shell_bug_report_save_snapshot">Snapshot을 저장</string>
     <string name="shell_bug_report_save_to_downloads">다운로드</string>
+    <string name="shell_bug_report_saved_to">%1$s에 저장됨</string>
     <string name="shell_bug_report_scan_loaded_meshes">로드된 3D 메시 스캔</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">3D 메쉬, 조각 맵, 조각 prims 및 rig 바인드 샤프 매트릭스를 역방향 정상적인 / 와인딩, 거꾸로 UV 좌표 및 부정적인 스케일링에로드 스캔.</string>
     <string name="shell_bug_report_send_bug_report">버그 신고</string>
@@ -609,6 +615,9 @@
     <string name="shell_bug_report_send_pending_now">대기 중인 보고서 지금 전송 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">대기 중인 버그 보고서를 설정된 로깅 엔드포인트로 지금 전송</string>
     <string name="shell_bug_report_send_to_endpoint">보고 엔드포인트로 전송</string>
+    <plurals name="shell_bug_report_sending_pending">
+        <item quantity="other">대기 중인 보고서 %1$d개를 보고 엔드포인트로 전송 중…</item>
+    </plurals>
     <string name="shell_bug_report_sending_reports">보고서 전송 중…</string>
     <string name="shell_bug_report_sending_to_endpoint">엔드포인트로 전송 중…</string>
     <string name="shell_bug_report_session_diag_profile_title">세션 진단 · %1$s</string>
@@ -618,6 +627,7 @@
     <string name="shell_bug_report_share_report_cd">보고서 공유</string>
     <string name="shell_bug_report_short_summary">짧은 요약</string>
     <string name="shell_bug_report_snapshot_attached_cd">%1$s에 첨부된 스냅샷</string>
+    <string name="shell_bug_report_snapshot_attached_dims">버그 보고서에 스냅샷(%1$dx%2$d)을 첨부했습니다.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">아래에서 이미지를 선택하거나 3D 월드 / 포토툴에서 촬영하세요.</string>
     <string name="shell_bug_report_status_error">오류</string>
@@ -643,6 +653,21 @@
     <string name="shell_design_pack_link">LINK 소개</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ] _ (주)피에스</string>
     <string name="shell_design_pack_sgc">SGC 소개</string>
+    <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>
+    <string name="shell_dest_account_saved">로컬 계정 %1$s 저장됨.</string>
+    <string name="shell_dest_invalid_input">잘못된 입력</string>
+    <string name="shell_dest_oar_export_failed">OAR 내보내기 실패: %1$s</string>
+    <plurals name="shell_dest_oar_exported">
+        <item quantity="other">프림 %1$d개를 내보냈습니다(%2$s).</item>
+    </plurals>
+    <string name="shell_dest_oar_import_failed">OAR 가져오기 실패: %1$s</string>
+    <plurals name="shell_dest_oar_imported">
+        <item quantity="other">%3$s에서 프림 %1$d개(아카이브 항목 %2$d개)를 가져왔습니다.</item>
+    </plurals>
+    <string name="shell_dest_oar_open_failed">대상 OAR 파일을 열 수 없습니다</string>
+    <string name="shell_dest_password_reset_failed">비밀번호 재설정 실패: %1$s</string>
+    <string name="shell_dest_password_updated">%1$s의 비밀번호가 업데이트되었습니다.</string>
+    <string name="shell_dest_unknown_error">알 수 없는 오류</string>
     <string name="shell_dev_3d_hud_active_subtitle">월드 화면에 플로팅 3D 검사 오버레이 활성</string>
     <string name="shell_dev_3d_hud_disabled_summary">비활성화 — 월드 화면에서 3D 오브젝트 검사기, 레이어 분리 필터 및 자가 진단 HUD를 숨깁니다.</string>
     <string name="shell_dev_3d_hud_enabled_summary">활성화 — 탭 검사, 레이어 분리, 메시 무결성 검사 및 자가 진단 스캔용 플로팅 3D 검사 버튼을 표시합니다.</string>
@@ -678,6 +703,7 @@
     <string name="shell_grid_splash_endpoint_reset_password">비밀번호 재설정</string>
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
     <string name="shell_grid_splash_endpoints">엔드포인트</string>
+    <string name="shell_grid_splash_http_error">페이지가 HTTP %1$s을(를) 반환했습니다</string>
     <string name="shell_grid_splash_live_status_unavailable">실시간 상태를 불러올 수 없음</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">대상 가이드 URL이 %1$s에 대해 구성되지 않습니다.</string>
     <string name="shell_grid_splash_note">주: %1$s</string>
@@ -688,6 +714,7 @@
     <string name="shell_grid_splash_refresh_info_cd">그리드 정보 새로고침</string>
     <string name="shell_grid_splash_refresh_live_grid_info">실시간 그리드 정보 새로고침</string>
     <string name="shell_grid_splash_reload">제품 설명</string>
+    <string name="shell_grid_splash_renderer_closed">웹 미리보기 렌더러가 종료되었습니다. 새로고침 또는 브라우저에서 열기를 탭하세요.</string>
     <string name="shell_grid_splash_start_destination_selected">선택된 목적지</string>
     <string name="shell_grid_splash_status">상태: %1$s</string>
     <string name="shell_grid_splash_subtitle">실시간 그리드 스플래시 및 추천 장소</string>
@@ -800,6 +827,8 @@
     <string name="shell_login_password_not_saved_disclosure">비밀번호는 그리드 로그인 서비스로만 전송되며 이 기기에 저장되지 않습니다.</string>
     <string name="shell_login_password_optional">암호 (선택)</string>
     <string name="shell_login_password_saved_disclosure">저장된 비밀번호와 MFA 해시는 Android Keystore에 암호화되어 저장되며 선택한 그리드로만 전송됩니다.</string>
+    <string name="shell_login_qr_destination_set">목적지 설정됨: %1$s</string>
+    <string name="shell_login_qr_mcp_hint">MCP QR 코드는 외부 AI 클라이언트에서 스캔합니다.</string>
     <string name="shell_login_read_the_terms_of_service">%1$s 서비스 약관 읽기</string>
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
     <string name="shell_login_remember_name">이 기기에서 이름 기억하기</string>
@@ -831,6 +860,10 @@
     <string name="shell_login_world_offline_planet_desc">시드 %1$d에서 생성된 나만의 오프라인 행성입니다. 양 극지방을 넘어 한 바퀴 모두 걸어볼 수 있습니다. 계정이 필요하지 않습니다.</string>
     <string name="shell_login_world_seed">월드 · 시드 %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM 크로스미디어 · 그리드 액세스</string>
+    <string name="shell_logs_cleared">저장된 로그를 지웠습니다.</string>
+    <string name="shell_logs_open_dest_failed">대상 파일을 열 수 없습니다.</string>
+    <string name="shell_logs_share_failed">공유 실패: %1$s</string>
+    <string name="shell_logs_share_unavailable">이 기기에서는 공유 기능을 사용할 수 없습니다.</string>
     <string name="shell_mcp_agent_safety_kill_switch">에이전트 안전 및 긴급 정지</string>
     <string name="shell_mcp_allowlisted_host_active">허용된 호스트 활성: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">긴급 정지 스위치 작동됨</string>
