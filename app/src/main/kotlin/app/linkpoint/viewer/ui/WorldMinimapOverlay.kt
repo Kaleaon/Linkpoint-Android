@@ -438,6 +438,25 @@ private data class MinimapAccessibilitySnapshot(
  *
  * Backward-compatible overload accepting raw [selfPos] and [cameraYawRad] values.
  */
+private val MINIMAP_MIN_COORDS_WIDTH_DP: Dp = 80.dp
+private val MINIMAP_HEADER_BUTTON_WIDTH_DP: Dp = 48.dp
+
+/**
+ * Returns `true` when keeping the coordinate label on the same row as the minimap header
+ * icon buttons would leave less than `80.dp * fontScale` of horizontal width for the
+ * coordinate readout.
+ */
+internal fun shouldStackMinimapHeader(
+    containerWidthDp: Dp,
+    fontScale: Float,
+    buttonCount: Int = 2,
+    horizontalPaddingDp: Dp = 16.dp,
+): Boolean {
+    val remainingWidthDp = containerWidthDp - horizontalPaddingDp - (MINIMAP_HEADER_BUTTON_WIDTH_DP * buttonCount)
+    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * fontScale.coerceAtLeast(1f)
+    return remainingWidthDp < requiredWidthDp
+}
+
 @Composable
 fun WorldMinimapOverlay(
     state: MiniMapState,
@@ -658,10 +677,18 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val widthModifier = if (compact) Modifier.width(168.dp) else Modifier.width(196.dp)
+    val fontScale = LocalDensity.current.fontScale
+    val overlayWidthDp = if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val widthModifier = Modifier.width(overlayWidthDp)
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
     if (collapsedToPill) {
+        val stackCollapsedHeader = shouldStackMinimapHeader(
+            containerWidthDp = overlayWidthDp,
+            fontScale = fontScale,
+            buttonCount = 1,
+            horizontalPaddingDp = 12.dp,
+        )
         ThemedHudSurface(
             modifier = modifier
                 .then(widthModifier)
@@ -671,26 +698,56 @@ fun WorldMinimapOverlay(
             accentColor = cs.primary,
             showTopStrip = true,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MinimapCoordinateHeader(
-                    selfPosState = selfPosState,
-                    rlvaCanShowLocation = rlvaCanShowLocation,
-                    headerFocusRequester = headerFocusRequester,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                ThemedIconButton(
-                    onClick = onClose,
+            if (stackCollapsedHeader) {
+                Column(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("minimap_close_button"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                    MinimapCoordinateHeader(
+                        selfPosState = selfPosState,
+                        rlvaCanShowLocation = rlvaCanShowLocation,
+                        headerFocusRequester = headerFocusRequester,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedIconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("minimap_close_button"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MinimapCoordinateHeader(
+                        selfPosState = selfPosState,
+                        rlvaCanShowLocation = rlvaCanShowLocation,
+                        headerFocusRequester = headerFocusRequester,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    ThemedIconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("minimap_close_button"),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -702,6 +759,13 @@ fun WorldMinimapOverlay(
     } else {
         null
     }
+
+    val stackExpandedHeader = shouldStackMinimapHeader(
+        containerWidthDp = overlayWidthDp,
+        fontScale = fontScale,
+        buttonCount = 2,
+        horizontalPaddingDp = 16.dp,
+    )
 
     val accessibilitySnapshotState = remember(
         quantizedSelfPosState,
@@ -749,39 +813,82 @@ fun WorldMinimapOverlay(
     ) {
         Box {
             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MinimapCoordinateHeader(
-                        selfPosState = selfPosState,
-                        rlvaCanShowLocation = rlvaCanShowLocation,
-                        headerFocusRequester = headerFocusRequester,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MinimapOverflowMenuButton(
-                        state = state,
-                        onToggleChatRings = onToggleChatRings,
-                        onToggleWhisperRing = onToggleWhisperRing,
-                        onToggleChatRing = onToggleChatRing,
-                        onToggleShoutRing = onToggleShoutRing,
-                        onToggleAutoCenter = onToggleAutoCenter,
-                        onRecenter = onRecenter,
-                        onStopTracking = onStopTracking,
-                        onToggleShowObjects = onToggleShowObjects,
-                        onToggleShowPropertyLines = onToggleShowPropertyLines,
-                        onToggleShowParcelsForSale = onToggleShowParcelsForSale,
-                        onOpenAboutLand = onOpenAboutLand,
-                        onOpenWorldMap = onOpenWorldMap,
-                    )
-                    ThemedIconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("minimap_close_button"),
+                if (stackExpandedHeader) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                        MinimapCoordinateHeader(
+                            selfPosState = selfPosState,
+                            rlvaCanShowLocation = rlvaCanShowLocation,
+                            headerFocusRequester = headerFocusRequester,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MinimapOverflowMenuButton(
+                                state = state,
+                                onToggleChatRings = onToggleChatRings,
+                                onToggleWhisperRing = onToggleWhisperRing,
+                                onToggleChatRing = onToggleChatRing,
+                                onToggleShoutRing = onToggleShoutRing,
+                                onToggleAutoCenter = onToggleAutoCenter,
+                                onRecenter = onRecenter,
+                                onStopTracking = onStopTracking,
+                                onToggleShowObjects = onToggleShowObjects,
+                                onToggleShowPropertyLines = onToggleShowPropertyLines,
+                                onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+                                onOpenAboutLand = onOpenAboutLand,
+                                onOpenWorldMap = onOpenWorldMap,
+                            )
+                            ThemedIconButton(
+                                onClick = onClose,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("minimap_close_button"),
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MinimapCoordinateHeader(
+                            selfPosState = selfPosState,
+                            rlvaCanShowLocation = rlvaCanShowLocation,
+                            headerFocusRequester = headerFocusRequester,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MinimapOverflowMenuButton(
+                            state = state,
+                            onToggleChatRings = onToggleChatRings,
+                            onToggleWhisperRing = onToggleWhisperRing,
+                            onToggleChatRing = onToggleChatRing,
+                            onToggleShoutRing = onToggleShoutRing,
+                            onToggleAutoCenter = onToggleAutoCenter,
+                            onRecenter = onRecenter,
+                            onStopTracking = onStopTracking,
+                            onToggleShowObjects = onToggleShowObjects,
+                            onToggleShowPropertyLines = onToggleShowPropertyLines,
+                            onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+                            onOpenAboutLand = onOpenAboutLand,
+                            onOpenWorldMap = onOpenWorldMap,
+                        )
+                        ThemedIconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("minimap_close_button"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
 
@@ -1478,7 +1585,9 @@ private fun MinimapCoordinateHeader(
         color = MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.linkpointFocusableHeader(headerFocusRequester),
+        modifier = modifier
+            .linkpointFocusableHeader(headerFocusRequester)
+            .testTag("minimap_coords_label"),
     )
 }
 

@@ -1203,6 +1203,7 @@ class ViewerHost(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
+        mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
         muteCacheStore = prefs.muteCacheStore,
         notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
@@ -1260,6 +1261,12 @@ class ViewerHost(
     /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
     val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
 
+    /** Persistent toggle controlling whether `CHAT_TYPE_DEBUG_MSG` messages also mirror into local chat. */
+    val scriptDebugMirrorToLocalChat = MutableStateFlow(prefs.scriptDebugMirrorToLocalChat)
+
+    /** Persistent toggle controlling whether closing the Script Debug console clears stored entries. */
+    val scriptDebugClearOnClose = MutableStateFlow(prefs.scriptDebugClearOnClose)
+
     fun openNotificationDrawer() {
         notificationDrawerOpen.value = true
         backgroundNotifications.clearWorldAlerts()
@@ -1285,6 +1292,16 @@ class ViewerHost(
         if (enabled) {
             session.loadPlacesFolders()
         }
+    }
+
+    fun setScriptDebugMirrorToLocalChat(enabled: Boolean) {
+        prefs.scriptDebugMirrorToLocalChat = enabled
+        scriptDebugMirrorToLocalChat.value = enabled
+    }
+
+    fun setScriptDebugClearOnClose(enabled: Boolean) {
+        prefs.scriptDebugClearOnClose = enabled
+        scriptDebugClearOnClose.value = enabled
     }
 
     fun previewRegionOnMap(regionName: String) {
@@ -4436,6 +4453,10 @@ class ViewerHost(
                     is ViewerNotice.Teleport -> {
                         playUiSound(UiSoundEffect.TELEPORT, respectDoNotDisturb = false)
                         bugReporter.recordBreadcrumb("teleport", "Teleport notice: ${notice.text}")
+                    }
+
+                    is ViewerNotice.Info -> {
+                        bugReporter.recordBreadcrumb("notice", notice.text)
                     }
                 }
             }
@@ -10211,6 +10232,24 @@ class ViewerHost(
         return ok
     }
 
+    fun saveSyncedOutfitThumbnail(
+        folderId: UUID,
+        assetId: UUID,
+        bitmap: android.graphics.Bitmap,
+    ): Boolean {
+        val ok = outfitLookbookStore.saveSyncedThumbnail(activeAccountKey(), folderId, assetId, bitmap)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
+    }
+
+    fun deleteOutfitThumbnail(folderId: UUID): Boolean {
+        val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
+        outfitThumbnailRevision.value += 1L
+        return deleted
+    }
+
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
 
     fun deleteOutfitLookbookEntry(folderId: UUID) {
@@ -10985,6 +11024,9 @@ class ViewerHost(
 
     // ---- Multi-Account Alt Switcher ------------------------------------------------------------
 
+    @Volatile
+    internal var lastAccountCleanupJob: Job? = null
+
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
         if (alsoClearPassword) {
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
@@ -11004,7 +11046,7 @@ class ViewerHost(
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
-        val _ = scope.launch(Dispatchers.IO) {
+        lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
         }
         refreshOutfitLookbookState()

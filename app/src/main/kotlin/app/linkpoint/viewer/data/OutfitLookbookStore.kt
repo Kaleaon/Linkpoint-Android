@@ -182,16 +182,67 @@ class OutfitLookbookStore(
         folderId: UUID,
     ): File = File(accountDirectory(accountScope), "$folderId.webp")
 
+    fun thumbnailAssetIdFile(
+        accountScope: String,
+        folderId: UUID,
+    ): File = File(accountDirectory(accountScope), "$folderId.asset_id")
+
     fun hasThumbnail(
         accountScope: String,
         folderId: UUID,
     ): Boolean = thumbnailFile(accountScope, folderId).isFile
 
+    /** Returns the remote Second Life texture asset UUID currently cached for ([accountScope], [folderId]), if any. */
+    fun loadSyncedThumbnailAssetId(
+        accountScope: String,
+        folderId: UUID,
+    ): UUID? {
+        val file = thumbnailAssetIdFile(accountScope, folderId)
+        if (!file.isFile) return null
+        return runCatching { UUID.fromString(file.readText().trim()) }.getOrNull()
+    }
+
     /**
      * Downscales [source] to at most [MAX_THUMB_WIDTH] x [MAX_THUMB_HEIGHT] pixels, encodes as
-     * WebP, and writes it atomically for ([accountScope], [folderId]).
+     * WebP, and writes it atomically for ([accountScope], [folderId]) as a local-only preview.
      */
     fun saveThumbnail(
+        accountScope: String,
+        folderId: UUID,
+        source: Bitmap,
+    ): Boolean {
+        val ok = saveEncodedThumbnail(accountScope, folderId, source)
+        if (ok) {
+            val sidecar = thumbnailAssetIdFile(accountScope, folderId)
+            if (sidecar.exists()) {
+                val _ = sidecar.delete()
+            }
+        }
+        return ok
+    }
+
+    /**
+     * Downscales [source] to at most [MAX_THUMB_WIDTH] x [MAX_THUMB_HEIGHT] pixels, encodes as
+     * WebP, and records [assetId] so future loads can reuse the local WebP cache offline and
+     * automatically refresh when the server's `thumbnail.asset_id` changes.
+     */
+    fun saveSyncedThumbnail(
+        accountScope: String,
+        folderId: UUID,
+        assetId: UUID,
+        source: Bitmap,
+    ): Boolean {
+        val ok = saveEncodedThumbnail(accountScope, folderId, source)
+        if (ok) {
+            val _ = runCatching {
+                val sidecar = thumbnailAssetIdFile(accountScope, folderId)
+                sidecar.writeText(assetId.toString())
+            }
+        }
+        return ok
+    }
+
+    private fun saveEncodedThumbnail(
         accountScope: String,
         folderId: UUID,
         source: Bitmap,
@@ -260,6 +311,10 @@ class OutfitLookbookStore(
         accountScope: String,
         folderId: UUID,
     ): Boolean {
+        val sidecar = thumbnailAssetIdFile(accountScope, folderId)
+        if (sidecar.exists()) {
+            val _ = sidecar.delete()
+        }
         val file = thumbnailFile(accountScope, folderId)
         return if (file.exists()) file.delete() else false
     }

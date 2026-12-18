@@ -323,4 +323,47 @@ class OutfitLookbookStoreTest {
         assertTrue(reclaimStore.hasThumbnail(scopeA, pinnedA))
         assertFalse(reclaimStore.hasThumbnail(scopeB, unpinnedB))
     }
+
+    @Test
+    fun saveSyncedThumbnailPersistsAssetIdSidecarAndLocalSaveInvalidatesIt() {
+        val accountScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Sync Resident")
+        val outfitId = UUID.randomUUID()
+        val syncedAssetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val bmp = Bitmap.createBitmap(128, 96, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.MAGENTA)
+        }
+        try {
+            assertNull(store.loadSyncedThumbnailAssetId(accountScope, outfitId))
+            assertTrue(store.saveSyncedThumbnail(accountScope, outfitId, syncedAssetId, bmp))
+            assertTrue(store.hasThumbnail(accountScope, outfitId))
+            assertEquals(syncedAssetId, store.loadSyncedThumbnailAssetId(accountScope, outfitId))
+
+            // Saving a local-only preview clears the synced asset_id sidecar
+            assertTrue(store.saveThumbnail(accountScope, outfitId, bmp))
+            assertTrue(store.hasThumbnail(accountScope, outfitId))
+            assertNull(store.loadSyncedThumbnailAssetId(accountScope, outfitId))
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    @Test
+    fun deleteThumbnailRemovesWebpAndSyncedAssetIdSidecar() {
+        val accountScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Clear Resident")
+        val outfitId = UUID.randomUUID()
+        val syncedAssetId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val bmp = Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888)
+        try {
+            assertTrue(store.saveSyncedThumbnail(accountScope, outfitId, syncedAssetId, bmp))
+        } finally {
+            bmp.recycle()
+        }
+
+        assertTrue(store.hasThumbnail(accountScope, outfitId))
+        assertEquals(syncedAssetId, store.loadSyncedThumbnailAssetId(accountScope, outfitId))
+
+        val _ = store.deleteThumbnail(accountScope, outfitId)
+        assertFalse(store.hasThumbnail(accountScope, outfitId))
+        assertNull(store.loadSyncedThumbnailAssetId(accountScope, outfitId))
+    }
 }

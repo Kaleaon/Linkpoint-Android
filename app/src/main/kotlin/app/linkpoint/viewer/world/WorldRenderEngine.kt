@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
@@ -33,6 +34,9 @@ private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnaps
 
 private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
     MutableStateFlow<ViewportHoverTarget?>(null).asStateFlow()
+
+private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptErrorBadge>> =
+    MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList()).asStateFlow()
 
 private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
@@ -234,6 +238,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = BanLineMode.HIDE
         set(_) {}
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
+    val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>>
+        get() = DefaultEmptyScriptErrorBadgesState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
         get() = DefaultEmptyHoverTargetState
 
@@ -246,6 +252,16 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = DefaultStudioLightThermalCapState
 
     val stats: WorldStats
+    val isDisplayP3OutputActive: Boolean
+        get() = false
+
+    fun isHdrSnapshotEligible(batterySaverActive: Boolean = batterySaverEnabled): Boolean = false
+
+    suspend fun captureHdrLinearFrame(
+        maxEdgePx: Int = 2048,
+        timeoutMs: Long = 3_000L,
+    ): HdrLinearFrame? = null
+
     val supportsViewportVideoRecording: Boolean
         get() = false
     val videoRecordingState: StateFlow<VideoRecordingSnapshot>

@@ -15,7 +15,6 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -113,9 +112,7 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
         // Wait for asynchronous Dispatchers.IO chat log deletion to complete.
         runBlocking {
             withTimeout(5_000L) {
-                while (host.chatLogStore.loadAll(aliceAgniScope).isNotEmpty() || aliceAgniLegacyDir.exists()) {
-                    delay(20L)
-                }
+                host.lastAccountCleanupJob?.join()
             }
         }
 

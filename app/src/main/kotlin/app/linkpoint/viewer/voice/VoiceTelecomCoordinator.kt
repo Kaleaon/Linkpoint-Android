@@ -600,7 +600,7 @@ class VoiceTelecomCoordinator internal constructor(
     ) : TelecomCallsBridge {
         private val callsManager: CallsManager = CallsManager(appContext)
         private val audioManager: AudioManager? =
-            appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            appContext.getSystemService(AudioManager::class.java)
 
         override fun registerAppWithTelecom() {
             callsManager.registerAppWithTelecom(CallsManager.CAPABILITY_BASELINE)

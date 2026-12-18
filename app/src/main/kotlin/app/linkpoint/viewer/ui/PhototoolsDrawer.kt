@@ -248,6 +248,12 @@ fun PhototoolsDrawer(
         VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
     }
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
+    val allowedSnapshotFormats = remember(deviceTier, batterySaverEnabled) {
+        SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled)
+    }
+    val effectiveSnapshotFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
+        SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
+    }
     val controlCap =
         remember(renderBackendStatus, deviceTier, batterySaverEnabled) {
             resolveGraphicsControlCapabilities(
@@ -476,36 +482,14 @@ fun PhototoolsDrawer(
                         )
                     }
                     if (captureMode == PhototoolsCaptureMode.PHOTO) {
-                        ThemedFlowActionRow(
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                SnapshotFormat.entries.forEach { fmt ->
-                                    ThemedChip(
-                                        selected = selectedFormat == fmt,
-                                        onClick = { onSelectFormat(fmt) },
-                                        label = { Text(fmt.label) },
-                                        modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                allowedSnapshotResolutions.forEach { res ->
-                                    ThemedChip(
-                                        selected = effectiveSnapshotResolution == res,
-                                        onClick = { onSelectResolution(res) },
-                                        label = { Text(res.label) },
-                                        modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
-                                    )
-                                }
-                            }
-                        }
+                        PhototoolsSnapshotFormatAndResolutionRow(
+                            allowedSnapshotFormats = allowedSnapshotFormats,
+                            effectiveSnapshotFormat = effectiveSnapshotFormat,
+                            onSelectFormat = onSelectFormat,
+                            allowedSnapshotResolutions = allowedSnapshotResolutions,
+                            effectiveSnapshotResolution = effectiveSnapshotResolution,
+                            onSelectResolution = onSelectResolution,
+                        )
                     } else {
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -1953,13 +1937,12 @@ internal suspend fun runPhototools2dSnapshot(
 }
 
 /** Localized chip label for a studio light placement preset. */
-private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int =
-    when (placement) {
-        StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
-        StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
-        StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
-        StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
-    }
+private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int = when (placement) {
+    StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
+    StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
+    StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
+    StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
+}
 
 /**
  * The thermal-cap notice shows only while the studio light is on and the
@@ -1970,3 +1953,44 @@ internal fun shouldShowStudioLightThermalCapNotice(
     studioLightEnabled: Boolean,
     thermalCapActive: Boolean,
 ): Boolean = studioLightEnabled && thermalCapActive
+
+@Composable
+private fun PhototoolsSnapshotFormatAndResolutionRow(
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    allowedSnapshotResolutions: List<SnapshotResolution>,
+    effectiveSnapshotResolution: SnapshotResolution,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+) {
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+    ) {
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            allowedSnapshotFormats.forEach { fmt ->
+                ThemedChip(
+                    selected = effectiveSnapshotFormat == fmt,
+                    onClick = { onSelectFormat(fmt) },
+                    label = { Text(fmt.label) },
+                    modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            allowedSnapshotResolutions.forEach { res ->
+                ThemedChip(
+                    selected = effectiveSnapshotResolution == res,
+                    onClick = { onSelectResolution(res) },
+                    label = { Text(res.label) },
+                    modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}

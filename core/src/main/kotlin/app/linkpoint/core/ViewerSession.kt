@@ -399,6 +399,7 @@ class ViewerSession(
      */
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
+    private val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     private val notificationStore: NotificationStore = InMemoryNotificationStore(),
     internal val assetDiskCache: DiskByteCache? = null,
@@ -821,6 +822,10 @@ class ViewerSession(
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
     internal val _region = MutableStateFlow<RegionInfo?>(null)
     val region: StateFlow<RegionInfo?> = _region
+    private val _regionRestartState = MutableStateFlow<RegionRestartState?>(null)
+
+    /** Active region restart countdown state derived from simulator `AlertMessage` notifications. */
+    val regionRestartState: StateFlow<RegionRestartState?> = _regionRestartState
     internal val _agentPosition = MutableStateFlow<Vec3?>(null)
     val agentPosition: StateFlow<Vec3?> = _agentPosition
     private val _balance = MutableStateFlow<Int?>(null)
@@ -1541,6 +1546,26 @@ class ViewerSession(
 
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val scriptDebugStore = ScriptDebugStore()
+    private val _scriptDebugState = MutableStateFlow(ScriptDebugState())
+
+    /** Bounded session-scoped LSL runtime errors and `DEBUG_CHANNEL` (`chatType == 6`) messages. */
+    val scriptDebugState: StateFlow<ScriptDebugState> = _scriptDebugState
+
+    /** Marks all script debug entries (or entries for [objectId]) as read. */
+    fun markScriptDebugRead(objectId: UUID? = null) {
+        _scriptDebugState.value = scriptDebugStore.markRead(objectId)
+    }
+
+    /** Clears all script debug entries for [objectId]. */
+    fun clearScriptDebugObject(objectId: UUID) {
+        _scriptDebugState.value = scriptDebugStore.clearObject(objectId)
+    }
+
+    /** Clears all script debug entries across the current session. */
+    fun clearAllScriptDebug() {
+        _scriptDebugState.value = scriptDebugStore.clearAll()
+    }
     private val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
     /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
@@ -2577,6 +2602,7 @@ class ViewerSession(
         resetUnreadCounts()
         applyMuteEntries(emptyList(), persistToCache = false)
         _region.value = null
+        _regionRestartState.value = null
         _balance.value = null
         _parcel.value = null
         _parcelOverlay.value = ParcelOverlayGrid.EMPTY
@@ -2587,6 +2613,7 @@ class ViewerSession(
         clearLandStatState()
         _offers.value = emptyList()
         _dialogs.value = emptyList()
+        _scriptDebugState.value = scriptDebugStore.clearAll()
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
@@ -6216,8 +6243,9 @@ class ViewerSession(
                 val alertData = (e.body["AlertData"] as? List<*>)?.firstOrNull().asLlsdMap()
                     ?: e.body["AlertData"].asLlsdMap()
                 val msg = (alertData?.get("Message") ?: e.body["Message"])?.toString().orEmpty()
-                if (msg.isNotBlank()) {
-                    onAlertMessage(message = msg, modal = false)
+                val extraParams = RegionRestartAlertParser.extractAlertExtraParams(e.body)
+                if (msg.isNotBlank() || extraParams.isNotEmpty()) {
+                    onAlertMessage(message = msg, modal = false, extraParams = extraParams)
                 }
             }
 
@@ -6414,6 +6442,45 @@ class ViewerSession(
                 ) {
                     return
                 }
+                if (m.chatType == ChatType.DEBUG_MSG) {
+                    val nowMs = clock()
+                    val pos = Vec3(
+                        m.position.getOrElse(0) { 0f },
+                        m.position.getOrElse(1) { 0f },
+                        m.position.getOrElse(2) { 0f },
+                    )
+                    val resolvedName = m.fromName.trim().ifEmpty {
+                        names[m.sourceId]?.trim()?.ifEmpty { null } ?: "Object"
+                    }
+                    val ownerUuid = m.ownerId.takeIf { it != MuteListCodec.NULL_UUID }
+                    _scriptDebugState.value = scriptDebugStore.record(
+                        ScriptDebugEntry(
+                            id = nextId(),
+                            objectId = m.sourceId,
+                            objectName = resolvedName,
+                            ownerId = ownerUuid,
+                            position = pos,
+                            message = m.message,
+                            timestampMs = nowMs,
+                        ),
+                    )
+                    if (mirrorScriptDebugToLocalChat()) {
+                        addChat(
+                            ChatEntry(
+                                nextId(),
+                                if (m.sourceType == 0) ChatKind.SYSTEM else ChatKind.OBJECT_IM,
+                                m.sourceId.takeIf { m.sourceType != 0 },
+                                resolvedName,
+                                m.message,
+                                m.chatType,
+                                null,
+                                false,
+                                nowMs,
+                            ),
+                        )
+                    }
+                    return
+                }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
                 addChat(
                     ChatEntry(
@@ -6509,7 +6576,9 @@ class ViewerSession(
             }
 
             is Incoming.AlertMessage -> {
-                if (m.message.isNotBlank()) onAlertMessage(message = m.message, modal = false)
+                if (m.message.isNotBlank() || m.extraParams.isNotEmpty()) {
+                    onAlertMessage(message = m.message, modal = false, extraParams = m.extraParams)
+                }
             }
 
             is Incoming.ParcelOverlay -> {
@@ -6536,6 +6605,7 @@ class ViewerSession(
             }
 
             is Incoming.RegionHandshake -> {
+                val previousRegion = _region.value
                 val selfId = agentIdBacking
                 val sid = sessionIdBacking
                 val activeCircuit = circuit
@@ -6595,6 +6665,11 @@ class ViewerSession(
                         hardMaxObjects = it?.hardMaxObjects ?: 0,
                     )
                 }
+                maybeClearRegionRestartOnHandshake(
+                    previousRegion = previousRegion,
+                    newRegionName = m.regionName,
+                    newRegionId = m.regionId,
+                )
                 refreshSwimmingState()
                 if (activeCircuit != null && selfId != null && sid != null) {
                     activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
@@ -9874,6 +9949,86 @@ class ViewerSession(
         }
     }
 
+    /** True when the current grid exposes AISv3 (`InventoryAPIv3`) and category thumbnail PATCHes are enabled. */
+    val isAisThumbnailSupported: Boolean
+        get() {
+            val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+            return aisUrl != null && inventoryRepository().isCategoryThumbnailSupported
+        }
+
+    /**
+     * Updates or clears an inventory folder's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid (e.g. OpenSim or legacy grids).
+     */
+    suspend fun updateInventoryFolderThumbnailAsync(
+        folderId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        require(!state.isLibraryFolder(folderId)) { "Library folders are read-only and cannot be modified." }
+        require(!state.isFolderInTrash(folderId) && folderId != state.trashFolderId()) {
+            "Move this folder out of Trash before changing its thumbnail."
+        }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val result = inventoryRepository().updateCategoryThumbnail(
+            folderId = folderId.toString(),
+            thumbnailId = effectiveThumb,
+        )
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(thumbnailId = effectiveThumb)))
+        }
+        return true
+    }
+
+    /**
+     * Updates or clears an inventory item's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid.
+     */
+    suspend fun updateInventoryItemThumbnailAsync(
+        itemId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val currentItem = state.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
+        require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
+        require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val update = if (effectiveThumb != null) {
+            InventoryItemPropertiesUpdate(thumbnailId = effectiveThumb)
+        } else {
+            InventoryItemPropertiesUpdate(clearThumbnail = true)
+        }
+        val updatedItem = currentItem.copy(thumbnailId = effectiveThumb)
+        val result = inventoryRepository().updateItemPropertiesWithVersions(updatedItem, update)
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val updatedItems = st.items.mapValues { (_, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) updatedItem else it }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+        return true
+    }
+
     private fun requireValidInventoryDestination(
         destinationFolderId: UUID,
         movingFolderId: UUID? = null,
@@ -10057,6 +10212,11 @@ class ViewerSession(
         val validatedSalePrice = update.salePrice?.also {
             require(it >= 0) { "Sale price cannot be negative" }
         }
+        val effectiveThumbnailId = when {
+            update.clearThumbnail -> null
+            update.thumbnailId != null -> update.thumbnailId.takeUnless { it == Messages.NULL_UUID }
+            else -> currentItem.thumbnailId
+        }
         val sanitizedUpdate = InventoryItemPropertiesUpdate(
             name = cleanName,
             description = cleanDescription,
@@ -10067,6 +10227,8 @@ class ViewerSession(
             salePrice = validatedSalePrice,
             groupId = update.groupId,
             groupOwned = update.groupOwned,
+            thumbnailId = if (update.clearThumbnail) null else update.thumbnailId?.takeUnless { it == Messages.NULL_UUID },
+            clearThumbnail = update.clearThumbnail || update.thumbnailId == Messages.NULL_UUID,
         )
         val candidate = currentItem.copy(
             name = cleanName ?: currentItem.name,
@@ -10078,6 +10240,7 @@ class ViewerSession(
             salePrice = validatedSalePrice ?: currentItem.salePrice,
             groupId = update.groupId ?: currentItem.groupId,
             groupOwned = update.groupOwned ?: currentItem.groupOwned,
+            thumbnailId = effectiveThumbnailId,
         )
         val updatedItem = candidate.withRecomputedCrc32()
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
@@ -12400,31 +12563,94 @@ class ViewerSession(
         return false
     }
 
+    /**
+     * Side-effect-free result of evaluating RLVa touch reachability (`@fartouch`).
+     */
+    data class RlvaTouchReach(
+        val allowed: Boolean,
+        val maxDistanceMeters: Float? = null,
+        val avatarDistanceMeters: Float? = null,
+        val exemptAsHudOrSelfAttachment: Boolean = false,
+    ) {
+        val blockedByRlva: Boolean get() = !allowed
+    }
+
+    /**
+     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`).
+     */
+    data class RlvaSitReach(
+        val allowed: Boolean,
+        val blockedBySitRestriction: Boolean = false,
+        val blockedByDistance: Boolean = false,
+        val maxDistanceMeters: Float? = null,
+        val avatarDistanceMeters: Float? = null,
+    ) {
+        val blockedByRlva: Boolean get() = !allowed
+    }
+
+    private fun resolveSelfAvatarAndPosition(): Pair<SimObject?, Vec3?> {
+        val selfAvatar = agentIdBacking?.let { scene.findByFullId(it) }
+        val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
+            ?: _agentPosition.value
+        return selfAvatar to ownPos
+    }
+
+    /**
+     * Side-effect-free RLVa sit eligibility and reachability query (`@sit=n`, `@sittp`).
+     *
+     * Reuses the exact avatar position resolution, target position resolution, and
+     * [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by [sitOn] without emitting error notices.
+     */
+    fun queryRlvaSitReach(
+        targetId: UUID?,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaSitReach {
+        if (!rlvaEnabled || !rlva.enabled) return RlvaSitReach(allowed = true)
+        if (!rlva.canSit()) {
+            return RlvaSitReach(
+                allowed = false,
+                blockedBySitRestriction = true,
+            )
+        }
+        val maxSit = rlva.maxSitDistanceMeters() ?: return RlvaSitReach(allowed = true)
+        val sceneObj = targetId?.let { scene.findByFullId(it) }
+        val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
+        val (_, ownPos) = resolveSelfAvatarAndPosition()
+        if (targetPos != null && ownPos != null) {
+            val dx = targetPos.x - ownPos.x
+            val dy = targetPos.y - ownPos.y
+            val dz = targetPos.z - ownPos.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
+                return RlvaSitReach(
+                    allowed = false,
+                    blockedByDistance = true,
+                    maxDistanceMeters = maxSit,
+                    avatarDistanceMeters = dist,
+                )
+            }
+            return RlvaSitReach(
+                allowed = true,
+                maxDistanceMeters = maxSit,
+                avatarDistanceMeters = dist,
+            )
+        }
+        return RlvaSitReach(allowed = true, maxDistanceMeters = maxSit)
+    }
+
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (circuit == null) return false
-        if (!rlva.canSit()) {
+        val sitReach = queryRlvaSitReach(targetId)
+        if (sitReach.blockedBySitRestriction) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
             return false
         }
-        val maxSit = rlva.maxSitDistanceMeters()
-        if (maxSit != null) {
-            val sceneObj = scene.findByFullId(targetId)
-            val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
-            val selfAvatar = scene.findByFullId(agentId)
-            val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                ?: _agentPosition.value
-            if (targetPos != null && ownPos != null) {
-                val dx = targetPos.x - ownPos.x
-                val dy = targetPos.y - ownPos.y
-                val dz = targetPos.z - ownPos.z
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                if (dist > maxSit + 1e-3f) {
-                    _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
-                    return false
-                }
-            }
+        if (sitReach.blockedByDistance) {
+            val maxSit = sitReach.maxDistanceMeters ?: 0f
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
+            return false
         }
         if (_isSeated.value && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
@@ -21318,11 +21544,149 @@ class ViewerSession(
         senderName: String = "",
         senderId: UUID? = null,
         senderIsObject: Boolean = false,
+        extraParams: List<Pair<String, String>> = emptyList(),
     ) {
         val clean = message.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() && extraParams.isEmpty()) return
         val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
         val subtitle = senderName.trim()
+
+        if (!senderIsObject) {
+            when (
+                val parsed = RegionRestartAlertParser.parse(
+                    message = clean,
+                    extraParams = extraParams,
+                    currentRegionName = _region.value?.name,
+                )
+            ) {
+                is RegionRestartAlertResult.Cancelled -> {
+                    val noticeBody = clean.ifBlank {
+                        if (parsed.regionName.isNotBlank()) {
+                            "${parsed.regionName} restart has been canceled."
+                        } else {
+                            "Region restart has been canceled."
+                        }
+                    }
+                    system("[$title] $noticeBody")
+                    val _ = _notices.tryEmit(ViewerNotice.Info(noticeBody))
+                    clearRegionRestartState(resolutionSummary = "Restart canceled")
+                    return
+                }
+
+                is RegionRestartAlertResult.Restarting -> {
+                    val now = clock()
+                    val displayBody = if (clean.isBlank() || clean.equals("RegionRestart", ignoreCase = true)) {
+                        val countdownText = parsed.remainingSeconds?.let { RegionRestartAlertParser.formatCountdown(it) }
+                        when {
+                            parsed.regionName.isNotBlank() && countdownText != null ->
+                                "${parsed.regionName} will restart in $countdownText."
+
+                            parsed.regionName.isNotBlank() ->
+                                "${parsed.regionName} is restarting."
+
+                            countdownText != null ->
+                                "This region will restart in $countdownText."
+
+                            else ->
+                                "This region is restarting."
+                        }
+                    } else {
+                        clean
+                    }
+                    system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $displayBody" else "[$title] $displayBody")
+
+                    val existing = _regionRestartState.value
+                    val isSameRegion = existing != null && (
+                        existing.regionName.isBlank() ||
+                            parsed.regionName.isBlank() ||
+                            existing.regionName.equals(parsed.regionName, ignoreCase = true)
+                        )
+                    val effectiveRegionName = parsed.regionName.ifBlank { existing?.regionName.orEmpty() }
+                    val computedRestartAtMs = parsed.remainingSeconds?.let { now + it * 1000L }
+
+                    if (isSameRegion) {
+                        val updatedRestartAtMs = computedRestartAtMs ?: existing.restartAtMs
+                        val updatedState = existing.copy(
+                            regionName = effectiveRegionName,
+                            restartAtMs = updatedRestartAtMs,
+                            rawMessage = displayBody,
+                            updatedAtMs = now,
+                        )
+                        mutateNotifications { list ->
+                            var updatedExisting = false
+                            val mapped = list.map { item ->
+                                if (item.id == existing.notificationId) {
+                                    updatedExisting = true
+                                    item.copy(
+                                        body = displayBody,
+                                        timestampMs = now,
+                                        modal = item.modal || modal,
+                                    )
+                                } else {
+                                    item
+                                }
+                            }
+                            if (updatedExisting) {
+                                mapped
+                            } else {
+                                val replacement = NotificationRecord(
+                                    id = existing.notificationId,
+                                    category = NotificationCategory.ALERTS,
+                                    kind = NotificationKind.SIMULATOR_ALERT,
+                                    title = title,
+                                    subtitle = subtitle,
+                                    body = displayBody,
+                                    timestampMs = now,
+                                    status = NotificationStatus.UNREAD,
+                                    modal = modal,
+                                    senderId = senderId?.toString(),
+                                    senderName = subtitle.ifEmpty { null },
+                                    senderIsObject = false,
+                                    sessionBound = true,
+                                )
+                                listOf(replacement) + mapped
+                            }
+                        }
+                        _regionRestartState.value = updatedState
+                        return
+                    }
+
+                    if (existing != null) {
+                        clearRegionRestartState(resolutionSummary = "Superseded by new region restart")
+                    }
+
+                    val record = NotificationRecord(
+                        id = "alert:${nextId()}:$now",
+                        category = NotificationCategory.ALERTS,
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        title = title,
+                        subtitle = subtitle,
+                        body = displayBody,
+                        timestampMs = now,
+                        status = NotificationStatus.UNREAD,
+                        modal = modal,
+                        senderId = senderId?.toString(),
+                        senderName = subtitle.ifEmpty { null },
+                        senderIsObject = false,
+                        sessionBound = true,
+                    )
+                    addNotification(record)
+                    _regionRestartState.value = RegionRestartState(
+                        regionName = effectiveRegionName,
+                        restartAtMs = computedRestartAtMs,
+                        rawMessage = displayBody,
+                        notificationId = record.id,
+                        updatedAtMs = now,
+                    )
+                    val _ = _liveNotifications.tryEmit(record)
+                    return
+                }
+
+                RegionRestartAlertResult.None -> Unit
+            }
+        }
+
+        if (clean.isEmpty()) return
         system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $clean" else "[$title] $clean")
         val record = NotificationRecord(
             id = "alert:${nextId()}:${clock()}",
@@ -21340,7 +21704,46 @@ class ViewerSession(
             sessionBound = false,
         )
         addNotification(record)
-        _liveNotifications.tryEmit(record)
+        val _ = _liveNotifications.tryEmit(record)
+    }
+
+    private fun maybeClearRegionRestartOnHandshake(
+        previousRegion: RegionInfo?,
+        newRegionName: String,
+        newRegionId: UUID?,
+    ) {
+        val activeRestart = _regionRestartState.value ?: return
+        val regionIdChanged = newRegionId != null &&
+            previousRegion?.regionId != null &&
+            newRegionId != previousRegion.regionId
+        val regionNameChangedVsRestart = newRegionName.isNotBlank() &&
+            activeRestart.regionName.isNotBlank() &&
+            !newRegionName.equals(activeRestart.regionName, ignoreCase = true)
+        val regionNameChangedVsPrevious = newRegionName.isNotBlank() &&
+            previousRegion?.name?.isNotBlank() == true &&
+            !newRegionName.equals(previousRegion.name, ignoreCase = true)
+        if (regionIdChanged || regionNameChangedVsRestart || regionNameChangedVsPrevious) {
+            clearRegionRestartState(resolutionSummary = "Left restarting region")
+        }
+    }
+
+    private fun clearRegionRestartState(resolutionSummary: String) {
+        val activeRestart = _regionRestartState.value ?: return
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.id == activeRestart.notificationId && item.isActive) {
+                    item.copy(
+                        status = NotificationStatus.RESOLVED,
+                        resolutionSummary = resolutionSummary,
+                    )
+                } else {
+                    item
+                }
+            }
+        }
+        _regionRestartState.update { current ->
+            if (current?.notificationId == activeRestart.notificationId) null else current
+        }
     }
 
     private fun onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
@@ -22192,6 +22595,10 @@ class ViewerSession(
         }
         _experiencePermissions.update { list ->
             list.filterNot { p -> isMuted(p.objectId, p.objectName) || isMuted(p.ownerId, p.ownerName) }
+        }
+        _scriptDebugState.value = scriptDebugStore.purgeMuted { objectId, objectName, ownerId ->
+            isMuted(objectId, objectName, MuteFlags.TEXT_CHAT) ||
+                (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
         }
     }
 
@@ -26959,6 +27366,16 @@ class ViewerSession(
 
     internal fun inventoryAssetId(item: Map<String, Any?>): UUID? = inventoryFetchHandler.inventoryAssetId(item)
 
+    internal fun parseLlsdInventoryItem(
+        im: Map<String, Any?>,
+        requiredParentId: UUID? = null,
+        fallbackItemId: UUID? = null,
+    ): InventoryItem? = inventoryFetchHandler.parseLlsdInventoryItem(
+        im = im,
+        requiredParentId = requiredParentId,
+        fallbackItemId = fallbackItemId,
+    )
+
     /**
      * Fetch individual unloaded inventory items by ID through `FetchInventory2` (batched), falling
      * back to AISv3 `GET /item/{id}` when `FetchInventory2` is unavailable or leaves items unresolved.
@@ -27682,32 +28099,63 @@ class ViewerSession(
     private val touchGrabLock = Any()
     private var activeTouchGrab: ActiveTouchGrab? = null
 
-    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
-        val maxTouch = rlva.maxTouchDistanceMeters()
-        if (maxTouch != null) {
-            val sceneObj = scene.get(localId)
-            val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
-            val selfAvatar = scene.findByFullId(agentId)
-            val isHudOrSelfAttached = sceneObj != null && (
-                AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
-                    (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
-                    (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
+    /**
+     * Side-effect-free RLVa touch reachability query (`@fartouch`).
+     *
+     * Reuses the exact avatar position resolution, target position resolution, HUD and
+     * self-attachment exemptions, and [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by
+     * [touchObject] and [beginTouchObject] without emitting error notices.
+     */
+    fun queryRlvaTouchReach(
+        localId: Long,
+        position: Vec3 = Vec3.ZERO,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaTouchReach {
+        if (!rlvaEnabled || !rlva.enabled) return RlvaTouchReach(allowed = true)
+        val maxTouch = rlva.maxTouchDistanceMeters() ?: return RlvaTouchReach(allowed = true)
+        val sceneObj = scene.get(localId)
+        val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
+        val (selfAvatar, ownPos) = resolveSelfAvatarAndPosition()
+        val isHudOrSelfAttached = sceneObj != null && (
+            AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
+                (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
+                (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
+            )
+        if (isHudOrSelfAttached) {
+            return RlvaTouchReach(
+                allowed = true,
+                maxDistanceMeters = maxTouch,
+                exemptAsHudOrSelfAttachment = true,
+            )
+        }
+        val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
+        if (targetPos != null && ownPos != null) {
+            val dx = targetPos.x - ownPos.x
+            val dy = targetPos.y - ownPos.y
+            val dz = targetPos.z - ownPos.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxTouch + RLVA_REACH_TOLERANCE_METERS) {
+                return RlvaTouchReach(
+                    allowed = false,
+                    maxDistanceMeters = maxTouch,
+                    avatarDistanceMeters = dist,
                 )
-            if (!isHudOrSelfAttached) {
-                val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
-                val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _agentPosition.value
-                if (targetPos != null && ownPos != null) {
-                    val dx = targetPos.x - ownPos.x
-                    val dy = targetPos.y - ownPos.y
-                    val dz = targetPos.z - ownPos.z
-                    val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                    if (dist > maxTouch + 1e-3f) {
-                        _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
-                        return false
-                    }
-                }
             }
+            return RlvaTouchReach(
+                allowed = true,
+                maxDistanceMeters = maxTouch,
+                avatarDistanceMeters = dist,
+            )
+        }
+        return RlvaTouchReach(allowed = true, maxDistanceMeters = maxTouch)
+    }
+
+    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
+        val reach = queryRlvaTouchReach(localId, position)
+        if (!reach.allowed) {
+            val maxTouch = reach.maxDistanceMeters ?: 0f
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
+            return false
         }
         return true
     }
@@ -29302,6 +29750,7 @@ class ViewerSession(
             _typingPeers.value = emptySet()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
+            clearRegionRestartState(resolutionSummary = "Session disconnected")
             _mapServerUrl.value = null
             resetSharedSessionState(uploadCancelReason = null)
             hoverPreferencesJob?.cancel()
@@ -29376,6 +29825,7 @@ class ViewerSession(
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
+        _scriptDebugState.value = scriptDebugStore.clearAll()
         _experiencePermissions.value = emptyList()
         experienceSummaryCache.clear()
         experienceFetchInFlight.clear()
@@ -30433,6 +30883,9 @@ class ViewerSession(
 
         /** Maximum loop iterations permitted during a single [fetchInventorySubtreesAsync] traversal. */
         const val MAX_SUBTREE_PREFETCH_ITERATIONS = 64
+
+        /** Floating-point tolerance (meters) applied to RLVa `@sittp` and `@fartouch` reach checks. */
+        const val RLVA_REACH_TOLERANCE_METERS = 1e-3f
 
         /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
         const val UDP_BULK_THROTTLE_MS = 50L

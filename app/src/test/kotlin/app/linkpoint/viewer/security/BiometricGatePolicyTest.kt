@@ -129,6 +129,10 @@ class BiometricGatePolicyTest {
         )
         assertEquals(GateDecision.FallbackUnavailable(BiometricCapability.NONE_ENROLLED), noEnrollment)
         assertTrue(noEnrollment.shouldProceedWithoutPrompt)
+        assertTrue(
+            "Unavailable authentication must fail closed for saved-credential release",
+            noEnrollment.blocksCredentialRelease,
+        )
 
         val noHardware = BiometricGatePolicy.evaluateSavedAccountGate(
             enabled = true,
@@ -137,6 +141,9 @@ class BiometricGatePolicyTest {
         )
         assertEquals(GateDecision.FallbackUnavailable(BiometricCapability.NO_HARDWARE), noHardware)
         assertTrue(noHardware.shouldProceedWithoutPrompt)
+        assertTrue(noHardware.blocksCredentialRelease)
+        assertTrue(requirePrompt.blocksCredentialRelease)
+        assertFalse(GateDecision.AllowDirectly.blocksCredentialRelease)
     }
 
     @Test
