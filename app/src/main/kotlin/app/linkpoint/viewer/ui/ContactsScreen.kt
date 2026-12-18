@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -341,12 +342,19 @@ internal fun ContactsScreen(host: ViewerHost) {
                                 for (l in c.links.filter { it.url != null }) {
                                     ThemedChip(onClick = {
                                         // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                        ctx.startActivity(
-                                            Intent(
-                                                Intent.ACTION_VIEW,
-                                                checkNotNull(l.url).toUri(),
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
+                                        val intent = Intent(
+                                            Intent.ACTION_VIEW,
+                                            checkNotNull(l.url).toUri(),
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        try {
+                                            ctx.startActivity(intent)
+                                        } catch (_: ActivityNotFoundException) {
+                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                            scope.launch { val _ = snack.showSnackbar(msg) }
+                                        } catch (_: SecurityException) {
+                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                            scope.launch { val _ = snack.showSnackbar(msg) }
+                                        }
                                     }, label = { Text(l.label) })
                                 }
                             }

@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
@@ -540,7 +542,7 @@ private fun ExperienceRowCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExperienceDetailSheetContent(
+internal fun ExperienceDetailSheetContent(
     item: ExperienceDisplayItem,
     actionsEnabled: Boolean,
     onClose: () -> Unit,
@@ -563,6 +565,7 @@ private fun ExperienceDetailSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("experience_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(10.dp),

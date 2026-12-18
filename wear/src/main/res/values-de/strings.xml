@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="one">%1$d Freund online</item>
+        <item quantity="other">%1$d Freunde online</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="one">%1$d Freund online</item>
+        <item quantity="other">%1$d Freunde online</item>
+    </plurals>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="one">%1$d ungelesene IM</item>
+        <item quantity="other">%1$d ungelesene IMs</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="one">%1$d ungelesene IM</item>
+        <item quantity="other">%1$d ungelesene IMs</item>
+    </plurals>
+    <plurals name="wear_friends_count">
+        <item quantity="one">%1$d Freund</item>
+        <item quantity="other">%1$d Freunde</item>
+    </plurals>
+    <string name="wear_action_away">Abwesend</string>
+    <string name="wear_action_busy">Beschäftigt</string>
+    <string name="wear_action_cancel">Abbrechen</string>
+    <string name="wear_action_confirm_tp">Teleportieren</string>
+    <string name="wear_action_mute">Mikro stumm</string>
+    <string name="wear_action_online">Online</string>
+    <string name="wear_action_sync">Telefon sync.</string>
+    <string name="wear_action_teleport_home">Nach Hause teleportieren</string>
+    <string name="wear_action_unmute">Mikro aktivieren</string>
+    <string name="wear_complication_friends_title">Freunde</string>
+    <string name="wear_complication_im_short">%1$d IM</string>
+    <string name="wear_complication_im_title">IMs</string>
+    <string name="wear_complication_label">Linkpoint-Status</string>
+    <string name="wear_complication_offline_cd">Linkpoint offline</string>
+    <string name="wear_complication_offline_long">Linkpoint offline</string>
+    <string name="wear_complication_offline_short">Aus</string>
+    <string name="wear_presence_away">Abwesend</string>
+    <string name="wear_presence_busy">Beschäftigt</string>
+    <string name="wear_presence_offline">Offline</string>
+    <string name="wear_presence_online">Online</string>
+    <string name="wear_status_disconnected_hint">Auf dem Telefon verbinden, um die Sitzung zu steuern</string>
+    <string name="wear_teleport_confirm_body">Aktuelle Region verlassen und nach Hause teleportieren?</string>
+    <string name="wear_teleport_confirm_title">Nach Hause teleportieren?</string>
+    <string name="wear_tile_description">Second-Life-Status überwachen sowie Mikrofon-Stummschaltung oder Abwesenheit umschalten.</string>
+    <string name="wear_tile_label">Linkpoint-Präsenz</string>
+    <string name="wear_unread_im_count">%1$d IM</string>
+    <string name="wear_voice_live">Mikro aktiv</string>
+    <string name="wear_voice_muted">Stumm</string>
+    <string name="wear_voice_off">Sprache aus</string>
+</resources>
