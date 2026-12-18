@@ -942,6 +942,7 @@
     <string name="settings_outfits_appearance_attachment">Pièce jointe</string>
     <string name="settings_outfits_appearance_body_shape">Apparence</string>
     <string name="settings_outfits_appearance_body_shape_studio">Studio en forme de corps</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">Enregistré dans la forme ; aucun aperçu 3D local</string>
     <string name="settings_outfits_appearance_clear_texture">Effacer</string>
     <string name="settings_outfits_appearance_close_sheet">Fermez le studio de forme de corps</string>
     <string name="settings_outfits_appearance_collapse_sheet">Feuille de forme d\'effondrement</string>

@@ -11,8 +11,10 @@ import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sun.misc.Unsafe
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -468,5 +470,91 @@ class GpuTexturesColorSpaceTest {
             rgba = ByteArray(128 * 128 * 4),
         )
         assertFalse(GpuTextures.mediaSubRectFitsTexture(256, 256, overflow))
+    }
+
+    @Test
+    fun requiresShaderSrgbDecodeIsTrueForEverySrgbFallbackAndFalseForHardwareSrgbOrLinear() {
+        // Compressed ASTC/ETC2 fallbacks when hardware sRGB compressed formats are unavailable.
+        val astcFallback = GpuTextures.filamentInternalFormat(TexturePixelFormat.ASTC_4X4, TextureColorSpace.SRGB) { false }
+        val etc2RgbaFallback = GpuTextures.filamentInternalFormat(TexturePixelFormat.ETC2_EAC_RGBA8, TextureColorSpace.SRGB) { false }
+        val etc2RgbFallback = GpuTextures.filamentInternalFormat(TexturePixelFormat.ETC2_RGB8, TextureColorSpace.SRGB) { false }
+        assertTrue(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, astcFallback))
+        assertTrue(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, etc2RgbaFallback))
+        assertTrue(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, etc2RgbFallback))
+
+        // Uncompressed RGBA8, compacted RGB565, and media RGBA8 sRGB fallbacks.
+        val uncompressedRgba8Fallback = GpuTextures.resolveUncompressedInternalFormat(
+            colorSpace = TextureColorSpace.SRGB,
+            useCompactRgb565 = false,
+            supportsSrgb8A8 = false,
+        )
+        val uncompressedRgb565 = GpuTextures.resolveUncompressedInternalFormat(
+            colorSpace = TextureColorSpace.SRGB,
+            useCompactRgb565 = true,
+            supportsSrgb8A8 = true,
+        )
+        val mediaRgba8Fallback = GpuTextures.resolveMediaInternalFormat(
+            colorSpace = TextureColorSpace.SRGB,
+            supportsSrgb8A8 = false,
+        )
+        assertTrue(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, uncompressedRgba8Fallback))
+        assertTrue(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, uncompressedRgb565))
+        assertTrue(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, mediaRgba8Fallback))
+
+        // Hardware sRGB formats decode on the GPU and must keep requiresShaderSrgbDecode false.
+        assertFalse(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, Texture.InternalFormat.SRGB8_A8))
+        assertFalse(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4))
+        assertFalse(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, Texture.InternalFormat.ETC2_EAC_SRGBA8))
+        assertFalse(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.SRGB, Texture.InternalFormat.ETC2_SRGB8))
+
+        // Linear data textures (normal, metallic-roughness, occlusion, linear media) never decode sRGB.
+        for (format in listOf(
+            Texture.InternalFormat.RGBA8,
+            Texture.InternalFormat.RGB565,
+            Texture.InternalFormat.RG8,
+            Texture.InternalFormat.RGBA_ASTC_4x4,
+            Texture.InternalFormat.ETC2_EAC_RGBA8,
+            Texture.InternalFormat.ETC2_RGB8,
+        )) {
+            assertFalse(GpuTextures.requiresShaderSrgbDecode(TextureColorSpace.LINEAR, format))
+        }
+    }
+
+    @Test
+    fun buildUploadedGpuTexturePreservesNonSquareHeightAndShaderSrgbDecodeFlag() {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = unsafeField.get(null) as Unsafe
+        val dummyTexture = unsafe.allocateInstance(Texture::class.java) as Texture
+        val nonSquare = TextureData(
+            width = 512,
+            height = 128,
+            hasAlpha = true,
+            levels = listOf(ByteArray(512 * 128 * 4)),
+            isFullyTransparent = false,
+            isPreviewMip = false,
+            targetMaxDimension = 512,
+            pixelFormat = TexturePixelFormat.RGBA8,
+        )
+
+        val uploaded = GpuTextures.buildUploadedGpuTexture(
+            texture = dummyTexture,
+            data = nonSquare,
+            requiresShaderSrgbDecode = true,
+        )
+        assertSame(dummyTexture, uploaded.texture)
+        assertEquals(512, uploaded.width)
+        assertEquals(128, uploaded.height)
+        assertTrue(uploaded.requiresShaderSrgbDecode)
+        assertTrue(uploaded.hasAlpha)
+
+        val srgbMediaView = GpuTextures.resolveMediaTextureView(uploaded, TextureColorSpace.SRGB)
+        assertSame(uploaded, srgbMediaView)
+        assertTrue(srgbMediaView.requiresShaderSrgbDecode)
+
+        val linearMediaView = GpuTextures.resolveMediaTextureView(uploaded, TextureColorSpace.LINEAR)
+        assertSame(dummyTexture, linearMediaView.texture)
+        assertEquals(512, linearMediaView.width)
+        assertEquals(128, linearMediaView.height)
+        assertFalse(linearMediaView.requiresShaderSrgbDecode)
     }
 }
