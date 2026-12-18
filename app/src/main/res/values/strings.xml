@@ -1233,6 +1233,11 @@
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>
+    <string name="quick_reply_dismiss">Dismiss</string>
+    <string name="quick_reply_hint">Reply…</string>
+    <string name="quick_reply_new_messages">%1$d new messages</string>
+    <string name="quick_reply_open">Open</string>
+    <string name="quick_reply_send">Send</string>
     <string name="radar_alert_anonymous_resident">Someone</string>
     <string name="radar_alert_background_desc">Off by default to reduce noise</string>
     <string name="radar_alert_background_title">Background notifications</string>
