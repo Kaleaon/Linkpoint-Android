@@ -493,7 +493,6 @@
     <string name="shell_error_recovery_safe_home">안전 홈</string>
     <string name="shell_error_recovery_send_report_cd">복구 오류 보고서를 보고 엔드포인트로 보내기</string>
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
-    <string name="shell_error_recovery_tried_of_3_times">3 배의 %1$s</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>

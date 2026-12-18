@@ -515,7 +515,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_error_recovery_safe_home">Maison en sécurité</string>
     <string name="shell_error_recovery_send_report_cd">Envoyer le rapport d’erreur de récupération au serveur de rapports</string>
     <string name="shell_error_recovery_share_bug_report">Partager le rapport de bug</string>
-    <string name="shell_error_recovery_tried_of_3_times">Essai %1$s de 3 fois</string>
     <string name="shell_error_recovery_view_chat">Affichage du dialogue</string>
     <string name="shell_grid_destinations_webview_cd">Guide des destinations de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aide</string>

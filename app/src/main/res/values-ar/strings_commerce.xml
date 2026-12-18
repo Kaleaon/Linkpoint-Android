@@ -135,7 +135,6 @@
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">هذا الجسم أخفي جميع أزرار الدفع من طراز L$ و مدخلات العرف.</string>
     <string name="commerce_linden_payment_modal_transaction_history">تاريخ المعاملات</string>
     <string name="commerce_linden_payment_modal_upload_fee">حمولة أعلى</string>
-    <string name="commerce_linden_payment_modal_your_balance">رصيدك</string>
     <string name="commerce_mesh_upload_description">الوصف</string>
     <string name="commerce_mesh_upload_files_tga_j2k">الملفات (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">اسم المخزون</string>
@@ -169,9 +168,7 @@
     <string name="commerce_object_buy_processing">تجهيز…</string>
     <string name="commerce_object_buy_purchased">تم شراء %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">المحتويات</string>
-    <string name="commerce_object_buy_remaining_label">\"أبقى\"</string>
     <string name="commerce_object_buy_sale_type">\"النوع المبيع: %1$s\"</string>
-    <string name="commerce_object_buy_your_balance_label">توازنك:</string>
     <string name="commerce_refresh_linden_balance_cd">تحديث رصيد L$</string>
     <string name="commerce_session_payment_notices_section">إشعارات الدفع في الجلسة (%1$d)</string>
     <string name="commerce_spend_today_summary">إنفاق اليوم: L$ %1$d</string>

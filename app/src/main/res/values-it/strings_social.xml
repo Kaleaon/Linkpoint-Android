@@ -334,7 +334,6 @@
     <string name="social_chat_model_download_low_storage_title">Spazio di archiviazione insufficiente per il pacchetto lingua</string>
     <string name="social_chat_model_download_metered_body">La traduzione tra %1$s e %2$s richiede un pacchetto lingua offline (~%3$d MB). Il download solo su Wi-Fi è attivo e al momento sei su una connessione a consumo.</string>
     <string name="social_chat_model_download_title">Scaricare il pacchetto lingua offline?</string>
-    <string name="social_chat_more_conversations_cd">Altre conversazioni (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">Nessun avviso ricevuto in %1$s durante questa sessione.</string>
     <string name="social_chat_open_profile">Apri profilo</string>
     <string name="social_chat_range_switch_cd">Modalità %1$s attiva. Tocca per passare a %2$s.</string>
@@ -418,7 +417,6 @@
     <string name="social_display_name_format_legacy_only">Solo nome utente classico</string>
     <string name="social_display_name_format_title">Formato nome visualizzato</string>
     <string name="social_info_activate_gesture">Attiva gesto</string>
-    <string name="social_info_add_count">Aggiungi (%1$d)</string>
     <string name="social_info_add_event_ics">Aggiungi evento (.ics)</string>
     <string name="social_info_add_layer">Aggiungi livello</string>
     <string name="social_info_add_stack">Aggiungi (Sovrapponi)</string>
@@ -459,8 +457,6 @@
     <string name="social_info_edit">Modifica</string>
     <string name="social_info_edit_gesture">Modifica gesto</string>
     <string name="social_info_edit_gesture_desc">Modifica attivatore, sostituzione e passaggi</string>
-    <string name="social_info_edit_gesture_editable">Modifica comando, sostituzione e passaggi</string>
-    <string name="social_info_edit_gesture_readonly">Visualizza comando e passaggi (sola lettura)</string>
     <string name="social_info_edit_gesture_readonly_desc">Visualizza attivatore e passaggi (sola lettura)</string>
     <string name="social_info_edit_notecard">Modifica nota</string>
     <string name="social_info_empty_lost_and_found">Svuotare Oggetti smarriti?</string>
@@ -508,7 +504,6 @@
     <string name="social_info_read">Letto</string>
     <string name="social_info_read_notecard">Leggi nota</string>
     <string name="social_info_received_notices_count">Avvisi ricevuti (%1$d)</string>
-    <string name="social_info_remove_folder_chip">Rimuovi</string>
     <string name="social_info_remove_folder_failed_fallback">Impossibile rimuovere gli elementi da \"%1$s\".</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="one">Rimosso %1$d elemento da \"%2$s\".</item>
@@ -519,7 +514,6 @@
     <string name="social_info_remove_from_current_outfit_desc">Toglie abiti, oggetti allegati e gesti indossati da questa cartella</string>
     <string name="social_info_remove_from_layer">Rimuovi da %1$s</string>
     <string name="social_info_rename">Rinomina</string>
-    <string name="social_info_replace_count">Sostituisci (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">Una parte del corpo obbligatoria non può essere rimossa senza sostituzione</string>
     <string name="social_info_restore_from_trash">Ripristina dal Cestino</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezza la scatola, copia il contenuto in una cartella e poi la rimuove</string>
@@ -609,21 +603,14 @@
     <string name="social_presence_and_logs_switch">Cambia</string>
     <string name="social_presence_auto_away_background_summary">Imposta subito Assente quando cambi app e ripristina Online al ritorno</string>
     <string name="social_presence_auto_away_background_title">Assente automatico in background</string>
-    <string name="social_presence_auto_away_bg_summary">Imposta subito Assente al cambio app e ripristina Online al ritorno</string>
-    <string name="social_presence_auto_away_bg_title">Assenza automatica in background</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
     <string name="social_presence_auto_away_off">Disattivato</string>
     <string name="social_presence_auto_away_section">Assenza automatica per inattività</string>
-    <string name="social_presence_auto_decline_inv_summary">Rifiuta automaticamente le offerte di inventario dal vivo mentre sei occupato</string>
-    <string name="social_presence_auto_decline_inv_title">Rifiuta automaticamente le offerte di inventario quando occupato</string>
-    <string name="social_presence_auto_decline_tp_summary">Rifiuta automaticamente le offerte di teletrasporto in arrivo mentre sei occupato</string>
-    <string name="social_presence_auto_decline_tp_title">Rifiuta automaticamente i teletrasporti quando occupato</string>
     <string name="social_presence_auto_reply_echo_format">[Risposta auto · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">Risposta automatica</string>
     <string name="social_presence_auto_reply_mode_muted">Silenziato</string>
     <string name="social_presence_auto_reply_mode_non_friend">Non amico</string>
     <string name="social_presence_auto_response_active_state">Risposta automatica attiva</string>
-    <string name="social_presence_auto_response_section">Risposta automatica granulare IM</string>
     <string name="social_presence_auto_response_settings">Impostazioni risposta automatica</string>
     <string name="social_presence_away_busy_rules_section">Regole Assente e Occupato</string>
     <string name="social_presence_busy_decline_inventory_summary">Rifiuta automaticamente le offerte di inventario dal vivo mentre sei Occupato</string>
@@ -631,7 +618,6 @@
     <string name="social_presence_busy_decline_tp_summary">Rifiuta automaticamente gli inviti di teletrasporto in arrivo mentre sei Occupato</string>
     <string name="social_presence_busy_decline_tp_title">Rifiuta teletrasporti quando Occupato</string>
     <string name="social_presence_collapse_away_busy_messages">Comprimi messaggi personalizzati Assente e Occupato</string>
-    <string name="social_presence_current_status">Stato attuale</string>
     <string name="social_presence_custom_away_busy_replies_summary">Tocca per personalizzare i messaggi IM automatici Assente e Occupato</string>
     <string name="social_presence_custom_away_busy_replies_title">Risposte personalizzate Assente e Occupato</string>
     <string name="social_presence_default_auto_response_message">Sono attualmente online, ma uso la risposta automatica e risponderò appena disponibile.</string>
@@ -645,11 +631,9 @@
     <string name="social_presence_discard_changes_title">Scartare le modifiche non salvate?</string>
     <string name="social_presence_expand_away_busy_messages">Espandi messaggi personalizzati Assente e Occupato</string>
     <string name="social_presence_granular_auto_response_section">Risposta automatica IM online</string>
-    <string name="social_presence_muted_auto_reply">Risposta automatica ai residenti silenziati</string>
     <string name="social_presence_muted_auto_reply_label">Risposta auto per silenziati</string>
     <string name="social_presence_muted_auto_response_summary">Invia una risposta automatica agli IM dal vivo dei residenti silenziati mantenendo nascosti i messaggi</string>
     <string name="social_presence_muted_auto_response_title">Risposta automatica ai residenti silenziati</string>
-    <string name="social_presence_non_friend_auto_reply">Risposta automatica ai non amici</string>
     <string name="social_presence_non_friends_auto_reply_label">Risposta auto per non amici</string>
     <string name="social_presence_non_friends_auto_response_summary">Risponde automaticamente agli IM dal vivo dei residenti non presenti nella tua lista amici</string>
     <string name="social_presence_non_friends_auto_response_title">Risposta automatica ai non amici</string>
@@ -657,7 +641,6 @@
     <string name="social_presence_notice_auto_away_inactivity">Presenza impostata automaticamente su Assente per inattività</string>
     <string name="social_presence_notice_auto_restore_online">Presenza ripristinata automaticamente su Online</string>
     <string name="social_presence_notice_status_set">Presenza impostata su %1$s</string>
-    <string name="social_presence_standalone_auto_reply">Risposta automatica autonoma</string>
     <string name="social_presence_standalone_auto_reply_label">Risposta automatica autonoma</string>
     <string name="social_presence_standalone_auto_response_summary">Risponde automaticamente agli IM dal vivo restando Online</string>
     <string name="social_presence_standalone_auto_response_title">Risposta automatica autonoma</string>

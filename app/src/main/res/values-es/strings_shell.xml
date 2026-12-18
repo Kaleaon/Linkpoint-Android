@@ -515,7 +515,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_safe_home">Hogar seguro</string>
     <string name="shell_error_recovery_send_report_cd">Enviar informe de error de recuperación al punto de informes</string>
     <string name="shell_error_recovery_share_bug_report">Compartir informe de error</string>
-    <string name="shell_error_recovery_tried_of_3_times">Tried %1$s de 3 veces</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_destinations_webview_cd">Guía de destinos de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Ayuda</string>

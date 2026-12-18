@@ -348,7 +348,6 @@
     <string name="social_chat_model_download_low_storage_title">Недостаточно памяти для языкового пакета</string>
     <string name="social_chat_model_download_metered_body">Для перевода между %1$s и %2$s требуется офлайн-пакет языка (~%3$d МБ). Включена загрузка только по Wi-Fi, а сейчас используется лимитное подключение.</string>
     <string name="social_chat_model_download_title">Загрузить офлайн-пакет языка?</string>
-    <string name="social_chat_more_conversations_cd">Другие беседы (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">За эту сессию в %1$s не получено объявлений.</string>
     <string name="social_chat_open_profile">Открыть профиль</string>
     <string name="social_chat_range_switch_cd">Режим «%1$s» включён. Нажмите, чтобы переключить на «%2$s».</string>
@@ -436,7 +435,6 @@
     <string name="social_display_name_format_legacy_only">Только классический логин</string>
     <string name="social_display_name_format_title">Формат отображаемого имени</string>
     <string name="social_info_activate_gesture">Активировать жест</string>
-    <string name="social_info_add_count">Добавить (%1$d)</string>
     <string name="social_info_add_event_ics">Добавить событие (.ics)</string>
     <string name="social_info_add_layer">Добавить слой</string>
     <string name="social_info_add_stack">Добавить (поверх)</string>
@@ -477,8 +475,6 @@
     <string name="social_info_edit">Изменить</string>
     <string name="social_info_edit_gesture">Редактировать жест</string>
     <string name="social_info_edit_gesture_desc">Изменить триггер, замену и шаги</string>
-    <string name="social_info_edit_gesture_editable">Изменить триггер, замену и шаги</string>
-    <string name="social_info_edit_gesture_readonly">Просмотр триггера и шагов (только чтение)</string>
     <string name="social_info_edit_gesture_readonly_desc">Просмотреть триггер и шаги (только чтение)</string>
     <string name="social_info_edit_notecard">Редактировать заметку</string>
     <string name="social_info_empty_lost_and_found">Очистить папку «Потерянное и найденное»?</string>
@@ -527,7 +523,6 @@
     <string name="social_info_read">Прочитано</string>
     <string name="social_info_read_notecard">Читать заметку</string>
     <string name="social_info_received_notices_count">Полученные уведомления (%1$d)</string>
-    <string name="social_info_remove_folder_chip">Снять</string>
     <string name="social_info_remove_folder_failed_fallback">Не удалось снять предметы из «%1$s».</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="one">Снят %1$d предмет из «%2$s».</item>
@@ -539,7 +534,6 @@
     <string name="social_info_remove_from_current_outfit_desc">Снимает надетую одежду, вложения и жесты из этой папки</string>
     <string name="social_info_remove_from_layer">Снять со слоя %1$s</string>
     <string name="social_info_rename">Переименовать</string>
-    <string name="social_info_replace_count">Заменить (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">Обязательную часть тела нельзя снять без замены</string>
     <string name="social_info_restore_from_trash">Восстановить из корзины</string>
     <string name="social_info_rezzes_box_copies_contents_into">Создаёт коробку, копирует содержимое в папку, затем убирает её</string>
@@ -629,21 +623,14 @@
     <string name="social_presence_and_logs_switch">Переключить</string>
     <string name="social_presence_auto_away_background_summary">Сразу переходить в статус «Нет на месте» при сворачивании приложения и возвращать «В сети» при возвращении</string>
     <string name="social_presence_auto_away_background_title">Автостатус «Нет на месте» в фоне</string>
-    <string name="social_presence_auto_away_bg_summary">Сразу ставит «Отошёл» при сворачивании и возвращает «В сети» при возврате</string>
-    <string name="social_presence_auto_away_bg_title">Автостатус «Отошёл» в фоновом режиме</string>
     <string name="social_presence_auto_away_minutes">%1$d мин</string>
     <string name="social_presence_auto_away_off">Выкл.</string>
     <string name="social_presence_auto_away_section">Автопереход в «Нет на месте» при бездействии</string>
-    <string name="social_presence_auto_decline_inv_summary">Автоматически отклоняет входящие предложения инвентаря в статусе «Занят»</string>
-    <string name="social_presence_auto_decline_inv_title">Автоотклонение передачи предметов в статусе «Занят»</string>
-    <string name="social_presence_auto_decline_tp_summary">Автоматически отклоняет входящие приглашения телепорта в статусе «Занят»</string>
-    <string name="social_presence_auto_decline_tp_title">Автоотклонение телепортов в статусе «Занят»</string>
     <string name="social_presence_auto_reply_echo_format">[Автоответ · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">Автоответ</string>
     <string name="social_presence_auto_reply_mode_muted">В чёрном списке</string>
     <string name="social_presence_auto_reply_mode_non_friend">Не в друзьях</string>
     <string name="social_presence_auto_response_active_state">Автоответчик активен</string>
-    <string name="social_presence_auto_response_section">Гибкий автоответ на ЛС</string>
     <string name="social_presence_auto_response_settings">Настройки автоответчика</string>
     <string name="social_presence_away_busy_rules_section">Правила «Нет на месте» и «Занят»</string>
     <string name="social_presence_busy_decline_inventory_summary">Автоматически отклоняет входящие предложения инвентаря в статусе «Занят»</string>
@@ -651,7 +638,6 @@
     <string name="social_presence_busy_decline_tp_summary">Автоматически отклоняет входящие приглашения на телепорт в статусе «Занят»</string>
     <string name="social_presence_busy_decline_tp_title">Автоотклонение телепортов в статусе «Занят»</string>
     <string name="social_presence_collapse_away_busy_messages">Свернуть сообщения «Нет на месте» и «Занят»</string>
-    <string name="social_presence_current_status">Текущий статус</string>
     <string name="social_presence_custom_away_busy_replies_summary">Нажмите, чтобы настроить автоответы для статусов «Нет на месте» и «Занят»</string>
     <string name="social_presence_custom_away_busy_replies_title">Свои ответы «Нет на месте» и «Занят»</string>
     <string name="social_presence_default_auto_response_message">Я сейчас в сети, но использую автоответ и отвечу, когда освобожусь.</string>
@@ -665,11 +651,9 @@
     <string name="social_presence_discard_changes_title">Отменить несохранённые изменения?</string>
     <string name="social_presence_expand_away_busy_messages">Развернуть сообщения «Нет на месте» и «Занят»</string>
     <string name="social_presence_granular_auto_response_section">Автоответчик ЛС в сети</string>
-    <string name="social_presence_muted_auto_reply">Автоответ заглушённым жителям</string>
     <string name="social_presence_muted_auto_reply_label">Автоответ игнорируемым</string>
     <string name="social_presence_muted_auto_response_summary">Отправлять автоответ на ЛС от игнорируемых резидентов, оставляя их сообщения скрытыми</string>
     <string name="social_presence_muted_auto_response_title">Автоответ игнорируемым резидентам</string>
-    <string name="social_presence_non_friend_auto_reply">Автоответ не друзьям</string>
     <string name="social_presence_non_friends_auto_reply_label">Автоответ не друзьям</string>
     <string name="social_presence_non_friends_auto_response_summary">Автоматически отвечать на ЛС от резидентов не из списка друзей</string>
     <string name="social_presence_non_friends_auto_response_title">Автоответ не друзьям</string>
@@ -677,7 +661,6 @@
     <string name="social_presence_notice_auto_away_inactivity">Статус автоматически изменён на «Нет на месте» из-за бездействия</string>
     <string name="social_presence_notice_auto_restore_online">Статус автоматически возвращён в «В сети»</string>
     <string name="social_presence_notice_status_set">Статус изменён на «%1$s»</string>
-    <string name="social_presence_standalone_auto_reply">Отдельный автоответ</string>
     <string name="social_presence_standalone_auto_reply_label">Отдельный автоответ</string>
     <string name="social_presence_standalone_auto_response_summary">Автоматически отвечать на ЛС, оставаясь в сети</string>
     <string name="social_presence_standalone_auto_response_title">Отдельный автоответ</string>

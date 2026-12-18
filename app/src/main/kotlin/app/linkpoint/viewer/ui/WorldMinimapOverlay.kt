@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -89,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelOverlayGrid
@@ -356,7 +356,7 @@ internal class MinimapParcelOverlayCache {
         if (key == cachedKey && cachedBitmap != null) {
             return cachedBitmap
         }
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val bitmap = createBitmap(widthPx, heightPx).asImageBitmap()
         val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
         val w = widthPx.toFloat()
         val h = heightPx.toFloat()

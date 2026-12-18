@@ -43,7 +43,6 @@
     <string name="bom_layer_error_refresh_cof">No se pudo actualizar la carpeta Atuendo actual.</string>
     <string name="bom_layer_error_remove">No se puede quitar %1$s</string>
     <string name="bom_layer_error_reorder">No se pudo reordenar la capa</string>
-    <string name="bom_layer_manage_button">Gestionar capas BoM y ropa</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 en malla · %4$s</string>
     <string name="bom_layer_manager_title">Gestor multicapa y BoM</string>
     <string name="bom_layer_mesh_attachments_title">Adjuntos de malla y HUD (%1$d)</string>
@@ -722,9 +721,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_off">Desactivado — las llamadas de voz entrantes permanecen en silencio y solo aparecen dentro de la aplicación</string>
     <string name="settings_notify_incoming_voice_calls_summary_on">Activo — reproduce un tono de llamada en bucle en la aplicación y mediante CallStyle en segundo plano salvo con No molestar</string>
     <string name="settings_notify_incoming_voice_calls_title">Alertas de llamadas de voz entrantes</string>
-    <string name="settings_outfit_bom_dialogs_close">Cerrar</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Enlaces todas las partes del cuerpo actualmente usadas, vestibles, capas BoM y apegos a una nueva carpeta en Mis Outfits.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Editar en Body Shape Studio</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Nombre de la partida</string>
     <string name="settings_outfit_bom_dialogs_rebake">Recalcular apariencia</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Rebajar…</string>
@@ -737,11 +734,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">Guardar como nueva forma</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nombre de la forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Quítate.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Hornea en la capa de malla</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Modificable</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">No modificar el permiso</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Parte del cuerpo requerido: use un reemplazo para cambiar esta ranura.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Ranura: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Prendas y Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (%2$s capas BoM) · %3$s tragaperras clásicas (s) BoM-activo</string>
     <string name="settings_outfits_appearance_apply_uuid">Aplicar UUID</string>
@@ -899,15 +891,12 @@
     <string name="settings_parcel_admin_parcel_music_stream_url">Corriente de música de Parcel URL</string>
     <string name="settings_parcel_admin_parcel_name">Nombre del Parcel</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Te moviste a otra parcela (%1$s) mientras tienes cambios sin guardar.</string>
-    <string name="settings_parcel_admin_pass_apply">Aplicar ajustes de pases</string>
-    <string name="settings_parcel_admin_pass_confirmed">Ajustes de pases de la parcela actualizados (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Introduce una duración positiva en horas (p. ej. 1 o 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">Duración del pase (horas)</string>
     <string name="settings_parcel_admin_pass_price_invalid">Introduce un número entero mayor que 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">Precio del pase (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Permite que los visitantes paguen una tarifa de entrada para acceder temporalmente a esta parcela.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vender pases de entrada</string>
-    <string name="settings_parcel_admin_pass_title">Pases de entrada</string>
     <string name="settings_parcel_admin_permissions_confirmed">Permisos de paquete aplicados (confirmados por simulador).</string>
     <string name="settings_parcel_admin_readonly_notice">Solo lectura: sólo el propietario de la parcela o los oficiales autorizados del grupo pueden modificar la configuración de la parcela o devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualizar</string>

@@ -135,7 +135,6 @@
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Cet objet a caché tous les boutons de paiement L$ et les entrées personnalisées.</string>
     <string name="commerce_linden_payment_modal_transaction_history">Historique de la transaction</string>
     <string name="commerce_linden_payment_modal_upload_fee">Frais d\'envoi</string>
-    <string name="commerce_linden_payment_modal_your_balance">Votre équilibre</string>
     <string name="commerce_mesh_upload_description">Désignation des marchandises</string>
     <string name="commerce_mesh_upload_files_tga_j2k">Fichiers (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">Nom de l\'élément d\'inventaire</string>
@@ -166,9 +165,7 @@
     <string name="commerce_object_buy_processing">Traitement…</string>
     <string name="commerce_object_buy_purchased">Acheté %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">Contenu acheté</string>
-    <string name="commerce_object_buy_remaining_label">« Rester : »</string>
     <string name="commerce_object_buy_sale_type">\"Type de vente: %1$s · \"</string>
-    <string name="commerce_object_buy_your_balance_label">\"Votre équilibre: \"</string>
     <string name="commerce_refresh_linden_balance_cd">Actualiser le solde L$</string>
     <string name="commerce_session_payment_notices_section">Avis de paiement de la session (%1$d)</string>
     <string name="commerce_spend_today_summary">Dépensé aujourd\'hui : L$ %1$d</string>

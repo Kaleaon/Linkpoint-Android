@@ -756,20 +756,7 @@
     <string name="notecard_copy_unknown_error">Неизвестная ошибка</string>
     <string name="notecard_copying_item">Копирование…</string>
     <string name="notecard_editor_attach_item">Прикрепить объект</string>
-    <plurals name="notecard_editor_preserved_items_count">
-        <item quantity="one">Содержит %1$d встроенный предмет — сохраняется при записи.</item>
-        <item quantity="few">Содержит %1$d встроенных предмета — сохраняются при записи.</item>
-        <item quantity="many">Содержит %1$d встроенных предметов — сохраняются при записи.</item>
-        <item quantity="other">Содержит %1$d встроенного предмета — сохраняются при записи.</item>
-    </plurals>
-    <plurals name="notecard_editor_preserved_items_named">
-        <item quantity="one">Содержит %1$d встроенный предмет — сохраняется при записи: %2$s</item>
-        <item quantity="few">Содержит %1$d встроенных предмета — сохраняются при записи: %2$s</item>
-        <item quantity="many">Содержит %1$d встроенных предметов — сохраняются при записи: %2$s</item>
-        <item quantity="other">Содержит %1$d встроенного предмета — сохраняются при записи: %2$s</item>
-    </plurals>
     <string name="notecard_editor_remove_item">Удалить</string>
-    <string name="notecard_editor_remove_item_cd">Удалить %1$s</string>
     <string name="notecard_embedded_items_header">Встроенные предметы (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Встроенные ссылки SLurl</string>
     <string name="notecard_empty_body">Эта заметка пуста.</string>
@@ -1215,7 +1202,6 @@
     <string name="uri_parcel_inspector_unavailable">Не удалось загрузить сведения об участке.</string>
     <string name="voice_action_call_back">Перезвонить</string>
     <string name="voice_action_earpiece">Разговорный динамик</string>
-    <string name="voice_action_hang_up">Завершить</string>
     <string name="voice_action_mute">Выкл. микрофон</string>
     <string name="voice_action_speaker">Динамик</string>
     <string name="voice_action_unmute">Вкл. микрофон</string>

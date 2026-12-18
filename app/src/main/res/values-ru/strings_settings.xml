@@ -45,7 +45,6 @@
     <string name="bom_layer_error_refresh_cof">Не удалось обновить папку «Текущий образ».</string>
     <string name="bom_layer_error_remove">Невозможно снять %1$s</string>
     <string name="bom_layer_error_reorder">Не удалось изменить порядок слоя</string>
-    <string name="bom_layer_manage_button">Управление слоями BoM и одеждой</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 на меше · %4$s</string>
     <string name="bom_layer_manager_title">Менеджер слоёв и BoM</string>
     <string name="bom_layer_mesh_attachments_title">Меш- и HUD-приложения (%1$d)</string>
@@ -738,9 +737,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_off">Выкл. — входящие звонки без звука и отображаются только внутри приложения</string>
     <string name="settings_notify_incoming_voice_calls_summary_on">Вкл. — воспроизводит мелодию звонка в приложении и через CallStyle в фоне, если не включён режим «Не беспокоить»</string>
     <string name="settings_notify_incoming_voice_calls_title">Оповещения о входящих голосовых звонках</string>
-    <string name="settings_outfit_bom_dialogs_close">Закрыть</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Создаёт ссылки на все надетые части тела, одежду, слои BoM и вложения в новой папке в «Моих нарядах».</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Редактировать в Студии формы тела</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Название наряда</string>
     <string name="settings_outfit_bom_dialogs_rebake">Перезапечь</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Перезапекание…</string>
@@ -753,11 +750,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">Сохранить как новую форму</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Название формы</string>
     <string name="settings_outfit_bom_dialogs_take_off">Снять</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Слой Bakes on Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Изменяемый</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">Без права изменения</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Обязательная часть тела — наденьте замену, чтобы изменить этот слот.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Слот: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Носимые слои и Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s носимых (%2$s слоёв BoM) · %3$s класс. слотов с BoM</string>
     <string name="settings_outfits_appearance_apply_uuid">Применить UUID</string>
@@ -917,15 +909,12 @@
     <string name="settings_parcel_admin_parcel_music_stream_url">URL музыкального потока участка</string>
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Вы перешли на другой участок (%1$s), не сохранив изменения.</string>
-    <string name="settings_parcel_admin_pass_apply">Применить настройки пропусков</string>
-    <string name="settings_parcel_admin_pass_confirmed">Настройки пропусков участка обновлены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Введите положительную длительность в часах (например, 1 или 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">Длительность пропуска (часы)</string>
     <string name="settings_parcel_admin_pass_price_invalid">Введите целое число больше 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">Цена пропуска (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Разрешить посетителям оплачивать входной сбор для временного доступа на этот участок.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Продавать пропуска</string>
-    <string name="settings_parcel_admin_pass_title">Входные пропуска</string>
     <string name="settings_parcel_admin_permissions_confirmed">Права участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_readonly_notice">Только чтение: изменять настройки участка или возвращать объекты могут только владелец или уполномоченные офицеры группы.</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>

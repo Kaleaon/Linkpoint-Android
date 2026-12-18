@@ -548,7 +548,6 @@
     <string name="shell_error_recovery_safe_home">البيت الآمن</string>
     <string name="shell_error_recovery_send_report_cd">إرسال تقرير خطأ الاسترداد إلى نقطة نهاية التقارير</string>
     <string name="shell_error_recovery_share_bug_report">مشاركة تقرير الخطأ</string>
-    <string name="shell_error_recovery_tried_of_3_times">تمت المحاولة %1$s من 3 مرات</string>
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>

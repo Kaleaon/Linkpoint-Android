@@ -135,7 +135,6 @@
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">このオブジェクトは、すべてのL$支払いボタンとカスタム入力を隠しました。</string>
     <string name="commerce_linden_payment_modal_transaction_history">取引履歴</string>
     <string name="commerce_linden_payment_modal_upload_fee">アップロード料金</string>
-    <string name="commerce_linden_payment_modal_your_balance">あなたのバランス</string>
     <string name="commerce_mesh_upload_description">説明:</string>
     <string name="commerce_mesh_upload_files_tga_j2k">ファイル (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">在庫項目名</string>
@@ -164,9 +163,7 @@
     <string name="commerce_object_buy_processing">加工…</string>
     <string name="commerce_object_buy_purchased">%1$s(%2$s)を購入</string>
     <string name="commerce_object_buy_purchased_contents_folder">購入したコンテンツ</string>
-    <string name="commerce_object_buy_remaining_label">「残り:」</string>
     <string name="commerce_object_buy_sale_type">「販売タイプ:%1$s・」</string>
-    <string name="commerce_object_buy_your_balance_label">「あなたの残高:」</string>
     <string name="commerce_refresh_linden_balance_cd">L$ 残高を更新</string>
     <string name="commerce_session_payment_notices_section">セッションの支払い通知 (%1$d)</string>
     <string name="commerce_spend_today_summary">今日の支出: L$ %1$d</string>

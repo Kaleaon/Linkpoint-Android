@@ -135,7 +135,6 @@
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Questo oggetto ha nascosto tutti i pulsanti di pagamento L$ e l\'importo personalizzato.</string>
     <string name="commerce_linden_payment_modal_transaction_history">Cronologia transazioni</string>
     <string name="commerce_linden_payment_modal_upload_fee">Tariffa caricamento</string>
-    <string name="commerce_linden_payment_modal_your_balance">Il tuo saldo</string>
     <string name="commerce_mesh_upload_description">Descrizione</string>
     <string name="commerce_mesh_upload_files_tga_j2k">File (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">Nome elemento inventario</string>
@@ -166,9 +165,7 @@
     <string name="commerce_object_buy_processing">Elaborazione…</string>
     <string name="commerce_object_buy_purchased">Acquistato %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">Contenuti acquistati</string>
-    <string name="commerce_object_buy_remaining_label">"Residuo: "</string>
     <string name="commerce_object_buy_sale_type">"Tipo vendita: %1$s · "</string>
-    <string name="commerce_object_buy_your_balance_label">"Il tuo saldo: "</string>
     <string name="commerce_refresh_linden_balance_cd">Aggiorna saldo L$</string>
     <string name="commerce_session_payment_notices_section">Avvisi di pagamento della sessione (%1$d)</string>
     <string name="commerce_spend_today_summary">Speso oggi: L$ %1$d</string>

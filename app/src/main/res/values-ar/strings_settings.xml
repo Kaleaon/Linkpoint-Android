@@ -49,7 +49,6 @@
     <string name="bom_layer_error_refresh_cof">تعذر تحديث مجلد الزي الحالي.</string>
     <string name="bom_layer_error_remove">لا يمكن إزالة %1$s</string>
     <string name="bom_layer_error_reorder">تعذر إعادة ترتيب الطبقة</string>
-    <string name="bom_layer_manage_button">إدارة طبقات BoM والملابس</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 مرتبطة بالشبكة · %4$s</string>
     <string name="bom_layer_manager_title">مدير الطبقات المتعددة وBoM</string>
     <string name="bom_layer_mesh_attachments_title">مرفقات الشبكة وHUD (%1$d)</string>
@@ -770,9 +769,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_off">متوقف — تبقى المكالمات الصوتية الواردة صامتة وتظهر داخل التطبيق فقط</string>
     <string name="settings_notify_incoming_voice_calls_summary_on">نشط — يشغّل نغمة رنين متكررة داخل التطبيق وعبر CallStyle في الخلفية ما لم يكن وضع عدم الإزعاج مفعّلاً</string>
     <string name="settings_notify_incoming_voice_calls_title">تنبيهات المكالمات الصوتية الواردة</string>
-    <string name="settings_outfit_bom_dialogs_close">إغلاق</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">يربط كل أجزاء الجسم الدودة حاليا، وطبقات البولي إم، وربط في ملف جديد في بلدي.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">تحرير في استوديو شكل الجسم</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">الاسم المستعار</string>
     <string name="settings_outfit_bom_dialogs_rebake">إعادة حساب المظهر</string>
     <string name="settings_outfit_bom_dialogs_rebaking">جارٍ إعادة المعالجة…</string>
@@ -785,11 +782,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">انقذوا من جديد</string>
     <string name="settings_outfit_bom_dialogs_shape_name">الاسم الشاحب</string>
     <string name="settings_outfit_bom_dialogs_take_off">ارحلوا</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">بوكس على طبقة ميش</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">قابلة للتعديل</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">عدم تعديل الترخيص</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">جزء الجسم المطلوب - يرتدى بديلا لتغيير هذا المكان.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">الخانة: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">المزمار المزروعة على ميش</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s عناصر قابلة للارتداء (%2$s طبقات BoM) · %3$s خانات كلاسيكية نشطة بـ BoM</string>
     <string name="settings_outfits_appearance_apply_uuid">تطبيق UUID</string>
@@ -953,15 +945,12 @@
     <string name="settings_parcel_admin_parcel_music_stream_url">رابط بث موسيقى القطعة</string>
     <string name="settings_parcel_admin_parcel_name">اسم بارسيل</string>
     <string name="settings_parcel_admin_parcel_switched_notice">انتقلت إلى قطعة أخرى (%1$s) بينما لديك تعديلات غير محفوظة.</string>
-    <string name="settings_parcel_admin_pass_apply">تطبيق إعدادات التصاريح</string>
-    <string name="settings_parcel_admin_pass_confirmed">تم تحديث إعدادات تصاريح قطعة الأرض (مؤكد من المحاكي).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة موجبة بالساعات (مثلاً 1 أو 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">مدة التصريح (بالساعات)</string>
     <string name="settings_parcel_admin_pass_price_invalid">أدخل عدداً صحيحاً أكبر من 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">سعر التصريح (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">السماح للزوار بدفع رسوم دخول للحصول على وصول مؤقت إلى قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_pass_sell_switch">بيع تصاريح الدخول</string>
-    <string name="settings_parcel_admin_pass_title">تصاريح الدخول</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
     <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>

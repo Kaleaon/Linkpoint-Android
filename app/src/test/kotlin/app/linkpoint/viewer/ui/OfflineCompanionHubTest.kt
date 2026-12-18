@@ -239,8 +239,9 @@ class OfflineCompanionHubTest {
             listOf(CachedOutfitMetadata(bobOutfitId, "Bob Space Suit", 4)),
         )
 
+        val palette = Palettes.byKey(host.palette.value)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+            LinkpointTheme(palette = palette) {
                 LoginScreen(host)
             }
         }

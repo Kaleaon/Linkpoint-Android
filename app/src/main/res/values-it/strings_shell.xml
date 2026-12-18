@@ -515,7 +515,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_safe_home">Casa sicura</string>
     <string name="shell_error_recovery_send_report_cd">Invia segnalazione errore di ripristino all’endpoint di segnalazione</string>
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
-    <string name="shell_error_recovery_tried_of_3_times">Tentato %1$s volte su 3</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>

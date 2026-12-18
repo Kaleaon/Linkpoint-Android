@@ -526,7 +526,6 @@
     <string name="shell_error_recovery_safe_home">Безопасный дом</string>
     <string name="shell_error_recovery_send_report_cd">Отправить отчёт об ошибке восстановления на сервер отчётов</string>
     <string name="shell_error_recovery_share_bug_report">Поделиться отчётом об ошибке</string>
-    <string name="shell_error_recovery_tried_of_3_times">Попытка %1$s из 3</string>
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>

@@ -135,7 +135,6 @@
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">이 객체는 모든 L$ 지불 버튼과 사용자 정의 입력을 숨겼습니다.</string>
     <string name="commerce_linden_payment_modal_transaction_history">거래 내역</string>
     <string name="commerce_linden_payment_modal_upload_fee">관련 상품</string>
-    <string name="commerce_linden_payment_modal_your_balance">당신의 균형</string>
     <string name="commerce_mesh_upload_description">의 특징</string>
     <string name="commerce_mesh_upload_files_tga_j2k">파일 (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">Inventory 항목 이름</string>
@@ -164,9 +163,7 @@
     <string name="commerce_object_buy_processing">기타…</string>
     <string name="commerce_object_buy_purchased">%1$s (%2$s) 구매</string>
     <string name="commerce_object_buy_purchased_contents_folder">구매된 내용</string>
-    <string name="commerce_object_buy_remaining_label">\"등록 : \"</string>
     <string name="commerce_object_buy_sale_type">\"판매 유형 : %1$s · \"</string>
-    <string name="commerce_object_buy_your_balance_label">\"당신의 균형: \"</string>
     <string name="commerce_refresh_linden_balance_cd">L$ 잔액 새로고침</string>
     <string name="commerce_session_payment_notices_section">세션 결제 알림 (%1$d)</string>
     <string name="commerce_spend_today_summary">오늘 지출: L$ %1$d</string>

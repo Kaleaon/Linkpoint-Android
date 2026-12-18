@@ -504,7 +504,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_safe_home">Sicheres Zuhause</string>
     <string name="shell_error_recovery_send_report_cd">Wiederherstellungs-Fehlerbericht an Melde-Endpunkt senden</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Bericht</string>
-    <string name="shell_error_recovery_tried_of_3_times">Versucht %1$s von 3 mal</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>

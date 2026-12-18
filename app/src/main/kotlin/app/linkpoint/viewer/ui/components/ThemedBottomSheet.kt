@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -600,12 +599,7 @@ private fun ThemedBottomSheetImpl(
         resolvedLook = resolvedLook,
     )
     val density = LocalDensity.current
-    val containerWidthPx = LocalWindowInfo.current.containerSize.width
-    val windowWidthDp = if (containerWidthPx > 0) {
-        with(density) { containerWidthPx.toDp() }
-    } else {
-        LocalConfiguration.current.screenWidthDp.dp
-    }
+    val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val adaptiveSpec = resolveAdaptiveSheetSpec(windowWidthDp = windowWidthDp, archetype = archetype)
 
     val sheetSurfaceContent: @Composable (Modifier, Boolean) -> Unit = { surfaceModifier, displayDragHandle ->

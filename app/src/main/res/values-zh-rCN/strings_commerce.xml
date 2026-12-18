@@ -135,7 +135,6 @@
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">此对象已隐藏了所有 L$ 支付按钮和自定义输入 。</string>
     <string name="commerce_linden_payment_modal_transaction_history">交易历史</string>
     <string name="commerce_linden_payment_modal_upload_fee">上传费</string>
-    <string name="commerce_linden_payment_modal_your_balance">您的余额</string>
     <string name="commerce_mesh_upload_description">说明</string>
     <string name="commerce_mesh_upload_files_tga_j2k">文件 (.tga/.j2k) (中文(简体) ).</string>
     <string name="commerce_mesh_upload_inventory_item_name">库存物品名称</string>
@@ -164,9 +163,7 @@
     <string name="commerce_object_buy_processing">正在处理…</string>
     <string name="commerce_object_buy_purchased">购买的%1$s(%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">购买的内容</string>
-    <string name="commerce_object_buy_remaining_label">\"还道:\"</string>
     <string name="commerce_object_buy_sale_type">\"销售类型:%1$s-\"</string>
-    <string name="commerce_object_buy_your_balance_label">\"你的平衡:\"</string>
     <string name="commerce_refresh_linden_balance_cd">刷新 L$ 余额</string>
     <string name="commerce_session_payment_notices_section">会话付款通知 (%1$d)</string>
     <string name="commerce_spend_today_summary">今日已消费：L$ %1$d</string>

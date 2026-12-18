@@ -376,7 +376,6 @@
     <string name="social_chat_model_download_low_storage_title">لا توجد مساحة تخزين كافية لحزمة اللغة</string>
     <string name="social_chat_model_download_metered_body">تتطلب الترجمة بين %1$s و%2$s حزمة لغة غير متصلة (~%3$d ميغابايت). التنزيل عبر Wi-Fi فقط مفعّل وأنت حاليًا على اتصال محدود.</string>
     <string name="social_chat_model_download_title">تنزيل حزمة لغة غير متصلة؟</string>
-    <string name="social_chat_more_conversations_cd">مزيد من المحادثات (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">لم يتم استلام أي إشعارات في %1$s خلال هذه الجلسة.</string>
     <string name="social_chat_open_profile">نبذة مفتوحة</string>
     <string name="social_chat_range_switch_cd">وضع %1$s مفعّل. انقر للتبديل إلى %2$s.</string>
@@ -472,7 +471,6 @@
     <string name="social_display_name_format_legacy_only">لقب مستعملي الجراثة فقط</string>
     <string name="social_display_name_format_title">الاسم الرمزي</string>
     <string name="social_info_activate_gesture">تفعيل الفتحة</string>
-    <string name="social_info_add_count">إضافة (%1$d)</string>
     <string name="social_info_add_event_ics">مضافا إليه (الموضوعات)</string>
     <string name="social_info_add_layer">يضاف لاير</string>
     <string name="social_info_add_stack">مضاف )عدد(</string>
@@ -513,8 +511,6 @@
     <string name="social_info_edit">تحرير</string>
     <string name="social_info_edit_gesture">تعديل الإيماءة</string>
     <string name="social_info_edit_gesture_desc">تعديل المشغّل والاستبدال والخطوات</string>
-    <string name="social_info_edit_gesture_editable">تعديل المشغّل والاستبدال والخطوات</string>
-    <string name="social_info_edit_gesture_readonly">عرض المشغّل والخطوات (للقراءة فقط)</string>
     <string name="social_info_edit_gesture_readonly_desc">عرض المشغّل والخطوات (للقراءة فقط)</string>
     <string name="social_info_edit_notecard">تحرير بطاقة الملاحظات</string>
     <string name="social_info_empty_lost_and_found">إفراغ المفقودات والموجودات؟</string>
@@ -565,7 +561,6 @@
     <string name="social_info_read">اقرأ</string>
     <string name="social_info_read_notecard">ملاحظــة</string>
     <string name="social_info_received_notices_count">الإشعارات المستلمة (%1$d)</string>
-    <string name="social_info_remove_folder_chip">إزالة</string>
     <string name="social_info_remove_folder_failed_fallback">تعذرت إزالة العناصر من \"%1$s\".</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="zero">تمت إزالة %1$d عنصر من \"%2$s\".</item>
@@ -579,7 +574,6 @@
     <string name="social_info_remove_from_current_outfit_desc">يزيل الملابس والملحقات والإيماءات المرتداة من هذا المجلد</string>
     <string name="social_info_remove_from_layer">إزالة من %1$s</string>
     <string name="social_info_rename">الاسم</string>
-    <string name="social_info_replace_count">استبدال (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">جزء الجسم المطلوب لا يمكن إزالته بدون استبدال</string>
     <string name="social_info_restore_from_trash">استعادة من سلة المهملات</string>
     <string name="social_info_rezzes_box_copies_contents_into">صندوق الرز، ونسخ محتويات في ملف، ثم تنظيف</string>
@@ -669,21 +663,14 @@
     <string name="social_presence_and_logs_switch">تبديل</string>
     <string name="social_presence_auto_away_background_summary">تعيين الحالة إلى غائب فورًا عند تبديل التطبيقات واستعادة متصل عند العودة</string>
     <string name="social_presence_auto_away_background_title">غائب تلقائيًا عند تشغيل التطبيق في الخلفية</string>
-    <string name="social_presence_auto_away_bg_summary">تعيين الحالة بعيد فوراً عند تبديل التطبيقات واستعادة متصل عند العودة</string>
-    <string name="social_presence_auto_away_bg_title">الابتعاد التلقائي عند انتقال التطبيق للخلفية</string>
     <string name="social_presence_auto_away_minutes">%1$d د</string>
     <string name="social_presence_auto_away_off">إيقاف</string>
     <string name="social_presence_auto_away_section">غياب تلقائي عند عدم النشاط</string>
-    <string name="social_presence_auto_decline_inv_summary">يرفض عروض المخزون المباشرة تلقائياً أثناء الانشغال</string>
-    <string name="social_presence_auto_decline_inv_title">رفض عروض المخزون تلقائياً عند الانشغال</string>
-    <string name="social_presence_auto_decline_tp_summary">يرفض عروض الانتقال الواردة تلقائياً أثناء الانشغال</string>
-    <string name="social_presence_auto_decline_tp_title">رفض الانتقالات تلقائياً عند الانشغال</string>
     <string name="social_presence_auto_reply_echo_format">[رد تلقائي · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">الرد التلقائي</string>
     <string name="social_presence_auto_reply_mode_muted">مكتوم</string>
     <string name="social_presence_auto_reply_mode_non_friend">غير صديق</string>
     <string name="social_presence_auto_response_active_state">الرد التلقائي نشط</string>
-    <string name="social_presence_auto_response_section">الرد التلقائي التفصيلي للرسائل الفورية</string>
     <string name="social_presence_auto_response_settings">إعدادات الرد التلقائي</string>
     <string name="social_presence_away_busy_rules_section">قواعد الغياب والانشغال</string>
     <string name="social_presence_busy_decline_inventory_summary">يرفض عروض المخزون المباشرة تلقائيًا أثناء وضع مشغول</string>
@@ -691,7 +678,6 @@
     <string name="social_presence_busy_decline_tp_summary">يرفض دعوات الانتقال الفوري الواردة تلقائيًا أثناء وضع مشغول</string>
     <string name="social_presence_busy_decline_tp_title">رفض الانتقال الفوري تلقائيًا عند الانشغال</string>
     <string name="social_presence_collapse_away_busy_messages">طي رسائل الغياب والانشغال المخصصة</string>
-    <string name="social_presence_current_status">الحالة الحالية</string>
     <string name="social_presence_custom_away_busy_replies_summary">انقر لتخصيص رسائل الرد التلقائي للغياب والانشغال</string>
     <string name="social_presence_custom_away_busy_replies_title">ردود الغياب والانشغال المخصصة</string>
     <string name="social_presence_default_auto_response_message">أنا متصل حاليًا، لكني أستخدم الرد التلقائي وسأرد عندما أكون متاحًا.</string>
@@ -705,11 +691,9 @@
     <string name="social_presence_discard_changes_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="social_presence_expand_away_busy_messages">توسيع رسائل الغياب والانشغال المخصصة</string>
     <string name="social_presence_granular_auto_response_section">الرد التلقائي للرسائل الفورية عند الاتصال</string>
-    <string name="social_presence_muted_auto_reply">رد تلقائي للمقيمين المكتومين</string>
     <string name="social_presence_muted_auto_reply_label">الرد التلقائي للمقيمين المكتومين</string>
     <string name="social_presence_muted_auto_response_summary">إرسال رد تلقائي على الرسائل الفورية المباشرة من المقيمين المكتومين مع إبقاء الرسائل مخفية</string>
     <string name="social_presence_muted_auto_response_title">الرد التلقائي على المقيمين المكتومين</string>
-    <string name="social_presence_non_friend_auto_reply">رد تلقائي لغير الأصدقاء</string>
     <string name="social_presence_non_friends_auto_reply_label">الرد التلقائي لغير الأصدقاء</string>
     <string name="social_presence_non_friends_auto_response_summary">الرد تلقائيًا على الرسائل الفورية المباشرة من المقيمين غير المدرجين في قائمة أصدقائك</string>
     <string name="social_presence_non_friends_auto_response_title">الرد التلقائي على غير الأصدقاء</string>
@@ -717,7 +701,6 @@
     <string name="social_presence_notice_auto_away_inactivity">تم تعيين الحضور تلقائيًا إلى غائب بسبب عدم النشاط</string>
     <string name="social_presence_notice_auto_restore_online">تمت استعادة الحضور تلقائيًا إلى متصل</string>
     <string name="social_presence_notice_status_set">تم تعيين الحضور إلى %1$s</string>
-    <string name="social_presence_standalone_auto_reply">رد تلقائي مستقل</string>
     <string name="social_presence_standalone_auto_reply_label">الرد التلقائي المستقل</string>
     <string name="social_presence_standalone_auto_response_summary">الرد تلقائيًا على الرسائل الفورية المباشرة مع البقاء متصلاً</string>
     <string name="social_presence_standalone_auto_response_title">رد تلقائي مستقل</string>

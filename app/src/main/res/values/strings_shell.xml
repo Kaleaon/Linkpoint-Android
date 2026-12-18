@@ -121,9 +121,9 @@
     <string name="experiences_empty_blocked">No blocked Experiences.</string>
     <string name="experiences_empty_filtered">No Experiences match your search.</string>
     <string name="experiences_filter_allowed">Allowed (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">Show allowed Experiences, %1$d total</string>
+    <string name="experiences_filter_allowed_cd" tools:ignore="PluralsCandidate">Show allowed Experiences, %1$d total</string>
     <string name="experiences_filter_blocked">Blocked (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">Show blocked Experiences, %1$d total</string>
+    <string name="experiences_filter_blocked_cd" tools:ignore="PluralsCandidate">Show blocked Experiences, %1$d total</string>
     <string name="experiences_forget">Forget</string>
     <string name="experiences_forget_cd">Forget Experience %1$s</string>
     <string name="experiences_loading">Loading Experiences…</string>
@@ -506,7 +506,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_safe_home">Safe Home</string>
     <string name="shell_error_recovery_send_report_cd">Send recovery error bug report to reporting endpoint</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
-    <string name="shell_error_recovery_tried_of_3_times">Tried %1$s of 3 times</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
@@ -659,7 +658,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Grid Access</string>
     <string name="shell_mcp_enable_server">Enable MCP Server</string>
     <string name="shell_mcp_live_audit_trail">Live Audit Trail (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">Per-Tool Permissions (%1$d Tools)</string>
+    <string name="shell_mcp_per_tool_permissions" tools:ignore="PluralsCandidate">Per-Tool Permissions (%1$d Tools)</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
     <string name="shell_more_add_block">Add block</string>

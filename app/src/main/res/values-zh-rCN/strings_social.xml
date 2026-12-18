@@ -306,7 +306,6 @@
     <string name="social_chat_model_download_low_storage_title">存储空间不足，无法下载语言包</string>
     <string name="social_chat_model_download_metered_body">在 %1$s 和 %2$s 之间翻译需要离线语言包（约 %3$d MB）。当前已开启仅限 Wi-Fi 下载且正在使用按流量计费的网络。</string>
     <string name="social_chat_model_download_title">下载离线语言包？</string>
-    <string name="social_chat_more_conversations_cd">更多会话 (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">本届会议期间没有收到%1$s号通知。</string>
     <string name="social_chat_open_profile">打开配置文件</string>
     <string name="social_chat_range_switch_cd">已启用 %1$s 模式。点按切换至 %2$s。</string>
@@ -382,7 +381,6 @@
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>
     <string name="social_display_name_format_title">显示名称格式</string>
     <string name="social_info_activate_gesture">激活手势</string>
-    <string name="social_info_add_count">添加 (%1$d)</string>
     <string name="social_info_add_event_ics">添加事件(.ics)</string>
     <string name="social_info_add_layer">添加图层</string>
     <string name="social_info_add_stack">添加( 链条)</string>
@@ -423,8 +421,6 @@
     <string name="social_info_edit">编辑</string>
     <string name="social_info_edit_gesture">编辑手势</string>
     <string name="social_info_edit_gesture_desc">编辑触发词、替换文本和步骤</string>
-    <string name="social_info_edit_gesture_editable">编辑触发词、替换文本和步骤</string>
-    <string name="social_info_edit_gesture_readonly">查看触发词和步骤（只读）</string>
     <string name="social_info_edit_gesture_readonly_desc">查看触发词和步骤（只读）</string>
     <string name="social_info_edit_notecard">编辑备注卡</string>
     <string name="social_info_empty_lost_and_found">清空失物招领文件夹吗？</string>
@@ -470,7 +466,6 @@
     <string name="social_info_read">读取</string>
     <string name="social_info_read_notecard">读取便笺卡</string>
     <string name="social_info_received_notices_count">已收通知 (%1$d)</string>
-    <string name="social_info_remove_folder_chip">脱下</string>
     <string name="social_info_remove_folder_failed_fallback">无法从「%1$s」脱下物品。</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="other">已从「%2$s」脱下 %1$d 件物品。</item>
@@ -479,7 +474,6 @@
     <string name="social_info_remove_from_current_outfit_desc">脱下此文件夹中已穿戴的衣物、附件和手势</string>
     <string name="social_info_remove_from_layer">从 %1$s 删除</string>
     <string name="social_info_rename">重命名( E)</string>
-    <string name="social_info_replace_count">替换 (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">没有替换就无法去除必需的机体部件</string>
     <string name="social_info_restore_from_trash">从回收站恢复</string>
     <string name="social_info_rezzes_box_copies_contents_into">刷新框, 将内容复制到文件夹中, 然后清理</string>
@@ -569,21 +563,14 @@
     <string name="social_presence_and_logs_switch">切换</string>
     <string name="social_presence_auto_away_background_summary">切换应用时立即标记为离开，返回时自动恢复在线</string>
     <string name="social_presence_auto_away_background_title">应用退至后台时自动离开</string>
-    <string name="social_presence_auto_away_bg_summary">切换应用时立即标记为离开，返回时恢复在线</string>
-    <string name="social_presence_auto_away_bg_title">应用切至后台时自动离开</string>
     <string name="social_presence_auto_away_minutes">%1$d分钟</string>
     <string name="social_presence_auto_away_off">关闭</string>
     <string name="social_presence_auto_away_section">无操作自动离开</string>
-    <string name="social_presence_auto_decline_inv_summary">处于忙碌状态时自动拒绝实时库存物品赠送</string>
-    <string name="social_presence_auto_decline_inv_title">忙碌时自动拒绝库存物品赠送</string>
-    <string name="social_presence_auto_decline_tp_summary">处于忙碌状态时自动拒绝收到的传送邀请</string>
-    <string name="social_presence_auto_decline_tp_title">忙碌时自动拒绝传送</string>
     <string name="social_presence_auto_reply_echo_format">[自动回复 · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">自动回复</string>
     <string name="social_presence_auto_reply_mode_muted">已屏蔽</string>
     <string name="social_presence_auto_reply_mode_non_friend">非好友</string>
     <string name="social_presence_auto_response_active_state">自动回复已启用</string>
-    <string name="social_presence_auto_response_section">精细即时消息自动回复</string>
     <string name="social_presence_auto_response_settings">自动回复设置</string>
     <string name="social_presence_away_busy_rules_section">离开与忙碌规则</string>
     <string name="social_presence_busy_decline_inventory_summary">处于忙碌模式时自动拒绝实时物品赠送</string>
@@ -591,7 +578,6 @@
     <string name="social_presence_busy_decline_tp_summary">处于忙碌模式时自动拒绝收到的传送邀请</string>
     <string name="social_presence_busy_decline_tp_title">忙碌时自动拒绝传送邀请</string>
     <string name="social_presence_collapse_away_busy_messages">收起自定义离开和忙碌消息</string>
-    <string name="social_presence_current_status">当前状态</string>
     <string name="social_presence_custom_away_busy_replies_summary">点按自定义离开和忙碌状态的自动私信回复</string>
     <string name="social_presence_custom_away_busy_replies_title">自定义离开与忙碌回复</string>
     <string name="social_presence_default_auto_response_message">我现在在线，但开启了自动回复，有空时会回复您。</string>
@@ -605,11 +591,9 @@
     <string name="social_presence_discard_changes_title">放弃未保存的更改？</string>
     <string name="social_presence_expand_away_busy_messages">展开自定义离开和忙碌消息</string>
     <string name="social_presence_granular_auto_response_section">在线私信自动回复</string>
-    <string name="social_presence_muted_auto_reply">已静音居民自动回复</string>
     <string name="social_presence_muted_auto_reply_label">已屏蔽居民自动回复</string>
     <string name="social_presence_muted_auto_response_summary">向已屏蔽居民的实时私信发送自动回复，同时保持其消息隐藏</string>
     <string name="social_presence_muted_auto_response_title">对已屏蔽居民自动回复</string>
-    <string name="social_presence_non_friend_auto_reply">非好友自动回复</string>
     <string name="social_presence_non_friends_auto_reply_label">非好友自动回复</string>
     <string name="social_presence_non_friends_auto_response_summary">自动回复不在好友列表中的居民发来的实时私信</string>
     <string name="social_presence_non_friends_auto_response_title">对非好友自动回复</string>
@@ -617,7 +601,6 @@
     <string name="social_presence_notice_auto_away_inactivity">由于长时间无操作，状态已自动设为离开</string>
     <string name="social_presence_notice_auto_restore_online">状态已自动恢复为在线</string>
     <string name="social_presence_notice_status_set">在线状态已设为%1$s</string>
-    <string name="social_presence_standalone_auto_reply">独立自动回复</string>
     <string name="social_presence_standalone_auto_reply_label">独立自动回复</string>
     <string name="social_presence_standalone_auto_response_summary">保持在线状态的同时自动回复实时私信</string>
     <string name="social_presence_standalone_auto_response_title">独立自动回复</string>

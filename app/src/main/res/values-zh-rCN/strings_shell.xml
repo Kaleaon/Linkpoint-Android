@@ -493,7 +493,6 @@
     <string name="shell_error_recovery_safe_home">安全之家</string>
     <string name="shell_error_recovery_send_report_cd">将恢复错误报告发送到报告端点</string>
     <string name="shell_error_recovery_share_bug_report">共享错误报告</string>
-    <string name="shell_error_recovery_tried_of_3_times">试了3次 %1$s</string>
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>

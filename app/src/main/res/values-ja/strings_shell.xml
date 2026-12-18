@@ -493,7 +493,6 @@
     <string name="shell_error_recovery_safe_home">安全な家</string>
     <string name="shell_error_recovery_send_report_cd">リカバリエラーレポートを報告エンドポイントに送信</string>
     <string name="shell_error_recovery_share_bug_report">バグレポートの共有</string>
-    <string name="shell_error_recovery_tried_of_3_times">3回の%1$sをトライ</string>
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>

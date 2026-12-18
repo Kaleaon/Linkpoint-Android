@@ -39,7 +39,6 @@
     <string name="bom_layer_error_refresh_cof">現在のアウトフィットフォルダを更新できませんでした。</string>
     <string name="bom_layer_error_remove">%1$s を外せません</string>
     <string name="bom_layer_error_reorder">レイヤーの順序を変更できませんでした</string>
-    <string name="bom_layer_manage_button">BoMと衣類レイヤーを管理</string>
     <string name="bom_layer_manager_subtitle">%1$s（BoM %2$d） · メッシュ接続 %3$d/11 · %4$s</string>
     <string name="bom_layer_manager_title">マルチレイヤー＆BoMマネージャー</string>
     <string name="bom_layer_mesh_attachments_title">メッシュ＆HUD装着物 (%1$d)</string>
@@ -690,9 +689,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_off">オフ — 着信音声通話は無音になり、アプリ内にのみ表示されます</string>
     <string name="settings_notify_incoming_voice_calls_summary_on">有効 — おやすみモードがオフのとき、アプリ内では着信音をループ再生し、バックグラウンドでは CallStyle で通知します</string>
     <string name="settings_notify_incoming_voice_calls_title">着信音声通話アラート</string>
-    <string name="settings_outfit_bom_dialogs_close">閉じる</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">現在着用しているすべての身体部分、ウェアラブル、BOMレイヤー、およびMy Outfitsの新しいフォルダに添付ファイルへのリンク。</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">ボディシェイプスタジオで編集</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">アウトフィット名</string>
     <string name="settings_outfit_bom_dialogs_rebake">リベーク</string>
     <string name="settings_outfit_bom_dialogs_rebaking">トレッキング…</string>
@@ -705,11 +702,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">新しい形として保存</string>
     <string name="settings_outfit_bom_dialogs_shape_name">形状の名前</string>
     <string name="settings_outfit_bom_dialogs_take_off">テイクオフ</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">メッシュ層のベーキング</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">変更可能</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">許可の修正なし</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">必須のボディ部分 — このスロットを変更するための交換を着用してください。</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">スロット: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">メッシュのウェアラブル&amp;ベーク</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$sウェアラブル(%2$s BoMレイヤー)・%3$sクラシックスロット(s) BoM-active</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID を適用します。</string>
@@ -863,15 +855,12 @@
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>
     <string name="settings_parcel_admin_parcel_switched_notice">未保存の編集があるまま別の区画（%1$s）に移動しました。</string>
-    <string name="settings_parcel_admin_pass_apply">パス設定を適用</string>
-    <string name="settings_parcel_admin_pass_confirmed">区画パス設定を更新しました（シミュレーターで確認済み）。</string>
     <string name="settings_parcel_admin_pass_hours_invalid">正の時間数を入力してください（例: 1 または 2.5）。</string>
     <string name="settings_parcel_admin_pass_hours_label">パスの有効時間（時間）</string>
     <string name="settings_parcel_admin_pass_price_invalid">0 L$ より大きい整数を入力してください。</string>
     <string name="settings_parcel_admin_pass_price_label">パス価格（L$）</string>
     <string name="settings_parcel_admin_pass_sell_summary">訪問者が入場料を支払って、この区画に時間制限付きで入場できるようにします。</string>
     <string name="settings_parcel_admin_pass_sell_switch">入場パスを販売</string>
-    <string name="settings_parcel_admin_pass_title">入場パス</string>
     <string name="settings_parcel_admin_permissions_confirmed">適用される小包の許可(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_readonly_notice">読み取り専用: 小包所有者または認定グループ役員のみが小包の設定を変更したり、オブジェクトを返すことができます。</string>
     <string name="settings_parcel_admin_refresh_owners">更新</string>

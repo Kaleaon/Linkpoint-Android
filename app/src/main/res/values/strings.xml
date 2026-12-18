@@ -10,6 +10,7 @@
     <string name="appearance_grid_hover_title">Grid Hover Offset</string>
     <string name="appearance_wearable_shape_hover_label">Wearable Shape Hover</string>
     <string name="appearance_wearable_shape_hover_summary">Preserved separately while Grid Hover Offset is active</string>
+    <string name="asset_statements" translatable="false">[{\"include\": \"https://secondlife.com/.well-known/assetlinks.json\"}]</string>
     <string name="async_state_empty_default">Nothing to display yet.</string>
     <string name="async_state_error_default">Something went wrong. Please try again.</string>
     <string name="async_state_timeout_default">This request timed out. Please try again.</string>
@@ -723,16 +724,7 @@
     <string name="notecard_copy_unknown_error">Unknown error</string>
     <string name="notecard_copying_item">Copying…</string>
     <string name="notecard_editor_attach_item">Attach Item</string>
-    <plurals name="notecard_editor_preserved_items_count">
-        <item quantity="one">Contains %1$d embedded item — preserved on save.</item>
-        <item quantity="other">Contains %1$d embedded items — preserved on save.</item>
-    </plurals>
-    <plurals name="notecard_editor_preserved_items_named">
-        <item quantity="one">Contains %1$d embedded item — preserved on save: %2$s</item>
-        <item quantity="other">Contains %1$d embedded items — preserved on save: %2$s</item>
-    </plurals>
     <string name="notecard_editor_remove_item">Remove</string>
-    <string name="notecard_editor_remove_item_cd">Remove %1$s</string>
     <string name="notecard_embedded_items_header">Embedded Items (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Embedded SLurl Destinations</string>
     <string name="notecard_empty_body">This notecard is empty.</string>
@@ -1170,7 +1162,6 @@
     <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
     <string name="voice_action_call_back">Call Back</string>
     <string name="voice_action_earpiece">Earpiece</string>
-    <string name="voice_action_hang_up">Hang Up</string>
     <string name="voice_action_mute">Mute</string>
     <string name="voice_action_speaker">Speaker</string>
     <string name="voice_action_unmute">Unmute</string>
