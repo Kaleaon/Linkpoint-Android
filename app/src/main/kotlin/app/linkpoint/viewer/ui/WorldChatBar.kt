@@ -1989,9 +1989,7 @@ fun WorldChatBar(
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 range = range.next()
                             }
-                            .semantics {
-                                contentDescription = rangeChannelCd
-                            }
+                            .semantics { contentDescription = rangeChannelCd }
                             .padding(vertical = 4.dp)
                             .testTag("world_chat_range_toggle"),
                         contentAlignment = Alignment.Center,

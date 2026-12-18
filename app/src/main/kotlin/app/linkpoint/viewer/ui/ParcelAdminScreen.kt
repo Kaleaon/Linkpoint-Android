@@ -1918,30 +1918,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 valueRange = 2f..12f,
                                 unit = SliderValueUnit.METERS,
                             )
-                            val terraformActionLabel = stringResource(terraformAction.labelRes())
-                            ThemedButton(
-                                onClick = {
-                                    host.session.terraformLand(
-                                        terraformAction,
-                                        brushSize = brushSize,
-                                        radiusMeters = brushRadius,
-                                    )
+                            ParcelTerraformApplyButton(
+                                terraformAction = terraformAction,
+                                canManage = canManage,
+                                onApply = { terraformActionLabel ->
+                                    host.session.terraformLand(terraformAction, brushSize = brushSize, radiusMeters = brushRadius)
                                     retryAction = null
-                                    actionFeedback =
-                                        AsyncActionFeedback.Success(
-                                            "Applied $terraformActionLabel brush around avatar.",
-                                        )
+                                    actionFeedback = AsyncActionFeedback.Success("Applied $terraformActionLabel brush around avatar.")
                                 },
-                                enabled = canManage,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("parcel_terraform_apply"),
-                            ) {
-                                Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
-                            }
+                            )
                         }
                     }
 
@@ -3749,5 +3734,25 @@ private fun ParcelAccountVerificationGatesCard(
                 Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
             }
         }
+    }
+}
+
+@Composable
+private fun ParcelTerraformApplyButton(
+    terraformAction: TerraformAction,
+    canManage: Boolean,
+    onApply: (String) -> Unit,
+) {
+    val terraformActionLabel = stringResource(terraformAction.labelRes())
+    ThemedButton(
+        onClick = { onApply(terraformActionLabel) },
+        enabled = canManage,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_terraform_apply"),
+    ) {
+        Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
     }
 }

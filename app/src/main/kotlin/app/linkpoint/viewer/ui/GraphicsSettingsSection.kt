@@ -585,26 +585,10 @@ internal fun GraphicsSettingsPanel(
             modifier = Modifier.testTag("settings_graphics_detected_tier"),
         )
 
-        val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
-        val customPresetPrefix = stringResource(R.string.settings_graphics_status_custom, "%1\$s")
-        ThemedLabeledSlider(
-            label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
-            summary = exactPreset?.let { stringResource(it.summaryRes) }
-                ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
-            value = sliderLevel.toFloat(),
-            onValueChange = { raw ->
-                val target = GraphicsPreset.byLevel(raw.roundToInt())
-                host.applyGraphicsPreset(target)
-            },
-            valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
-            steps = GraphicsPreset.entries.size - 2,
-            unit = SliderValueUnit.INTEGER,
-            valueFormatter = { v ->
-                val p = GraphicsPreset.byLevel(v.roundToInt())
-                val pLabel = presetLabels[p] ?: p.label
-                if (exactPreset == null) customPresetPrefix.format(pLabel) else pLabel
-            },
-            sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
+        GraphicsQualityMasterSlider(
+            exactPreset = exactPreset,
+            sliderLevel = sliderLevel,
+            onApplyPreset = host::applyGraphicsPreset,
         )
 
         ThemedFlowActionRow(
@@ -1480,6 +1464,34 @@ private fun AvatarLoadingSilhouetteSection(
             )
         }
     }
+}
+
+@Composable
+private fun GraphicsQualityMasterSlider(
+    exactPreset: GraphicsPreset?,
+    sliderLevel: Int,
+    onApplyPreset: (GraphicsPreset) -> Unit,
+) {
+    val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
+    val customPresetPrefix = stringResource(R.string.settings_graphics_status_custom, "%1\$s")
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
+        summary = exactPreset?.let { stringResource(it.summaryRes) }
+            ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
+        value = sliderLevel.toFloat(),
+        onValueChange = { raw ->
+            onApplyPreset(GraphicsPreset.byLevel(raw.roundToInt()))
+        },
+        valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
+        steps = GraphicsPreset.entries.size - 2,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { v ->
+            val p = GraphicsPreset.byLevel(v.roundToInt())
+            val pLabel = presetLabels[p] ?: p.label
+            if (exactPreset == null) customPresetPrefix.format(pLabel) else pLabel
+        },
+        sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
+    )
 }
 
 @androidx.annotation.StringRes
