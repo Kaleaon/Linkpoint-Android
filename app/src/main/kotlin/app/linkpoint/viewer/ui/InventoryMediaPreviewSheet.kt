@@ -56,6 +56,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
@@ -63,8 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -115,11 +117,15 @@ internal fun WorldSoundNoticeAutoClearEffect(
     durationMs: Long,
     onExpire: () -> Unit,
 ) {
-    LaunchedEffect(kind, assetId, triggerNonce) {
-        if (kind != InventoryMediaPreviewKind.SOUND || triggerNonce == 0) return@LaunchedEffect
-        delay(worldSoundNoticeDurationMs(durationMs))
-        onExpire()
-    }
+    AccessibleAutoDismissEffect(
+        key = Triple(kind, assetId, triggerNonce),
+        active = kind == InventoryMediaPreviewKind.SOUND && triggerNonce > 0,
+        baseTimeoutMs = worldSoundNoticeDurationMs(durationMs),
+        containsIcons = false,
+        containsText = true,
+        containsControls = false,
+        onDismiss = onExpire,
+    )
 }
 
 internal fun InventorySoundPreviewController.PlayResult.toPlaybackNotice(): PreviewPlaybackNotice = when (this) {
@@ -567,6 +573,7 @@ internal fun InventoryMediaPreviewSheetContent(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .weight(1f, fill = false)
+                                    .linkpointAssertiveAlert(mergeDescendants = true)
                                     .testTag("inventory_preview_error"),
                             ) {
                                 Text(
@@ -658,7 +665,9 @@ internal fun InventoryMediaPreviewSheetContent(
                                 shape = MaterialTheme.shapes.small,
                                 color = pillContainer,
                                 border = BorderStroke(1.dp, pillBorder),
-                                modifier = Modifier.testTag("inventory_preview_status_pill"),
+                                modifier = Modifier
+                                    .linkpointPoliteStatus(mergeDescendants = true)
+                                    .testTag("inventory_preview_status_pill"),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
