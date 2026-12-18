@@ -270,7 +270,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-test-
 
-      - name: Run design token parity check, native texcomp & J2K tests, app unit tests, androidTest Kotlin compilation, debug AAR metadata check, and Android Debug Lint
+      - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, androidTest Kotlin compilation, debug AAR metadata check, and Android Debug Lint
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
@@ -278,6 +278,7 @@ jobs:
           :app:verifyDesignTokensParity
           :app:testNativeTexcomp
           :app:testNativeJ2k
+          :app:testNativeVorbis
           :app:testDebugUnitTest
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
