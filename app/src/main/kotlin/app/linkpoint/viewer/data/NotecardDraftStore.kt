@@ -153,11 +153,9 @@ class NotecardDraftStore(
         return File(File(rootDir, accountDirName(normalized)), key.storageKey + FILE_SUFFIX)
     }
 
-    private fun encodeField(value: String): String =
-        Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8))
+    private fun encodeField(value: String): String = Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8))
 
-    private fun decodeField(value: String): String? =
-        runCatching { String(Base64.getDecoder().decode(value), Charsets.UTF_8) }.getOrNull()
+    private fun decodeField(value: String): String? = runCatching { String(Base64.getDecoder().decode(value), Charsets.UTF_8) }.getOrNull()
 
     companion object {
         const val FILE_SUFFIX: String = ".draft"
