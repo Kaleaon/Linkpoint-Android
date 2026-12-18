@@ -191,12 +191,12 @@ class GlesTerrainChunkUpdaterTest {
         assertEquals(expectedDirtyChunkCount, sink.updatedChunks.size)
         assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
         assertTrue(
-            "Single-patch edit must upload <= 4,356 vertices, got ${sink.totalVerticesUploaded}",
-            sink.totalVerticesUploaded <= 4_356,
+            "Single-patch edit must upload <= 4,884 vertices (4 skirted 33x33 chunks), got ${sink.totalVerticesUploaded}",
+            sink.totalVerticesUploaded <= 4_884,
         )
         assertTrue(
-            "Single-patch edit must upload <= 139,392 bytes, got ${sink.totalVertexBytesUploaded}",
-            sink.totalVertexBytesUploaded <= 4_356L * GlesGeometryBuilder.STATIC_STRIDE,
+            "Single-patch edit must upload <= 156,288 bytes, got ${sink.totalVertexBytesUploaded}",
+            sink.totalVertexBytesUploaded <= 4_884L * GlesGeometryBuilder.STATIC_STRIDE,
         )
 
         // Verify composition texture uploaded only the 16x16 dirty sub-rectangle and matches full compose.
@@ -391,7 +391,7 @@ class GlesTerrainChunkUpdaterTest {
                     val w = (b.xEnd - b.xStart + step - 1) / step + 1
                     val hSamples = (b.yEnd - b.yStart + step - 1) / step + 1
                     val mesh = meshes[TerrainChunkGrid.chunkIndex(cx, cy)]
-                    assertTrue("Chunk ($cx,$cy) step=$step exceeds 16-bit USHORT", mesh.vertexCount <= 1089)
+                    assertTrue("Chunk ($cx,$cy) step=$step exceeds skirted 33x33 USHORT limit", mesh.vertexCount <= 1221)
 
                     if (cx + 1 < TerrainChunkGrid.CHUNKS_PER_EDGE) {
                         val right = meshes[TerrainChunkGrid.chunkIndex(cx + 1, cy)]
@@ -476,16 +476,16 @@ class GlesTerrainChunkUpdaterTest {
         val fullBytes = TerrainComposition.toBytes(composed, fullCompBytes)
         val fullVertBytes = fullVertCount.toLong() * GlesGeometryBuilder.STATIC_STRIDE
 
-        // Structural guarantees: >= 15x fewer vertices/bytes and 256x fewer composition bytes uploaded.
+        // Structural guarantees: >= 13x fewer vertices/bytes (with edge skirts) and 256x fewer composition bytes uploaded.
         assertEquals(65_536, fullVertCount)
         assertEquals(n * n, fullBytes.size)
         assertTrue(
-            "Expected >= 15x vertex reduction: chunkVerts=$chunkVerts vs fullVertCount=$fullVertCount",
-            fullVertCount / chunkVerts >= 15,
+            "Expected >= 13x vertex reduction: chunkVerts=$chunkVerts vs fullVertCount=$fullVertCount",
+            fullVertCount / chunkVerts >= 13,
         )
         assertTrue(
-            "Expected >= 15x vertex byte reduction: chunkVertBytes=$chunkVertBytes vs fullVertBytes=$fullVertBytes",
-            fullVertBytes / chunkVertBytes >= 15L,
+            "Expected >= 13x vertex byte reduction: chunkVertBytes=$chunkVertBytes vs fullVertBytes=$fullVertBytes",
+            fullVertBytes / chunkVertBytes >= 13L,
         )
         assertEquals(256, chunkCompBytes)
     }
@@ -588,6 +588,86 @@ class GlesTerrainChunkUpdaterTest {
             sink.compositionUploads.single().fullUpload,
         )
         assertEquals(TerrainComposition.DirtyRect(3 * 16, 4 * 16, 16, 16), sink.compositionUploads.single().rect)
+    }
+
+    @Test
+    fun distanceLodRingsPrioritizeNearestChunksRespectEs2MinStepAndConverge() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val budget = 8
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = budget,
+            )
+
+        // Camera at chunk (0, 0) corner: (16, 16, 25).
+        val camX = 16f
+        val camY = 16f
+        val camZ = 25f
+        var now = 0L
+        var firstFrameNearBuilt = false
+        for (frame in 1..8) {
+            val rebuilt =
+                updater.update(
+                    h = h,
+                    info = info,
+                    gridX = 1000,
+                    gridY = 1000,
+                    nowNanos = now,
+                    maxChunksPerFrame = budget,
+                    camX = camX,
+                    camY = camY,
+                    camZ = camZ,
+                    effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                    minStep = TerrainLodPolicy.STEP_FULL,
+                )
+            assertEquals("Frame $frame must respect maxChunksPerFrame=$budget", budget, rebuilt)
+            if (frame == 1) {
+                // Chunk (0, 0) is nearest to camera and must be built on frame 1 at step = 1,
+                // while far corner chunk (7, 7) must not be built yet.
+                assertEquals(TerrainLodPolicy.STEP_FULL, updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(0, 0)))
+                assertEquals(0, updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(7, 7)))
+                firstFrameNearBuilt = true
+            }
+            now += 16_666_667L
+        }
+        assertTrue(firstFrameNearBuilt)
+        assertEquals(0, updater.pendingChunkCount)
+        assertEquals(TerrainLodPolicy.STEP_FULL, updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(0, 0)))
+        assertEquals(TerrainLodPolicy.STEP_MEDIUM, updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(3, 0)))
+        assertEquals(TerrainLodPolicy.STEP_COARSE, updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(7, 7)))
+
+        // OpenGL ES 2.0 enforces minStep = 2 even directly under the camera.
+        val es2Sink = RecordingTerrainSink()
+        val es2Updater =
+            GlesTerrainChunkUpdater(
+                sink = es2Sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_MEDIUM,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+        val es2Rebuilt =
+            es2Updater.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 0L,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                minStep = TerrainLodPolicy.STEP_MEDIUM,
+            )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, es2Rebuilt)
+        assertEquals(TerrainLodPolicy.STEP_MEDIUM, es2Updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(0, 0)))
+        assertEquals(TerrainLodPolicy.STEP_COARSE, es2Updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(7, 7)))
     }
 
     @Test

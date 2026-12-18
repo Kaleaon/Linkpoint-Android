@@ -5,11 +5,16 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.search.AppSearchIndexManager
+import app.linkpoint.viewer.search.AppSearchSessionBackend
+import app.linkpoint.viewer.search.AppSearchStorageKind
 import app.linkpoint.viewer.ui.awaitSharedRenderBackendProbe
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -32,8 +37,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -213,6 +220,212 @@ class LiveDeviceTierPropagationTest {
             val _ = host.outfitLookbookStore.clearAccount(accountScope)
             host.chatLogStore.clear(accountScope)
             MobileMaterialCompiler.updateMaxCacheBytes(previousFilamatCap)
+        }
+    }
+
+    @Test
+    fun `applyRuntimeDeviceTierReclassification propagates AppSearch caps disables unset indexing and preserves explicit overrides`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+
+        // Case 1: Unset KEY_SYSTEM_SEARCH_INDEXING_ENABLED turns off on CONSTRAINED, clearing and closing the session.
+        val spUnset = app.getSharedPreferences("live_tier_appsearch_unset_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        spUnset.edit().clear().commit()
+        val prefsUnset = Prefs(spUnset, DeviceTierDefaults.STANDARD)
+        val hostUnset = ViewerHost(app, prefsUnset)
+        val backendUnset = CountingAppSearchBackend()
+        hostUnset.appSearchIndexManager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backendUnset },
+            initialMaxLandmarks = prefsUnset.deviceTierDefaults.appSearchMaxLandmarks,
+            initialMaxFriends = prefsUnset.deviceTierDefaults.appSearchMaxFriends,
+        )
+        assertEquals(AppSearchStorageKind.PLATFORM, hostUnset.appSearchIndexManager.initialize())
+        assertTrue(hostUnset.systemSearchIndexingEnabled.value)
+
+        hostUnset.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+        assertFalse(hostUnset.systemSearchIndexingEnabled.value)
+        assertFalse(prefsUnset.hasPersistedKey(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, hostUnset.appSearchIndexManager.maxLandmarks)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, hostUnset.appSearchIndexManager.maxFriends)
+        awaitCondition { backendUnset.removeAllCalls.get() == 1 && backendUnset.closeCalls.get() == 1 }
+
+        // Case 2: Explicitly persisted KEY_SYSTEM_SEARCH_INDEXING_ENABLED = true is preserved on downgrade.
+        val spPersisted = app.getSharedPreferences("live_tier_appsearch_persisted_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        spPersisted.edit().clear().commit()
+        val prefsPersisted = Prefs(spPersisted, DeviceTierDefaults.STANDARD)
+        prefsPersisted.systemSearchIndexingEnabled = true
+        assertTrue(prefsPersisted.hasPersistedKey(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
+        val hostPersisted = ViewerHost(app, prefsPersisted)
+        val backendPersisted = CountingAppSearchBackend()
+        hostPersisted.appSearchIndexManager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backendPersisted },
+            initialMaxLandmarks = prefsPersisted.deviceTierDefaults.appSearchMaxLandmarks,
+            initialMaxFriends = prefsPersisted.deviceTierDefaults.appSearchMaxFriends,
+        )
+        assertEquals(AppSearchStorageKind.PLATFORM, hostPersisted.appSearchIndexManager.initialize())
+
+        hostPersisted.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+        assertTrue(hostPersisted.systemSearchIndexingEnabled.value)
+        assertTrue(prefsPersisted.systemSearchIndexingEnabled)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, hostPersisted.appSearchIndexManager.maxLandmarks)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, hostPersisted.appSearchIndexManager.maxFriends)
+        delay(50L)
+        assertEquals(0, backendPersisted.removeAllCalls.get())
+        assertEquals(0, backendPersisted.closeCalls.get())
+    }
+
+    @Test
+    fun `trimMemory aggressive and setSystemSearchIndexingEnabled false close AppSearch session and AssetCacheManager tracks legacy dir`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_appsearch_trim_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        val backend = CountingAppSearchBackend()
+        host.appSearchIndexManager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+
+        // 1. Aggressive trimMemory closes the open AppSearch session.
+        assertEquals(AppSearchStorageKind.PLATFORM, host.appSearchIndexManager.initialize())
+        host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        awaitCondition { backend.closeCalls.get() == 1 }
+        assertEquals(AppSearchStorageKind.UNAVAILABLE, host.appSearchIndexManager.activeStorageKind)
+
+        // 2. setSystemSearchIndexingEnabled(false) clears and closes the session.
+        assertEquals(AppSearchStorageKind.PLATFORM, host.appSearchIndexManager.initialize())
+        host.setSystemSearchIndexingEnabled(false)
+        awaitCondition { backend.removeAllCalls.get() == 1 && backend.closeCalls.get() == 2 }
+
+        // 3. AssetCacheManager accounts for and reclaims legacy filesDir/appsearch bytes.
+        val legacyDir = AppSearchIndexManager.legacyLocalStorageDirectory(app)
+        val legacyFile = File(legacyDir, "icing_legacy.bin")
+        try {
+            val _ = legacyDir.mkdirs()
+            legacyFile.writeBytes(ByteArray(4_096) { 0x33 })
+            val overview = host.caches.overview()
+            assertTrue(
+                "appsearch_index contributor must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX] ?: 0L) >= 4_096L,
+            )
+            val purged = AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, 4_096L)
+            assertTrue(purged.bytesFreed >= 4_096L)
+            assertEquals(0L, AppSearchIndexManager.legacyLocalStorageBytes(app))
+        } finally {
+            val _ = legacyDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `scheduleAppSearchFriendsSync debounces rapid presence emissions and skips unchanged capped projections`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_appsearch_friends_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        val backend = CountingAppSearchBackend()
+        host.appSearchIndexManager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+            initialMaxLandmarks = 8,
+            initialMaxFriends = 2,
+        )
+        host.appSearchFriendsSyncDebounceMs = 80L
+
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+        val charlie = UUID.randomUUID()
+
+        // Burst of 3 rapid presence updates within the debounce window should trigger at most 1 write.
+        host.scheduleAppSearchFriendsSync(
+            accountScope = "agni_alice",
+            friends = listOf(
+                Friend(id = alice, rightsGiven = 0, rightsHas = 0, name = "Alice", online = false),
+                Friend(id = bob, rightsGiven = 0, rightsHas = 0, name = "Bob", online = false),
+                Friend(id = charlie, rightsGiven = 0, rightsHas = 0, name = "Charlie", online = false),
+            ),
+        )
+        host.scheduleAppSearchFriendsSync(
+            accountScope = "agni_alice",
+            friends = listOf(
+                Friend(id = alice, rightsGiven = 0, rightsHas = 0, name = "Alice", online = true),
+                Friend(id = bob, rightsGiven = 0, rightsHas = 0, name = "Bob", online = false),
+                Friend(id = charlie, rightsGiven = 0, rightsHas = 0, name = "Charlie", online = false),
+            ),
+        )
+        host.scheduleAppSearchFriendsSync(
+            accountScope = "agni_alice",
+            friends = listOf(
+                Friend(id = alice, rightsGiven = 0, rightsHas = 0, name = "Alice", online = true),
+                Friend(id = bob, rightsGiven = 0, rightsHas = 0, name = "Bob", online = true),
+                Friend(id = charlie, rightsGiven = 0, rightsHas = 0, name = "Charlie", online = false),
+            ),
+        )
+
+        awaitCondition { backend.putCalls.get() == 1 }
+        delay(120L)
+        assertEquals("Rapid presence burst must coalesce into a single syncFriends write", 1, backend.putCalls.get())
+
+        // Emitting again with identical capped projection (charlie is beyond cap=2) must skip rewrite.
+        host.scheduleAppSearchFriendsSync(
+            accountScope = "agni_alice",
+            friends = listOf(
+                Friend(id = alice, rightsGiven = 0, rightsHas = 0, name = "Alice", online = true),
+                Friend(id = bob, rightsGiven = 0, rightsHas = 0, name = "Bob", online = true),
+                Friend(id = charlie, rightsGiven = 0, rightsHas = 0, name = "Charlie Renamed", online = false),
+            ),
+        )
+        delay(140L)
+        assertEquals("Unchanged capped friend projection must not trigger a rewrite", 1, backend.putCalls.get())
+    }
+
+    private suspend fun awaitCondition(
+        timeoutMs: Long = 2_000L,
+        predicate: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!predicate() && System.currentTimeMillis() < deadline) {
+            delay(10L)
+        }
+        assertTrue("Condition was not satisfied within ${timeoutMs}ms", predicate())
+    }
+
+    private class CountingAppSearchBackend : AppSearchSessionBackend {
+        override val storageKind: AppSearchStorageKind = AppSearchStorageKind.PLATFORM
+        val putCalls = AtomicInteger(0)
+        val removeAllCalls = AtomicInteger(0)
+        val closeCalls = AtomicInteger(0)
+
+        override suspend fun putDocuments(documents: List<Any>) {
+            val _ = putCalls.incrementAndGet()
+        }
+
+        override suspend fun removeByIds(namespace: String, ids: Set<String>) = Unit
+
+        override suspend fun removeByNamespaces(namespaces: List<String>) = Unit
+
+        override suspend fun removeAll() {
+            val _ = removeAllCalls.incrementAndGet()
+        }
+
+        override suspend fun queryDocumentIds(namespace: String): Set<String> = emptySet()
+
+        override suspend fun search(
+            query: String,
+            namespaces: List<String>,
+            limit: Int,
+        ): List<androidx.appsearch.app.GenericDocument> = emptyList()
+
+        override fun close() {
+            val _ = closeCalls.incrementAndGet()
         }
     }
 
