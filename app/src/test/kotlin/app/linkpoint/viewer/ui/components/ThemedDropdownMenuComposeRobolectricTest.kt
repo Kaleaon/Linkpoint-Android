@@ -103,7 +103,11 @@ class ThemedDropdownMenuComposeRobolectricTest {
             assertEquals("containerColor mismatch for $packKey", look.panelSurface, style.containerColor)
             assertEquals("border mismatch for $packKey", look.panelBorder, style.border)
             assertEquals("tonalElevation must be 0.dp for $packKey", 0.dp, style.tonalElevation)
-            val expectedShadow = if (look.elevatedChrome) look.cardElevation else 0.dp
+            val expectedShadow = if (look.elevatedChrome) {
+                if (look.cardElevation > 0.dp) look.cardElevation else 4.dp
+            } else {
+                0.dp
+            }
             assertEquals("shadowElevation mismatch for $packKey", expectedShadow, style.shadowElevation)
         }
 

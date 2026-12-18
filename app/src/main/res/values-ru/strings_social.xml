@@ -107,6 +107,12 @@
         <item quantity="many">Фильтры, активно: %1$d</item>
         <item quantity="other">Фильтры, активно: %1$d</item>
     </plurals>
+    <string name="inventory_landmark_about_title">О закладке</string>
+    <string name="inventory_landmark_coordinates_label">Координаты</string>
+    <string name="inventory_landmark_pinned_notice">Закладка «%1$s» закреплена в Избранном.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl скопирован</string>
+    <string name="inventory_landmark_unpin_from_favorites">Открепить от Избранного</string>
+    <string name="inventory_landmark_unpinned_notice">Закладка «%1$s» удалена из Избранного.</string>
     <string name="inventory_preview_animation_action">Предпросмотр анимации</string>
     <string name="inventory_preview_animation_action_desc">Проверить на аватаре локально или в мире</string>
     <string name="inventory_preview_animation_sheet_title">Управление воспроизведением анимации</string>
