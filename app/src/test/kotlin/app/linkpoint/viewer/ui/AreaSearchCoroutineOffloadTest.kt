@@ -324,7 +324,7 @@ class AreaSearchCoroutineOffloadTest {
             "RadarScreen must not run redundant sortedBy { it.distanceMeters }",
             radarSection.contains(".sortedBy { it.distanceMeters }"),
         )
-        val radarPlotSection = peopleSrc.substringAfter("val radarPlot:").take(400)
+        val radarPlotSection = peopleSrc.substringAfter("private fun RadarPlotPanel(").take(1500)
         assertTrue(
             "radarPlot must keep local smooth agentPosition.collectAsState()",
             radarPlotSection.contains("host.session.agentPosition.collectAsState()"),

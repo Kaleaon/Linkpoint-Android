@@ -215,6 +215,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("aurora_fog_density_multiplier", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("aurora_bloom_strength", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("aurora_progressive_avatar_streaming", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("aurora_avatar_loading_silhouette_mode", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("weather_preset_key", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("saved_graphics_presets_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("graphics_auto_tier_applied_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))

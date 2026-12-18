@@ -18,7 +18,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +48,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -358,7 +358,7 @@ internal fun AnimationExplorerPanelContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Switch(
+                ThemedSwitch(
                     checked = hideOwned,
                     onCheckedChange = null,
                 )

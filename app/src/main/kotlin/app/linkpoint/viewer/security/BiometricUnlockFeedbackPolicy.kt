@@ -161,6 +161,35 @@ object BiometricUnlockFeedbackPolicy {
         )
     }
 
+    /**
+     * Restores feedback persisted across rotation/process recreation from
+     * its [BiometricUnlockMessage] name. Unknown or absent names restore
+     * to no feedback rather than guessing a message.
+     */
+    fun feedbackForMessageName(name: String?): BiometricUnlockFeedback? =
+        BiometricUnlockMessage.entries.firstOrNull { it.name == name }?.let { message ->
+            BiometricUnlockOutcome.entries.firstNotNullOfOrNull { outcome ->
+                feedbackFor(outcome)?.takeIf { it.message == message }
+            }
+        }
+
+    /**
+     * Next announce-once token for a genuinely new feedback. Tokens are
+     * monotonic and never 0 (0 means "no feedback yet"), so a repeat of
+     * the identical failure still gets a fresh token and re-announces,
+     * while a banner restored with its old token does not.
+     */
+    fun nextAnnouncementToken(current: Long): Long =
+        if (current == Long.MAX_VALUE || current < 0L) 1L else current + 1L
+
+    /**
+     * True only for feedback created in this composition instance: a
+     * token equal to the one restored at first composition was already
+     * announced before rotation/recreation and must not re-announce.
+     */
+    fun shouldAnnounce(token: Long, restoredToken: Long): Boolean =
+        token != 0L && token != restoredToken
+
     /** Clears stale feedback on any reset event; feedback never survives one. */
     fun reduce(
         current: BiometricUnlockFeedback?,

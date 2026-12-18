@@ -66,6 +66,8 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RegionRestartAlertParser
+import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
@@ -92,30 +94,12 @@ import java.util.UUID
  * `DISMISS`) can be surfaced immediately.
  */
 object RegionRestartAlertDetector {
-    private val RESTART_PATTERNS = listOf(
-        "region restart",
-        "region is restarting",
-        "region will restart",
-        "simulator is restarting",
-        "simulator will restart",
-        "will restart in",
-        "restarting in",
-        "restart for maintenance",
-        "shutting down",
-        "shut down in",
-        "going down for",
-        "rolling restart",
-    )
-
     fun isRegionRestartAlert(record: NotificationRecord): Boolean {
         if (record.kind != NotificationKind.SIMULATOR_ALERT) return false
         return isRegionRestartMessage(record.title, record.body)
     }
 
-    fun isRegionRestartMessage(title: String, body: String): Boolean {
-        val combined = "${title.lowercase(Locale.ROOT)} ${body.lowercase(Locale.ROOT)}"
-        return RESTART_PATTERNS.any { combined.contains(it) }
-    }
+    fun isRegionRestartMessage(title: String, body: String): Boolean = RegionRestartAlertParser.isRestartMessage(title, body)
 }
 
 /**
@@ -338,6 +322,10 @@ fun SystemDialogSheetHost(
     val dialogs by session.dialogs.collectAsState()
     val doNotDisturb by session.doNotDisturb.collectAsState()
     val paymentTarget by host.paymentTarget.collectAsState()
+    val regionRestartState by session.regionRestartState.collectAsState()
+    val favoriteLandmarks by session.favoriteLandmarks.collectAsState()
+    val allLandmarks by session.allLandmarks.collectAsState()
+    val inventory by session.inventory.collectAsState()
 
     val queue = remember(
         scriptPermissions,
@@ -386,19 +374,48 @@ fun SystemDialogSheetHost(
         }
 
         is SystemDialogMoment.RegionRestartAlert -> {
+            LaunchedEffect(isConnected, active.record.id) {
+                if (isConnected && favoriteLandmarks.isEmpty() && allLandmarks.isEmpty()) {
+                    val _ = runConnectedSessionAction(session) {
+                        session.loadPlacesFolders()
+                    }
+                }
+            }
+            val landmarks = remember(favoriteLandmarks, allLandmarks, inventory) {
+                buildRestartLandmarkOptions(
+                    favorites = favoriteLandmarks,
+                    allLandmarks = allLandmarks,
+                    inventory = inventory,
+                )
+            }
+            val matchedRestart = regionRestartState?.takeIf { it.notificationId == active.record.id }
+                ?: regionRestartState
             RegionRestartSheetContent(
                 record = active.record,
+                restartState = matchedRestart,
+                landmarks = landmarks,
+                isConnected = isConnected,
+                reconnectingNotice = reconnectingNotice,
                 queueSize = queueSize,
+                onTeleportToLandmark = { option ->
+                    if (runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
+                            session.teleportToLandmark(option.assetId, option.name)
+                        }
+                    ) {
+                        session.markNotificationRead(active.record.id)
+                    }
+                },
                 onTeleportHome = {
                     if (runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
                             session.teleportHome()
                         }
                     ) {
-                        session.dismissNotification(active.record.id)
+                        session.markNotificationRead(active.record.id)
                     }
                 },
-                onStay = { session.dismissNotification(active.record.id) },
+                onStay = { session.markNotificationRead(active.record.id) },
                 onDismiss = { session.dismissNotification(active.record.id) },
+                onClose = { session.markNotificationRead(active.record.id) },
                 modifier = modifier,
             )
         }
@@ -488,6 +505,7 @@ private fun SystemDialogSheetContainer(
     modifier: Modifier = Modifier,
     sheetTestTag: String = "system_dialog_sheet",
     isUrgent: Boolean = false,
+    accentColorOverride: androidx.compose.ui.graphics.Color? = null,
     transitionAudioKey: Any? = Unit,
     content: @Composable () -> Unit,
 ) {
@@ -500,7 +518,7 @@ private fun SystemDialogSheetContainer(
     } else {
         480.dp
     }
-    val accent = if (isUrgent) cs.primary else cs.secondary
+    val accent = accentColorOverride ?: if (isUrgent) cs.primary else cs.secondary
     val transitionAudio = rememberModalTransitionAudioController(
         lifecycleKey = transitionAudioKey,
     )
@@ -593,78 +611,238 @@ private fun SystemDialogSheetContainer(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RegionRestartSheetContent(
     record: NotificationRecord,
+    restartState: RegionRestartState?,
+    landmarks: List<RegionRestartLandmarkOption>,
+    isConnected: Boolean,
+    reconnectingNotice: String?,
     queueSize: Int,
+    onTeleportToLandmark: (RegionRestartLandmarkOption) -> Unit,
     onTeleportHome: () -> Unit,
     onStay: () -> Unit,
     onDismiss: () -> Unit,
+    onClose: () -> Unit = onDismiss,
+    modifier: Modifier = Modifier,
+) {
+    RegionRestartEvacuationSheet(
+        record = record,
+        restartState = restartState,
+        landmarks = landmarks,
+        isConnected = isConnected,
+        reconnectingNotice = reconnectingNotice,
+        queueSize = queueSize,
+        onTeleportToLandmark = onTeleportToLandmark,
+        onTeleportHome = onTeleportHome,
+        onStay = onStay,
+        onDismiss = onDismiss,
+        onClose = onClose,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun RegionRestartEvacuationSheet(
+    record: NotificationRecord,
+    restartState: RegionRestartState?,
+    landmarks: List<RegionRestartLandmarkOption>,
+    isConnected: Boolean = true,
+    reconnectingNotice: String? = null,
+    queueSize: Int = 1,
+    onTeleportToLandmark: (RegionRestartLandmarkOption) -> Unit,
+    onTeleportHome: () -> Unit,
+    onStay: () -> Unit,
+    onDismiss: () -> Unit,
+    onClose: () -> Unit = onDismiss,
+    nowMsProvider: () -> Long = System::currentTimeMillis,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val headline = record.title.ifBlank { stringResource(R.string.system_dialog_region_restart_fallback) }
-    val announcementText = stringResource(R.string.system_dialog_estate_message_announcement, headline, record.body)
+    val regionName = restartState?.regionName?.takeIf { it.isNotBlank() }
+    val headline = if (regionName != null) {
+        stringResource(R.string.region_restart_title_region, regionName)
+    } else {
+        record.title.ifBlank { stringResource(R.string.system_dialog_region_restart_fallback) }
+    }
+    val bodyText = restartState?.rawMessage?.takeIf { it.isNotBlank() } ?: record.body
+    val announcementText = stringResource(R.string.system_dialog_estate_message_announcement, headline, bodyText)
+    val remainingSeconds = rememberRestartRemainingSeconds(
+        restartAtMs = restartState?.restartAtMs,
+        nowMsProvider = nowMsProvider,
+    )
+    var selectedLandmarkId by remember(record.id) { mutableStateOf<UUID?>(null) }
+    val selectedLandmark = remember(landmarks, selectedLandmarkId) {
+        landmarks.firstOrNull { it.assetId == selectedLandmarkId } ?: landmarks.firstOrNull()
+    }
+
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_estate_message),
         icon = Icons.Filled.Warning,
         queueSize = queueSize,
-        onClose = onDismiss,
+        onClose = onClose,
         modifier = modifier,
         sheetTestTag = "region_restart_sheet",
         isUrgent = true,
+        accentColorOverride = cs.secondary,
         transitionAudioKey = "region_restart:${record.id}",
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = headline,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
-                modifier = Modifier.linkpointHeading(),
+                modifier = Modifier
+                    .weight(1f)
+                    .linkpointHeading()
+                    .testTag("region_restart_headline"),
             )
+            if (remainingSeconds != null) {
+                RegionRestartCountdownBadge(
+                    remainingSeconds = remainingSeconds,
+                    testTagName = "region_restart_countdown",
+                )
+            }
+        }
+
+        Text(
+            text = bodyText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.linkpointAssertiveAlert(
+                announcement = announcementText,
+            ),
+        )
+
+        if (!reconnectingNotice.isNullOrBlank()) {
             Text(
-                text = record.body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointAssertiveAlert(
-                    announcement = announcementText,
-                ),
+                text = reconnectingNotice,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
             )
         }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+
+        if (landmarks.isNotEmpty() && selectedLandmark != null) {
+            RegionRestartLandmarkPicker(
+                landmarks = landmarks,
+                selectedLandmark = selectedLandmark,
+                onSelectLandmark = { selectedLandmarkId = it.assetId },
+                selectorTestTag = "region_restart_landmark_selector",
+                optionTagPrefix = "region_restart_landmark_option",
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ThemedButton(
-                onClick = onTeleportHome,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("region_restart_teleport_home"),
-            ) {
-                Text(stringResource(R.string.region_restart_teleport_home), fontWeight = FontWeight.Bold)
-            }
-            ThemedButton(
-                onClick = onStay,
-                variant = ThemedButtonVariant.OUTLINED,
-                border = BorderStroke(1.dp, cs.primary),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("region_restart_stay"),
-            ) {
-                Text(stringResource(R.string.region_restart_stay), color = cs.primary, fontWeight = FontWeight.SemiBold)
-            }
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("region_restart_dismiss"),
-            ) {
-                Text(stringResource(R.string.region_restart_dismiss), color = cs.onSurfaceVariant)
+            if (selectedLandmark != null) {
+                ThemedButton(
+                    onClick = { onTeleportToLandmark(selectedLandmark) },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("region_restart_teleport_landmark"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.region_restart_teleport_landmark),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ThemedButton(
+                        onClick = onTeleportHome,
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        border = BorderStroke(1.dp, cs.primary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("region_restart_teleport_home"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.region_restart_teleport_home),
+                            color = cs.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onStay,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("region_restart_stay"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.region_restart_stay),
+                            color = cs.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            } else {
+                ThemedButton(
+                    onClick = onTeleportHome,
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("region_restart_teleport_home"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.region_restart_teleport_home),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ThemedButton(
+                        onClick = onStay,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        border = BorderStroke(1.dp, cs.primary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("region_restart_stay"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.region_restart_stay),
+                            color = cs.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("region_restart_dismiss"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.region_restart_dismiss),
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

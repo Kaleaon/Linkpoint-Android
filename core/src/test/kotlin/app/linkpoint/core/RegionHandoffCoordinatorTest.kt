@@ -155,13 +155,12 @@ class RegionHandoffCoordinatorTest {
     @Test
     fun failureAndCancellationClearInFlightStateSoRetryProceeds() = runBlocking {
         val uncaught = mutableListOf<Throwable>()
-        val scope = CoroutineScope(
-            SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
-                synchronized(uncaught) {
-                    val _ = uncaught.add(error)
-                }
-            },
-        )
+        val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+            synchronized(uncaught) {
+                val _ = uncaught.add(throwable)
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
         try {
             val coordinator = RegionHandoffCoordinator()
             coordinator.recordActiveDestination(targetA)
@@ -183,8 +182,11 @@ class RegionHandoffCoordinatorTest {
             throwingAttempt.job.join()
             assertNull(coordinator.inFlightDestination())
             assertEquals(targetA, coordinator.activeDestination())
-            assertEquals(1, synchronized(uncaught) { uncaught.size })
-            assertTrue(synchronized(uncaught) { uncaught.single() } is IllegalStateException)
+            synchronized(uncaught) {
+                assertEquals(1, uncaught.size)
+                assertTrue(uncaught.single() is IllegalStateException)
+                assertEquals("simulated handshake failure", uncaught.single().message)
+            }
 
             // 3. Explicit cancellation clears in-flight state.
             val started = CompletableDeferred<Unit>()
