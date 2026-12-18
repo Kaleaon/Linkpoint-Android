@@ -295,6 +295,13 @@
     <string name="visual_lens_translation_same_language">すでに翻訳先の言語です。</string>
     <string name="visual_lens_translation_unavailable">翻訳可能な言語を判別できませんでした。</string>
     <string name="visual_lens_try_viewport_crop">ビューポート切り抜きを試す</string>
+    <string name="world_a11y_distance_meters">%1$s メートル</string>
+    <string name="world_a11y_object_fallback">オブジェクト #%1$d</string>
+    <string name="world_a11y_resident_fallback">住人 #%1$d</string>
+    <string name="world_a11y_role_interactive_object">インタラクティブオブジェクト</string>
+    <string name="world_a11y_role_object">オブジェクト</string>
+    <string name="world_a11y_role_resident">住人</string>
+    <string name="world_a11y_target_label">%1$s、%2$s、%3$s</string>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
     <string name="world_action_build_chip">ビルド</string>
@@ -313,9 +320,13 @@
     <string name="world_action_section_name_description">オブジェクト名と説明</string>
     <string name="world_action_section_render_override">アバター描画の上書き</string>
     <string name="world_action_sheet_blocked_by_rlva">RLVaにより制限中</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
+    <string name="world_action_sheet_hit_face_uv_st">面 %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">所有者: %1$s · %2$s m · 面 %3$d</string>
     <string name="world_action_sheet_object_subtitle_for_sale">所有者: %1$s · %2$s m · 面 %3$d · 販売中 L$%4$d (%5$s)</string>
     <string name="world_action_sheet_resident_distance">住人 · %1$s m</string>
+    <string name="world_action_sheet_sit_blocked_rlva_max">RLVa により着席がブロックされています（最大 %1$s）</string>
+    <string name="world_action_sheet_touch_blocked_rlva_max">RLVa によりタッチがブロックされています（最大 %1$s）</string>
     <string name="world_action_sit_blocked_rlva">着席はRLVaによりブロックされています</string>
     <string name="world_action_sit_blocked_rlva_max">着席はRLVaによりブロックされています（最大 %1$.1f m）</string>
     <string name="world_action_stand_blocked_rlva">立ち上がりはRLVaによりブロックされています</string>
@@ -326,7 +337,6 @@
     <string name="world_action_status_return_sent">返却リクエストを送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
-    <string name="world_action_status_touch_blocked_rlva">RLVaによりタッチが制限されています（最大 %1$.1f m）</string>
     <string name="world_action_status_touched_face">面%1$dをタッチしました</string>
     <string name="world_action_status_touched_object">%1$sをタッチしました</string>
     <string name="world_action_status_tp_offer_sent">テレポート招待を送信しました</string>
@@ -500,6 +510,14 @@
         <item quantity="other">取得済みコントロール</item>
     </plurals>
     <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
+    <string name="world_avatar_health_complexity_detach">取り外す</string>
+    <string name="world_avatar_health_complexity_empty">装着中のボディ用アタッチメントは検出されませんでした。</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s 三角形</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s 三角形</string>
+    <string name="world_avatar_health_complexity_show_all">すべて表示 (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">上位5件を表示</string>
+    <string name="world_avatar_health_complexity_title">アバター複雑度</string>
+    <string name="world_avatar_health_complexity_unavailable">リージョンのシーンが読み込まれるまでアバター複雑度は利用できません。</string>
     <string name="world_avatar_health_experiences_subtitle">アバターをアニメーションまたはテレポートさせる許可済みエクスペリエンスを確認・取り消し</string>
     <string name="world_avatar_health_experiences_title">エクスペリエンスを管理</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh レイヤーとクラシックウェアラブルを再ベイクします</string>
@@ -1542,6 +1560,10 @@
     <string name="world_phototools_three_way_color_grading">3ウェイカラーグレーディング</string>
     <string name="world_phototools_tint">色合い</string>
     <string name="world_phototools_tone">トーン: %1$s</string>
+    <string name="world_phototools_unit_candela">%1$s cd</string>
+    <string name="world_phototools_unit_ev">%1$s EV</string>
+    <string name="world_phototools_unit_fstop">f/%1$s</string>
+    <string name="world_phototools_unit_kelvin">%1$s K</string>
     <string name="world_phototools_vignette_feather">ぼかし</string>
     <string name="world_phototools_vignette_midpoint">中間点</string>
     <string name="world_phototools_vignette_roundness">丸み</string>
@@ -1634,6 +1656,7 @@
     <string name="world_poser_capture_camera_hint">全身または上半身をフレームに収め、フレームを取得をタップしてください。</string>
     <string name="world_poser_capture_camera_live">ライブカメラ</string>
     <string name="world_poser_capture_camera_unavailable">このデバイスではカメラハードウェアを利用できません。代わりに写真を選択してください。</string>
+    <string name="world_poser_capture_detection_failed">ポーズ検出に失敗しました。明るさを調整するかカメラの位置を変えてください。</string>
     <string name="world_poser_capture_dialog_subtitle">ポーズ検出はすべてデバイス上で完結します。カメラ映像やランドマークがネットワークに送信されることはありません。</string>
     <string name="world_poser_capture_dialog_title">ポーズを取得</string>
     <string name="world_poser_capture_face_hint">明るい場所で顔を中央に合わせ、表情を保ってフレームをキャプチャをタップしてください。</string>
@@ -1684,12 +1707,22 @@
     <string name="world_poser_publish_confirm_action">確認してアップロード (%1$s)</string>
     <string name="world_poser_publish_confirm_body">「%1$s」を %2$s でインベントリのアニメーションフォルダにアップロードしますか？</string>
     <string name="world_poser_publish_confirm_title">アニメーションアップロード料金の確認</string>
+    <string name="world_poser_publish_default_name">カスタムポーズ</string>
     <string name="world_poser_publish_dialog_title">ポーズアニメーションを公開</string>
     <string name="world_poser_publish_ease_in_label">イーズイン (秒)</string>
     <string name="world_poser_publish_ease_out_label">イーズアウト (秒)</string>
     <string name="world_poser_publish_emote_label">クラシック表情フォールバック（任意）</string>
     <string name="world_poser_publish_emote_none">なし</string>
+    <string name="world_poser_publish_error_compile">.anim ペイロードのコンパイルに失敗しました。</string>
+    <string name="world_poser_publish_error_quote">グリッドからアップロード料金の見積もりを取得できませんでした。</string>
+    <string name="world_poser_publish_error_upload">アニメーションのアップロードに失敗しました。</string>
+    <string name="world_poser_publish_hand_pose_fist">グー</string>
     <string name="world_poser_publish_hand_pose_label">手のポーズ</string>
+    <string name="world_poser_publish_hand_pose_open_palm">パー</string>
+    <string name="world_poser_publish_hand_pose_peace">ピース</string>
+    <string name="world_poser_publish_hand_pose_point">指差し</string>
+    <string name="world_poser_publish_hand_pose_relaxed">リラックス</string>
+    <string name="world_poser_publish_hand_pose_spread">広げた手</string>
     <string name="world_poser_publish_loop_summary">インワールドで静止ポーズを継続的に維持します。</string>
     <string name="world_poser_publish_loop_title">静止ポーズをループ</string>
     <string name="world_poser_publish_looping">ループ</string>
@@ -2026,6 +2059,7 @@
     <string name="world_tp_history_clear_search_cd">テレポート検索をクリア</string>
     <string name="world_tp_history_close_recent_cd">最近のテレポート履歴を閉じる</string>
     <string name="world_tp_history_teleport_to_cd">%1$s へテレポート</string>
+    <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_upload_convert_z_up_summary">Collada の Z-Up 座標を glTF 2.0 右手系 Y-Up 空間へ回転します</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up に変換</string>
     <string name="world_upload_loop_animation_summary">先頭から末尾まで連続して再生を繰り返します</string>
@@ -2115,7 +2149,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">タップ:ウォーク・ホールド:TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s・%5$sPS%6$s・%7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">アバター:%1$s・アット:%2$s・GPU-Skin:%3$s・ゼリー:%4$s</string>
+    <string name="world_world_performance_draw_calls_ktris">描画: %1$s コール・%2$s KTris</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s)・PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s・Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s]・%2$s/%3$s FPS・%4$s</string>
+    <string name="world_world_performance_phases_sync_skin_ui_swap">フェーズ: sync %1$s・skin %2$s・ui %3$s・swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">キュー: %1$sm/%2$st(%3$s 失敗)・Ptcl: %4$s・プリロード: %5$s/%6$s・3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">シーン: %1$s/%2$s 描画(%3$s culled)・%4$s ライト・%5$s 水</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB・Sync: %3$s・CSM=%4$s・IBL=%5$s</string>

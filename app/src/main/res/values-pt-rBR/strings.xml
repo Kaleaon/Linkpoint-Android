@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Recolhido</string>
+    <string name="a11y_state_expanded">Expandido</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_retry">Tentar novamente</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -84,6 +86,7 @@
     <string name="core_notice_cannot_create_in_cof">Não é possível criar itens dentro de Traje Atual.</string>
     <string name="core_notice_cannot_create_in_library_folder">Não é possível criar pastas na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Não é possível criar gestos na Biblioteca.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Não é possível salvar marcos na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Não é possível criar notecards na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">Não é possível criar scripts na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">Não é possível enviar itens para a Biblioteca.</string>
@@ -300,6 +303,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconectando (tentativa %1$d de %2$d)…</string>
     <string name="error_recovery_retrying">Tentando novamente pedidos fracassados…</string>
     <string name="error_recovery_waiting_network">Esperando a rede se reconectar…</string>
+    <string name="form_discard_changes_body">Você tem alterações não salvas. Fechar agora irá descartá-las.</string>
+    <string name="form_discard_changes_confirm">Descartar alterações</string>
+    <string name="form_discard_changes_keep_editing">Continuar editando</string>
+    <string name="form_discard_changes_title">Descartar alterações não salvas?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -695,12 +702,12 @@
     <string name="inventory_bulk_verb_wearing">Vestido</string>
     <string name="inventory_bulk_wear_add">Usar / Adicionar</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiado — abra uma pasta e escolha Colar.</string>
+    <string name="inventory_clipboard_copied_many">%1$d itens copiados — abra uma pasta e escolha Colar.</string>
+    <string name="inventory_clipboard_count">%1$d itens</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" colado em %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Link para \"%1$s\" colado em %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d itens copiados — abra uma pasta e escolha Colar.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d itens colados em %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Links para %1$d itens colados em %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d itens</string>
+    <string name="inventory_clipboard_pasted_many">%1$d itens colados em %2$s.</string>
     <string name="inventory_empty_filtered">Nenhum item corresponde à busca atual ou aos filtros.</string>
     <string name="inventory_empty_inbox">Ainda não recebemos itens.</string>
     <string name="inventory_empty_library">Esta grade não forneceu uma biblioteca.</string>
@@ -891,7 +898,9 @@
     <string name="link_manager_error_unexpected_delete">Erro inesperado ao excluir os links.</string>
     <string name="link_manager_error_unexpected_replace">Erro inesperado ao substituir os links.</string>
     <string name="link_manager_error_unknown_folder">pasta desconhecida</string>
+    <string name="link_manager_hide_error_details">Ocultar detalhes</string>
     <string name="link_manager_jump">Ir</string>
+    <string name="link_manager_picker_cap_notice">Mostrando os primeiros %1$d de %2$d itens correspondentes. Refine sua busca para filtrar os resultados.</string>
     <string name="link_manager_picker_empty">Nenhum item correspondente encontrado.</string>
     <string name="link_manager_picker_replacement_title">Selecionar item substituto</string>
     <string name="link_manager_picker_search_hint">Buscar itens…</string>
@@ -911,9 +920,14 @@
     </plurals>
     <string name="link_manager_replace_source">Substituir origem</string>
     <string name="link_manager_replacement_item">Item substituto</string>
+    <string name="link_manager_retry_failed">Tentar novamente os falhos</string>
     <string name="link_manager_scan_remaining_folders">Verificar pastas restantes</string>
     <string name="link_manager_scope_all_inventory">Todo o inventário</string>
     <string name="link_manager_scope_my_outfits">Meus visuais</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Mostrar detalhes (%1$d)</item>
+        <item quantity="other">Mostrar detalhes (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Origem de link quebrado · %1$d link encontrado</item>
         <item quantity="many">Origem de link quebrado · %1$d links encontrados</item>
@@ -1079,6 +1093,17 @@
     <string name="outfits_action_unsupported_item">Este tipo de item não pode ser vestido, anexado ou criado no mundo.</string>
     <string name="outfits_action_wear_count">Vestir (%1$d)</string>
     <string name="outfits_active_badge">Ativo</string>
+    <string name="outfits_arc_above_limit">Acima do limite de %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Limite de %1$s · %2$s triângulos</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s acima do limite · %2$s triângulos</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Ordenar por ARC</string>
+    <string name="outfits_arc_sort_cd">Ordenar anexos vestidos por complexidade do avatar</string>
+    <string name="outfits_arc_tris_only">%1$s triângulos</string>
+    <string name="outfits_arc_unavailable">A complexidade do avatar fica indisponível até que a cena da região seja carregada.</string>
+    <string name="outfits_arc_unlimited">Ilimitado</string>
+    <string name="outfits_arc_within_limit">Dentro do limite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
     <string name="outfits_detach_all_confirm_body">Desanexa todos os anexos corporais vestidos em uma etapa. HUDs e anexos bloqueados pelo RLVa permanecem vestidos.</string>

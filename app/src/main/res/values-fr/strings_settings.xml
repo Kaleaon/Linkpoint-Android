@@ -429,6 +429,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Manette %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Haptique tactile active · Contrôles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Haptique tactile désactivée · Contrôles SL %1$s</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">Activer le HUD de diagnostic 3D</string>
     <string name="settings_dev_activate_file_log_export">Activer l’exportation des journaux vers Téléchargements</string>
     <string name="settings_dev_activate_perf_overlay">Activer la superposition du moniteur de performances</string>
@@ -1077,6 +1079,8 @@
     <string name="settings_panel_expand_cd">Développer %1$s</string>
     <string name="settings_panel_state_collapsed">Réduit</string>
     <string name="settings_panel_state_expanded">Développé</string>
+    <string name="settings_parcel_admin_access_gates_apply">Appliquer les paramètres d\'accès</string>
+    <string name="settings_parcel_admin_access_gates_title">Contrôles de vérification du compte</string>
     <string name="settings_parcel_admin_access_pass_apply">Appliquer l\'accès et les laissez-passer</string>
     <string name="settings_parcel_admin_access_pass_confirmed">Paramètres d\'accès et de laissez-passer appliqués (confirmé par le simulateur).</string>
     <string name="settings_parcel_admin_access_pass_title">Accès de groupe et laissez-passer</string>
@@ -1089,6 +1093,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Applique une brosse de terrain Second Life Modifly centrée sur les coordonnées actuelles de votre avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Appliquer la brosse %1$s ici</string>
     <string name="settings_parcel_admin_apply_permissions">Appliquer les autorisations</string>
+    <string name="settings_parcel_admin_audio_privacy_title">Confidentialité audio et des flux</string>
     <string name="settings_parcel_admin_auto_return_apply">Appliquer</string>
     <string name="settings_parcel_admin_auto_return_confirmed">Délai de retour automatique mis à jour (confirmé par le simulateur).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Saisissez 0 ou un nombre positif de minutes.</string>
@@ -1122,6 +1127,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Renvoie tous les objets sur cette parcelle appartenant aux résidents ou groupes sélectionnés (sélectionnés : %1$d) dans leurs inventaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Renvoyer les objets des propriétaires sélectionnés ?</string>
     <string name="settings_parcel_admin_conflict_notice">Le simulateur a mis à jour cette parcelle pendant que vous avez des modifications non enregistrées.</string>
+    <string name="settings_parcel_admin_deny_age_summary">Empêche les comptes sans vérification d\'âge d\'entrer</string>
+    <string name="settings_parcel_admin_deny_age_title">Refuser les résidents sans vérification d\'âge</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">Exige un moyen de paiement enregistré pour entrer sur cette parcelle</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">Refuser les résidents sans moyen de paiement</string>
     <string name="settings_parcel_admin_description">Désignation des marchandises</string>
     <string name="settings_parcel_admin_details_section_title">Détails de la parcelle</string>
     <string name="settings_parcel_admin_discard_and_load_new">Ignorer et charger la nouvelle parcelle</string>
@@ -1144,6 +1153,11 @@
     <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier ce colis.</string>
     <string name="settings_parcel_admin_object_owners_title">Propriétaires d\'objets</string>
     <string name="settings_parcel_admin_objects_section_title">Objets de parcelle et retour automatique</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">Cette région ne prend pas en charge le masquage des URL de flux musical ou multimédia.</string>
+    <string name="settings_parcel_admin_obscure_media_summary">Masque l\'adresse multimédia aux visiteurs</string>
+    <string name="settings_parcel_admin_obscure_media_title">Masquer l\'URL multimédia</string>
+    <string name="settings_parcel_admin_obscure_music_summary">Masque l\'adresse du flux aux visiteurs</string>
+    <string name="settings_parcel_admin_obscure_music_title">Masquer l\'URL du flux musical</string>
     <string name="settings_parcel_admin_open_shared_media">Ouvrir les médias partagés</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Groupe · Prims : %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims : %1$d</string>
@@ -1177,9 +1191,13 @@
     <string name="settings_parcel_admin_saved_confirmed">Propriétés enregistrées des colis (confirmées par simulateur).</string>
     <string name="settings_parcel_admin_saving_changes">Attendre la confirmation du simulateur…</string>
     <string name="settings_parcel_admin_selected_resident">Sélectionné : %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">Limite les sons des gestes et des objets aux bordures de la parcelle</string>
+    <string name="settings_parcel_admin_sound_local_title">Restreindre le son à cette parcelle</string>
     <string name="settings_parcel_admin_subtitle">Région : %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Admin. parcelle</string>
     <string name="settings_parcel_admin_unban">Débannir</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">Utilise un canal vocal privé pour la parcelle au lieu de la voix du domaine</string>
+    <string name="settings_parcel_admin_voice_restrict_title">Restreindre la voix à cette parcelle</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">En attendant les données de colis de la région…</string>
     <string name="settings_parcel_bounds_area">Surface sélectionnée : %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Surface sélectionnée : —</string>

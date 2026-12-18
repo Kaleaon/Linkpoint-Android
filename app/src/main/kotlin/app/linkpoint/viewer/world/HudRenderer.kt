@@ -60,7 +60,7 @@ class HudRenderer(
     meshes: MeshFetcher,
     sculpts: SculptFetcher,
     private val host: WorldRenderer,
-    mediaEnabledProvider: () -> Boolean = { host.sharedMediaEnabled },
+    private val mediaEnabledProvider: () -> Boolean = { host.sharedMediaEnabled },
 ) {
     private class HudSlot(
         val hudId: Long,

@@ -99,13 +99,15 @@ class SharedMediaSheetLogicTest {
         // Unfocused face with firstClickInteract = false -> null
         assertNull(SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(obj, 1, mediaImpl = null, settingAllows = true))
 
-        // Focused face interacts when firstClickInteract = false and settingAllows = true
-        val focusedImpl = ObjectMediaPlayback.focus(ObjectMediaPlayback.newImpl(UUID(2, 50), 1, UUID(9, 1), nonFirstClickEntry))
+        // Focused face interacts when settingAllows = true even if firstClickInteract = false
+        val focusedImpl = ObjectMediaPlayback.focus(
+            ObjectMediaPlayback.newImpl(UUID(2, 50), 1, UUID(9, 1), nonFirstClickEntry),
+        )
         val hitFocused = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(obj, 1, mediaImpl = focusedImpl, settingAllows = true)
         assertNotNull(hitFocused)
         assertEquals(1, hitFocused!!.faceIndex)
 
-        // Disabled media (settingAllows = false) blocks even a previously focused face
+        // Disabled media setting blocks opens even when a stale impl was previously focused
         assertNull(SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(obj, 1, mediaImpl = focusedImpl, settingAllows = false))
     }
 
@@ -136,6 +138,51 @@ class SharedMediaSheetLogicTest {
 
         // Non-media face never focuses
         assertNull(SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(obj, 2, mediaImpl = null, settingAllows = true))
+    }
+
+    @Test
+    fun evaluateMediaTapHandlesMediaDisabledAndTwoTapFocusTransitions() {
+        val firstClickEntry = MediaEntry(homeUrl = "https://example.com/kiosk", firstClickInteract = true)
+        val manualEntry = MediaEntry(homeUrl = "https://example.com/board", firstClickInteract = false)
+        val obj = SimObject(
+            localId = 51L,
+            fullId = UUID(2, 51),
+            mediaEntries = listOf(firstClickEntry, manualEntry, null),
+        )
+        val focusedManual = ObjectMediaPlayback.focus(
+            ObjectMediaPlayback.newImpl(UUID(2, 51), 1, UUID(9, 2), manualEntry),
+        )
+
+        // Media disabled: every face falls through, even firstClickInteract = true or stale focused
+        assertEquals(
+            SharedMediaLogic.SharedMediaTapDecision.Fallthrough,
+            SharedMediaLogic.evaluateMediaTap(obj, 0, mediaImpl = null, mediaEnabled = false),
+        )
+        assertEquals(
+            SharedMediaLogic.SharedMediaTapDecision.Fallthrough,
+            SharedMediaLogic.evaluateMediaTap(obj, 1, mediaImpl = focusedManual, mediaEnabled = false),
+        )
+
+        // Media enabled + firstClickInteract = true -> immediate OpenSheet
+        val openImmediate = SharedMediaLogic.evaluateMediaTap(obj, 0, mediaImpl = null, mediaEnabled = true)
+        assertTrue(openImmediate is SharedMediaLogic.SharedMediaTapDecision.OpenSheet)
+        assertEquals(0, (openImmediate as SharedMediaLogic.SharedMediaTapDecision.OpenSheet).face.faceIndex)
+
+        // Media enabled + unfocused firstClickInteract = false -> FocusFace
+        val focusFirst = SharedMediaLogic.evaluateMediaTap(obj, 1, mediaImpl = null, mediaEnabled = true)
+        assertTrue(focusFirst is SharedMediaLogic.SharedMediaTapDecision.FocusFace)
+        assertEquals(1, (focusFirst as SharedMediaLogic.SharedMediaTapDecision.FocusFace).faceIndex)
+
+        // Media enabled + focused firstClickInteract = false -> OpenSheet
+        val openSecond = SharedMediaLogic.evaluateMediaTap(obj, 1, mediaImpl = focusedManual, mediaEnabled = true)
+        assertTrue(openSecond is SharedMediaLogic.SharedMediaTapDecision.OpenSheet)
+        assertEquals(1, (openSecond as SharedMediaLogic.SharedMediaTapDecision.OpenSheet).face.faceIndex)
+
+        // Non-media face -> Fallthrough
+        assertEquals(
+            SharedMediaLogic.SharedMediaTapDecision.Fallthrough,
+            SharedMediaLogic.evaluateMediaTap(obj, 2, mediaImpl = null, mediaEnabled = true),
+        )
     }
 
     @Test

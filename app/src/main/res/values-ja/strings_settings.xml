@@ -401,6 +401,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$sゲームパッド</string>
     <string name="settings_controls_subtitle_haptics_active">触覚フィードバック有効 · %1$s SL操作</string>
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">3D 診断 HUD を有効化</string>
     <string name="settings_dev_activate_file_log_export">ダウンロードへのログファイル出力を有効化</string>
     <string name="settings_dev_activate_perf_overlay">パフォーマンスモニターオーバーレイを有効化</string>
@@ -1017,6 +1019,8 @@
     <string name="settings_panel_expand_cd">%1$sを展開</string>
     <string name="settings_panel_state_collapsed">折りたたみ済み</string>
     <string name="settings_panel_state_expanded">展開済み</string>
+    <string name="settings_parcel_admin_access_gates_apply">アクセス設定を適用</string>
+    <string name="settings_parcel_admin_access_gates_title">アカウント確認ゲート</string>
     <string name="settings_parcel_admin_access_pass_apply">アクセスとパスを適用</string>
     <string name="settings_parcel_admin_access_pass_confirmed">区画のアクセスとパス設定を適用しました（シミュレーターで確認済み）。</string>
     <string name="settings_parcel_admin_access_pass_title">グループアクセスとパス</string>
@@ -1029,6 +1033,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Second Life ModifyLandの地形ブラシは、アバターの現在のパーセル座標に集中しています。</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$sブラシをここに適用して下さい</string>
     <string name="settings_parcel_admin_apply_permissions">許可申請</string>
+    <string name="settings_parcel_admin_audio_privacy_title">オーディオとストリームのプライバシー</string>
     <string name="settings_parcel_admin_auto_return_apply">適用</string>
     <string name="settings_parcel_admin_auto_return_confirmed">区画の自動返却タイマーを更新しました（シミュレーター確認済み）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 または正の分数を入力してください。</string>
@@ -1062,6 +1067,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">選択した住人またはグループ（選択数: %1$d）がこの区画に所有するすべてのオブジェクトをインベントリへ返却します。この操作は取り消せません。</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">選択した所有者のオブジェクトを返却しますか？</string>
     <string name="settings_parcel_admin_conflict_notice">未保存の編集がある間にシミュレーターがこの区画を更新しました。</string>
+    <string name="settings_parcel_admin_deny_age_summary">年齢確認が完了していないアカウントの立ち入りをブロックします</string>
+    <string name="settings_parcel_admin_deny_age_title">年齢未確認の住人を拒否</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">このパーセルに入るには支払い情報の登録が必要です</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">支払い情報未登録の住人を拒否</string>
     <string name="settings_parcel_admin_description">説明:</string>
     <string name="settings_parcel_admin_details_section_title">区画の詳細</string>
     <string name="settings_parcel_admin_discard_and_load_new">破棄して新しい区画を読み込む</string>
@@ -1084,6 +1093,11 @@
     <string name="settings_parcel_admin_not_authorized">この小包を編集する許可はありません。</string>
     <string name="settings_parcel_admin_object_owners_title">オブジェクト所有者</string>
     <string name="settings_parcel_admin_objects_section_title">区画オブジェクトと自動返却</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">このリージョンでは音楽またはメディアストリームURLの非表示に対応していません。</string>
+    <string name="settings_parcel_admin_obscure_media_summary">訪問者からメディアアドレスを非表示にします</string>
+    <string name="settings_parcel_admin_obscure_media_title">メディアURLを非表示</string>
+    <string name="settings_parcel_admin_obscure_music_summary">訪問者からストリームアドレスを非表示にします</string>
+    <string name="settings_parcel_admin_obscure_music_title">音楽ストリームURLを非表示</string>
     <string name="settings_parcel_admin_open_shared_media">共有メディアを開く</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">グループ · プリム数: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">プリム数: %1$d</string>
@@ -1117,9 +1131,13 @@
     <string name="settings_parcel_admin_saved_confirmed">保存された小包の特性(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_saving_changes">シミュレータ確認待ち…</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
+    <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">区画管理</string>
     <string name="settings_parcel_admin_unban">追放解除</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">エステートボイスではなくパーセル専用のプライベートボイスチャンネルを使用します</string>
+    <string name="settings_parcel_admin_voice_restrict_title">ボイスをこのパーセルに制限</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">地域からの小包データを待って…</string>
     <string name="settings_parcel_bounds_area">選択範囲: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">選択範囲: —</string>

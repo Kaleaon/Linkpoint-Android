@@ -57,6 +57,7 @@ open class FakeWorldRenderEngine(
     override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
     override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
     override var hapticsEnabled: Boolean = true
+    override var sharedMediaEnabled: Boolean = true
     override var predictiveTexturePreloadingEnabled: Boolean = true
     override var backgroundWarmupEnabled: Boolean = true
     override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
@@ -72,7 +73,6 @@ open class FakeWorldRenderEngine(
     override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
     override var onHudMediaPick: ((PickHit) -> Unit)? = null
-    override var sharedMediaEnabled: Boolean = true
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
     override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null

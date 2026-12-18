@@ -218,6 +218,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var doubleTapLandEnabled: Boolean
         get() = false
         set(_) {}
+    var sharedMediaEnabled: Boolean
     var onWorldDoubleTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
@@ -227,7 +228,6 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onHudMediaPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
-    var sharedMediaEnabled: Boolean
     var onHudClickAction: ((PickHit, Int) -> Unit)?
         get() = null
         set(_) {}

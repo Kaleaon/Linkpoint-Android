@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">折りたたみ</string>
+    <string name="a11y_state_expanded">展開中</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_retry">再試行</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -82,6 +84,7 @@
     <string name="core_notice_cannot_create_in_cof">現在のアウトフィット内にアイテムを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_folder">ライブラリ内にフォルダを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_gesture">ライブラリ内にジェスチャーを作成できません。</string>
+    <string name="core_notice_cannot_create_in_library_landmark">ライブラリにランドマークを保存できません。</string>
     <string name="core_notice_cannot_create_in_library_notecard">ライブラリ内にノートカードを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_script">ライブラリ内にスクリプトを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_upload">ライブラリ内にアイテムをアップロードできません。</string>
@@ -290,6 +293,10 @@
     <string name="error_recovery_reconnecting_attempt">再接続(%2$dの%1$dを試みる)…</string>
     <string name="error_recovery_retrying">失敗したリクエストを再試行…</string>
     <string name="error_recovery_waiting_network">ネットワークが再接続するのを待ちます。</string>
+    <string name="form_discard_changes_body">未保存の変更があります。今閉じると変更は破棄されます。</string>
+    <string name="form_discard_changes_confirm">変更を破棄</string>
+    <string name="form_discard_changes_keep_editing">編集を続ける</string>
+    <string name="form_discard_changes_title">未保存の変更を破棄しますか？</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -659,12 +666,12 @@
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
+    <string name="inventory_clipboard_copied_many">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</string>
+    <string name="inventory_clipboard_count">%1$d件のアイテム</string>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
-    <string name="inventory_clipboard_copied_many">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</string>
-    <string name="inventory_clipboard_pasted_many">%1$d件のアイテムを%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link_many">%1$d件のアイテムへのリンクを%2$sに貼り付けました。</string>
-    <string name="inventory_clipboard_count">%1$d件のアイテム</string>
+    <string name="inventory_clipboard_pasted_many">%1$d件のアイテムを%2$sに貼り付けました。</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
@@ -843,7 +850,9 @@
     <string name="link_manager_error_unexpected_delete">リンクの削除中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unexpected_replace">リンクの置換中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unknown_folder">不明なフォルダ</string>
+    <string name="link_manager_hide_error_details">詳細を隠す</string>
     <string name="link_manager_jump">ジャンプ</string>
+    <string name="link_manager_picker_cap_notice">一致する %2$d 件中、最初の %1$d 件を表示しています。検索条件を絞り込んでください。</string>
     <string name="link_manager_picker_empty">一致するアイテムが見つかりませんでした。</string>
     <string name="link_manager_picker_replacement_title">置換アイテムを選択</string>
     <string name="link_manager_picker_search_hint">アイテムを検索…</string>
@@ -859,9 +868,13 @@
     </plurals>
     <string name="link_manager_replace_source">ソースを置換</string>
     <string name="link_manager_replacement_item">置換アイテム</string>
+    <string name="link_manager_retry_failed">失敗を再試行</string>
     <string name="link_manager_scan_remaining_folders">残りのフォルダーをスキャン</string>
     <string name="link_manager_scope_all_inventory">すべてのインベントリ</string>
     <string name="link_manager_scope_my_outfits">マイアウトフィット</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="other">詳細を表示 (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="other">壊れたリンクのソース · リンク %1$d 件が見つかりました</item>
     </plurals>
@@ -1013,6 +1026,17 @@
     <string name="outfits_action_unsupported_item">このアイテム種別は着用・装着・Rez できません。</string>
     <string name="outfits_action_wear_count">着用 (%1$d)</string>
     <string name="outfits_active_badge">使用中</string>
+    <string name="outfits_arc_above_limit">上限 %1$s を超過</string>
+    <string name="outfits_arc_ceiling_tris">上限 %1$s · %2$s 三角形</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">上限を %1$s 超過 · %2$s 三角形</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">ARC順に並べ替え</string>
+    <string name="outfits_arc_sort_cd">装着中のアタッチメントをアバター複雑度順に並べ替え</string>
+    <string name="outfits_arc_tris_only">%1$s 三角形</string>
+    <string name="outfits_arc_unavailable">リージョンのシーンが読み込まれるまでアバター複雑度は利用できません。</string>
+    <string name="outfits_arc_unlimited">無制限</string>
+    <string name="outfits_arc_within_limit">上限 %1$s 以内</string>
     <string name="outfits_collapse_contents_cd">アウトフィットの内容を非表示</string>
     <string name="outfits_detach_all">すべて取り外す</string>
     <string name="outfits_detach_all_confirm_body">装着中のボディアタッチメントをまとめて取り外します。HUD と RLVa でロックされたアタッチメントは残ります。</string>

@@ -16,6 +16,7 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.gles.handleGlesTerrainDetailTextureDestroy
 import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
 import app.linkpoint.viewer.world.gles.resolveGlesTerrainDetailTextureIds
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1423,7 +1424,7 @@ class TerrainDetailLifecycleTest {
             clockNanos = { nowNanos.get() },
             initialBackoffNanos = 1_000_000_000L,
             maxBackoffNanos = 4_000_000_000L,
-            fetchTexture = { _, _ ->
+            fetchTexture = { _, _, _ ->
                 val count = attempts.incrementAndGet()
                 if (shouldSucceed) {
                     validSliceData
@@ -1628,5 +1629,310 @@ class TerrainDetailLifecycleTest {
         assertSame(legacyDiffuse, uploadedDetails[0])
         assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[0], 1e-6f)
         assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[0], 1e-6f)
+    }
+
+    @Test
+    fun resolveTerrainPbrEnabledGatesOnConserveBudgetAndBatterySaver() {
+        val governor = AdaptiveFrameGovernor()
+        val fullBudget = governor.currentSnapshot
+        val balancedBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        val conserveBudget = governor.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.FULL, fullBudget.tier)
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, balancedBudget.tier)
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, conserveBudget.tier)
+
+        assertTrue(
+            "FULL budget with PBR enabled and Battery Saver off must allow terrain PBR",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = true,
+                allowSecondaryMaterialMaps = fullBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertTrue(
+            "BALANCED budget with PBR enabled and Battery Saver off must allow terrain PBR",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = true,
+                allowSecondaryMaterialMaps = balancedBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertFalse(
+            "CONSERVE budget must disable terrain PBR even when user PBR setting is true",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = true,
+                allowSecondaryMaterialMaps = conserveBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertFalse(
+            "Battery Saver must disable terrain PBR even under FULL budget",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = true,
+                allowSecondaryMaterialMaps = fullBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = true,
+            ),
+        )
+        assertFalse(
+            "User PBR disabled must keep terrain PBR off even under FULL budget",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = false,
+                allowSecondaryMaterialMaps = fullBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = false,
+            ),
+        )
+    }
+
+    @Test
+    fun disablingPbrOrClearingChannelDetachesAndRetiresSecondaryArraysWhileKeepingDetailBound() {
+        val dim = 4
+        val sliceBytes = dim * dim * 4
+        val pool = NativeBufferPool(
+            minSlabBytes = 256,
+            maxRetainedSlabBytes = 1024,
+            maxTotalRetainedBytes = 4L * 1024L,
+        )
+        val defaultNormal = FakeTex("default_normal")
+        val defaultMr = FakeTex("default_mr")
+        val defaultEmissive = FakeTex("default_emissive")
+        var boundDetail: FakeTex? = null
+        var boundNormal: FakeTex = defaultNormal
+        var boundMr: FakeTex = defaultMr
+        var boundEmissive: FakeTex = defaultEmissive
+        val events = mutableListOf<String>()
+        var nextId = 1
+
+        val uploader = TerrainPbrArrayUploader<FakeTex>(
+            dim = dim,
+            supportsRgba8Mipmaps = false,
+            supportsSrgb8A8Mipmaps = false,
+            stagingPool = pool,
+            createTexture = { _, _ -> FakeTex("linear_${nextId++}") },
+            createSrgbTexture = { _, _ -> FakeTex("srgb_${nextId++}") },
+            bindTexture = { param, tex ->
+                when (param) {
+                    "uDetailArray" -> boundDetail = tex
+                    "uNormalArray" -> boundNormal = tex
+                    "uMrArray" -> boundMr = tex
+                    "uEmissiveArray" -> boundEmissive = tex
+                }
+            },
+            uploadSlice = { _, _, _, _, exec, cb -> exec.execute(cb) },
+            generateMipmaps = {},
+            destroyTexture = {},
+        )
+
+        val matId = UUID.fromString("99999999-0000-0000-0000-000000000001")
+        val matNoNormalId = UUID.fromString("99999999-0000-0000-0000-000000000002")
+        val baseTexId = UUID.fromString("99999999-0000-0000-0000-000000000010")
+        val normTexId = UUID.fromString("99999999-0000-0000-0000-000000000011")
+        val mrTexId = UUID.fromString("99999999-0000-0000-0000-000000000012")
+        val emissiveTexId = UUID.fromString("99999999-0000-0000-0000-000000000013")
+
+        val materials = mapOf(
+            matId to GltfMaterial(
+                emissive = floatArrayOf(1f, 1f, 1f),
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseTexId,
+                    TextureSlot.NORMAL to normTexId,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTexId,
+                    TextureSlot.EMISSIVE to emissiveTexId,
+                ),
+            ),
+            matNoNormalId to GltfMaterial(
+                emissive = floatArrayOf(1f, 1f, 1f),
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseTexId,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTexId,
+                    TextureSlot.EMISSIVE to emissiveTexId,
+                ),
+            ),
+        )
+        val slice = ByteArray(sliceBytes) { 0x55 }
+        val state = TerrainPbrLayerState()
+
+        fun tick(materialId: UUID?, pbrEnabled: Boolean) {
+            val info = TerrainInfo(
+                detailTextureIds = listOf(uuidA, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID),
+                startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+                heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+                materialIds = listOf(materialId, null, null, null),
+            )
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                pbrEnabled = pbrEnabled,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                resolveDetailSlice = { slice },
+                resolveNormalSlice = { slice },
+                resolveMrSlice = { slice },
+                resolveEmissiveSlice = { slice },
+                uploadDetailSlice = { slot, rgba -> uploader.uploadDetailSlice(slot, rgba) },
+                uploadNormalSlice = { slot, rgba -> uploader.uploadNormalSlice(slot, rgba) },
+                uploadMrSlice = { slot, rgba -> uploader.uploadMrSlice(slot, rgba) },
+                uploadEmissiveSlice = { slot, rgba -> uploader.uploadEmissiveSlice(slot, rgba) },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateEmissiveUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateEmissiveFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+                updateEmissiveTransform = { _, _ -> },
+                updateEmissiveOffsets = {},
+            )
+            releaseUnusedSecondaryTerrainPbrArrays(
+                state = state,
+                uploader = uploader,
+                pbrEnabled = pbrEnabled,
+                rebindNormalDefault = {
+                    boundNormal = defaultNormal
+                    events += "rebind_normal"
+                },
+                rebindMrDefault = {
+                    boundMr = defaultMr
+                    events += "rebind_mr"
+                },
+                rebindEmissiveDefault = {
+                    boundEmissive = defaultEmissive
+                    events += "rebind_emissive"
+                },
+                resetNormalUse = { events += "reset_normal_use" },
+                resetMrUse = { events += "reset_mr_use" },
+                resetOcclusionUse = { events += "reset_occlusion_use" },
+                resetEmissiveUse = { events += "reset_emissive_use" },
+                retireTexture = { tex -> events += "retire_${tex.label}" },
+            )
+        }
+
+        // 1. Full PBR active allocates all four arrays.
+        tick(matId, pbrEnabled = true)
+        val initialDetail = uploader.detailArrayTex!!
+        val initialNormal = uploader.normalArrayTex!!
+        val initialMr = uploader.mrArrayTex!!
+        val initialEmissive = uploader.emissiveArrayTex!!
+        assertSame(initialDetail, boundDetail)
+        assertTrue(events.isEmpty())
+
+        // 2. Clearing only the normal channel across all 4 slots releases normalArrayTex while keeping detail/MR/emissive.
+        tick(matNoNormalId, pbrEnabled = true)
+        assertSame("detailArrayTex must remain bound", initialDetail, uploader.detailArrayTex)
+        assertNull("Cleared normal channel must detach normalArrayTex", uploader.normalArrayTex)
+        assertSame(defaultNormal, boundNormal)
+        assertSame("Active MR array must stay resident", initialMr, uploader.mrArrayTex)
+        assertSame("Active emissive array must stay resident", initialEmissive, uploader.emissiveArrayTex)
+        assertEquals(
+            listOf("rebind_normal", "reset_normal_use", "retire_${initialNormal.label}"),
+            events,
+        )
+
+        // 3. Disabling PBR (e.g. CONSERVE / Battery Saver) detaches & retires remaining secondary arrays in unbind-before-retire order while keeping detailArrayTex bound.
+        events.clear()
+        tick(matId, pbrEnabled = false)
+        assertSame("detailArrayTex must stay bound when PBR disables", initialDetail, uploader.detailArrayTex)
+        assertSame(initialDetail, boundDetail)
+        assertNull(uploader.normalArrayTex)
+        assertNull(uploader.mrArrayTex)
+        assertNull(uploader.emissiveArrayTex)
+        assertSame(defaultMr, boundMr)
+        assertSame(defaultEmissive, boundEmissive)
+        assertEquals(
+            listOf(
+                "rebind_mr",
+                "rebind_emissive",
+                "reset_mr_use",
+                "reset_occlusion_use",
+                "reset_emissive_use",
+                "retire_${initialMr.label}",
+                "retire_${initialEmissive.label}",
+            ),
+            events,
+        )
+        assertTrue(state.normalApplied.none { it })
+        assertTrue(state.mrApplied.none { it })
+        assertTrue(state.emissiveApplied.none { it })
+
+        // 4. Re-enabling PBR lazily recreates fresh secondary arrays and uploads without stale applied flags.
+        events.clear()
+        tick(matId, pbrEnabled = true)
+        assertSame(initialDetail, uploader.detailArrayTex)
+        assertNotNull(uploader.normalArrayTex)
+        assertNotNull(uploader.mrArrayTex)
+        assertNotNull(uploader.emissiveArrayTex)
+        assertTrue(uploader.normalArrayTex !== initialNormal)
+        assertTrue(uploader.mrArrayTex !== initialMr)
+        assertTrue(uploader.emissiveArrayTex !== initialEmissive)
+        assertTrue(state.normalApplied[0])
+        assertTrue(state.mrApplied[0])
+        assertTrue(state.emissiveApplied[0])
+        assertTrue(events.isEmpty())
+
+        uploader.destroy()
+    }
+
+    @Test
+    fun sliceCacheForwardsActiveDimensionToFetchTextureAcrossTierUpdates() {
+        val observedDims = mutableListOf<Int>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val dummyHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val fetcher = TextureFetcher(dummyHttp, scope, { null })
+        val cache = TerrainPbrSliceCache(
+            dim = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+            maxEntries = resolveTerrainPbrSliceCacheMaxEntries(DeviceTier.CONSTRAINED),
+            dispatcher = Dispatchers.Unconfined,
+            fetchTexture = { _, _, targetMaxDim ->
+                observedDims += targetMaxDim
+                solidTextureData(10, 20, 30, 255, dim = 2)
+            },
+        )
+        try {
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertEquals(listOf(256), observedDims)
+
+            val changed = cache.updateConfig(TERRAIN_PBR_ARRAY_DIMENSION, TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES)
+            assertTrue(changed)
+            assertNull(cache.requestOrGet(uuidB, fetcher))
+            assertEquals(listOf(256, 512), observedDims)
+        } finally {
+            cache.clear()
+            scope.cancel()
+        }
     }
 }

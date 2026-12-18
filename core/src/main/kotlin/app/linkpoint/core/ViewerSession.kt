@@ -3644,41 +3644,33 @@ class ViewerSession(
     fun stopObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop)
     fun seekObjectMedia(objectId: UUID, faceIndex: Int, time: Float) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
     }
 
     /**
-     * Focus one object media face (Second Life single-focus two-tap model).
-     *
-     * Clears `focused` on any previously focused impl in [mediaImpls]. If a valid [MediaEntry]
-     * exists on the object without a [MediaImplState] yet, creates and focuses the impl before
-     * returning `true`. Returns `false` when neither an impl nor a [MediaEntry] exists for
-     * `(objectId, faceIndex)`.
+     * Focus a single object media face (`(objectId, faceIndex)`), clearing focus on any other
+     * previously focused impl in [mediaImpls]. If a [MediaEntry] exists on the object without a
+     * [MediaImplState] yet, creates and focuses the impl.
      */
-    fun focusObjectMedia(objectId: UUID, faceIndex: Int): Boolean {
+    fun focusObjectMedia(objectId: UUID, faceIndex: Int) {
         val targetKey = objectId to faceIndex
-        val existing = mediaImpls[targetKey]
-        val obj = if (existing == null) scene.findByFullId(objectId) else null
-        val entry = obj?.mediaEntries?.getOrNull(faceIndex)
-        if (existing == null && entry == null) return false
-
         for (key in mediaImpls.keys) {
             if (key != targetKey) {
-                mediaImpls.computeIfPresent(key) { _, impl ->
+                val _ = mediaImpls.computeIfPresent(key) { _, impl ->
                     if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
                 }
             }
         }
-
-        val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
-        var focused = false
         val _ = mediaImpls.compute(targetKey) { _, previous ->
             if (previous != null) {
-                focused = true
                 ObjectMediaPlayback.focus(previous)
-            } else if (entry != null) {
-                val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: UUID.randomUUID()
-                focused = true
+            } else {
+                val obj = scene.findByFullId(objectId) ?: return@compute null
+                val entry = obj.mediaEntries.getOrNull(faceIndex) ?: return@compute null
+                val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex)
+                    ?.takeIf { it != FaceAppearance.NULL_ID }
+                    ?: UUID.randomUUID()
+                val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
                 ObjectMediaPlayback.focus(
                     ObjectMediaPlayback.newImpl(
                         objectId = objectId,
@@ -3688,17 +3680,14 @@ class ViewerSession(
                         maxTextureDimension = maxMediaDim,
                     ),
                 )
-            } else {
-                null
             }
         }
-        return focused
     }
 
-    /** Clear `focused` on all active object media impls. */
+    /** Clear first-click focus on all active object media impls. */
     fun clearObjectMediaFocus() {
         for (key in mediaImpls.keys) {
-            mediaImpls.computeIfPresent(key) { _, impl ->
+            val _ = mediaImpls.computeIfPresent(key) { _, impl ->
                 if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
             }
         }
@@ -3706,7 +3695,7 @@ class ViewerSession(
 
     private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
     }
 
     /**
@@ -8844,12 +8833,12 @@ class ViewerSession(
             requireNotLibraryFolder(
                 targetFolderId,
                 "Cannot save landmarks inside the Library.",
-                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.LANDMARK),
             )
             requireNotTrashFolder(
                 targetFolderId,
                 "Cannot save landmarks inside Trash.",
-                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.LANDMARK),
             )
             requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
             targetFolderId

@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -147,10 +150,26 @@ class RoutingParityAndSplitCockpitComposeTest {
         val _ = composeRule.onNodeWithTag("parcel_tab_media").assertExists()
 
         // Open themed Tools menu and verify all three cockpit-only tools have >= 48dp touch targets.
-        val _ = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger").performClick()
+        val toolsTrigger = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger")
+        assertEquals(
+            app.getString(R.string.a11y_state_collapsed),
+            toolsTrigger.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = toolsTrigger.performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("split_cockpit_tools_menu").assertIsDisplayed()
+        assertEquals(
+            app.getString(R.string.a11y_state_expanded),
+            toolsTrigger.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val toolsMenu = composeRule.onNodeWithTag("split_cockpit_tools_menu")
+        val _ = toolsMenu.assertIsDisplayed()
+        val menuSemantics = toolsMenu.fetchSemanticsNode().config
+        assertEquals(
+            app.getString(R.string.shell_root_split_cockpit_tools_cd),
+            menuSemantics.getOrNull(SemanticsProperties.PaneTitle),
+        )
+        assertEquals(true, menuSemantics.getOrNull(SemanticsProperties.IsTraversalGroup))
         val _ = composeRule
             .onNodeWithTag("split_pane_tab_search")
             .assertIsDisplayed()
@@ -172,6 +191,10 @@ class RoutingParityAndSplitCockpitComposeTest {
 
         assertEquals(SplitCockpitPane.VOICE, selectedPane)
         composeRule.onNodeWithTag("split_cockpit_tools_menu").assertDoesNotExist()
+        assertEquals(
+            app.getString(R.string.a11y_state_collapsed),
+            toolsTrigger.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
     }
 
     @Test

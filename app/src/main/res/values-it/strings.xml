@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Compresso</string>
+    <string name="a11y_state_expanded">Espanso</string>
     <string name="action_cancel">Annulla</string>
     <string name="action_retry">Riprova</string>
     <string name="appearance_grid_hover_max">+2,00 m</string>
@@ -84,6 +86,7 @@
     <string name="core_notice_cannot_create_in_cof">Impossibile creare elementi in Outfit attuale.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossibile creare cartelle nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossibile creare gesti nella Libreria.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Impossibile salvare i segnaposto nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossibile creare note nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossibile creare script nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossibile caricare elementi nella Libreria.</string>
@@ -300,6 +303,10 @@
     <string name="error_recovery_reconnecting_attempt">Riconnessione (tentativo %1$d di %2$d)…</string>
     <string name="error_recovery_retrying">Nuovo tentativo delle richieste non riuscite…</string>
     <string name="error_recovery_waiting_network">In attesa della rete per riconnettersi…</string>
+    <string name="form_discard_changes_body">Hai modifiche non salvate. Chiudendo ora verranno eliminate.</string>
+    <string name="form_discard_changes_confirm">Elimina modifiche</string>
+    <string name="form_discard_changes_keep_editing">Continua a modificare</string>
+    <string name="form_discard_changes_title">Eliminare le modifiche non salvate?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -695,12 +702,12 @@
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementi copiati: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_count">%1$d elementi</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d elementi copiati: apri una cartella e scegli Incolla.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d elementi incollati in %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Collegamenti a %1$d elementi incollati in %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d elementi</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementi incollati in %2$s.</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
@@ -891,7 +898,9 @@
     <string name="link_manager_error_unexpected_delete">Errore imprevisto durante l\'eliminazione dei collegamenti.</string>
     <string name="link_manager_error_unexpected_replace">Errore imprevisto durante la sostituzione dei collegamenti.</string>
     <string name="link_manager_error_unknown_folder">cartella sconosciuta</string>
+    <string name="link_manager_hide_error_details">Nascondi dettagli</string>
     <string name="link_manager_jump">Vai</string>
+    <string name="link_manager_picker_cap_notice">Visualizzazione dei primi %1$d di %2$d elementi corrispondenti. Affina la ricerca per restringere i risultati.</string>
     <string name="link_manager_picker_empty">Nessun elemento corrispondente trovato.</string>
     <string name="link_manager_picker_replacement_title">Seleziona elemento sostitutivo</string>
     <string name="link_manager_picker_search_hint">Cerca elementi…</string>
@@ -911,9 +920,14 @@
     </plurals>
     <string name="link_manager_replace_source">Sostituisci sorgente</string>
     <string name="link_manager_replacement_item">Elemento sostitutivo</string>
+    <string name="link_manager_retry_failed">Riprova falliti</string>
     <string name="link_manager_scan_remaining_folders">Analizza cartelle rimanenti</string>
     <string name="link_manager_scope_all_inventory">Tutto l’inventario</string>
     <string name="link_manager_scope_my_outfits">I miei outfit</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Mostra dettagli (%1$d)</item>
+        <item quantity="other">Mostra dettagli (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Sorgente di collegamento interrotto · %1$d collegamento trovato</item>
         <item quantity="many">Sorgente di collegamento interrotto · %1$d collegamenti trovati</item>
@@ -1079,6 +1093,17 @@
     <string name="outfits_action_unsupported_item">Questo tipo di elemento non può essere indossato, allegato o rezzato.</string>
     <string name="outfits_action_wear_count">Indossa (%1$d)</string>
     <string name="outfits_active_badge">Attivo</string>
+    <string name="outfits_arc_above_limit">Oltre il limite di %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Limite %1$s · %2$s triangoli</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s oltre il limite · %2$s triangoli</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Ordina per ARC</string>
+    <string name="outfits_arc_sort_cd">Ordina gli oggetti indossati per complessità avatar</string>
+    <string name="outfits_arc_tris_only">%1$s triangoli</string>
+    <string name="outfits_arc_unavailable">La complessità avatar non è disponibile finché la scena della regione non viene caricata.</string>
+    <string name="outfits_arc_unlimited">Illimitato</string>
+    <string name="outfits_arc_within_limit">Entro il limite di %1$s</string>
     <string name="outfits_collapse_contents_cd">Nascondi contenuti abbigliamento</string>
     <string name="outfits_detach_all">Stacca tutto</string>
     <string name="outfits_detach_all_confirm_body">Stacca tutti gli accessori indossati sul corpo in un solo passaggio. HUD e accessori bloccati da RLVa restano indossati.</string>

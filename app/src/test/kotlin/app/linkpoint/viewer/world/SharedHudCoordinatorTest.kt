@@ -4,6 +4,7 @@ import android.graphics.Rect
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraPose
@@ -18,6 +19,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshLod
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimParams
@@ -1736,6 +1738,9 @@ class SharedHudCoordinatorTest {
         var pickedFace = 0
         var stereoPreview = false
         var diagnosticMode = false
+        var mediaEnabled = true
+        val focusedImpls = HashMap<Pair<UUID, Int>, ObjectMediaPlayback.MediaImplState>()
+        var clearFocusCalls = 0
         val controls = SharedHudControlCoordinator(
             multiHudState = multiHudState,
             wornHudTracker = SharedWornHudTracker(scene) { null },
@@ -1767,27 +1772,73 @@ class SharedHudCoordinatorTest {
                 touches += RecordedTouch("end", id, face, pos, uv, st, n, b)
             },
             sceneObjectProvider = scene::get,
+            mediaImplProvider = { id, face -> focusedImpls[id to face] },
+            mediaEnabledProvider = { mediaEnabled },
+            focusObjectMedia = { id, face ->
+                focusedImpls.replaceAll { _, state -> ObjectMediaPlayback.unfocus(state) }
+                val entry = scene.findByFullId(id)?.mediaEntries?.getOrNull(face)
+                if (entry != null) {
+                    focusedImpls[id to face] = ObjectMediaPlayback.focus(
+                        focusedImpls[id to face] ?: ObjectMediaPlayback.newImpl(id, face, UUID.randomUUID(), entry),
+                    )
+                }
+            },
+            clearObjectMediaFocus = {
+                clearFocusCalls++
+                focusedImpls.replaceAll { _, state -> ObjectMediaPlayback.unfocus(state) }
+            },
             onHudMediaPickProvider = { { pick -> mediaPicks += pick } },
         )
         controls.setHudVisible(520L, true)
 
-        // Face 0 has firstClickInteract = false -> normal LSL grab
+        // Face 0 has firstClickInteract = false: first tap focuses it and consumes tap (no LSL grab)
+        pickedFace = 0
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertTrue(mediaPicks.isEmpty())
+        assertTrue(touches.isEmpty())
+        assertNull(controls.activeHudGrab)
+        assertTrue(focusedImpls[prim.fullId!! to 0]?.focused == true)
+
+        // Second tap on focused face 0 opens SharedMediaSheet
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertEquals(1, mediaPicks.size)
+        assertEquals(0, mediaPicks[0].faceIndex)
+        assertTrue(touches.isEmpty())
+        mediaPicks.clear()
+
+        // Disabling media stops both previously focused face 0 and firstClickInteract=true face 1 from opening media
+        mediaEnabled = false
         pickedFace = 0
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
         assertTrue(mediaPicks.isEmpty())
         assertEquals(1, touches.size)
-        assertEquals("begin", touches[0].phase)
         assertEquals(0, touches[0].faceIndex)
-        assertNotNull(controls.activeHudGrab)
+        assertFalse(focusedImpls[prim.fullId!! to 0]?.focused == true)
         controls.cancelActiveHudGrab()
         touches.clear()
 
-        // Face 2 has no MediaEntry -> normal LSL grab
+        pickedFace = 1
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertTrue(mediaPicks.isEmpty())
+        assertEquals(1, touches.size)
+        assertEquals(1, touches[0].faceIndex)
+        controls.cancelActiveHudGrab()
+        touches.clear()
+
+        // Re-enable media: focus face 0, then tap non-media face 2 -> clears focus and performs normal LSL grab
+        mediaEnabled = true
+        pickedFace = 0
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertTrue(focusedImpls[prim.fullId!! to 0]?.focused == true)
+        val clearsBeforeNonMedia = clearFocusCalls
+
         pickedFace = 2
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
         assertTrue(mediaPicks.isEmpty())
         assertEquals(1, touches.size)
         assertEquals(2, touches[0].faceIndex)
+        assertFalse(focusedImpls[prim.fullId!! to 0]?.focused == true)
+        assertTrue(clearFocusCalls > clearsBeforeNonMedia)
         controls.cancelActiveHudGrab()
         touches.clear()
 
@@ -1853,6 +1904,8 @@ class SharedHudCoordinatorTest {
         scene.putForTest(manualHud)
 
         var meshAvailable = true
+        var mediaEnabled = true
+        val focusedImpls = HashMap<Pair<UUID, Int>, ObjectMediaPlayback.MediaImplState>()
         val face1 = quadMeshFace(faceIndex = 1)
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
@@ -1870,6 +1923,20 @@ class SharedHudCoordinatorTest {
             hasSculptFailure = { false },
             lodFactorProvider = { 2.0f },
             geometrySignature = { it.params.hashCode() },
+            mediaImplProvider = { id, face -> focusedImpls[id to face] },
+            mediaEnabledProvider = { mediaEnabled },
+            focusObjectMedia = { id, face ->
+                focusedImpls.replaceAll { _, state -> ObjectMediaPlayback.unfocus(state) }
+                val entry = scene.findByFullId(id)?.mediaEntries?.getOrNull(face)
+                if (entry != null) {
+                    focusedImpls[id to face] = ObjectMediaPlayback.focus(
+                        focusedImpls[id to face] ?: ObjectMediaPlayback.newImpl(id, face, UUID.randomUUID(), entry),
+                    )
+                }
+            },
+            clearObjectMediaFocus = {
+                focusedImpls.replaceAll { _, state -> ObjectMediaPlayback.unfocus(state) }
+            },
             onHudMediaPickProvider = { { pick -> mediaPicks += pick } },
         )
 
@@ -1880,14 +1947,39 @@ class SharedHudCoordinatorTest {
         assertEquals(1, mediaPicks[0].faceIndex)
         assertTrue(touches.isEmpty())
 
-        // 2. onTap on manual-only media HUD falls back to touchObject
+        // 2. onTap on manual-only media HUD focuses on first tap and opens media on second tap
         assertTrue(coordinator.onTap(listOf(531L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
         assertEquals(1, mediaPicks.size)
+        assertTrue(touches.isEmpty())
+        assertTrue(focusedImpls[manualHud.fullId!! to 1]?.focused == true)
+
+        assertTrue(coordinator.onTap(listOf(531L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(2, mediaPicks.size)
+        assertEquals(531L, mediaPicks[1].obj.localId)
+        assertEquals(1, mediaPicks[1].faceIndex)
+        assertTrue(touches.isEmpty())
+
+        // 3. When mediaEnabled = false, both first-click and focused HUD faces fall back to touchObject
+        mediaEnabled = false
+        mediaPicks.clear()
+        assertTrue(coordinator.onTap(listOf(530L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertTrue(mediaPicks.isEmpty())
+        assertEquals(1, touches.size)
+        assertEquals(530L, touches[0].localId)
+        assertFalse(focusedImpls[manualHud.fullId!! to 1]?.focused == true)
+
+        touches.clear()
+        focusedImpls[manualHud.fullId!! to 1] = ObjectMediaPlayback.focus(
+            ObjectMediaPlayback.newImpl(manualHud.fullId!!, 1, UUID.randomUUID(), manualEntry),
+        )
+        assertTrue(coordinator.onTap(listOf(531L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertTrue(mediaPicks.isEmpty())
         assertEquals(1, touches.size)
         assertEquals(531L, touches[0].localId)
-        assertEquals(1, touches[0].faceIndex)
+        assertFalse(focusedImpls[manualHud.fullId!! to 1]?.focused == true)
 
-        // 3. TalkBack activateVirtualPrim on first-click media HUD opens media without touchObject
+        // 4. TalkBack activateVirtualPrim on first-click media HUD opens media when enabled, touches when disabled
+        mediaEnabled = true
         mediaPicks.clear()
         touches.clear()
         assertTrue(coordinator.activateVirtualPrim(listOf(530L), { HudLayoutTransform() }, 530L, 500f, 500f, 1000, 1000))
@@ -1896,7 +1988,7 @@ class SharedHudCoordinatorTest {
         assertEquals(1, mediaPicks[0].faceIndex)
         assertTrue(touches.isEmpty())
 
-        // 4. TalkBack activateVirtualPrim while mesh geometry is still streaming still opens media on face 1
+        // 5. TalkBack activateVirtualPrim while mesh geometry is still streaming still opens media on face 1
         mediaPicks.clear()
         meshAvailable = false
         assertTrue(coordinator.activateVirtualPrim(listOf(530L), { HudLayoutTransform() }, 530L, 500f, 500f, 1000, 1000))
@@ -1905,12 +1997,28 @@ class SharedHudCoordinatorTest {
         assertEquals(1, mediaPicks[0].faceIndex)
         assertTrue(touches.isEmpty())
 
-        // 5. TalkBack activateVirtualPrim on manual-only media HUD falls back to touchObject
+        // 6. TalkBack activateVirtualPrim while streaming with media disabled falls back to touchObject
+        mediaEnabled = false
+        mediaPicks.clear()
+        assertTrue(coordinator.activateVirtualPrim(listOf(530L), { HudLayoutTransform() }, 530L, 500f, 500f, 1000, 1000))
+        assertTrue(mediaPicks.isEmpty())
+        assertEquals(1, touches.size)
+        assertEquals(530L, touches[0].localId)
+
+        // 7. TalkBack activateVirtualPrim on manual-only media HUD while streaming focuses first, opens second
+        mediaEnabled = true
+        touches.clear()
         mediaPicks.clear()
         assertTrue(coordinator.activateVirtualPrim(listOf(531L), { HudLayoutTransform() }, 531L, 500f, 500f, 1000, 1000))
         assertTrue(mediaPicks.isEmpty())
-        assertEquals(1, touches.size)
-        assertEquals(531L, touches[0].localId)
+        assertTrue(touches.isEmpty())
+        assertTrue(focusedImpls[manualHud.fullId!! to 1]?.focused == true)
+
+        assertTrue(coordinator.activateVirtualPrim(listOf(531L), { HudLayoutTransform() }, 531L, 500f, 500f, 1000, 1000))
+        assertEquals(1, mediaPicks.size)
+        assertEquals(531L, mediaPicks[0].obj.localId)
+        assertEquals(1, mediaPicks[0].faceIndex)
+        assertTrue(touches.isEmpty())
     }
 
     @Test
@@ -2026,7 +2134,7 @@ class SharedHudCoordinatorTest {
             touches.clear()
 
             // 5. Re-focus face 0, then disable media: neither firstClickInteract=true nor focused face opens media
-            assertTrue(session.focusObjectMedia(primId, 0))
+            session.focusObjectMedia(primId, 0)
             assertTrue(session.mediaImplFor(primId, 0)?.focused == true)
             mediaEnabled = false
 
@@ -2040,7 +2148,8 @@ class SharedHudCoordinatorTest {
             touches.clear()
 
             // Even if a stale impl is focused while mediaEnabled = false, it must not open media
-            assertTrue(session.focusObjectMedia(primId, 0))
+            session.focusObjectMedia(primId, 0)
+            assertTrue(session.mediaImplFor(primId, 0)?.focused == true)
             pickedFace = 0
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
             assertTrue(mediaPicks.isEmpty())
@@ -2162,7 +2271,8 @@ class SharedHudCoordinatorTest {
             assertEquals(541L, touches[0].localId)
             touches.clear()
 
-            assertTrue(session.focusObjectMedia(manualId, 1))
+            session.focusObjectMedia(manualId, 1)
+            assertTrue(session.mediaImplFor(manualId, 1)?.focused == true)
             assertTrue(coordinator.onTap(listOf(542L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
             assertTrue(mediaPicks.isEmpty())
             assertEquals(1, touches.size)
@@ -2171,7 +2281,8 @@ class SharedHudCoordinatorTest {
             touches.clear()
 
             meshAvailable = false
-            assertTrue(session.focusObjectMedia(manualId, 1))
+            session.focusObjectMedia(manualId, 1)
+            assertTrue(session.mediaImplFor(manualId, 1)?.focused == true)
             assertTrue(coordinator.activateVirtualPrim(listOf(542L), { HudLayoutTransform() }, 542L, 500f, 500f, 1000, 1000))
             assertTrue(mediaPicks.isEmpty())
             assertEquals(1, touches.size)
@@ -2204,7 +2315,7 @@ class SharedHudCoordinatorTest {
                     mediaEntries = listOf(MediaEntry(homeUrl = "https://example.com/world", firstClickInteract = false)),
                 ),
             )
-            assertTrue(session.focusObjectMedia(objId, 0))
+            session.focusObjectMedia(objId, 0)
             assertTrue(session.mediaImplFor(objId, 0)?.focused == true)
 
             val multiHudState = MultiHudState()
@@ -3239,6 +3350,164 @@ class SharedHudCoordinatorTest {
         assertEquals(2, coordinator.projectedHoverLabels(visibleIds, { HudLayoutTransform() }, 1000, 1000).size)
         assertTrue(coordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 840L, betaNode.centerXPx, betaNode.centerYPx, 1000, 1000))
         assertEquals(listOf(840L), clickActions)
+    }
+
+    @Test
+    fun `ViewerSession-wired HUD coordinators enforce sharedMediaEnabled and single-focus transitions across renderers`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(http = http, scope = scope)
+            val hudAId = UUID.randomUUID()
+            val hudBId = UUID.randomUUID()
+            val manualEntryA = MediaEntry(homeUrl = "https://example.com/a", firstClickInteract = false)
+            val manualEntryB = MediaEntry(homeUrl = "https://example.com/b", firstClickInteract = false)
+            val hudA = SimObject(
+                localId = 980L,
+                fullId = hudAId,
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                scale = Vec3(0.1f, 0.5f, 0.5f),
+                mediaEntries = listOf(manualEntryA),
+            )
+            val hudB = SimObject(
+                localId = 981L,
+                fullId = hudBId,
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                scale = Vec3(0.1f, 0.5f, 0.5f),
+                mediaEntries = listOf(manualEntryB),
+            )
+            session.scene.putForTest(hudA)
+            session.scene.putForTest(hudB)
+
+            val fakeEngine = FakeWorldRenderEngine()
+            val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+            var activeLocalId = 980L
+            val mediaPicks = mutableListOf<PickHit>()
+
+            val controls = SharedHudControlCoordinator(
+                session = session,
+                multiHudState = MultiHudState(),
+                isDestroyed = { false },
+                isStereoPreviewEnabled = { false },
+                isDiagnosticPickMode = { false },
+                isHapticsEnabled = { false },
+                surfaceProvider = { null },
+                pickAt = { _, _, _, _ ->
+                    HudPickHit(
+                        hudRootId = activeLocalId,
+                        point = hudCenterPoint,
+                        pick = HudPick(activeLocalId, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 0.1f),
+                        position = Vec3.ZERO,
+                    )
+                },
+                pickHud = { _, _, _, _, _ -> null },
+                onTap = { _, _, _, _ -> false },
+                activateVirtualPrim = { _, _, _, _, _ -> false },
+                onHudMediaPickProvider = { { pick -> mediaPicks += pick } },
+                mediaEnabledProvider = { fakeEngine.sharedMediaEnabled },
+            )
+            controls.setHudVisible(980L, true)
+            controls.setHudVisible(981L, true)
+
+            // Tap HUD A -> focuses HUD A in ViewerSession
+            assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            assertTrue(session.mediaImplFor(hudAId, 0)?.focused == true)
+
+            // Tap HUD B -> clears focus on HUD A and focuses HUD B
+            activeLocalId = 981L
+            assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            assertFalse(session.mediaImplFor(hudAId, 0)?.focused == true)
+            assertTrue(session.mediaImplFor(hudBId, 0)?.focused == true)
+
+            // Second tap on HUD B -> opens SharedMediaSheet
+            assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertEquals(1, mediaPicks.size)
+            assertEquals(981L, mediaPicks[0].obj.localId)
+
+            // Turning sharedMediaEnabled off blocks opens even while HUD B is focused and clears focus
+            fakeEngine.sharedMediaEnabled = false
+            mediaPicks.clear()
+            assertFalse(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            assertFalse(session.mediaImplFor(hudBId, 0)?.focused == true)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `SharedViewportPickCoordinator clears active object media focus when tapping empty world space`() {
+        val scene = SceneStore()
+        var emptyTapCleared = 0
+        val hudControls = SharedHudControlCoordinator(
+            multiHudState = MultiHudState(),
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _ -> null },
+            onTap = { _, _, _, _ -> false },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ -> false },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+        val pickingSupport = SharedWorldPickingSupport(
+            scene = scene,
+            sharedPool = SharedRenderResourcePool(),
+            lodFactorProvider = { 2f },
+            peekMesh = { _, _ -> null },
+            requestMesh = {},
+            requestSculpt = { false },
+            peekSculpt = { null },
+        )
+        val viewportPicker = SharedViewportPickCoordinator(
+            scene = scene,
+            cameraRig = CameraRig(),
+            hudControls = hudControls,
+            pickingSupport = pickingSupport,
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isStereoHeadTrackingPaused = { false },
+            lastStereoEyesProvider = { null },
+            lastCameraPoseProvider = { CameraPose(eye = Vec3(0f, -5f, 2f), center = Vec3(0f, 0f, 2f), up = Vec3(0f, 0f, 1f)) },
+            targetProvider = { Vec3(0f, 0f, 2f) },
+            fovDegreesProvider = { 60f },
+            isDiagnosticPickMode = { false },
+            setDiagnosticPickMode = {},
+            ownLocalIdProvider = { null },
+            selfAvatarIdProvider = { null },
+            assetBlacklistProvider = { AssetBlacklistSnapshot() },
+            buildDiagnosticRayTargets = { _, _ -> emptyList() },
+            onWorldPickProvider = { null },
+            onDiagnosticPickProvider = { null },
+            pickExecutor = { runnable -> runnable.run() },
+            onEmptyWorldTap = { emptyTapCleared++ },
+        )
+
+        assertTrue(
+            viewportPicker.dispatchViewportTap(
+                hostView = null,
+                tapX = 500f,
+                tapY = 500f,
+                viewWidth = 1000,
+                viewHeight = 1000,
+                postToMainThread = { it() },
+            ),
+        )
+        assertEquals(1, emptyTapCleared)
     }
 
     @Test

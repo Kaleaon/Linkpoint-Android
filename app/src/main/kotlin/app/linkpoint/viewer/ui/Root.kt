@@ -105,6 +105,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -608,9 +609,10 @@ private fun Main(
         }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val maskedBalanceLabel = stringResource(R.string.privacy_shield_masked_balance)
     val balanceText =
-        remember(balance, privacyShield.isActive, maskedBalanceLabel) {
+        remember(balance, privacyShield.isActive, maskedBalanceLabel, activeLocaleTags) {
             privacyShield.formatBalance(balance, maskedBalanceLabel)
         }
 
