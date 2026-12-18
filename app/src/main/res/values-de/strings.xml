@@ -440,11 +440,17 @@
     <string name="inbound_share_text_banner">Geteilter Text · Bereit als Notizkarte (.txt)</string>
     <string name="inventory_action_change_thumbnail">Vorschaubild ändern</string>
     <string name="inventory_action_change_thumbnail_subtitle">Synchronisiertes AISv3-Vorschaubild festlegen oder löschen</string>
+    <string name="inventory_action_cleanup_broken_links">Defekte Links bereinigen…</string>
+    <string name="inventory_action_cleanup_broken_links_subtitle">Verwaiste Outfit- oder Inventarlinks prüfen und entfernen</string>
     <string name="inventory_action_copy_to_my_inventory">In mein Inventar kopieren…</string>
+    <string name="inventory_action_find_all_links">Alle Links finden</string>
+    <string name="inventory_action_find_all_links_subtitle">Jedes Outfit und jeden Ordner auflisten, der auf dieses Element verlinkt</string>
     <string name="inventory_action_find_original">Original suchen</string>
     <string name="inventory_action_find_original_subtitle">Zum ursprünglichen Objekt oder Ordner im Inventar springen</string>
     <string name="inventory_action_properties">Eigenschaften</string>
     <string name="inventory_action_properties_subtitle">Berechtigungen, Schöpfer und Verkaufseinstellungen</string>
+    <string name="inventory_action_replace_links">Links ersetzen…</string>
+    <string name="inventory_action_replace_links_subtitle">Links in gespeicherten Outfits austauschen oder löschen</string>
     <string name="inventory_action_share">Anteil …</string>
     <string name="inventory_action_share_disabled_link">Inventarlinks können nicht geteilt werden</string>
     <string name="inventory_action_share_disabled_no_transfer">Nicht übertragbar — kann nicht geteilt werden</string>
@@ -641,6 +647,83 @@
     <string name="inventory_tab_recent">Jüngste</string>
     <string name="inventory_tab_worn">verschlissen</string>
     <string name="inventory_takeoff_failed">%1$s konnte nicht abgelegt werden. Bitte erneut versuchen.</string>
+    <string name="link_manager_action_clean_up">Bereinigen</string>
+    <string name="link_manager_affected_folders">Betroffene Outfits und Ordner (%1$d)</string>
+    <string name="link_manager_broken_reason_cycle">Zyklischer Link</string>
+    <string name="link_manager_broken_reason_missing">Originalelement gelöscht oder nicht vorhanden</string>
+    <string name="link_manager_broken_reason_null">Leere Ziel-UUID</string>
+    <string name="link_manager_cancel">Abbrechen</string>
+    <string name="link_manager_change">Ändern</string>
+    <string name="link_manager_choose_replacement">Ersatzelement auswählen</string>
+    <string name="link_manager_choose_replacement_subtitle">Ein Element aus dem Inventar auswählen, um vorhandene Links zu ersetzen</string>
+    <string name="link_manager_choose_source">Quellelement auswählen</string>
+    <string name="link_manager_close_cd">Link-Manager schließen</string>
+    <string name="link_manager_cof_skipped_note">Der Ordner „Aktuelles Outfit“ wird automatisch übersprungen.</string>
+    <plurals name="link_manager_cof_skipped_note_with_count">
+        <item quantity="one">Der Ordner „Aktuelles Outfit“ wird automatisch übersprungen (geschützt: %1$d).</item>
+        <item quantity="other">Der Ordner „Aktuelles Outfit“ wird automatisch übersprungen (geschützt: %1$d).</item>
+    </plurals>
+    <string name="link_manager_confirm_delete_action">Links löschen</string>
+    <plurals name="link_manager_confirm_delete_body">
+        <item quantity="one">%1$d ausgewählten Link endgültig löschen? Originalelemente sind nicht betroffen und der Ordner „Aktuelles Outfit“ wird übersprungen.</item>
+        <item quantity="other">%1$d ausgewählte Links endgültig löschen? Originalelemente sind nicht betroffen und der Ordner „Aktuelles Outfit“ wird übersprungen.</item>
+    </plurals>
+    <string name="link_manager_confirm_delete_title">Ausgewählte Links löschen?</string>
+    <plurals name="link_manager_delete_cta">
+        <item quantity="one">%1$d Link löschen</item>
+        <item quantity="other">%1$d Links löschen</item>
+    </plurals>
+    <string name="link_manager_delete_links_only">Nur Links löschen</string>
+    <string name="link_manager_delete_links_only_subtitle">Alle Links zum Quellelement entfernen, ohne Ersatz zu erstellen</string>
+    <string name="link_manager_delete_selected_cta">Ausgewählte löschen (%1$d)</string>
+    <string name="link_manager_empty_broken">Keine bestätigten defekten Links gefunden.</string>
+    <string name="link_manager_empty_broken_partial">Noch keine defekten Links bestätigt. Übrige Ordner scannen, um unaufgelöste Links zu prüfen.</string>
+    <string name="link_manager_empty_find">Kein geladener Link zeigt auf dieses Element.</string>
+    <string name="link_manager_empty_find_no_source">Ein Quellelement auswählen, um alle darauf zeigenden Links aufzulisten.</string>
+    <string name="link_manager_empty_replace">Keine ersetzbaren Links außerhalb des Ordners „Aktuelles Outfit“.</string>
+    <string name="link_manager_jump">Springen</string>
+    <string name="link_manager_picker_empty">Keine übereinstimmenden Elemente gefunden.</string>
+    <string name="link_manager_picker_replacement_title">Ersatzelement auswählen</string>
+    <string name="link_manager_picker_search_hint">Elemente suchen…</string>
+    <string name="link_manager_picker_source_title">Quellelement auswählen</string>
+    <string name="link_manager_preserves_layer_order">%1$s · Behält die Reihenfolge der tragbaren Ebenen bei</string>
+    <plurals name="link_manager_progress_running">
+        <item quantity="one">Ordner %1$d/%2$d wird aktualisiert (%3$d erfolgreich, %4$d übersprungen, %5$d fehlgeschlagen)…</item>
+        <item quantity="other">Ordner %1$d/%2$d werden aktualisiert (%3$d erfolgreich, %4$d übersprungen, %5$d fehlgeschlagen)…</item>
+    </plurals>
+    <string name="link_manager_protected_cof">Aktuelles Outfit (übersprungen)</string>
+    <string name="link_manager_protected_library">Bibliothek (schreibgeschützt)</string>
+    <plurals name="link_manager_replace_cta">
+        <item quantity="one">%1$d Link ersetzen</item>
+        <item quantity="other">%1$d Links ersetzen</item>
+    </plurals>
+    <string name="link_manager_replace_source">Quelle ersetzen</string>
+    <string name="link_manager_replacement_item">Ersatzelement</string>
+    <string name="link_manager_scan_remaining_folders">Übrige Ordner scannen</string>
+    <string name="link_manager_scope_all_inventory">Gesamtes Inventar</string>
+    <string name="link_manager_scope_my_outfits">Meine Outfits</string>
+    <plurals name="link_manager_source_broken_summary">
+        <item quantity="one">Quelle defekter Links · %1$d Link gefunden</item>
+        <item quantity="other">Quelle defekter Links · %1$d Links gefunden</item>
+    </plurals>
+    <string name="link_manager_source_item">Quellelement</string>
+    <plurals name="link_manager_source_summary">
+        <item quantity="one">%1$s · %2$d Link gefunden</item>
+        <item quantity="other">%1$s · %2$d Links gefunden</item>
+    </plurals>
+    <string name="link_manager_status_cancelled">Abgebrochen: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</string>
+    <string name="link_manager_status_done">Fertig: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</string>
+    <string name="link_manager_tab_broken">Defekte Links</string>
+    <string name="link_manager_tab_broken_count">Defekte Links (%1$d)</string>
+    <string name="link_manager_tab_find">Links finden</string>
+    <string name="link_manager_tab_find_count">Links finden (%1$d)</string>
+    <string name="link_manager_tab_replace">Ersetzen</string>
+    <string name="link_manager_title">Link-Manager</string>
+    <string name="link_manager_unloaded_crawling">Übrige Ordner werden gescannt (%1$d/%2$d)…</string>
+    <plurals name="link_manager_unloaded_warning">
+        <item quantity="one">Einige Ordner sind noch nicht geladen (übrig: %1$d). Die Ergebnisse können unvollständig sein.</item>
+        <item quantity="other">Einige Ordner sind noch nicht geladen (übrig: %1$d). Die Ergebnisse können unvollständig sein.</item>
+    </plurals>
     <string name="loading_folder_contents">Inhalt des Ladeordners</string>
     <string name="loading_pay_price">Preise der Verkäufer laden…</string>
     <string name="loading_profile">Beladungsprofil …</string>

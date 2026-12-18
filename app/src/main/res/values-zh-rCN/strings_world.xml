@@ -936,7 +936,9 @@
     <string name="world_gesture_editor_step_chat">聊天</string>
     <string name="world_gesture_editor_step_delete_cd">删除第 %1$d 步</string>
     <string name="world_gesture_editor_step_edit_cd">编辑第 %1$d 步</string>
-    <string name="world_gesture_editor_step_move_down_cd">将第 %1$d 步下移</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="other">将第 %1$d 步下移</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">将第 %1$d 步上移</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">已移除步骤 %1$d（%2$s）。</string>
@@ -954,9 +956,15 @@
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">添加等待步骤</string>
     <string name="world_gesture_editor_wait_dialog_edit">编辑等待步骤</string>
-    <string name="world_gesture_editor_wait_error_empty">请输入 0 到 %1$d 秒之间的时长。</string>
-    <string name="world_gesture_editor_wait_error_invalid">请输入 0 到 %1$d 秒之间的有效数字。</string>
-    <string name="world_gesture_editor_wait_error_range">时长必须介于 0 到 %1$d 秒之间。</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="other">请输入 0 到 %1$d 秒之间的时长。</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="other">请输入 0 到 %1$d 秒之间的有效数字。</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="other">时长必须介于 0 到 %1$d 秒之间。</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">秒数 (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s秒</string>
     <string name="world_gesture_editor_wait_time_summary">暂停 0 至 30 秒</string>
@@ -975,7 +983,9 @@
     <plurals name="world_gestures_steps_count">
         <item quantity="other">%1$d 个步骤</item>
     </plurals>
-    <string name="world_gestures_subtitle">%1$d 个已启用 · 聊天触发词会在本地聊天中自动触发</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="other">%1$d 个已启用 · 聊天触发词会在本地聊天中自动触发</item>
+    </plurals>
     <string name="world_gestures_title">手势</string>
     <string name="world_gestures_trigger_prefix">触发词：%1$s</string>
     <string name="world_gyro_recenter_chip">陀螺仪居中</string>
@@ -1387,14 +1397,18 @@
     <string name="world_poser_capture_pick_photo">选择照片</string>
     <string name="world_poser_capture_pose_action">捕获姿势</string>
     <string name="world_poser_capture_processing">正在检测 3D 姿势关键点…</string>
-    <string name="world_poser_capture_success">已从姿势捕获应用 %1$d 个关节（点击撤销以还原）。</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="other">已从姿势捕获应用 %1$d 个关节（点击撤销以还原）。</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">永久去除已保存的自定义外置预设\"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">删除 Pose 预设 ?</string>
     <string name="world_poser_delete_preset_cd">删除预设 %1$s</string>
     <string name="world_poser_enable_local_title">启用本地摆姿器</string>
     <string name="world_poser_export_anim_action">导出 .anim</string>
     <string name="world_poser_export_failed">无法导出 .anim 文件：%1$s</string>
-    <string name="world_poser_export_success">已导出通过校验的 .anim v1.0（%1$d 个关节）。</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="other">已导出通过校验的 .anim v1.0（%1$d 个关节）。</item>
+    </plurals>
     <string name="world_poser_invalid_pose">无效姿势</string>
     <string name="world_poser_joint_pitch">%1$s 俯仰</string>
     <string name="world_poser_joint_roll">%1$s 滚转</string>
@@ -1512,7 +1526,9 @@
     <string name="world_script_debug_mirror_local_chat">同步到本地聊天</string>
     <string name="world_script_debug_out_of_scene_hint">对象已不在当前活动场景中</string>
     <string name="world_script_debug_title">脚本调试</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d 字节</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="other">%1$d / %2$d 字节</item>
+    </plurals>
     <string name="world_shared_media_action_details">细节</string>
     <string name="world_shared_media_action_focus">焦点</string>
     <string name="world_shared_media_action_open_external">打开外部</string>
@@ -1595,7 +1611,9 @@
     <string name="world_sound_explorer_stop">停止</string>
     <string name="world_sound_explorer_stop_all">停止所有声音</string>
     <string name="world_sound_explorer_stop_locally">停止本地播放</string>
-    <string name="world_sound_explorer_summary">%1$d 个播放中 · %2$d 条记录</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="other">%1$d 个播放中 · %2$d 条记录</item>
+    </plurals>
     <string name="world_sound_explorer_title">声音浏览器</string>
     <string name="world_sound_head_tracked_spatial_audio">头部追踪空间音频</string>
     <string name="world_sound_local_3d_panel_subtitle_active">%1$d 个活跃声道 · 短音与 30 秒循环</string>

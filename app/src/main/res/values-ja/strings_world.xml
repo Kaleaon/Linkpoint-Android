@@ -936,7 +936,9 @@
     <string name="world_gesture_editor_step_chat">チャット</string>
     <string name="world_gesture_editor_step_delete_cd">ステップ %1$d を削除</string>
     <string name="world_gesture_editor_step_edit_cd">ステップ %1$d を編集</string>
-    <string name="world_gesture_editor_step_move_down_cd">ステップ %1$d を下へ移動</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="other">ステップ %1$d を下へ移動</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">ステップ %1$d を上へ移動</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">ステップ %1$d（%2$s）を削除しました。</string>
@@ -954,9 +956,15 @@
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">待機ステップを追加</string>
     <string name="world_gesture_editor_wait_dialog_edit">待機ステップを編集</string>
-    <string name="world_gesture_editor_wait_error_empty">0〜%1$d秒の待機時間を入力してください。</string>
-    <string name="world_gesture_editor_wait_error_invalid">0〜%1$d秒の有効な数値を入力してください。</string>
-    <string name="world_gesture_editor_wait_error_range">待機時間は0〜%1$d秒の範囲で指定してください。</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="other">0〜%1$d秒の待機時間を入力してください。</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="other">0〜%1$d秒の有効な数値を入力してください。</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="other">待機時間は0〜%1$d秒の範囲で指定してください。</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">秒数 (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s秒</string>
     <string name="world_gesture_editor_wait_time_summary">0〜30秒の間で一時停止</string>
@@ -975,7 +983,9 @@
     <plurals name="world_gestures_steps_count">
         <item quantity="other">%1$d ステップ</item>
     </plurals>
-    <string name="world_gestures_subtitle">%1$d 件有効 · チャットトリガーはローカルチャットで自動再生されます</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="other">%1$d 件有効 · チャットトリガーはローカルチャットで自動再生されます</item>
+    </plurals>
     <string name="world_gestures_title">ジェスチャー</string>
     <string name="world_gestures_trigger_prefix">トリガー: %1$s</string>
     <string name="world_gyro_recenter_chip">ジャイロ再中央揃え</string>
@@ -1387,14 +1397,18 @@
     <string name="world_poser_capture_pick_photo">写真を選択</string>
     <string name="world_poser_capture_pose_action">ポーズを取得</string>
     <string name="world_poser_capture_processing">3Dポーズのランドマークを検出中…</string>
-    <string name="world_poser_capture_success">ポーズ取得から %1$d 個の関節を適用しました（元に戻すには取り消しをタップ）。</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="other">ポーズ取得から %1$d 個の関節を適用しました（元に戻すには取り消しをタップ）。</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">永久に保存されたカスタムポーズプリセット「%1$s」を削除します。</string>
     <string name="world_poser_confirm_delete_preset_title">ポーズプリセットを削除する?</string>
     <string name="world_poser_delete_preset_cd">プリセット %1$s を削除</string>
     <string name="world_poser_enable_local_title">ローカルポーザーを有効化</string>
     <string name="world_poser_export_anim_action">.anim を書き出し</string>
     <string name="world_poser_export_failed">.anim ファイルを書き出せませんでした: %1$s</string>
-    <string name="world_poser_export_success">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
+    </plurals>
     <string name="world_poser_invalid_pose">無効なポーズです</string>
     <string name="world_poser_joint_pitch">%1$s ピッチ</string>
     <string name="world_poser_joint_roll">%1$s ロール</string>
@@ -1512,7 +1526,9 @@
     <string name="world_script_debug_mirror_local_chat">ローカルチャットにも表示</string>
     <string name="world_script_debug_out_of_scene_hint">オブジェクトはアクティブなシーンにありません</string>
     <string name="world_script_debug_title">スクリプトデバッグ</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d バイト</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="other">%1$d / %2$d バイト</item>
+    </plurals>
     <string name="world_shared_media_action_details">インフォメーション</string>
     <string name="world_shared_media_action_focus">フォーカス</string>
     <string name="world_shared_media_action_open_external">外部を開く</string>
@@ -1595,7 +1611,9 @@
     <string name="world_sound_explorer_stop">停止</string>
     <string name="world_sound_explorer_stop_all">すべてのサウンドを停止</string>
     <string name="world_sound_explorer_stop_locally">ローカル停止</string>
-    <string name="world_sound_explorer_summary">再生中 %1$d 件 · 記録 %2$d 件</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="other">再生中 %1$d 件 · 記録 %2$d 件</item>
+    </plurals>
     <string name="world_sound_explorer_title">サウンドエクスプローラー</string>
     <string name="world_sound_head_tracked_spatial_audio">ヘッドトラッキング空間オーディオ</string>
     <string name="world_sound_local_3d_panel_subtitle_active">有効チャンネル %1$d · 短音と30秒ループ</string>

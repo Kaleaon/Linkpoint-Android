@@ -1131,7 +1131,14 @@
     <string name="world_gesture_editor_step_chat">دردشة</string>
     <string name="world_gesture_editor_step_delete_cd">حذف الخطوة %1$d</string>
     <string name="world_gesture_editor_step_edit_cd">تعديل الخطوة %1$d</string>
-    <string name="world_gesture_editor_step_move_down_cd">نقل الخطوة %1$d للأسفل</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="zero">نقل الخطوة %1$d للأسفل</item>
+        <item quantity="one">نقل الخطوة %1$d للأسفل</item>
+        <item quantity="two">نقل الخطوة %1$d للأسفل</item>
+        <item quantity="few">نقل الخطوة %1$d للأسفل</item>
+        <item quantity="many">نقل الخطوة %1$d للأسفل</item>
+        <item quantity="other">نقل الخطوة %1$d للأسفل</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">نقل الخطوة %1$d للأعلى</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">تمت إزالة الخطوة %1$d (%2$s).</string>
@@ -1149,9 +1156,30 @@
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">إضافة خطوة انتظار</string>
     <string name="world_gesture_editor_wait_dialog_edit">تعديل خطوة الانتظار</string>
-    <string name="world_gesture_editor_wait_error_empty">أدخل مدة بين 0 و%1$d ثانية.</string>
-    <string name="world_gesture_editor_wait_error_invalid">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</string>
-    <string name="world_gesture_editor_wait_error_range">يجب أن تكون المدة بين 0 و%1$d ثانية.</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="zero">أدخل مدة بين 0 و%1$d ثانية.</item>
+        <item quantity="one">أدخل مدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل مدة بين 0 و%1$d ثانية.</item>
+        <item quantity="few">أدخل مدة بين 0 و%1$d ثوانٍ.</item>
+        <item quantity="many">أدخل مدة بين 0 و%1$d ثانية.</item>
+        <item quantity="other">أدخل مدة بين 0 و%1$d ثانية.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="zero">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+        <item quantity="one">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+        <item quantity="few">أدخل رقمًا صالحًا بين 0 و%1$d ثوانٍ.</item>
+        <item quantity="many">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+        <item quantity="other">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="zero">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+        <item quantity="one">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+        <item quantity="few">يجب أن تكون المدة بين 0 و%1$d ثوانٍ.</item>
+        <item quantity="many">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+        <item quantity="other">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">الثواني (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s ث</string>
     <string name="world_gesture_editor_wait_time_summary">إيقاف مؤقت بين 0 و30 ثانية</string>
@@ -1175,7 +1203,14 @@
         <item quantity="two">خطوتان (%1$d)</item>
         <item quantity="zero">%1$d خطوة</item>
     </plurals>
-    <string name="world_gestures_subtitle">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="zero">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="one">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="two">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="few">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="many">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="other">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+    </plurals>
     <string name="world_gestures_title">الإيماءات</string>
     <string name="world_gestures_trigger_prefix">المشغّل: %1$s</string>
     <string name="world_gyro_recenter_chip">إعادة توسيط الجيروسكوب</string>
@@ -1602,14 +1637,28 @@
     <string name="world_poser_capture_pick_photo">اختيار صورة</string>
     <string name="world_poser_capture_pose_action">التقاط وضعية</string>
     <string name="world_poser_capture_processing">جارٍ اكتشاف نقاط الوضعية ثلاثية الأبعاد…</string>
-    <string name="world_poser_capture_success">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="zero">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="one">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="two">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="few">تم تطبيق %1$d مفاصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="many">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="other">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">يزيل نهائياً إعداد الوضعية المخصص المحفوظ \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">تُحذف \"بوز بريست\"؟</string>
     <string name="world_poser_delete_preset_cd">حذف الإعداد المسبق %1$s</string>
     <string name="world_poser_enable_local_title">تفعيل مُنسّق الوضعيات المحلي</string>
     <string name="world_poser_export_anim_action">تصدير .anim</string>
     <string name="world_poser_export_failed">تعذر تصدير ملف .anim: %1$s</string>
-    <string name="world_poser_export_success">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="zero">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+        <item quantity="one">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+        <item quantity="two">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+        <item quantity="few">تم تصدير ملف .anim v1.0 صالح (%1$d مفاصل).</item>
+        <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+        <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+    </plurals>
     <string name="world_poser_invalid_pose">وضعية غير صالحة</string>
     <string name="world_poser_joint_pitch">%1$s إمالة</string>
     <string name="world_poser_joint_roll">%1$s التفاف</string>
@@ -1727,7 +1776,14 @@
     <string name="world_script_debug_mirror_local_chat">عكس في الدردشة المحلية</string>
     <string name="world_script_debug_out_of_scene_hint">لم يعد الكائن في المشهد النشط</string>
     <string name="world_script_debug_title">تصحيح النص البرمجي</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d بايت</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="zero">%1$d / %2$d بايت</item>
+        <item quantity="one">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="few">%1$d / %2$d بايتات</item>
+        <item quantity="many">%1$d / %2$d بايت</item>
+        <item quantity="other">%1$d / %2$d بايت</item>
+    </plurals>
     <string name="world_shared_media_action_details">التفاصيل</string>
     <string name="world_shared_media_action_focus">التركيز</string>
     <string name="world_shared_media_action_open_external">مفتوح خارجي</string>
@@ -1810,7 +1866,14 @@
     <string name="world_sound_explorer_stop">إيقاف</string>
     <string name="world_sound_explorer_stop_all">إيقاف جميع الأصوات</string>
     <string name="world_sound_explorer_stop_locally">إيقاف محلياً</string>
-    <string name="world_sound_explorer_summary">%1$d نشط · %2$d مسجّل</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="zero">%1$d نشط · %2$d مسجّل</item>
+        <item quantity="one">%1$d نشط · %2$d مسجّل</item>
+        <item quantity="two">%1$d نشط · %2$d مسجّل</item>
+        <item quantity="few">%1$d نشط · %2$d مسجّل</item>
+        <item quantity="many">%1$d نشط · %2$d مسجّل</item>
+        <item quantity="other">%1$d نشط · %2$d مسجّل</item>
+    </plurals>
     <string name="world_sound_explorer_title">مستكشف الأصوات</string>
     <string name="world_sound_head_tracked_spatial_audio">صوت مكاني مع تتبع حركة الرأس</string>
     <string name="world_sound_local_3d_panel_subtitle_active">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</string>

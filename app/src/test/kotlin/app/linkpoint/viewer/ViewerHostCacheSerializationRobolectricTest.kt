@@ -964,6 +964,7 @@ class ViewerHostCacheSerializationRobolectricTest {
 
             @Suppress("UNCHECKED_CAST")
             val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+            sessionStateFlow.value = ConnectionState.DISCONNECTED
             sessionStateFlow.value = ConnectionState.CONNECTING
             runBlocking {
                 withTimeout(10_000L) {

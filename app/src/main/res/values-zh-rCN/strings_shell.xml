@@ -121,9 +121,13 @@
     <string name="experiences_empty_blocked">暂无已屏蔽的体验。</string>
     <string name="experiences_empty_filtered">没有符合搜索条件的体验。</string>
     <string name="experiences_filter_allowed">已允许 (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">显示已允许的体验，共 %1$d 项</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="other">显示已允许的体验，共 %1$d 项</item>
+    </plurals>
     <string name="experiences_filter_blocked">已屏蔽 (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">显示已屏蔽的体验，共 %1$d 项</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="other">显示已屏蔽的体验，共 %1$d 项</item>
+    </plurals>
     <string name="experiences_forget">遗忘</string>
     <string name="experiences_forget_cd">遗忘体验 %1$s</string>
     <string name="experiences_loading">正在加载体验…</string>
@@ -342,7 +346,9 @@
     <string name="qr_nfc_error_failed">无法写入 NFC 标签：%1$s</string>
     <string name="qr_nfc_error_invalid_payload">无法将此配对数据写入 NFC 标签。</string>
     <string name="qr_nfc_error_not_writable">此 NFC 标签为只读或不支持 NDEF。</string>
-    <string name="qr_nfc_error_too_small">NFC 标签容量不足（需要 %1$d 字节，可用 %2$d 字节）。</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="other">NFC 标签容量不足（需要 %1$d 字节，可用 %2$d 字节）。</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">请将可写入的 NFC 标签靠近设备背面。</string>
     <string name="qr_nfc_waiting_title">准备写入 NFC 标签</string>
     <string name="qr_nfc_write_success">已写入 NFC 标签。</string>
@@ -767,7 +773,9 @@
     <string name="shell_mcp_kill_switch_halted_desc">所有 MCP 工具调用与化身自动控制均已停止。就绪后可重新启用。</string>
     <string name="shell_mcp_kill_switch_ready_desc">立即中止活跃的 MCP 调用、清空待处理提示、停止移动并重置写入类工具。</string>
     <string name="shell_mcp_live_audit_trail">实时审计日志 (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">按工具权限（%1$d 个工具）</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="other">按工具权限（%1$d 个工具）</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">请将反向代理或隧道指向 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">中继端点地址</string>
     <string name="shell_mcp_relay_status_format">中继状态：%1$s</string>

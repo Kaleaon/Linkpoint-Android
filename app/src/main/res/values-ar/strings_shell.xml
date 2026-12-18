@@ -141,9 +141,23 @@
     <string name="experiences_empty_blocked">لا توجد تجارب محظورة.</string>
     <string name="experiences_empty_filtered">لا توجد تجارب تطابق بحثك.</string>
     <string name="experiences_filter_allowed">مسموح بها (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">عرض التجارب المسموح بها، الإجمالي %1$d</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="zero">عرض التجارب المسموح بها، الإجمالي %1$d</item>
+        <item quantity="one">عرض التجارب المسموح بها، الإجمالي %1$d</item>
+        <item quantity="two">عرض التجارب المسموح بها، الإجمالي %1$d</item>
+        <item quantity="few">عرض التجارب المسموح بها، الإجمالي %1$d</item>
+        <item quantity="many">عرض التجارب المسموح بها، الإجمالي %1$d</item>
+        <item quantity="other">عرض التجارب المسموح بها، الإجمالي %1$d</item>
+    </plurals>
     <string name="experiences_filter_blocked">محظورة (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">عرض التجارب المحظورة، الإجمالي %1$d</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="zero">عرض التجارب المحظورة، الإجمالي %1$d</item>
+        <item quantity="one">عرض التجارب المحظورة، الإجمالي %1$d</item>
+        <item quantity="two">عرض التجارب المحظورة، الإجمالي %1$d</item>
+        <item quantity="few">عرض التجارب المحظورة، الإجمالي %1$d</item>
+        <item quantity="many">عرض التجارب المحظورة، الإجمالي %1$d</item>
+        <item quantity="other">عرض التجارب المحظورة، الإجمالي %1$d</item>
+    </plurals>
     <string name="experiences_forget">نسيان</string>
     <string name="experiences_forget_cd">نسيان التجربة %1$s</string>
     <string name="experiences_loading">جارٍ تحميل التجارب…</string>
@@ -382,7 +396,14 @@
     <string name="qr_nfc_error_failed">تعذرت الكتابة إلى علامة NFC: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">لا يمكن كتابة بيانات الاقتران هذه إلى علامة NFC.</string>
     <string name="qr_nfc_error_not_writable">علامة NFC هذه للقراءة فقط أو غير متوافقة مع NDEF.</string>
-    <string name="qr_nfc_error_too_small">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="zero">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+        <item quantity="one">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+        <item quantity="two">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+        <item quantity="few">علامة NFC صغيرة جدًا (المطلوب %1$d بايتات، المتاح %2$d بايتات).</item>
+        <item quantity="many">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+        <item quantity="other">علامة NFC صغيرة جدًا (المطلوب %1$d بايت، المتاح %2$d بايت).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">قرّب علامة NFC قابلة للكتابة من الجزء الخلفي لجهازك.</string>
     <string name="qr_nfc_waiting_title">جاهز للكتابة إلى علامة NFC</string>
     <string name="qr_nfc_write_success">تمت الكتابة إلى علامة NFC.</string>
@@ -827,7 +848,14 @@
     <string name="shell_mcp_kill_switch_halted_desc">تم إيقاف جميع استدعاءات MCP والطيار الآلي للأفاتار. أعد التفعيل عند الجاهزية.</string>
     <string name="shell_mcp_kill_switch_ready_desc">يوقف استدعاءات MCP النشطة فوراً، ويمسح الطلبات المعلقة، ويوقف الحركة ويعيد ضبط الأدوات.</string>
     <string name="shell_mcp_live_audit_trail">سجل التدقيق المباشر (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">أذونات كل أداة (%1$d أداة)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="zero">أذونات كل أداة (%1$d أداة)</item>
+        <item quantity="one">أذونات كل أداة (%1$d أداة)</item>
+        <item quantity="two">أذونات كل أداة (%1$d أداة)</item>
+        <item quantity="few">أذونات كل أداة (%1$d أدوات)</item>
+        <item quantity="many">أذونات كل أداة (%1$d أداة)</item>
+        <item quantity="other">أذونات كل أداة (%1$d أداة)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">وجّه الوكيل العكسي أو النفق إلى 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">رابط نقطة نهاية الترحيل</string>
     <string name="shell_mcp_relay_status_format">حالة الترحيل: %1$s</string>

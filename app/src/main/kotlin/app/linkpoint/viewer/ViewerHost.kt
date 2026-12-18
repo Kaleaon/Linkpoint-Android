@@ -3852,6 +3852,7 @@ class ViewerHost(
         scope.launch {
             var seenNonDisconnectedState = false
             session.state.collect { st ->
+                try {
                 if (st != ConnectionState.DISCONNECTED) {
                     seenNonDisconnectedState = true
                 }
@@ -4047,6 +4048,14 @@ class ViewerHost(
                         syncActiveGridSelection()
                     }
                     wasConnected = false
+                }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    bugReporter.recordBreadcrumb(
+                        "session",
+                        "Connection state handler failed for ${st.name}: ${t.javaClass.simpleName}",
+                    )
                 }
             }
         }

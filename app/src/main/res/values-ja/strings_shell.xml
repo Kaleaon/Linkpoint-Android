@@ -121,9 +121,13 @@
     <string name="experiences_empty_blocked">ブロック済みのエクスペリエンスはありません。</string>
     <string name="experiences_empty_filtered">検索条件に一致するエクスペリエンスはありません。</string>
     <string name="experiences_filter_allowed">許可済み (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">許可済みのエクスペリエンスを表示、合計 %1$d 件</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="other">許可済みのエクスペリエンスを表示、合計 %1$d 件</item>
+    </plurals>
     <string name="experiences_filter_blocked">ブロック済み (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">ブロック済みのエクスペリエンスを表示、合計 %1$d 件</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="other">ブロック済みのエクスペリエンスを表示、合計 %1$d 件</item>
+    </plurals>
     <string name="experiences_forget">忘れる</string>
     <string name="experiences_forget_cd">エクスペリエンス %1$s を忘れる</string>
     <string name="experiences_loading">エクスペリエンスを読み込み中…</string>
@@ -342,7 +346,9 @@
     <string name="qr_nfc_error_failed">NFC タグに書き込めませんでした: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">このペアリングデータは NFC タグに書き込めません。</string>
     <string name="qr_nfc_error_not_writable">この NFC タグは読み取り専用か、NDEF 非対応です。</string>
-    <string name="qr_nfc_error_too_small">NFC タグの容量が不足しています（必要: %1$d バイト、利用可能: %2$d バイト）。</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="other">NFC タグの容量が不足しています（必要: %1$d バイト、利用可能: %2$d バイト）。</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">書き込み可能な NFC タグを端末の背面に近づけてください。</string>
     <string name="qr_nfc_waiting_title">NFC タグの書き込み待機中</string>
     <string name="qr_nfc_write_success">NFC タグに書き込みました。</string>
@@ -767,7 +773,9 @@
     <string name="shell_mcp_kill_switch_halted_desc">すべてのMCPツール呼び出しとアバター自動操縦を停止しました。準備ができたら再有効化してください。</string>
     <string name="shell_mcp_kill_switch_ready_desc">実行中のMCP呼び出しを即座に停止し、待機中プロンプトを消去して移動と変更系ツールをリセットします。</string>
     <string name="shell_mcp_live_audit_trail">ライブ監査ログ (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">ツールごとの権限 (%1$d 個)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="other">ツールごとの権限 (%1$d 個)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">リバースプロキシまたはトンネルを 127.0.0.1:%1$d に向けてください</string>
     <string name="shell_mcp_relay_endpoint_url">リレーエンドポイントURL</string>
     <string name="shell_mcp_relay_status_format">リレー状態: %1$s</string>

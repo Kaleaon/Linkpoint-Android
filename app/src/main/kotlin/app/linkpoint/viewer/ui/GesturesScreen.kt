@@ -92,7 +92,7 @@ fun GesturesScreen(host: ViewerHost) {
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.world_gestures_title),
-            subtitle = stringResource(R.string.world_gestures_subtitle, activeGestures.size),
+            subtitle = pluralStringResource(R.plurals.world_gestures_subtitle, activeGestures.size, activeGestures.size),
             modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
             headerActions = {
                 ThemedButton(

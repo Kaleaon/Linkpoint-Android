@@ -797,13 +797,29 @@
     <string name="settings_maturity_synced">Maturité du compte synchronisée sur %1$s.</string>
     <string name="settings_maturity_syncing">Synchronisation de la maturité du compte avec la grille…</string>
     <string name="settings_maturity_title">Maturité du compte</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">%1$d sur %2$d outils sûrs synchronisés avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outils activés.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</item>
+        <item quantity="many">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</item>
+        <item quantity="other">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">%1$d sur %2$d outil sûr synchronisé avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</item>
+        <item quantity="many">%1$d sur %2$d outils sûrs synchronisés avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</item>
+        <item quantity="other">%1$d sur %2$d outils sûrs synchronisés avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outil activé.</item>
+        <item quantity="many">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outils activés.</item>
+        <item quantity="other">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outils activés.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Expose les outils MCP non destructifs et les routines rapides à Gemini et aux agents système Android 17 selon les autorisations par outil ci-dessous.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Activer AppFunctions sur l\'appareil</string>
     <string name="settings_mcp_appfunctions_requires_api36">Android 16+ (API 36+) est requis pour la découverte par les agents système ; les autorisations restent synchronisées et prêtes.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d outils synchronisés</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d outil synchronisé</item>
+        <item quantity="many">%1$d / %2$d outils synchronisés</item>
+        <item quantity="other">%1$d / %2$d outils synchronisés</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">Agents IA sur l\'appareil (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Contrôle d\'application et navigation</string>
     <string name="settings_mcp_category_creative">Météo et photographie</string>

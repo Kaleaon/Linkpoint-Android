@@ -1008,7 +1008,9 @@ class DesktopMousePipelineTest {
                 ActiveWorldTool.PLACES,
                 ActiveWorldTool.BODY_SHAPE,
                 ActiveWorldTool.OUTFITS,
+                ActiveWorldTool.ANIMATION_EXPLORER,
                 ActiveWorldTool.BUILD_STUDIO,
+                ActiveWorldTool.SCRIPT_DEBUG,
             ),
             dockedTools.toSet(),
         )

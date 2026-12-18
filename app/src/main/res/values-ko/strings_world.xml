@@ -936,7 +936,9 @@
     <string name="world_gesture_editor_step_chat">채팅</string>
     <string name="world_gesture_editor_step_delete_cd">%1$d단계 삭제</string>
     <string name="world_gesture_editor_step_edit_cd">%1$d단계 편집</string>
-    <string name="world_gesture_editor_step_move_down_cd">%1$d단계 아래로 이동</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="other">%1$d단계 아래로 이동</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">%1$d단계 위로 이동</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">단계 %1$d(%2$s)을(를) 제거했습니다.</string>
@@ -954,9 +956,15 @@
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">대기 단계 추가</string>
     <string name="world_gesture_editor_wait_dialog_edit">대기 단계 편집</string>
-    <string name="world_gesture_editor_wait_error_empty">0에서 %1$d초 사이의 시간을 입력하세요.</string>
-    <string name="world_gesture_editor_wait_error_invalid">0에서 %1$d초 사이의 올바른 숫자를 입력하세요.</string>
-    <string name="world_gesture_editor_wait_error_range">시간은 0에서 %1$d초 사이여야 합니다.</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="other">0에서 %1$d초 사이의 시간을 입력하세요.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="other">0에서 %1$d초 사이의 올바른 숫자를 입력하세요.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="other">시간은 0에서 %1$d초 사이여야 합니다.</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">초 (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s초</string>
     <string name="world_gesture_editor_wait_time_summary">0~30초 사이 일시 정지</string>
@@ -975,7 +983,9 @@
     <plurals name="world_gestures_steps_count">
         <item quantity="other">%1$d단계</item>
     </plurals>
-    <string name="world_gestures_subtitle">%1$d개 활성화됨 · 로컬 채팅에서 채팅 트리거가 자동으로 실행됩니다</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="other">%1$d개 활성화됨 · 로컬 채팅에서 채팅 트리거가 자동으로 실행됩니다</item>
+    </plurals>
     <string name="world_gestures_title">제스처</string>
     <string name="world_gestures_trigger_prefix">트리거: %1$s</string>
     <string name="world_gyro_recenter_chip">자이로 재중앙 정렬</string>
@@ -1387,14 +1397,18 @@
     <string name="world_poser_capture_pick_photo">사진 선택</string>
     <string name="world_poser_capture_pose_action">포즈 캡처</string>
     <string name="world_poser_capture_processing">3D 포즈 랜드마크 감지 중…</string>
-    <string name="world_poser_capture_success">포즈 캡처에서 관절 %1$d개를 적용했습니다(되돌리려면 실행 취소를 누르세요).</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="other">포즈 캡처에서 관절 %1$d개를 적용했습니다(되돌리려면 실행 취소를 누르세요).</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">영구적으로 저장 된 사용자 정의 pose preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Pose Preset 삭제?</string>
     <string name="world_poser_delete_preset_cd">프리셋 %1$s 삭제</string>
     <string name="world_poser_enable_local_title">로컬 포저 활성화</string>
     <string name="world_poser_export_anim_action">.anim 내보내기</string>
     <string name="world_poser_export_failed">.anim 파일을 내보낼 수 없습니다: %1$s</string>
-    <string name="world_poser_export_success">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="other">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</item>
+    </plurals>
     <string name="world_poser_invalid_pose">유효하지 않은 포즈입니다</string>
     <string name="world_poser_joint_pitch">%1$s 피치</string>
     <string name="world_poser_joint_roll">%1$s 롤</string>
@@ -1512,7 +1526,9 @@
     <string name="world_script_debug_mirror_local_chat">로컬 채팅에도 미러링</string>
     <string name="world_script_debug_out_of_scene_hint">오브젝트가 활성 장면에 없습니다</string>
     <string name="world_script_debug_title">스크립트 디버그</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d바이트</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="other">%1$d / %2$d바이트</item>
+    </plurals>
     <string name="world_shared_media_action_details">제품 정보</string>
     <string name="world_shared_media_action_focus">주요 특징</string>
     <string name="world_shared_media_action_open_external">외부 링크</string>
@@ -1595,7 +1611,9 @@
     <string name="world_sound_explorer_stop">중지</string>
     <string name="world_sound_explorer_stop_all">모든 소리 중지</string>
     <string name="world_sound_explorer_stop_locally">로컬에서 중지</string>
-    <string name="world_sound_explorer_summary">활성 %1$d · 기록 %2$d</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="other">활성 %1$d · 기록 %2$d</item>
+    </plurals>
     <string name="world_sound_explorer_title">사운드 탐색기</string>
     <string name="world_sound_head_tracked_spatial_audio">머리 추적 공간 오디오</string>
     <string name="world_sound_local_3d_panel_subtitle_active">활성 채널 %1$d개 · 단음 및 30초 루프</string>

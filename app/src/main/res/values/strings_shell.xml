@@ -124,9 +124,15 @@
     <string name="experiences_empty_blocked">No blocked Experiences.</string>
     <string name="experiences_empty_filtered">No Experiences match your search.</string>
     <string name="experiences_filter_allowed">Allowed (%1$d)</string>
-    <string name="experiences_filter_allowed_cd" tools:ignore="PluralsCandidate">Show allowed Experiences, %1$d total</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="one">Show allowed Experiences, %1$d total</item>
+        <item quantity="other">Show allowed Experiences, %1$d total</item>
+    </plurals>
     <string name="experiences_filter_blocked">Blocked (%1$d)</string>
-    <string name="experiences_filter_blocked_cd" tools:ignore="PluralsCandidate">Show blocked Experiences, %1$d total</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="one">Show blocked Experiences, %1$d total</item>
+        <item quantity="other">Show blocked Experiences, %1$d total</item>
+    </plurals>
     <string name="experiences_forget">Forget</string>
     <string name="experiences_forget_cd">Forget Experience %1$s</string>
     <string name="experiences_loading">Loading Experiences…</string>
@@ -352,7 +358,10 @@
     <string name="qr_nfc_error_failed">Could not write NFC tag: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">This pairing payload cannot be written to an NFC tag.</string>
     <string name="qr_nfc_error_not_writable">This NFC tag is read-only or not NDEF-compatible.</string>
-    <string name="qr_nfc_error_too_small" tools:ignore="PluralsCandidate">NFC tag is too small (%1$d bytes needed, %2$d bytes available).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="one">NFC tag is too small (%1$d byte needed, %2$d available).</item>
+        <item quantity="other">NFC tag is too small (%1$d bytes needed, %2$d available).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">Hold a writable NFC tag near the back of your device.</string>
     <string name="qr_nfc_waiting_title">Ready to Write NFC Tag</string>
     <string name="qr_nfc_write_success">Written to NFC tag.</string>
@@ -782,7 +791,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_kill_switch_halted_desc">All MCP tool calls and avatar autopilot are halted. Re-arm when ready.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Instantly halts active MCP tool calls, clears pending prompts, stops movement, and resets mutating tools.</string>
     <string name="shell_mcp_live_audit_trail">Live Audit Trail (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions" tools:ignore="PluralsCandidate">Per-Tool Permissions (%1$d Tools)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="one">Per-Tool Permissions (%1$d Tool)</item>
+        <item quantity="other">Per-Tool Permissions (%1$d Tools)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">Point your reverse proxy/tunnel at 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">Relay Endpoint URL</string>
     <string name="shell_mcp_relay_status_format">Relay status: %1$s</string>

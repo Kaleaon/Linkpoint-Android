@@ -765,13 +765,21 @@
     <string name="settings_maturity_synced">账号分级已同步为 %1$s。</string>
     <string name="settings_maturity_syncing">正在与网格同步账号分级…</string>
     <string name="settings_maturity_title">账号分级</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">已停用 · 向 Android 17 代理公开了 0 / %1$d 个安全工具。</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">已向设备端代理同步 %1$d / %2$d 个安全工具（无需前台 HTTP 服务器）。</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">已由紧急停止开关暂停 · 已启用 0 / %1$d 个工具。</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="other">已停用 · 向 Android 17 代理公开了 0 / %1$d 个安全工具。</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="other">已向设备端代理同步 %1$d / %2$d 个安全工具（无需前台 HTTP 服务器）。</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="other">已由紧急停止开关暂停 · 已启用 0 / %1$d 个工具。</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">按下方各工具权限向 Gemini 和 Android 17 系统代理公开非破坏性 MCP 工具与快捷例程。</string>
     <string name="settings_mcp_appfunctions_master_switch_title">启用设备端 AppFunctions</string>
     <string name="settings_mcp_appfunctions_requires_api36">系统代理发现需要 Android 16+（API 36+）；权限将保持同步就绪。</string>
-    <string name="settings_mcp_appfunctions_synced_badge">已同步 %1$d / %2$d 个工具</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="other">已同步 %1$d / %2$d 个工具</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">设备端 AI 代理（AppFunctions）</string>
     <string name="settings_mcp_category_app_control">应用控制与导航</string>
     <string name="settings_mcp_category_creative">天气与摄影</string>

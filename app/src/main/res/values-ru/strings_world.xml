@@ -1053,7 +1053,12 @@
     <string name="world_gesture_editor_step_chat">Чат</string>
     <string name="world_gesture_editor_step_delete_cd">Удалить шаг %1$d</string>
     <string name="world_gesture_editor_step_edit_cd">Изменить шаг %1$d</string>
-    <string name="world_gesture_editor_step_move_down_cd">Переместить шаг %1$d вниз</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="one">Переместить шаг %1$d вниз</item>
+        <item quantity="few">Переместить шаг %1$d вниз</item>
+        <item quantity="many">Переместить шаг %1$d вниз</item>
+        <item quantity="other">Переместить шаг %1$d вниз</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">Переместить шаг %1$d вверх</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">Шаг %1$d (%2$s) удалён.</string>
@@ -1071,9 +1076,24 @@
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">Добавить шаг ожидания</string>
     <string name="world_gesture_editor_wait_dialog_edit">Изменить шаг ожидания</string>
-    <string name="world_gesture_editor_wait_error_empty">Введите длительность от 0 до %1$d с.</string>
-    <string name="world_gesture_editor_wait_error_invalid">Введите корректное число от 0 до %1$d с.</string>
-    <string name="world_gesture_editor_wait_error_range">Длительность должна быть от 0 до %1$d с.</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="one">Введите длительность от 0 до %1$d с.</item>
+        <item quantity="few">Введите длительность от 0 до %1$d с.</item>
+        <item quantity="many">Введите длительность от 0 до %1$d с.</item>
+        <item quantity="other">Введите длительность от 0 до %1$d с.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="one">Введите корректное число от 0 до %1$d с.</item>
+        <item quantity="few">Введите корректное число от 0 до %1$d с.</item>
+        <item quantity="many">Введите корректное число от 0 до %1$d с.</item>
+        <item quantity="other">Введите корректное число от 0 до %1$d с.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="one">Длительность должна быть от 0 до %1$d с.</item>
+        <item quantity="few">Длительность должна быть от 0 до %1$d с.</item>
+        <item quantity="many">Длительность должна быть от 0 до %1$d с.</item>
+        <item quantity="other">Длительность должна быть от 0 до %1$d с.</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">Секунды (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s с</string>
     <string name="world_gesture_editor_wait_time_summary">Пауза от 0 до 30 секунд</string>
@@ -1095,7 +1115,12 @@
         <item quantity="one">%1$d шаг</item>
         <item quantity="other">%1$d шага</item>
     </plurals>
-    <string name="world_gestures_subtitle">Активно: %1$d · триггеры чата срабатывают автоматически в локальном чате</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="one">Активно: %1$d · триггеры чата срабатывают автоматически в локальном чате</item>
+        <item quantity="few">Активно: %1$d · триггеры чата срабатывают автоматически в локальном чате</item>
+        <item quantity="many">Активно: %1$d · триггеры чата срабатывают автоматически в локальном чате</item>
+        <item quantity="other">Активно: %1$d · триггеры чата срабатывают автоматически в локальном чате</item>
+    </plurals>
     <string name="world_gestures_title">Жесты</string>
     <string name="world_gestures_trigger_prefix">Триггер: %1$s</string>
     <string name="world_gyro_recenter_chip">Центрировать гироскоп</string>
@@ -1516,14 +1541,24 @@
     <string name="world_poser_capture_pick_photo">Выбрать фото</string>
     <string name="world_poser_capture_pose_action">Захватить позу</string>
     <string name="world_poser_capture_processing">Определение 3D-точек позы…</string>
-    <string name="world_poser_capture_success">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="one">Применено %1$d сустава из захвата позы (нажмите Отменить для возврата).</item>
+        <item quantity="few">Применено %1$d сустава из захвата позы (нажмите Отменить для возврата).</item>
+        <item quantity="many">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
+        <item quantity="other">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">Безвозвратно удаляет сохранённый пресет позы «%1$s».</string>
     <string name="world_poser_confirm_delete_preset_title">Удалить пресет позы?</string>
     <string name="world_poser_delete_preset_cd">Удалить заготовку %1$s</string>
     <string name="world_poser_enable_local_title">Включить локальный позер</string>
     <string name="world_poser_export_anim_action">Экспорт .anim</string>
     <string name="world_poser_export_failed">Не удалось экспортировать файл .anim: %1$s</string>
-    <string name="world_poser_export_success">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="one">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
+        <item quantity="few">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
+        <item quantity="many">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
+        <item quantity="other">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
+    </plurals>
     <string name="world_poser_invalid_pose">Недопустимая поза</string>
     <string name="world_poser_joint_pitch">%1$s Тангаж</string>
     <string name="world_poser_joint_roll">%1$s Крен</string>
@@ -1641,7 +1676,12 @@
     <string name="world_script_debug_mirror_local_chat">Дублировать в локальный чат</string>
     <string name="world_script_debug_out_of_scene_hint">Объект больше не находится в активной сцене</string>
     <string name="world_script_debug_title">Отладка скриптов</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d байт</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="one">%1$d / %2$d байта</item>
+        <item quantity="few">%1$d / %2$d байта</item>
+        <item quantity="many">%1$d / %2$d байт</item>
+        <item quantity="other">%1$d / %2$d байт</item>
+    </plurals>
     <string name="world_shared_media_action_details">Подробности</string>
     <string name="world_shared_media_action_focus">Фокус</string>
     <string name="world_shared_media_action_open_external">Открыть внешне</string>
@@ -1724,7 +1764,12 @@
     <string name="world_sound_explorer_stop">Остановить</string>
     <string name="world_sound_explorer_stop_all">Остановить все звуки</string>
     <string name="world_sound_explorer_stop_locally">Остановить локально</string>
-    <string name="world_sound_explorer_summary">%1$d активных · %2$d в журнале</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="one">%1$d активный · %2$d в журнале</item>
+        <item quantity="few">%1$d активных · %2$d в журнале</item>
+        <item quantity="many">%1$d активных · %2$d в журнале</item>
+        <item quantity="other">%1$d активных · %2$d в журнале</item>
+    </plurals>
     <string name="world_sound_explorer_title">Обозреватель звуков</string>
     <string name="world_sound_head_tracked_spatial_audio">Пространственный звук с отслеживанием головы</string>
     <string name="world_sound_local_3d_panel_subtitle_active">Активных каналов: %1$d · Короткие и петли 30 с</string>

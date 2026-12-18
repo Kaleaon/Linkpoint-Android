@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Checkroom
@@ -71,6 +71,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -536,7 +537,6 @@ internal fun InventoryLinkManagerSheetContent(
                         ThemedButton(
                             onClick = { pendingDeleteConfirm = PendingLinkDeleteConfirmation(selectedFindLinks) },
                             enabled = !isRunning,
-                            shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.error,
                                 contentColor = cs.onError,
@@ -743,9 +743,12 @@ private fun ColumnScope.LinkManagerReplaceTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
-                        .clickable(enabled = !isRunning, role = Role.Switch) {
-                            onDeleteLinksOnlyChange(!deleteLinksOnly)
-                        }
+                        .toggleable(
+                            value = deleteLinksOnly,
+                            enabled = !isRunning,
+                            role = Role.Switch,
+                            onValueChange = { onDeleteLinksOnlyChange(it) },
+                        )
                         .padding(vertical = 10.dp)
                         .testTag("link_manager_delete_only_row"),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -765,7 +768,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                     }
                     ThemedSwitch(
                         checked = deleteLinksOnly,
-                        onCheckedChange = { if (!isRunning) onDeleteLinksOnlyChange(it) },
+                        onCheckedChange = null,
                         enabled = !isRunning,
                         modifier = Modifier.testTag("link_manager_delete_only_switch"),
                     )
@@ -790,7 +793,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
         } else {
             item(key = "replace_affected_list") {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = cs.surfaceContainerLow,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -871,7 +874,6 @@ private fun ColumnScope.LinkManagerReplaceTab(
                 }
             },
             enabled = canExecute,
-            shape = RoundedCornerShape(999.dp),
             colors = buttonColors,
             modifier = Modifier
                 .fillMaxWidth()
@@ -982,7 +984,6 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
         ThemedButton(
             onClick = { onRequestDelete(selectedBrokenLinks) },
             enabled = !isRunning && selectedBrokenLinks.isNotEmpty(),
-            shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = cs.error,
                 contentColor = cs.onError,
@@ -1010,7 +1011,7 @@ private fun LinkManagerSegmentedTabs(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = LocalLinkpointLook.current.chipShape,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant),
         modifier = modifier,
@@ -1074,7 +1075,7 @@ private fun SegmentedTabButton(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(LocalLinkpointLook.current.chipShape)
             .background(containerColor)
             .semantics { this.selected = selected }
             .clickable(role = Role.Tab, onClick = onClick)
@@ -1100,7 +1101,7 @@ private fun UnloadedFoldersBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainerHigh,
         border = BorderStroke(1.dp, cs.outlineVariant),
         modifier = modifier.testTag("link_manager_unloaded_banner"),
@@ -1169,7 +1170,7 @@ private fun LinkManagerProgressBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainerHigh,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
         modifier = modifier
@@ -1232,7 +1233,7 @@ private fun LinkManagerResultBanner(
     val cs = MaterialTheme.colorScheme
     val isError = result.failedCount > 0 || result.cancelled
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (isError) cs.errorContainer.copy(alpha = 0.35f) else cs.primaryContainer.copy(alpha = 0.2f),
         border = BorderStroke(1.dp, if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f)),
         modifier = modifier
@@ -1306,7 +1307,7 @@ private fun LinkManagerItemCard(
             }
         }
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier
@@ -1324,7 +1325,7 @@ private fun LinkManagerItemCard(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(
                             when {
                                 isBroken -> cs.errorContainer.copy(alpha = 0.4f)
@@ -1378,7 +1379,7 @@ private fun FindLinkRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
@@ -1500,7 +1501,7 @@ private fun BrokenLinkRow(
         BrokenLinkReason.TARGET_MISSING -> stringResource(R.string.link_manager_broken_reason_missing)
     }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
@@ -1584,7 +1585,7 @@ private fun StickySheetFooter(
 private fun EmptyStateNote(text: String) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier.fillMaxWidth(),
@@ -1702,7 +1703,7 @@ private fun LinkManagerItemPickerSheet(
                 } else {
                     items(items = candidates, key = { it.first.id }) { (item, breadcrumb) ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = cs.surfaceContainerLow,
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier

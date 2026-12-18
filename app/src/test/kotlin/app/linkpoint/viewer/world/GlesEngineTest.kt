@@ -526,7 +526,9 @@ class GlesEngineTest {
         assertTrue(
             "WorldScreen must transfer camera and HUD state on engine swap",
             worldScreen.contains("engine.cameraRig.copyFrom(previous.cameraRig)") &&
-                worldScreen.contains("engine.restoreHudLayout("),
+                worldScreen.contains(
+                    Regex("engine\\.setGlobalHudLayout\\([\\s\\S]*engine\\.hudEditLayoutMode = previous\\.hudEditLayoutMode"),
+                ),
         )
         assertTrue(
             "GraphicsSettingsSection must expose RenderEngineBackend radio selector",
@@ -818,7 +820,7 @@ class GlesEngineTest {
         )
         assertTrue(
             "GlesWorldRenderer must preload PBR materials in predictive preload",
-            glesRenderer.contains("peekMaterial = { id -> materialFetcher?.peek(id) }"),
+            glesRenderer.contains("peekMaterial = { id -> if (pbrMaterialsEnabled) materialFetcher?.peek(id) else null }"),
         )
         assertTrue(
             "GlesWorldRenderer must render directional sun shadow map before scene pass",

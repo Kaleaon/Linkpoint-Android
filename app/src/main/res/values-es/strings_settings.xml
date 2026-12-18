@@ -797,13 +797,29 @@
     <string name="settings_maturity_synced">Madurez de la cuenta sincronizada a %1$s.</string>
     <string name="settings_maturity_syncing">Sincronizando la madurez de la cuenta con el grid…</string>
     <string name="settings_maturity_title">Madurez de la cuenta</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Desactivado · 0 de %1$d herramientas seguras expuestas a los agentes de Android 17.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">%1$d de %2$d herramientas seguras sincronizadas con agentes en el dispositivo (no requiere servidor HTTP en primer plano).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Pausado por el interruptor de emergencia · 0 de %1$d herramientas activadas.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Desactivado · 0 de %1$d herramienta segura expuesta a los agentes de Android 17.</item>
+        <item quantity="many">Desactivado · 0 de %1$d herramientas seguras expuestas a los agentes de Android 17.</item>
+        <item quantity="other">Desactivado · 0 de %1$d herramientas seguras expuestas a los agentes de Android 17.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">%1$d de %2$d herramienta segura sincronizada con agentes en el dispositivo (no requiere servidor HTTP en primer plano).</item>
+        <item quantity="many">%1$d de %2$d herramientas seguras sincronizadas con agentes en el dispositivo (no requiere servidor HTTP en primer plano).</item>
+        <item quantity="other">%1$d de %2$d herramientas seguras sincronizadas con agentes en el dispositivo (no requiere servidor HTTP en primer plano).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Pausado por el interruptor de emergencia · 0 de %1$d herramienta activada.</item>
+        <item quantity="many">Pausado por el interruptor de emergencia · 0 de %1$d herramientas activadas.</item>
+        <item quantity="other">Pausado por el interruptor de emergencia · 0 de %1$d herramientas activadas.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Expone herramientas MCP no destructivas y rutinas rápidas a Gemini y a los agentes del sistema de Android 17 usando los permisos por herramienta de abajo.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Activar AppFunctions en el dispositivo</string>
     <string name="settings_mcp_appfunctions_requires_api36">Se requiere Android 16+ (API 36+) para la detección de agentes del sistema; los permisos siguen sincronizados y listos.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d herramientas sincronizadas</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d herramienta sincronizada</item>
+        <item quantity="many">%1$d / %2$d herramientas sincronizadas</item>
+        <item quantity="other">%1$d / %2$d herramientas sincronizadas</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">Agentes de IA en el dispositivo (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Control de app y navegación</string>
     <string name="settings_mcp_category_creative">Clima y fotografía</string>

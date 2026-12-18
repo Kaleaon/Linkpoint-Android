@@ -813,13 +813,33 @@
     <string name="settings_maturity_synced">Возрастной рейтинг аккаунта синхронизирован: %1$s.</string>
     <string name="settings_maturity_syncing">Синхронизация возрастного рейтинга аккаунта с гридом…</string>
     <string name="settings_maturity_title">Возрастной рейтинг аккаунта</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Отключено · 0 из %1$d безопасного инструмента открыто для агентов Android 17.</item>
+        <item quantity="few">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</item>
+        <item quantity="many">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</item>
+        <item quantity="other">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">Синхронизировано %1$d из %2$d безопасного инструмента с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+        <item quantity="few">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+        <item quantity="many">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+        <item quantity="other">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Приостановлено аварийным выключателем · активно 0 из %1$d инструмента.</item>
+        <item quantity="few">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</item>
+        <item quantity="many">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</item>
+        <item quantity="other">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Предоставляет безопасные инструменты MCP и быстрые сценарии для Gemini и системных агентов Android 17 согласно разрешениям ниже.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Включить локальные AppFunctions</string>
     <string name="settings_mcp_appfunctions_requires_api36">Для обнаружения системными агентами требуется Android 16+ (API 36+); разрешения остаются синхронизированными и готовыми.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d инстр. синхронизировано</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d инстр. синхронизировано</item>
+        <item quantity="few">%1$d / %2$d инстр. синхронизировано</item>
+        <item quantity="many">%1$d / %2$d инстр. синхронизировано</item>
+        <item quantity="other">%1$d / %2$d инстр. синхронизировано</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">Локальные ИИ-агенты (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Управление приложением и навигация</string>
     <string name="settings_mcp_category_creative">Погода и фотография</string>

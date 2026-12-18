@@ -974,7 +974,10 @@
     <string name="world_gesture_editor_step_chat">Chat</string>
     <string name="world_gesture_editor_step_delete_cd">Delete step %1$d</string>
     <string name="world_gesture_editor_step_edit_cd">Edit step %1$d</string>
-    <string name="world_gesture_editor_step_move_down_cd" tools:ignore="PluralsCandidate">Move step %1$d down</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="one">Move step %1$d down</item>
+        <item quantity="other">Move step %1$d down</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">Move step %1$d up</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">Removed step %1$d (%2$s).</string>
@@ -992,9 +995,18 @@
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">Add Wait Step</string>
     <string name="world_gesture_editor_wait_dialog_edit">Edit Wait Step</string>
-    <string name="world_gesture_editor_wait_error_empty" tools:ignore="PluralsCandidate">Enter a duration between 0 and %1$d seconds.</string>
-    <string name="world_gesture_editor_wait_error_invalid" tools:ignore="PluralsCandidate">Enter a valid number between 0 and %1$d seconds.</string>
-    <string name="world_gesture_editor_wait_error_range" tools:ignore="PluralsCandidate">Duration must be between 0 and %1$d seconds.</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="one">Enter a duration between 0 and %1$d second.</item>
+        <item quantity="other">Enter a duration between 0 and %1$d seconds.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="one">Enter a valid number between 0 and %1$d second.</item>
+        <item quantity="other">Enter a valid number between 0 and %1$d seconds.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="one">Duration must be between 0 and %1$d second.</item>
+        <item quantity="other">Duration must be between 0 and %1$d seconds.</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">Seconds (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$ss</string>
     <string name="world_gesture_editor_wait_time_summary">Pause between 0 and 30 seconds</string>
@@ -1014,7 +1026,10 @@
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
     </plurals>
-    <string name="world_gestures_subtitle" tools:ignore="PluralsCandidate">%1$d active · chat triggers fire automatically in local chat</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="one">%1$d active · chat triggers fire automatically in local chat</item>
+        <item quantity="other">%1$d active · chat triggers fire automatically in local chat</item>
+    </plurals>
     <string name="world_gestures_title">Gestures</string>
     <string name="world_gestures_trigger_prefix">Trigger: %1$s</string>
     <string name="world_gyro_recenter_chip">Recenter Gyro</string>
@@ -1431,14 +1446,20 @@
     <string name="world_poser_capture_pick_photo">Pick Photo</string>
     <string name="world_poser_capture_pose_action">Capture Pose</string>
     <string name="world_poser_capture_processing">Detecting 3D pose landmarks…</string>
-    <string name="world_poser_capture_success" tools:ignore="PluralsCandidate">Applied %1$d joints from pose capture (tap Undo to revert).</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="one">Applied %1$d joint from pose capture (tap Undo to revert).</item>
+        <item quantity="other">Applied %1$d joints from pose capture (tap Undo to revert).</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">Permanently removes the saved custom pose preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Delete Pose Preset?</string>
     <string name="world_poser_delete_preset_cd">Delete preset %1$s</string>
     <string name="world_poser_enable_local_title">Enable Local Poser</string>
     <string name="world_poser_export_anim_action">Export .anim</string>
     <string name="world_poser_export_failed">Could not export .anim file: %1$s</string>
-    <string name="world_poser_export_success" tools:ignore="PluralsCandidate">Exported validated .anim v1.0 (%1$d joints).</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="one">Exported validated .anim v1.0 (%1$d joint).</item>
+        <item quantity="other">Exported validated .anim v1.0 (%1$d joints).</item>
+    </plurals>
     <string name="world_poser_invalid_pose">Invalid pose</string>
     <string name="world_poser_joint_pitch">%1$s Pitch</string>
     <string name="world_poser_joint_roll">%1$s Roll</string>
@@ -1557,7 +1578,10 @@
     <string name="world_script_debug_mirror_local_chat">Mirror to local chat</string>
     <string name="world_script_debug_out_of_scene_hint">Object is no longer in the active scene</string>
     <string name="world_script_debug_title">Script Debug</string>
-    <string name="world_script_dialog_byte_count" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="one">%1$d / %2$d byte</item>
+        <item quantity="other">%1$d / %2$d bytes</item>
+    </plurals>
     <string name="world_shared_media_action_details">Details</string>
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>
@@ -1640,7 +1664,10 @@
     <string name="world_sound_explorer_stop">Stop</string>
     <string name="world_sound_explorer_stop_all">Stop All Sounds</string>
     <string name="world_sound_explorer_stop_locally">Stop Locally</string>
-    <string name="world_sound_explorer_summary" tools:ignore="PluralsCandidate">%1$d active · %2$d logged</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="one">%1$d active · %2$d logged</item>
+        <item quantity="other">%1$d active · %2$d logged</item>
+    </plurals>
     <string name="world_sound_explorer_title">Sound Explorer</string>
     <string name="world_sound_head_tracked_spatial_audio">Head-Tracked Spatial Audio</string>
     <string name="world_sound_https_stream_example_com_listen" translatable="false">https://stream.example.com/listen.pls</string>

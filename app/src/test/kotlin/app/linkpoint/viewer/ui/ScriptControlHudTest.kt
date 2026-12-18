@@ -345,7 +345,7 @@ class ScriptControlHudTest {
                 continuousTurnBody.contains("if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading)") &&
                 continuousTurnBody.contains("renderer.cameraRig.orbit(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)") &&
                 continuousTurnBody.contains("activeTurnRate = localTurnRate,") &&
-                continuousTurnBody.contains("!isLocalTurnBlocked(stepTurn, currentScriptControls)"),
+                continuousTurnBody.contains("!isLocalTurnBlocked(touchHorizontal.stepTurn, currentScriptControls)"),
         )
     }
 }

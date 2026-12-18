@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -2005,8 +2006,9 @@ internal fun SoundExplorerSection(
                 style = MaterialTheme.typography.labelLarge,
             )
             Text(
-                text = stringResource(
-                    R.string.world_sound_explorer_summary,
+                text = pluralStringResource(
+                    R.plurals.world_sound_explorer_summary,
+                    activeChannelCount,
                     activeChannelCount,
                     entries.size,
                 ),

@@ -1006,7 +1006,7 @@ fun BuildStudioSheet(
         if (undoRedoUi.preferBatchUndo) {
             replayBuildStudioBatchHistory(
                 isRedo = false,
-                isConnected = isConnected,
+                isConnected = session.state.value == ConnectionState.CONNECTED,
                 session = session,
                 resources = resources,
                 disconnectedMsg = disconnectedMsg,
@@ -1023,7 +1023,7 @@ fun BuildStudioSheet(
         val obj = selectedObject ?: return
         val history = activeHistory ?: return
         if (!history.canUndo) return
-        if (!isConnected) {
+        if (session.state.value != ConnectionState.CONNECTED) {
             performHaptic(HapticEffect.REJECT)
             setStatus(disconnectedMsg, isError = true)
             return
@@ -1055,7 +1055,7 @@ fun BuildStudioSheet(
         if (undoRedoUi.preferBatchRedo) {
             replayBuildStudioBatchHistory(
                 isRedo = true,
-                isConnected = isConnected,
+                isConnected = session.state.value == ConnectionState.CONNECTED,
                 session = session,
                 resources = resources,
                 disconnectedMsg = disconnectedMsg,
@@ -1072,7 +1072,7 @@ fun BuildStudioSheet(
         val obj = selectedObject ?: return
         val history = activeHistory ?: return
         if (!history.canRedo) return
-        if (!isConnected) {
+        if (session.state.value != ConnectionState.CONNECTED) {
             performHaptic(HapticEffect.REJECT)
             setStatus(disconnectedMsg, isError = true)
             return

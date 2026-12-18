@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
@@ -1236,12 +1237,20 @@ class BodyShapeStudioTest {
         )
         // Commit an edit so Undo, Compare, and per-slider reset are active.
         val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
+        assertTrue(
+            "Seeded height edit must be undoable before composing",
+            host.appearanceDraft.state.value.canUndo,
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 BodyShapeStudioContent(host = host)
             }
         }
+        composeRule.waitForIdle()
+        // Pin the Body category: selectedCategory is rememberSaveable and may be
+        // restored from an earlier test, hiding the Height slider (and its reset).
+        val _ = composeRule.onNodeWithTag("shape_cat_chip_Body").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         for (tag in listOf("shape_undo", "shape_redo", "shape_compare")) {
@@ -2337,7 +2346,7 @@ class BodyShapeStudioTest {
         composeRule.waitForIdle()
 
         assertFalse("Closing with dirty SHAPE must prompt before closing", closed)
-        val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").performClick()
         composeRule.waitForIdle()
 
@@ -3067,6 +3076,15 @@ class BodyShapeStudioTest {
             )
             val _ = host.appearanceDraft.onSliderCommitted(heightSpec, 0.80f)
             val editedByte = host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT]
+            assertTrue(
+                "Seeded height edit must be undoable before composing",
+                host.appearanceDraft.state.value.canUndo,
+            )
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Idle,
+            )
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -156,11 +158,11 @@ internal data class GestureStepEditorRequest(
 )
 
 internal enum class WaitSecondsValidationError(
-    @param:StringRes val messageRes: Int,
+    @param:PluralsRes val messageRes: Int,
 ) {
-    EMPTY(R.string.world_gesture_editor_wait_error_empty),
-    INVALID_NUMBER(R.string.world_gesture_editor_wait_error_invalid),
-    OUT_OF_RANGE(R.string.world_gesture_editor_wait_error_range),
+    EMPTY(R.plurals.world_gesture_editor_wait_error_empty),
+    INVALID_NUMBER(R.plurals.world_gesture_editor_wait_error_invalid),
+    OUT_OF_RANGE(R.plurals.world_gesture_editor_wait_error_range),
 }
 
 internal data class WaitSecondsValidation(
@@ -1553,7 +1555,7 @@ private fun GestureStepRow(
                     ) {
                         Icon(
                             Icons.Filled.ArrowDownward,
-                            contentDescription = stringResource(R.string.world_gesture_editor_step_move_down_cd, index + 1),
+                            contentDescription = pluralStringResource(R.plurals.world_gesture_editor_step_move_down_cd, index + 1, index + 1),
                         )
                     }
                     ThemedIconButton(
@@ -2005,7 +2007,11 @@ private fun GestureStepEditorDialog(
                             onValueChange = { secondsText = it },
                             label = { Text(stringResource(R.string.world_gesture_editor_wait_seconds_label)) },
                             errorMessage = waitValidation.error?.let {
-                                stringResource(it.messageRes, GestureEditorLogic.MAX_WAIT_SECONDS.toInt())
+                                pluralStringResource(
+                                    it.messageRes,
+                                    GestureEditorLogic.MAX_WAIT_SECONDS.toInt(),
+                                    GestureEditorLogic.MAX_WAIT_SECONDS.toInt(),
+                                )
                             },
                             singleLine = true,
                             modifier = Modifier

@@ -1014,7 +1014,11 @@
     <string name="world_gesture_editor_step_chat">Chat</string>
     <string name="world_gesture_editor_step_delete_cd">Eliminar paso %1$d</string>
     <string name="world_gesture_editor_step_edit_cd">Editar paso %1$d</string>
-    <string name="world_gesture_editor_step_move_down_cd">Bajar paso %1$d</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="one">Bajar paso %1$d</item>
+        <item quantity="many">Bajar paso %1$d</item>
+        <item quantity="other">Bajar paso %1$d</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">Subir paso %1$d</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">Se eliminó el paso %1$d (%2$s).</string>
@@ -1032,9 +1036,21 @@
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">Añadir paso de espera</string>
     <string name="world_gesture_editor_wait_dialog_edit">Editar paso de espera</string>
-    <string name="world_gesture_editor_wait_error_empty">Introduce una duración entre 0 y %1$d segundos.</string>
-    <string name="world_gesture_editor_wait_error_invalid">Introduce un número válido entre 0 y %1$d segundos.</string>
-    <string name="world_gesture_editor_wait_error_range">La duración debe estar entre 0 y %1$d segundos.</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="one">Introduce una duración entre 0 y %1$d segundo.</item>
+        <item quantity="many">Introduce una duración entre 0 y %1$d segundos.</item>
+        <item quantity="other">Introduce una duración entre 0 y %1$d segundos.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="one">Introduce un número válido entre 0 y %1$d segundo.</item>
+        <item quantity="many">Introduce un número válido entre 0 y %1$d segundos.</item>
+        <item quantity="other">Introduce un número válido entre 0 y %1$d segundos.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="one">La duración debe estar entre 0 y %1$d segundo.</item>
+        <item quantity="many">La duración debe estar entre 0 y %1$d segundos.</item>
+        <item quantity="other">La duración debe estar entre 0 y %1$d segundos.</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">Segundos (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s s</string>
     <string name="world_gesture_editor_wait_time_summary">Pausa entre 0 y 30 segundos</string>
@@ -1055,7 +1071,11 @@
         <item quantity="one">%1$d paso</item>
         <item quantity="other">%1$d pasos</item>
     </plurals>
-    <string name="world_gestures_subtitle">%1$d activos · los disparadores se activan automáticamente en el chat local</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="one">%1$d activo · los disparadores se activan automáticamente en el chat local</item>
+        <item quantity="many">%1$d activos · los disparadores se activan automáticamente en el chat local</item>
+        <item quantity="other">%1$d activos · los disparadores se activan automáticamente en el chat local</item>
+    </plurals>
     <string name="world_gestures_title">Gestos</string>
     <string name="world_gestures_trigger_prefix">Disparador: %1$s</string>
     <string name="world_gyro_recenter_chip">Recentrar giroscopio</string>
@@ -1473,14 +1493,22 @@
     <string name="world_poser_capture_pick_photo">Elegir foto</string>
     <string name="world_poser_capture_pose_action">Capturar pose</string>
     <string name="world_poser_capture_processing">Detectando puntos de pose 3D…</string>
-    <string name="world_poser_capture_success">Se aplicaron %1$d articulaciones desde la captura de pose (toca Deshacer para revertir).</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="one">Se aplicaron %1$d articulación desde la captura de pose (toca Deshacer para revertir).</item>
+        <item quantity="many">Se aplicaron %1$d articulaciones desde la captura de pose (toca Deshacer para revertir).</item>
+        <item quantity="other">Se aplicaron %1$d articulaciones desde la captura de pose (toca Deshacer para revertir).</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">Elimina permanentemente el preset de pose personalizada guardado \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">¿Supir Pose Preset?</string>
     <string name="world_poser_delete_preset_cd">Eliminar preajuste %1$s</string>
     <string name="world_poser_enable_local_title">Activar posador local</string>
     <string name="world_poser_export_anim_action">Exportar .anim</string>
     <string name="world_poser_export_failed">No se pudo exportar el archivo .anim: %1$s</string>
-    <string name="world_poser_export_success">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="one">Archivo .anim v1.0 validado exportado (%1$d articulación).</item>
+        <item quantity="many">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
+        <item quantity="other">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
+    </plurals>
     <string name="world_poser_invalid_pose">Pose no válida</string>
     <string name="world_poser_joint_pitch">%1$s Cabeceo</string>
     <string name="world_poser_joint_roll">%1$s Alabeo</string>
@@ -1598,7 +1626,11 @@
     <string name="world_script_debug_mirror_local_chat">Reflejar en el chat local</string>
     <string name="world_script_debug_out_of_scene_hint">El objeto ya no está en la escena activa</string>
     <string name="world_script_debug_title">Depuración de scripts</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d bytes (caracteres)</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="one">%1$d / %2$d byte (caracteres)</item>
+        <item quantity="many">%1$d / %2$d bytes (caracteres)</item>
+        <item quantity="other">%1$d / %2$d bytes (caracteres)</item>
+    </plurals>
     <string name="world_shared_media_action_details">Detalles</string>
     <string name="world_shared_media_action_focus">Enfocar</string>
     <string name="world_shared_media_action_open_external">Abierto externo</string>
@@ -1681,7 +1713,11 @@
     <string name="world_sound_explorer_stop">Detener</string>
     <string name="world_sound_explorer_stop_all">Detener todos los sonidos</string>
     <string name="world_sound_explorer_stop_locally">Detener localmente</string>
-    <string name="world_sound_explorer_summary">%1$d activos · %2$d registrados</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="one">%1$d activo · %2$d registrados</item>
+        <item quantity="many">%1$d activos · %2$d registrados</item>
+        <item quantity="other">%1$d activos · %2$d registrados</item>
+    </plurals>
     <string name="world_sound_explorer_title">Explorador de sonidos</string>
     <string name="world_sound_head_tracked_spatial_audio">Audio espacial con seguimiento de cabeza</string>
     <string name="world_sound_local_3d_panel_subtitle_active">%1$d canal(es) activo(s) · Cortos y bucles de 30 s</string>

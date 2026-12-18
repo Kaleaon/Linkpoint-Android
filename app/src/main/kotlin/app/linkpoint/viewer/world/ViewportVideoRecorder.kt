@@ -1431,15 +1431,31 @@ class ViewportVideoRecorder internal constructor(
 
         val submitResult = runCatching {
             worker.submit {
-                finalizeRecordingOnWorker(
-                    previousDrain = previousDrain,
-                    resources = resources,
-                    metadata = metadata,
-                    resolution = resolution,
-                    durationMs = durationMs,
-                    encodedFrames = encodedFrames,
-                    reason = reason,
-                )
+                try {
+                    finalizeRecordingOnWorker(
+                        previousDrain = previousDrain,
+                        resources = resources,
+                        metadata = metadata,
+                        resolution = resolution,
+                        durationMs = durationMs,
+                        encodedFrames = encodedFrames,
+                        reason = reason,
+                    )
+                } catch (t: Throwable) {
+                    // Never strand the recorder in STOPPING: a finalize failure
+                    // (including Errors) must surface as ERROR so callers can retry.
+                    val message = t.message?.takeIf { it.isNotBlank() } ?: "Video finalize failed"
+                    val _ = runCatching {
+                        stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
+                    }
+                    _state.value = _state.value.copy(
+                        state = VideoRecordingState.ERROR,
+                        elapsedMs = 0L,
+                        encodedFrames = 0,
+                        lastStopReason = VideoStopReason.ENCODER_ERROR,
+                        errorMessage = message,
+                    )
+                }
             }
         }
         if (submitResult.isFailure) {
@@ -1486,7 +1502,7 @@ class ViewportVideoRecorder internal constructor(
             activeSwapChain = null
             current
         }
-        sc?.destroy(flushAfter = flushAfter)
+        val _ = runCatching { sc?.destroy(flushAfter = flushAfter) }
     }
 
     private fun maybeUpdateUiElapsed(

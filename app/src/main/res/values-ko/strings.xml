@@ -432,11 +432,17 @@
     <string name="inbound_share_text_banner">공유된 텍스트 · 노트카드 (.txt) 준비 완료</string>
     <string name="inventory_action_change_thumbnail">썸네일 변경</string>
     <string name="inventory_action_change_thumbnail_subtitle">동기화된 AISv3 썸네일 설정 또는 지우기</string>
+    <string name="inventory_action_cleanup_broken_links">깨진 링크 정리…</string>
+    <string name="inventory_action_cleanup_broken_links_subtitle">매달린 의상 또는 인벤토리 링크를 검사하고 제거합니다</string>
     <string name="inventory_action_copy_to_my_inventory">내 인벤토리로 복사…</string>
+    <string name="inventory_action_find_all_links">모든 링크 찾기</string>
+    <string name="inventory_action_find_all_links_subtitle">이 항목에 연결된 모든 의상과 폴더를 나열합니다</string>
     <string name="inventory_action_find_original">원본 찾기</string>
     <string name="inventory_action_find_original_subtitle">인벤토리의 원본 항목 또는 폴더로 이동</string>
     <string name="inventory_action_properties">의 특징</string>
     <string name="inventory_action_properties_subtitle">권한, 제작자 및 판매 설정</string>
+    <string name="inventory_action_replace_links">링크 교체…</string>
+    <string name="inventory_action_replace_links_subtitle">저장된 의상의 링크를 바꾸거나 삭제합니다</string>
     <string name="inventory_action_share">공유하기 …</string>
     <string name="inventory_action_share_disabled_link">발명 링크는 공유 할 수 없습니다</string>
     <string name="inventory_action_share_disabled_no_transfer">전송할 수 없습니다 — 공유할 수 없습니다</string>
@@ -625,6 +631,75 @@
     <string name="inventory_tab_recent">최근</string>
     <string name="inventory_tab_worn">착용 중</string>
     <string name="inventory_takeoff_failed">%1$s을(를) 벗을 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="link_manager_action_clean_up">정리</string>
+    <string name="link_manager_affected_folders">영향을 받는 의상 및 폴더 (%1$d)</string>
+    <string name="link_manager_broken_reason_cycle">순환 링크</string>
+    <string name="link_manager_broken_reason_missing">원본 항목이 삭제되었거나 없음</string>
+    <string name="link_manager_broken_reason_null">빈 대상 UUID</string>
+    <string name="link_manager_cancel">취소</string>
+    <string name="link_manager_change">변경</string>
+    <string name="link_manager_choose_replacement">교체 항목 선택</string>
+    <string name="link_manager_choose_replacement_subtitle">기존 링크를 교체할 항목을 인벤토리에서 선택하세요</string>
+    <string name="link_manager_choose_source">원본 항목 선택</string>
+    <string name="link_manager_close_cd">링크 관리자 닫기</string>
+    <string name="link_manager_cof_skipped_note">현재 의상 폴더는 자동으로 건너뜁니다.</string>
+    <plurals name="link_manager_cof_skipped_note_with_count">
+        <item quantity="other">현재 의상 폴더는 자동으로 건너뜁니다(보호됨: %1$d).</item>
+    </plurals>
+    <string name="link_manager_confirm_delete_action">링크 삭제</string>
+    <plurals name="link_manager_confirm_delete_body">
+        <item quantity="other">선택한 링크 %1$d개를 영구적으로 삭제하시겠습니까? 원본 항목에는 영향을 주지 않으며 현재 의상 폴더는 건너뜁니다.</item>
+    </plurals>
+    <string name="link_manager_confirm_delete_title">선택한 링크를 삭제하시겠습니까?</string>
+    <plurals name="link_manager_delete_cta">
+        <item quantity="other">링크 %1$d개 삭제</item>
+    </plurals>
+    <string name="link_manager_delete_links_only">링크만 삭제</string>
+    <string name="link_manager_delete_links_only_subtitle">교체 항목을 만들지 않고 원본 항목으로의 모든 링크를 제거합니다</string>
+    <string name="link_manager_delete_selected_cta">선택 항목 삭제 (%1$d)</string>
+    <string name="link_manager_empty_broken">확인된 깨진 링크가 없습니다.</string>
+    <string name="link_manager_empty_broken_partial">아직 확인된 깨진 링크가 없습니다. 남은 폴더를 검사하여 해결되지 않은 링크를 확인하세요.</string>
+    <string name="link_manager_empty_find">로드된 링크 중 이 항목을 가리키는 링크가 없습니다.</string>
+    <string name="link_manager_empty_find_no_source">원본 항목을 선택하면 이를 가리키는 모든 링크가 나열됩니다.</string>
+    <string name="link_manager_empty_replace">현재 의상 폴더 밖에 교체 가능한 링크가 없습니다.</string>
+    <string name="link_manager_jump">이동</string>
+    <string name="link_manager_picker_empty">일치하는 항목이 없습니다.</string>
+    <string name="link_manager_picker_replacement_title">교체 항목 선택</string>
+    <string name="link_manager_picker_search_hint">항목 검색…</string>
+    <string name="link_manager_picker_source_title">원본 항목 선택</string>
+    <string name="link_manager_preserves_layer_order">%1$s · 착용 레이어 순서를 유지합니다</string>
+    <plurals name="link_manager_progress_running">
+        <item quantity="other">폴더 %1$d/%2$d 업데이트 중(%3$d개 성공, %4$d개 건너뜀, %5$d개 실패)…</item>
+    </plurals>
+    <string name="link_manager_protected_cof">현재 의상(건너뜀)</string>
+    <string name="link_manager_protected_library">라이브러리(읽기 전용)</string>
+    <plurals name="link_manager_replace_cta">
+        <item quantity="other">링크 %1$d개 교체</item>
+    </plurals>
+    <string name="link_manager_replace_source">원본 교체</string>
+    <string name="link_manager_replacement_item">교체 항목</string>
+    <string name="link_manager_scan_remaining_folders">남은 폴더 검사</string>
+    <string name="link_manager_scope_all_inventory">전체 인벤토리</string>
+    <string name="link_manager_scope_my_outfits">내 의상</string>
+    <plurals name="link_manager_source_broken_summary">
+        <item quantity="other">깨진 링크 원본 · 링크 %1$d개 발견</item>
+    </plurals>
+    <string name="link_manager_source_item">원본 항목</string>
+    <plurals name="link_manager_source_summary">
+        <item quantity="other">%1$s · 링크 %2$d개 발견</item>
+    </plurals>
+    <string name="link_manager_status_cancelled">취소됨: %1$d개 성공, %2$d개 건너뜀, %3$d개 실패.</string>
+    <string name="link_manager_status_done">완료: %1$d개 성공, %2$d개 건너뜀, %3$d개 실패.</string>
+    <string name="link_manager_tab_broken">깨진 링크</string>
+    <string name="link_manager_tab_broken_count">깨진 링크 (%1$d)</string>
+    <string name="link_manager_tab_find">링크 찾기</string>
+    <string name="link_manager_tab_find_count">링크 찾기 (%1$d)</string>
+    <string name="link_manager_tab_replace">교체</string>
+    <string name="link_manager_title">링크 관리자</string>
+    <string name="link_manager_unloaded_crawling">남은 폴더 검사 중(%1$d/%2$d)…</string>
+    <plurals name="link_manager_unloaded_warning">
+        <item quantity="other">일부 폴더가 아직 로드되지 않았습니다(남음: %1$d). 결과가 불완전할 수 있습니다.</item>
+    </plurals>
     <string name="loading_folder_contents">폴더 내용 불러오는 중</string>
     <string name="loading_pay_price">판매 가격 불러오는 중…</string>
     <string name="loading_profile">로딩 …</string>

@@ -450,7 +450,7 @@ fun LoginScreen(host: ViewerHost) {
         host, prefs, savedAccounts, gridKey, name, customGrids,
         cachedFavoritesRevision, hostRecentTeleports, outfitThumbnailRevision,
     )
-    val navigateStartupOverlayBack = rememberStartupOverlayBackHandler(
+    val navigateStartupOverlayBack = rememberStartupOverlayBackNavigation(
         startupOverlay = startupOverlay,
         openedDiagnosticsDirectly = openedDiagnosticsDirectly,
         openedFromDeveloperSettings = openedFromDeveloperSettings,
@@ -3764,7 +3764,8 @@ private fun LoginFormCard(
             onRequestAddCustomGrid = callbacks.onRequestAddCustomGrid,
         )
 
-        if (state.grid.kind == DestinationKind.LINKPOINT_WORLD) {
+        val grid = state.grid
+        if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
             // Manifold world: display name + Enter. No password, MFA,
             // splash or ToS — those are SL-login-only, and federated
             // identity/cache stay segregated from SL credentials/cache.
@@ -3947,7 +3948,7 @@ private fun rememberHasOfflineCompanionData(
 }
 
 @Composable
-private fun rememberStartupOverlayBackHandler(
+private fun rememberStartupOverlayBackNavigation(
     startupOverlay: StartupOverlay,
     openedDiagnosticsDirectly: Boolean,
     openedFromDeveloperSettings: Boolean,

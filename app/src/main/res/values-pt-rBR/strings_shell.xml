@@ -129,9 +129,17 @@
     <string name="experiences_empty_blocked">Nenhuma Experiência bloqueada.</string>
     <string name="experiences_empty_filtered">Nenhuma Experiência corresponde à sua pesquisa.</string>
     <string name="experiences_filter_allowed">Permitidas (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">Mostrar Experiências permitidas, %1$d no total</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="one">Mostrar Experiências permitidas, %1$d no total</item>
+        <item quantity="many">Mostrar Experiências permitidas, %1$d no total</item>
+        <item quantity="other">Mostrar Experiências permitidas, %1$d no total</item>
+    </plurals>
     <string name="experiences_filter_blocked">Bloqueadas (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">Mostrar Experiências bloqueadas, %1$d no total</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="one">Mostrar Experiências bloqueadas, %1$d no total</item>
+        <item quantity="many">Mostrar Experiências bloqueadas, %1$d no total</item>
+        <item quantity="other">Mostrar Experiências bloqueadas, %1$d no total</item>
+    </plurals>
     <string name="experiences_forget">Esquecer</string>
     <string name="experiences_forget_cd">Esquecer Experiência %1$s</string>
     <string name="experiences_loading">Carregando Experiências…</string>
@@ -358,7 +366,11 @@
     <string name="qr_nfc_error_failed">Não foi possível gravar na tag NFC: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">Este payload de pareamento não pode ser gravado em uma tag NFC.</string>
     <string name="qr_nfc_error_not_writable">Esta tag NFC é somente leitura ou não é compatível com NDEF.</string>
-    <string name="qr_nfc_error_too_small">A tag NFC é muito pequena (%1$d bytes necessários, %2$d disponíveis).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="one">A tag NFC é muito pequena (%1$d byte necessários, %2$d disponíveis).</item>
+        <item quantity="many">A tag NFC é muito pequena (%1$d bytes necessários, %2$d disponíveis).</item>
+        <item quantity="other">A tag NFC é muito pequena (%1$d bytes necessários, %2$d disponíveis).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">Aproxime uma tag NFC gravável da parte traseira do dispositivo.</string>
     <string name="qr_nfc_waiting_title">Pronto para gravar tag NFC</string>
     <string name="qr_nfc_write_success">Gravado na tag NFC.</string>
@@ -791,7 +803,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_kill_switch_halted_desc">Todas as chamadas MCP e o piloto automático do avatar estão pausados. Rearme quando estiver pronto.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Interrompe imediatamente chamadas MCP ativas, limpa avisos pendentes, para o movimento e redefine ferramentas mutantes.</string>
     <string name="shell_mcp_live_audit_trail">Registro de auditoria ao vivo (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">Permissões por ferramenta (%1$d ferramentas)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="one">Permissões por ferramenta (%1$d ferramenta)</item>
+        <item quantity="many">Permissões por ferramenta (%1$d ferramentas)</item>
+        <item quantity="other">Permissões por ferramenta (%1$d ferramentas)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">Aponte seu proxy reverso ou túnel para 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">URL do endpoint de retransmissão</string>
     <string name="shell_mcp_relay_status_format">Status da retransmissão: %1$s</string>

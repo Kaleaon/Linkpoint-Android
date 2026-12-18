@@ -2045,7 +2045,7 @@ private fun ProfileAboutHeader(
                 color = cs.onSurfaceVariant,
             )
             p?.partnerId?.let { pid ->
-                val pName = partnerName ?: presidentId.toString()
+                val pName = partnerName ?: pid.toString()
                 ThemedButton(
                     onClick = { host.openProfile(pid, pName) },
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),

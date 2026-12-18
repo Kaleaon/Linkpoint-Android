@@ -101,7 +101,12 @@
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
     <string name="inventory_filter_section_permissions">Права (множественный выбор)</string>
     <string name="inventory_filter_section_scope">Область</string>
-    <string name="inventory_filters_active_cd">Фильтры, активно: %1$d</string>
+    <plurals name="inventory_filters_active_cd">
+        <item quantity="one">Фильтры, активно: %1$d</item>
+        <item quantity="few">Фильтры, активно: %1$d</item>
+        <item quantity="many">Фильтры, активно: %1$d</item>
+        <item quantity="other">Фильтры, активно: %1$d</item>
+    </plurals>
     <string name="inventory_preview_animation_action">Предпросмотр анимации</string>
     <string name="inventory_preview_animation_action_desc">Проверить на аватаре локально или в мире</string>
     <string name="inventory_preview_animation_sheet_title">Управление воспроизведением анимации</string>
@@ -348,7 +353,12 @@
     <string name="social_chat_group_roster_status_text_muted">Текст заглушён</string>
     <string name="social_chat_group_roster_status_voice_muted">Голос заглушён</string>
     <string name="social_chat_group_roster_status_you">Вы</string>
-    <string name="social_chat_group_roster_subtitle">%1$s · %2$d актив.</string>
+    <plurals name="social_chat_group_roster_subtitle">
+        <item quantity="one">%1$s · %2$d актив.</item>
+        <item quantity="few">%1$s · %2$d актив.</item>
+        <item quantity="many">%1$s · %2$d актив.</item>
+        <item quantity="other">%1$s · %2$d актив.</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Разблокировать лично</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Разблокировать %1$s лично</string>
     <string name="social_chat_group_roster_unmute_text_cd">Включить текст в группе для %1$s</string>
@@ -608,7 +618,12 @@
     <string name="social_info_you_will_forfeit_your_group">Вы потеряете свою роль и титул в группе, пока вас не пригласят снова.</string>
     <string name="social_logs_clear_cd">Очистить журналы чата</string>
     <string name="social_logs_clear_search_cd">Очистить поиск по журналам</string>
-    <string name="social_logs_load_older_entries">Загрузить более старые записи (ещё %1$d)</string>
+    <plurals name="social_logs_load_older_entries">
+        <item quantity="one">Загрузить более старые записи (ещё %1$d)</item>
+        <item quantity="few">Загрузить более старые записи (ещё %1$d)</item>
+        <item quantity="many">Загрузить более старые записи (ещё %1$d)</item>
+        <item quantity="other">Загрузить более старые записи (ещё %1$d)</item>
+    </plurals>
     <string name="social_logs_no_matching_entries">Нет записей журнала, подходящих под текущий фильтр.</string>
     <string name="social_logs_no_saved_transcripts">Для этой учётной записи ещё нет сохранённых переписок.</string>
     <string name="social_logs_record_summary">Хранится конфиденциально на этом устройстве отдельно для каждого аккаунта</string>

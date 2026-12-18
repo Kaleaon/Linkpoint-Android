@@ -129,9 +129,17 @@
     <string name="experiences_empty_blocked">Aucune Expérience bloquée.</string>
     <string name="experiences_empty_filtered">Aucune Expérience ne correspond à votre recherche.</string>
     <string name="experiences_filter_allowed">Autorisées (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">Afficher les Expériences autorisées, %1$d au total</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="one">Afficher les Expériences autorisées, %1$d au total</item>
+        <item quantity="many">Afficher les Expériences autorisées, %1$d au total</item>
+        <item quantity="other">Afficher les Expériences autorisées, %1$d au total</item>
+    </plurals>
     <string name="experiences_filter_blocked">Bloquées (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">Afficher les Expériences bloquées, %1$d au total</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="one">Afficher les Expériences bloquées, %1$d au total</item>
+        <item quantity="many">Afficher les Expériences bloquées, %1$d au total</item>
+        <item quantity="other">Afficher les Expériences bloquées, %1$d au total</item>
+    </plurals>
     <string name="experiences_forget">Oublier</string>
     <string name="experiences_forget_cd">Oublier l\'Expérience %1$s</string>
     <string name="experiences_loading">Chargement des Expériences…</string>
@@ -358,7 +366,11 @@
     <string name="qr_nfc_error_failed">Impossible d’écrire sur l’étiquette NFC : %1$s</string>
     <string name="qr_nfc_error_invalid_payload">Ces données d’association ne peuvent pas être écrites sur une étiquette NFC.</string>
     <string name="qr_nfc_error_not_writable">Cette étiquette NFC est en lecture seule ou incompatible NDEF.</string>
-    <string name="qr_nfc_error_too_small">L’étiquette NFC est trop petite (%1$d octets requis, %2$d disponibles).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="one">L’étiquette NFC est trop petite (%1$d octet requis, %2$d disponibles).</item>
+        <item quantity="many">L’étiquette NFC est trop petite (%1$d octets requis, %2$d disponibles).</item>
+        <item quantity="other">L’étiquette NFC est trop petite (%1$d octets requis, %2$d disponibles).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">Approchez une étiquette NFC inscriptible de l’arrière de votre appareil.</string>
     <string name="qr_nfc_waiting_title">Prêt à écrire sur l’étiquette NFC</string>
     <string name="qr_nfc_write_success">Écrit sur l’étiquette NFC.</string>
@@ -791,7 +803,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_mcp_kill_switch_halted_desc">Tous les appels MCP et le pilote automatique d\'avatar sont arrêtés. Réarmez lorsque vous êtes prêt.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Interrompt instantanément les appels MCP actifs, efface les demandes en attente, arrête le mouvement et réinitialise les outils.</string>
     <string name="shell_mcp_live_audit_trail">Journal d’audit en direct (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">Autorisations par outil (%1$d outils)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="one">Autorisations par outil (%1$d outil)</item>
+        <item quantity="many">Autorisations par outil (%1$d outils)</item>
+        <item quantity="other">Autorisations par outil (%1$d outils)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">Pointez votre proxy inverse/tunnel vers 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">URL du point de terminaison relais</string>
     <string name="shell_mcp_relay_status_format">Statut du relais : %1$s</string>

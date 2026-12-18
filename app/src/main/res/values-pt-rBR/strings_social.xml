@@ -96,7 +96,11 @@
     <string name="inventory_filter_section_more_types">Mais tipos (seleção múltipla)</string>
     <string name="inventory_filter_section_permissions">Permissões (seleção múltipla)</string>
     <string name="inventory_filter_section_scope">Escopo</string>
-    <string name="inventory_filters_active_cd">Filtros, %1$d ativos</string>
+    <plurals name="inventory_filters_active_cd">
+        <item quantity="one">Filtros, %1$d ativo</item>
+        <item quantity="many">Filtros, %1$d ativos</item>
+        <item quantity="other">Filtros, %1$d ativos</item>
+    </plurals>
     <string name="inventory_preview_animation_action">Pré-visualizar animação</string>
     <string name="inventory_preview_animation_action_desc">Visualizar no seu avatar localmente ou no mundo</string>
     <string name="inventory_preview_animation_sheet_title">Controles de reprodução de animação</string>
@@ -334,7 +338,11 @@
     <string name="social_chat_group_roster_status_text_muted">Texto silenciado</string>
     <string name="social_chat_group_roster_status_voice_muted">Voz silenciada</string>
     <string name="social_chat_group_roster_status_you">Você</string>
-    <string name="social_chat_group_roster_subtitle">%1$s · %2$d ativos</string>
+    <plurals name="social_chat_group_roster_subtitle">
+        <item quantity="one">%1$s · %2$d ativo</item>
+        <item quantity="many">%1$s · %2$d ativos</item>
+        <item quantity="other">%1$s · %2$d ativos</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Desbloquear pessoalmente</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Desbloquear %1$s pessoalmente</string>
     <string name="social_chat_group_roster_unmute_text_cd">Reativar texto do grupo para %1$s</string>
@@ -588,7 +596,11 @@
     <string name="social_info_you_will_forfeit_your_group">Você perderá seu papel e título de grupo a menos que seja novamente convidado.</string>
     <string name="social_logs_clear_cd">Limpar registros de chat</string>
     <string name="social_logs_clear_search_cd">Limpar busca nos registros</string>
-    <string name="social_logs_load_older_entries">Carregar entradas anteriores (mais %1$d)</string>
+    <plurals name="social_logs_load_older_entries">
+        <item quantity="one">Carregar entradas anteriores (mais %1$d)</item>
+        <item quantity="many">Carregar entradas anteriores (mais %1$d)</item>
+        <item quantity="other">Carregar entradas anteriores (mais %1$d)</item>
+    </plurals>
     <string name="social_logs_no_matching_entries">Nenhuma entrada de registro corresponde ao seu filtro atual.</string>
     <string name="social_logs_no_saved_transcripts">Ainda não há transcrições de chat salvas para esta conta.</string>
     <string name="social_logs_record_summary">Salvo de forma privada neste dispositivo por conta de residente</string>
