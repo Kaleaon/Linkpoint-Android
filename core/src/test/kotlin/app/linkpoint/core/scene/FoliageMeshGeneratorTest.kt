@@ -143,12 +143,59 @@ class FoliageMeshGeneratorTest {
 
         val flatMinZ = minZ(flatFaces)
         val conformedMinZ = minZ(conformedFaces)
-        assertTrue(
-            "Expected terrain-conformed grass base ($conformedMinZ) to be higher than flat plane base ($flatMinZ)",
-            conformedMinZ > flatMinZ + 1.0f,
+        assertEquals("Null heightmap should rest grass base at local -0.5", -0.5f, flatMinZ, 1e-4f)
+        val conformedWorldBaseZ = grassObj.position.z + conformedMinZ * grassObj.scale.z
+        assertEquals(
+            "Terrain-conformed grass world base Z should match terrainZ",
+            23.0f,
+            conformedWorldBaseZ,
+            1e-4f,
         )
         assertEquals(0L, FoliageMeshGenerator.terrainConformanceKey(grassObj, null))
         assertTrue(FoliageMeshGenerator.terrainConformanceKey(grassObj, heightmap) != 0L)
+    }
+
+    @Test
+    fun `FoliageMeshGenerator grass base height matches terrainZ when object Z equals terrainZ, falls back on null heightmap, and clamps extreme offsets`() {
+        val terrainZ = 25.0f
+        val heightmap = Heightmap()
+        heightmap.put(TerrainPatch(2, 2, FloatArray(16 * 16) { terrainZ })) // covers x=[32..47], y=[32..47]
+
+        // obj.position.z == terrainZ with scale.z = 2.0f -> local base Z is 0.0f, world base Z is terrainZ.
+        val levelGrass = SimObject(
+            localId = 410L,
+            pcode = PCode.GRASS,
+            treeSpecies = 0,
+            position = Vec3(36f, 36f, terrainZ),
+            scale = Vec3(4f, 4f, 2.0f),
+        )
+        val levelFaces = FoliageMeshGenerator.buildGrass(levelGrass, detailTier = 2, heightmap = heightmap)
+        assertValidMeshFaces(levelFaces, "level terrain-conformed grass")
+        val levelMinZ = minZ(levelFaces)
+        assertEquals("Expected local base Z = 0.0f when position.z == terrainZ", 0.0f, levelMinZ, 1e-4f)
+        assertEquals(
+            "Expected world base Z to match terrainZ when position.z == terrainZ",
+            terrainZ,
+            levelGrass.position.z + levelMinZ * levelGrass.scale.z,
+            1e-4f,
+        )
+
+        // Null heightmap fallback keeps blade base at local -0.5f.
+        val nullHeightmapFaces = FoliageMeshGenerator.buildGrass(levelGrass, detailTier = 2, heightmap = null)
+        assertValidMeshFaces(nullHeightmapFaces, "null-heightmap grass fallback")
+        assertEquals(-0.5f, minZ(nullHeightmapFaces), 1e-4f)
+
+        // Extreme positive delta clamps to +MAX_LOCAL_TERRAIN_Z_OFFSET.
+        val lowObj = levelGrass.copy(localId = 411L, position = Vec3(36f, 36f, terrainZ - 50.0f))
+        val clampedHighFaces = FoliageMeshGenerator.buildGrass(lowObj, detailTier = 2, heightmap = heightmap)
+        assertValidMeshFaces(clampedHighFaces, "clamped-high grass")
+        assertEquals(FoliageMeshGenerator.MAX_LOCAL_TERRAIN_Z_OFFSET, minZ(clampedHighFaces), 1e-4f)
+
+        // Extreme negative delta clamps to -MAX_LOCAL_TERRAIN_Z_OFFSET.
+        val highObj = levelGrass.copy(localId = 412L, position = Vec3(36f, 36f, terrainZ + 50.0f))
+        val clampedLowFaces = FoliageMeshGenerator.buildGrass(highObj, detailTier = 2, heightmap = heightmap)
+        assertValidMeshFaces(clampedLowFaces, "clamped-low grass")
+        assertEquals(-FoliageMeshGenerator.MAX_LOCAL_TERRAIN_Z_OFFSET, minZ(clampedLowFaces), 1e-4f)
     }
 
     @Test

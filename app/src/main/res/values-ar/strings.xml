@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">مطوي</string>
+    <string name="a11y_state_expanded">موسّع</string>
     <string name="action_cancel">إلغاء</string>
     <string name="action_retry">إعادة المحاولة</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -87,6 +89,7 @@
     <string name="core_notice_cannot_create_in_cof">لا يمكن إنشاء عناصر داخل مجلد الزي الحالي.</string>
     <string name="core_notice_cannot_create_in_library_folder">لا يمكن إنشاء مجلدات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_gesture">لا يمكن إنشاء إيماءات في المكتبة.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">لا يمكن حفظ المعالم في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_notecard">لا يمكن إنشاء بطاقات ملاحظات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_script">لا يمكن إنشاء نصوص برمجية في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_upload">لا يمكن رفع عناصر إلى المكتبة.</string>
@@ -967,7 +970,9 @@
     <string name="link_manager_error_unexpected_delete">حدث خطأ غير متوقع أثناء حذف الروابط.</string>
     <string name="link_manager_error_unexpected_replace">حدث خطأ غير متوقع أثناء استبدال الروابط.</string>
     <string name="link_manager_error_unknown_folder">مجلد غير معروف</string>
+    <string name="link_manager_hide_error_details">إخفاء التفاصيل</string>
     <string name="link_manager_jump">انتقال</string>
+    <string name="link_manager_picker_cap_notice">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</string>
     <string name="link_manager_picker_empty">لم يتم العثور على عناصر مطابقة.</string>
     <string name="link_manager_picker_replacement_title">اختيار عنصر الاستبدال</string>
     <string name="link_manager_picker_search_hint">البحث في العناصر…</string>
@@ -993,9 +998,18 @@
     </plurals>
     <string name="link_manager_replace_source">استبدال المصدر</string>
     <string name="link_manager_replacement_item">عنصر الاستبدال</string>
+    <string name="link_manager_retry_failed">إعادة محاولة الفاشل</string>
     <string name="link_manager_scan_remaining_folders">فحص المجلدات المتبقية</string>
     <string name="link_manager_scope_all_inventory">كل المخزون</string>
     <string name="link_manager_scope_my_outfits">أزيائي</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="zero">عرض التفاصيل (%1$d)</item>
+        <item quantity="one">عرض التفاصيل (%1$d)</item>
+        <item quantity="two">عرض التفاصيل (%1$d)</item>
+        <item quantity="few">عرض التفاصيل (%1$d)</item>
+        <item quantity="many">عرض التفاصيل (%1$d)</item>
+        <item quantity="other">عرض التفاصيل (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="zero">مصدر رابط معطل · تم العثور على %1$d رابط</item>
         <item quantity="one">مصدر رابط معطل · تم العثور على %1$d رابط</item>
@@ -1182,6 +1196,17 @@
     <string name="outfits_action_unsupported_item">لا يمكن ارتداء نوع العنصر هذا أو إرفاقه أو إنشائه في العالم.</string>
     <string name="outfits_action_wear_count">ارتداء (%1$d)</string>
     <string name="outfits_active_badge">نشط</string>
+    <string name="outfits_arc_above_limit">أعلى من الحد %1$s</string>
+    <string name="outfits_arc_ceiling_tris">الحد الأقصى %1$s · %2$s مثلث</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">يتجاوز الحد بمقدار %1$s · %2$s مثلث</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">ترتيب حسب ARC</string>
+    <string name="outfits_arc_sort_cd">ترتيب المرفقات المرتداة حسب تعقيد الأفاتار</string>
+    <string name="outfits_arc_tris_only">%1$s مثلث</string>
+    <string name="outfits_arc_unavailable">تعقيد الأفاتار غير متاح حتى يكتمل تحميل مشهد المنطقة.</string>
+    <string name="outfits_arc_unlimited">غير محدود</string>
+    <string name="outfits_arc_within_limit">ضمن الحد %1$s</string>
     <string name="outfits_collapse_contents_cd">إخفاء محتويات الزي</string>
     <string name="outfits_detach_all">فصل الكل</string>
     <string name="outfits_detach_all_confirm_body">يفصل جميع ملحقات الجسم المرتداة في خطوة واحدة. تبقى شاشات HUD والملحقات المقفلة بواسطة RLVa مرتداة.</string>

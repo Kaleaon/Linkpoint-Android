@@ -572,6 +572,14 @@
         <item quantity="other">Controlli catturati</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Chiudi Salute avatar</string>
+    <string name="world_avatar_health_complexity_detach">Stacca</string>
+    <string name="world_avatar_health_complexity_empty">Nessun oggetto indossato sul corpo rilevato.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s triangoli</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s triangoli</string>
+    <string name="world_avatar_health_complexity_show_all">Mostra tutto (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Mostra i primi 5</string>
+    <string name="world_avatar_health_complexity_title">Complessità avatar</string>
+    <string name="world_avatar_health_complexity_unavailable">La complessità avatar non è disponibile finché la scena della regione non viene caricata.</string>
     <string name="world_avatar_health_experiences_subtitle">Controlla o revoca le Esperienze consentite che animano o teletrasportano il tuo avatar</string>
     <string name="world_avatar_health_experiences_title">Gestisci Esperienze</string>
     <string name="world_avatar_health_force_appearance_subtitle">Rigenera livelli Bakes on Mesh ed elementi indossabili classici</string>
