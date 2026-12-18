@@ -3937,9 +3937,10 @@ private fun WorldScreenState.WorldHudTopOverlay(
                             onOpenControls = {
                                 selectedPick = null
                                 camControlsExpanded = false
+                                val onOpenDockedPane = this@WorldHudTopOverlay.onOpenDockedPane
                                 if (isSplitCockpitDocked && onOpenDockedPane != null) {
                                     if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
-                                    onOpenDockedPane?.invoke(SplitCockpitPane.VOICE)
+                                    onOpenDockedPane(SplitCockpitPane.VOICE)
                                 } else {
                                     activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
                                 }
@@ -5457,8 +5458,9 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     },
                                     onOpenAreaSearch = {
                                         activeTool = ActiveWorldTool.NONE
+                                        val onOpenDockedPane = this@WorldModalToolSheetHost.onOpenDockedPane
                                         if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                            onOpenDockedPane?.invoke(SplitCockpitPane.OBJECTS)
+                                            onOpenDockedPane(SplitCockpitPane.OBJECTS)
                                         } else {
                                             onOpenMoreDestination("AREA_SEARCH")
                                         }
