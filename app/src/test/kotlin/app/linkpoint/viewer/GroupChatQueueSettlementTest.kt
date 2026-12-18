@@ -430,8 +430,7 @@ class GroupChatQueueSettlementTest {
             assertNotNull(first)
             assertNotNull(second)
 
-            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
-            host.networkMonitor.setOnlineStatus(true)
+            connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
 
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "capabilities settled") { it }
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "ChatSessionRequest launched for queued group") {
@@ -519,8 +518,7 @@ class GroupChatQueueSettlementTest {
             assertNotNull(first)
             assertNotNull(second)
 
-            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
-            host.networkMonitor.setOnlineStatus(true)
+            connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
 
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "capabilities settled") { it }
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "ChatSessionRequest launched") {
@@ -605,8 +603,7 @@ class GroupChatQueueSettlementTest {
             assertNotNull(queuedB1)
             assertNotNull(queuedB2)
 
-            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
-            host.networkMonitor.setOnlineStatus(true)
+            connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
 
             // Group B flushes immediately in FIFO order while Group A stays PENDING.
             val remainingAfterB = host.outboundChatQueue.pendingMessages.awaitState(
@@ -685,9 +682,18 @@ class GroupChatQueueSettlementTest {
             )
             assertNotNull(queued)
 
+            fun queueDiagnostics(stage: String): String = "$stage (state=${host.session.state.value}, " +
+                "observedConnected=${host.observedConnectedForTesting.value}, " +
+                "autoReconnect=${host.autoReconnectState.value}, " +
+                "imsReceived=${sim.imsReceived.size}, " +
+                "chatSessionRequests=${http.chatSessionRequests.size})"
+
             host.configureAutoReconnectContextForTesting(Grid.AGNI, "Test Resident", "test-secret")
-            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
-            host.networkMonitor.setOnlineStatus(true)
+            // Ensure ViewerHost's session.state collector has observed CONNECTED (setting
+            // wasConnected = true and starting connectivityObserver) before logout() fires;
+            // otherwise StateFlow conflation can skip CONNECTED, leaving willAutoReconnect = false
+            // and draining the queue, or Robolectric can flip networkMonitor offline.
+            connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "first capabilities settled") { it }
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "first ChatSessionRequest in flight") {
                 http.chatSessionRequests.count { it.first == "start session" && it.second == groupId } == 1
@@ -698,16 +704,32 @@ class GroupChatQueueSettlementTest {
             val _ = host.session.state.awaitState(timeoutMs = 5_000L, what = "session disconnected") {
                 it == ConnectionState.DISCONNECTED
             }
+            // Wait for ViewerHost's DISCONNECTED handler to finish and enter auto-reconnect so
+            // no deferred disconnect cleanup can race with the pending-queue assertions below.
+            val _ = host.autoReconnectState.awaitState(
+                timeoutMs = 5_000L,
+                what = "ViewerHost disconnect handler entered auto-reconnect",
+            ) { it.isActive }
             // Late completion of the stale first-circuit request must NOT mark the group ready or flush.
             val _ = firstAttemptGate.complete(HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray()))
-            assertFalse(host.session.isGroupSessionReady(groupId))
-            assertEquals(listOf(queued!!.clientId), host.outboundChatQueue.pendingMessages.value.map { it.clientId })
-            assertEquals(QueuedChatStatus.PENDING, host.outboundChatQueue.pendingMessages.value.single().status)
-            assertFalse(sim.imsReceived.any { it.dialog == ImDialog.SESSION_SEND && it.sessionId == groupId })
+            assertFalse(queueDiagnostics("stale first-circuit request must not mark group ready"), host.session.isGroupSessionReady(groupId))
+            assertEquals(
+                queueDiagnostics("queued group chat must stay pending after disconnect"),
+                listOf(queued!!.clientId),
+                host.outboundChatQueue.pendingMessages.value.map { it.clientId },
+            )
+            assertEquals(
+                queueDiagnostics("queued group chat status must stay PENDING after disconnect"),
+                QueuedChatStatus.PENDING,
+                host.outboundChatQueue.pendingMessages.value.single().status,
+            )
+            assertFalse(
+                queueDiagnostics("stale first-circuit request must not transmit SESSION_SEND"),
+                sim.imsReceived.any { it.dialog == ImDialog.SESSION_SEND && it.sessionId == groupId },
+            )
 
             // Reconnect on a new circuit: group must require fresh startup before flushing.
-            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
-            host.networkMonitor.setOnlineStatus(true)
+            connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "second capabilities settled") { it }
             // Re-assert online after caps settle, mirroring the EventQueue
             // sibling test: the Android connectivity observer can flip the
@@ -729,10 +751,21 @@ class GroupChatQueueSettlementTest {
             ) {
                 http.chatSessionRequests.count { it.first == "start session" && it.second == groupId } == 2
             }
-            assertFalse(host.session.isGroupSessionReady(groupId))
-            assertEquals(listOf(queued.clientId), host.outboundChatQueue.pendingMessages.value.map { it.clientId })
-            assertEquals(QueuedChatStatus.PENDING, host.outboundChatQueue.pendingMessages.value.single().status)
-            assertFalse(sim.imsReceived.any { it.dialog == ImDialog.SESSION_SEND && it.sessionId == groupId })
+            assertFalse(queueDiagnostics("group must not be ready while second request is in flight"), host.session.isGroupSessionReady(groupId))
+            assertEquals(
+                queueDiagnostics("queued group chat must stay pending while second request is in flight"),
+                listOf(queued.clientId),
+                host.outboundChatQueue.pendingMessages.value.map { it.clientId },
+            )
+            assertEquals(
+                queueDiagnostics("queued group chat status must stay PENDING while second request is in flight"),
+                QueuedChatStatus.PENDING,
+                host.outboundChatQueue.pendingMessages.value.single().status,
+            )
+            assertFalse(
+                queueDiagnostics("group must not transmit SESSION_SEND while second request is in flight"),
+                sim.imsReceived.any { it.dialog == ImDialog.SESSION_SEND && it.sessionId == groupId },
+            )
 
             // Second attempt completes -> queued reply flushes.
             val _ = secondAttemptGate.complete(HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray()))
@@ -823,8 +856,7 @@ class GroupChatQueueSettlementTest {
             )
             assertNotNull(queued)
 
-            host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
-            host.networkMonitor.setOnlineStatus(true)
+            connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "capabilities settled") { it }
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "ChatSessionRequest in flight") {
                 http.chatSessionRequests.any { it.first == "start session" && it.second == groupId }
@@ -1041,5 +1073,18 @@ class GroupChatQueueSettlementTest {
             host.session.logout()
             sim.close()
         }
+    }
+
+    private suspend fun connectOnline(
+        host: ViewerHost,
+        login: LoginResult,
+        grid: Grid = Grid.AGNI,
+    ) {
+        host.session.connect(login, grid = grid)
+        val _ = host.observedConnectedForTesting.awaitState(
+            timeoutMs = 5_000L,
+            what = "ViewerHost state collector observed CONNECTED",
+        ) { it }
+        host.networkMonitor.setOnlineStatus(true)
     }
 }

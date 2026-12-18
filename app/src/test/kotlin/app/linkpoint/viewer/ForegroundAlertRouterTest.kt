@@ -17,10 +17,14 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RadarPresenceEvent
+import app.linkpoint.core.model.RadarPresenceTransition
+import app.linkpoint.core.model.RadarPresenceZone
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SpokenAlertEvent
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -878,6 +882,80 @@ class ForegroundAlertRouterTest {
         runCurrent()
         assertEquals(listOf(SoundCall(UiSoundEffect.ALERT, null, true)), fixture.played)
         assertEquals(listOf(AlertBackgroundChannel.MCP_APPROVALS), fixture.playedChannels)
+    }
+
+    @Test
+    fun `forwards live chat group conference radar and script dialogs to spoken readout while preserving chimes`() = runTest {
+        val chat = MutableStateFlow<List<ChatEntry>>(emptyList())
+        val groupChat = MutableStateFlow<Map<UUID, List<GroupChatEntry>>>(emptyMap())
+        val conferenceChat = MutableStateFlow<Map<UUID, List<ConferenceChatEntry>>>(emptyMap())
+        val dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
+        val radar = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 8)
+        val spokenEvents = mutableListOf<SpokenAlertEvent>()
+        val chimes = mutableListOf<UiSoundEffect>()
+
+        val router = ForegroundAlertRouter(
+            scope = backgroundScope,
+            chat = chat,
+            groupChat = groupChat,
+            conferenceChat = conferenceChat,
+            offers = MutableStateFlow(emptyList()),
+            dialogs = dialogs,
+            scriptPermissions = MutableStateFlow(emptyList()),
+            paymentNotices = MutableStateFlow(emptyList()),
+            groupNotices = MutableStateFlow(emptyList()),
+            playSound = { effect, _, _, _, _ -> chimes += effect },
+            radarPresenceEvents = radar,
+            shouldPlayRadarPresenceSound = { true },
+            onSpokenAlert = { spokenEvents += it },
+            shouldSpeakRadarPresence = { true },
+        )
+        router.start()
+        runCurrent()
+
+        val peerId = UUID.randomUUID()
+        chat.value = listOf(
+            ChatEntry(id = 1001L, kind = ChatKind.IM, fromId = peerId, fromName = "Aria", text = "Hi!", timestampMs = 1_000L),
+        )
+        val groupId = UUID.randomUUID()
+        groupChat.value = mapOf(
+            groupId to listOf(GroupChatEntry(id = 1002L, groupId = groupId, fromId = UUID.randomUUID(), fromName = "Ben", text = "Group update", timestampMs = 2_000L)),
+        )
+        val confId = UUID.randomUUID()
+        conferenceChat.value = mapOf(
+            confId to listOf(ConferenceChatEntry(id = 1003L, sessionId = confId, fromId = UUID.randomUUID(), fromName = "Cora", text = "Conf note", timestampMs = 3_000L)),
+        )
+        dialogs.value = listOf(
+            ScriptDialog(
+                objectId = UUID.randomUUID(),
+                objectName = "Vendor",
+                ownerName = "Shop Owner",
+                message = "Pick a color",
+                channel = 7,
+                imageId = UUID.randomUUID(),
+                buttons = listOf("Red", "Blue"),
+            ),
+        )
+        val _ = radar.tryEmit(
+            RadarPresenceEvent(
+                avatarId = UUID.randomUUID(),
+                displayName = "Devon",
+                zone = RadarPresenceZone.CHAT_RANGE,
+                transition = RadarPresenceTransition.ENTER,
+                distanceMeters = 10.0,
+                timestampMs = 4_000L,
+            ),
+        )
+        runCurrent()
+
+        assertTrue(chimes.contains(UiSoundEffect.IM_RECEIVED))
+        assertTrue(chimes.contains(UiSoundEffect.ALERT))
+        assertEquals(5, spokenEvents.size)
+        assertTrue(spokenEvents.any { it is SpokenAlertEvent.Chat && it.classification.priority == AlertPriority.HIGH })
+        assertTrue(spokenEvents.any { it is SpokenAlertEvent.GroupChat })
+        assertTrue(spokenEvents.any { it is SpokenAlertEvent.ConferenceChat })
+        assertTrue(spokenEvents.any { it is SpokenAlertEvent.ScriptDialogAlert })
+        assertTrue(spokenEvents.any { it is SpokenAlertEvent.RadarPresence })
     }
 
     @Test

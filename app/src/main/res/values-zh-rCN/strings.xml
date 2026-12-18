@@ -1186,7 +1186,10 @@
     <string name="render_fallback_settings_action">图形设置</string>
     <string name="render_fallback_title">已切换到 OpenGL ES</string>
     <string name="service_action_disconnect">断开连接</string>
+    <string name="service_action_mute_readout">静音朗读</string>
     <string name="service_action_return">返回</string>
+    <string name="service_action_skip_readout">跳过朗读</string>
+    <string name="service_action_unmute_readout">取消静音朗读</string>
     <string name="service_channel">连接</string>
     <string name="service_title">Linkpoint 已连接</string>
     <string name="settings_backup_cancel">取消</string>
@@ -1294,6 +1297,27 @@
     <string name="snapshot_preview_uploading">正在上传快照到相册…</string>
     <string name="sound_notif_channel_radar_alerts_desc">雷达检测到的虚拟人物进出</string>
     <string name="sound_notif_channel_radar_alerts_title">雷达出现提醒</string>
+    <string name="sound_spoken_readout_channel_group_chat">群组与会议</string>
+    <string name="sound_spoken_readout_channel_local_chat">本地聊天</string>
+    <string name="sound_spoken_readout_channel_private_im">私聊消息</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">雷达提醒</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">脚本对话框</string>
+    <string name="sound_spoken_readout_channels_title">朗读频道</string>
+    <string name="sound_spoken_readout_enable_summary">使用设备文字转语音大声朗读收到的聊天、私聊、雷达提醒和脚本对话框，并自动压低地块媒体音量。</string>
+    <string name="sound_spoken_readout_enable_title">启用通勤语音朗读</string>
+    <string name="sound_spoken_readout_headset_only_summary">仅在连接有线耳机、蓝牙耳机或助听器时朗读。</string>
+    <string name="sound_spoken_readout_headset_only_title">仅限耳机与蓝牙</string>
+    <string name="sound_spoken_readout_mute_chip">静音朗读</string>
+    <string name="sound_spoken_readout_panel_title">通勤语音朗读</string>
+    <string name="sound_spoken_readout_rate_label">语速</string>
+    <string name="sound_spoken_readout_skip_chip">跳过当前朗读</string>
+    <string name="sound_spoken_readout_subtitle_active">已启用 · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">已静音</string>
+    <string name="sound_spoken_readout_subtitle_off">已关闭</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">此设备未安装语言“%1$s”的语音数据，将回退到系统默认语音。</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">设备上没有可用的文字转语音引擎。请在 Android 设置中安装或启用语音服务以使用通勤语音朗读。</string>
+    <string name="sound_spoken_readout_unmute_chip">取消静音</string>
+    <string name="sound_spoken_readout_volume_label">朗读音量</string>
     <string name="system_dialog_anonymous_resident">一位居民</string>
     <string name="system_dialog_block_object">屏蔽物体</string>
     <string name="system_dialog_block_owner">屏蔽所有者</string>
@@ -1479,6 +1503,8 @@
     <string name="world_eep_editor_load_from_inventory">从物品栏加载</string>
     <string name="world_fire_button">开火</string>
     <string name="world_fire_button_cd">坚持开火</string>
+    <string name="world_quick_prefs_audio_spoken_readout">通勤语音朗读</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">大声朗读收到的聊天、私聊和提示</string>
     <string name="world_release_keys_cd">发布脚本抓取控制</string>
     <string name="world_release_keys_chip">释放密钥</string>
 </resources>
