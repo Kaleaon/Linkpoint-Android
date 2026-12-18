@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.tiles.handleAwayTileClick
 import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -556,7 +557,7 @@ private fun PresenceWidgetContent(
         model.isAway -> PresenceWidgetColors.accentAway to PresenceWidgetColors.textOnAwayBadge
         else -> PresenceWidgetColors.accentOnline to PresenceWidgetColors.textOnOnlineBadge
     }
-    val regionTitle = model.regionName
+    val regionTitle = model.regionName?.let { LocaleFormatters.isolateBidi(it) }
         ?: model.regionFallbackRes?.let(context::getString)
         ?: PRESENCE_UNKNOWN_PLACEHOLDER
     val statusBadge = context.getString(model.statusBadgeRes)

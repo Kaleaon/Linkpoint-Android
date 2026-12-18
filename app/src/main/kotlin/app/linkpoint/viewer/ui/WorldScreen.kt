@@ -1096,7 +1096,7 @@ fun WorldScreen(
                     VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
 
                     else -> if (newClipSaved) {
-                        ctx.getString(R.string.phototools_video_status_saved, clip.displayName)
+                        ctx.getString(R.string.phototools_video_status_saved, LocaleFormatters.isolateBidi(clip.displayName))
                     } else {
                         captureStatus
                     }
@@ -7880,12 +7880,12 @@ internal fun DecoupledCameraResetPill(
     }
     val label = when {
         camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_reset_pill_pan)
-        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, targetName)
+        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, LocaleFormatters.isolateBidi(targetName))
         else -> stringResource(R.string.world_cam_reset_pill_orbit)
     }
     val stateDesc = when {
         camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_state_pan)
-        targetName != null -> stringResource(R.string.world_cam_state_following, targetName)
+        targetName != null -> stringResource(R.string.world_cam_state_following, LocaleFormatters.isolateBidi(targetName))
         else -> stringResource(R.string.world_cam_state_orbit)
     }
     val contentDesc = stringResource(R.string.world_cam_reset_pill_cd, label)
