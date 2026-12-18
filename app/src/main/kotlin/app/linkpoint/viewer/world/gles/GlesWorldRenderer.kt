@@ -4992,6 +4992,12 @@ class GlesWorldRenderer(
                     }
                     GLES20.glUniform1i(prog.uniform("uTex"), 0)
                 }
+                if (isEs3 && isSilhouetteProg) {
+                    val linearOutLoc = prog.uniform("uLinearOutput")
+                    if (linearOutLoc >= 0) {
+                        GLES20.glUniform1f(linearOutLoc, if (!directToneMap) 1f else 0f)
+                    }
+                }
                 if (isEs3 && isLitProg) {
                     val normLoc = prog.uniform("uNormalMap")
                     if (normLoc >= 0) GLES20.glUniform1i(normLoc, 1)
