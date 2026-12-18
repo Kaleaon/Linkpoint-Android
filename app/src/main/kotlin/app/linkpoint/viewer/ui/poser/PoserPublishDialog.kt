@@ -138,6 +138,7 @@ fun PoserPublishDialog(
         onDismissRequest = {
             if (currentStep !is PublishDialogStep.Uploading) onDismiss()
         },
+        canDismiss = currentStep !is PublishDialogStep.Uploading,
         confirmButton = {
             when (currentStep) {
                 PublishDialogStep.Configure -> {

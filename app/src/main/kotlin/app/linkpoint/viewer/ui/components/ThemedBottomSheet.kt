@@ -586,8 +586,12 @@ private fun ThemedBottomSheetImpl(
     }
     val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
         {
-            transitionAudio.emitCloseOnceUnconditionally()
-            closeAction()
+            if (currentCanDismiss) {
+                transitionAudio.emitCloseOnce()
+                closeAction()
+            } else {
+                currentOnDismissBlocked?.invoke()
+            }
         }
     }
     val tokens = modalChromeTokens(
