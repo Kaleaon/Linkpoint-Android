@@ -10014,6 +10014,9 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
             keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
         }
+        if (!prefs.hasPersistedKey("pbr_materials_enabled")) {
+            pbrMaterialsEnabled.value = prefs.pbrMaterialsEnabled
+        }
         if (!prefs.hasPersistedKey("crt_effects_enabled")) {
             crtEffectsEnabled.value = prefs.crtEffectsEnabled
         }
@@ -10085,6 +10088,7 @@ class ViewerHost(
         predictiveTexturePreloading = predictiveTexturePreloading.value,
         auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
         auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
+        pbrMaterialsEnabled = pbrMaterialsEnabled.value,
     )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
@@ -10110,6 +10114,7 @@ class ViewerHost(
         setPredictiveTexturePreloading(s.predictiveTexturePreloading)
         setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
         setAuroraSkyEnabled(s.auroraSkyEnabled)
+        setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
     }
 
     fun applyGraphicsPreset(preset: GraphicsPreset) {
