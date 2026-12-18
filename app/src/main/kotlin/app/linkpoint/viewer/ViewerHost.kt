@@ -32,6 +32,7 @@ import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
@@ -1026,8 +1027,17 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
-                bytesUsedProvider = { webViewStorageRef?.cachedSharedStorageBytes() ?: 0L },
-                perGridBytesProvider = { webViewStorageRef?.cachedPerGridStorageBytes() ?: emptyMap() },
+                snapshotProvider = {
+                    val snapshot = webViewStorageRef?.cachedStorageSnapshot()
+                    if (snapshot == null) {
+                        ExternalStorageSnapshot()
+                    } else {
+                        ExternalStorageSnapshot(
+                            sharedBytes = snapshot.sharedBytes,
+                            perGridBytes = snapshot.perGridBytes,
+                        )
+                    }
+                },
                 reclaimer = { bytesToFree ->
                     webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
                 },
