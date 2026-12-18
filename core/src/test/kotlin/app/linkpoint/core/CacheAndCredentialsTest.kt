@@ -1213,6 +1213,127 @@ class CacheAndCredentialsTest {
         }
     }
 
+    @Test
+    fun prefetchAvatarAssetsResolvesGltfPbrBomSentinelsAndDropsUnresolvedSentinels() {
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "prefetch-bom-pbr"),
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
+        try {
+            val avatarId = UUID.randomUUID()
+            val matId = UUID.randomUUID()
+            val normalMapTex = UUID.randomUUID()
+            val bakedUpperTex = UUID.randomUUID()
+            val bakedHeadTex = UUID.randomUUID()
+
+            // Material uses BoM sentinels on BASE_COLOR (upper), EMISSIVE (lower -> invisible),
+            // OCCLUSION (head), plus a regular non-sentinel NORMAL texture.
+            val pbrMaterial = GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_UPPER,
+                    TextureSlot.EMISSIVE to AvatarTextureSlots.BOM_LOWER,
+                    TextureSlot.OCCLUSION to AvatarTextureSlots.BOM_HEAD,
+                    TextureSlot.NORMAL to normalMapTex,
+                ),
+            )
+
+            // 1. Before appearance/textures arrive: no BoM sentinels are enqueued, only non-sentinel PBR textures.
+            val storeWithoutAppearance = SceneStore()
+            storeWithoutAppearance.putForTest(
+                SimObject(
+                    localId = 1L,
+                    fullId = avatarId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(10f, 10f, 20f),
+                    textures = null,
+                ),
+            )
+            storeWithoutAppearance.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 1, // CHEST
+                    materialIds = listOf(matId),
+                ),
+            )
+
+            val requestedBeforeAppearance = mutableListOf<UUID>()
+            val countBefore = engine.prefetchAvatarAssets(
+                scene = storeWithoutAppearance,
+                selfId = avatarId,
+                hooks = AvatarPrefetchHooks(
+                    requestMaterial = {},
+                    peekMaterial = { if (it == matId) pbrMaterial else null },
+                    requestTexture = { requestedBeforeAppearance += it },
+                ),
+            )
+            assertTrue(countBefore >= 2)
+            assertEquals(listOf(normalMapTex), requestedBeforeAppearance)
+            assertTrue(
+                "No BoM sentinel UUID may be enqueued before appearance arrives",
+                requestedBeforeAppearance.none { AvatarTextureSlots.isBomSentinel(it) },
+            )
+
+            // 2. Once appearance/avatar textures arrive: BoM PBR sentinels resolve to baked UUIDs,
+            // invisible baked slots are skipped, and malformed sentinel baked slots are still rejected by warmTexture.
+            val storeWithAppearance = SceneStore()
+            val avatarTextures = TextureEntry(
+                default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                faces = mapOf(
+                    AvatarTextureSlots.UPPER_BAKED to FaceAppearance(bakedUpperTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    AvatarTextureSlots.LOWER_BAKED to FaceAppearance(AvatarTextureSlots.IMG_INVISIBLE, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    AvatarTextureSlots.HEAD_BAKED to FaceAppearance(bakedHeadTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    // Malformed baked slot containing a raw sentinel must still be filtered by warmTexture.
+                    AvatarTextureSlots.AUX1_BAKED to FaceAppearance(AvatarTextureSlots.BOM_AUX1, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                ),
+            )
+            storeWithAppearance.putForTest(
+                SimObject(
+                    localId = 1L,
+                    fullId = avatarId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(10f, 10f, 20f),
+                    textures = avatarTextures,
+                ),
+            )
+            storeWithAppearance.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 1, // CHEST
+                    materialIds = listOf(matId),
+                ),
+            )
+
+            val requestedAfterAppearance = mutableListOf<UUID>()
+            val countAfter = engine.prefetchAvatarAssets(
+                scene = storeWithAppearance,
+                selfId = avatarId,
+                hooks = AvatarPrefetchHooks(
+                    requestMaterial = {},
+                    peekMaterial = { if (it == matId) pbrMaterial else null },
+                    requestTexture = { requestedAfterAppearance += it },
+                ),
+            )
+            assertTrue(countAfter >= 4)
+            assertTrue("Resolved baked upper texture should be warmed", bakedUpperTex in requestedAfterAppearance)
+            assertTrue("Resolved baked head texture should be warmed", bakedHeadTex in requestedAfterAppearance)
+            assertTrue("Non-sentinel PBR normal texture should be warmed", normalMapTex in requestedAfterAppearance)
+            assertFalse("Invisible baked texture must not be warmed", AvatarTextureSlots.IMG_INVISIBLE in requestedAfterAppearance)
+            assertTrue(
+                "No BoM sentinel UUID may ever reach hooks.requestTexture",
+                requestedAfterAppearance.none { AvatarTextureSlots.isBomSentinel(it) },
+            )
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
     private fun minimalOggVorbisBytes(): ByteArray {
         // Minimal Ogg page wrapping a Vorbis identification header packet (channels=1, rate=44100).
         val vorbisId = ByteArray(30)
