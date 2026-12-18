@@ -3262,7 +3262,11 @@ internal fun PlacesLandmarkRow(
                 ) {
                     Icon(
                         imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                        contentDescription = if (isPinned) "Unpin from Favorites" else "Pin to Favorites",
+                        contentDescription = if (isPinned) {
+                            stringResource(R.string.world_places_unpin_from_favorites)
+                        } else {
+                            stringResource(R.string.world_map_bookmark_pin_to_favorites)
+                        },
                         tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
                     )
                 }

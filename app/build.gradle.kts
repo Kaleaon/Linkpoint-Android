@@ -18,6 +18,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+apply(from = rootProject.file("gradle/signing.gradle.kts"))
+
 val hasLocalTestSuites =
     rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
@@ -336,104 +338,17 @@ android {
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
     }
 
-    // Optional external debug signing via Gradle properties or environment
-    // variables (DEBUG_KEYSTORE_PATH, DEBUG_KEYSTORE_PASSWORD, DEBUG_KEY_ALIAS,
-    // DEBUG_KEY_PASSWORD). When all four are omitted, AGP uses the standard
-    // local ~/.android/debug.keystore. Partial configuration, missing files, or
-    // paths inside the repository workspace fail fast so debug keystores are
-    // never accidentally committed or silently ignored.
-    fun optionalDebugSigningInput(name: String): String? = providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() }
-        ?: providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+    val hasDebugSigning = project.extra["linkpointHasDebugSigning"] as Boolean
+    val debugKeystoreFile = project.extra["linkpointDebugKeystoreFile"] as File?
+    val debugKeystorePassword = project.extra["linkpointDebugKeystorePassword"] as String?
+    val debugKeyAlias = project.extra["linkpointDebugKeyAlias"] as String?
+    val debugKeyPassword = project.extra["linkpointDebugKeyPassword"] as String?
 
-    val debugKeystorePath = optionalDebugSigningInput("DEBUG_KEYSTORE_PATH")
-    val debugKeystorePassword = optionalDebugSigningInput("DEBUG_KEYSTORE_PASSWORD")
-    val debugKeyAlias = optionalDebugSigningInput("DEBUG_KEY_ALIAS")
-    val debugKeyPassword = optionalDebugSigningInput("DEBUG_KEY_PASSWORD")
-
-    val providedDebugSigningVars =
-        listOfNotNull(
-            debugKeystorePath?.let { "DEBUG_KEYSTORE_PATH" },
-            debugKeystorePassword?.let { "DEBUG_KEYSTORE_PASSWORD" },
-            debugKeyAlias?.let { "DEBUG_KEY_ALIAS" },
-            debugKeyPassword?.let { "DEBUG_KEY_PASSWORD" },
-        )
-    val missingDebugSigningVars =
-        buildList {
-            if (debugKeystorePath == null) add("DEBUG_KEYSTORE_PATH")
-            if (debugKeystorePassword == null) add("DEBUG_KEYSTORE_PASSWORD")
-            if (debugKeyAlias == null) add("DEBUG_KEY_ALIAS")
-            if (debugKeyPassword == null) add("DEBUG_KEY_PASSWORD")
-        }
-    val hasDebugSigning = missingDebugSigningVars.isEmpty()
-
-    val debugKeystoreFile: File? =
-        if (providedDebugSigningVars.isEmpty()) {
-            null
-        } else if (!hasDebugSigning) {
-            throw org.gradle.api.GradleException(
-                "Partial external debug signing configuration (${providedDebugSigningVars.joinToString(", ")} set), " +
-                    "but missing: ${missingDebugSigningVars.joinToString(", ")}. " +
-                    "Provide all four DEBUG_KEYSTORE_* values or unset all of them to use ~/.android/debug.keystore.",
-            )
-        } else {
-            val resolvedFile = rootProject.file(debugKeystorePath!!)
-            val repoRootCanonical = rootProject.rootDir.canonicalFile.toPath()
-            val keystoreCanonical = resolvedFile.canonicalFile.toPath()
-            if (keystoreCanonical.startsWith(repoRootCanonical)) {
-                throw org.gradle.api.GradleException(
-                    "External debug keystore (DEBUG_KEYSTORE_PATH) must reside outside the repository tree " +
-                        "to prevent accidental commits: ${resolvedFile.path}",
-                )
-            }
-            if (!resolvedFile.isFile) {
-                throw org.gradle.api.GradleException(
-                    "External debug signing is configured, but DEBUG_KEYSTORE_PATH does not point to an existing file: " +
-                        resolvedFile.path,
-                )
-            }
-            resolvedFile
-        }
-
-    // Release signing is supplied externally via environment variables
-    // (RELEASE_KEYSTORE_PATH, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS,
-    // RELEASE_KEY_PASSWORD). Local unconfigured release builds remain unsigned
-    // (app-release-unsigned.apk). Pass -PrequireReleaseSigning=true in CI
-    // publish workflows to fail closed if any signing variable is missing.
-    val releaseKeystorePath =
-        providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
-    val releaseStorePassword =
-        providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
-    val releaseKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
-    val releaseKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
-    val requireReleaseSigning =
-        providers.gradleProperty("requireReleaseSigning").orNull.equals("true", ignoreCase = true)
-
-    val missingReleaseSigningVars =
-        buildList {
-            if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
-            if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
-            if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
-            if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
-        }
-    val hasReleaseSigning = missingReleaseSigningVars.isEmpty()
-
-    if (requireReleaseSigning) {
-        if (!hasReleaseSigning) {
-            throw org.gradle.api.GradleException(
-                "Release signing is required (-PrequireReleaseSigning=true), " +
-                    "but missing environment variable(s): ${missingReleaseSigningVars.joinToString(", ")}",
-            )
-        }
-        val keystoreFile = rootProject.file(releaseKeystorePath!!)
-        if (!keystoreFile.isFile) {
-            throw org.gradle.api.GradleException(
-                "Release signing is required (-PrequireReleaseSigning=true), " +
-                    "but RELEASE_KEYSTORE_PATH does not point to an existing file.",
-            )
-        }
-    }
-
-    val localDebugKeystore = rootProject.layout.projectDirectory.file("debug.keystore").asFile
+    val hasReleaseSigning = project.extra["linkpointHasReleaseSigning"] as Boolean
+    val releaseKeystoreFile = project.extra["linkpointReleaseKeystoreFile"] as File?
+    val releaseStorePassword = project.extra["linkpointReleaseStorePassword"] as String?
+    val releaseKeyAlias = project.extra["linkpointReleaseKeyAlias"] as String?
+    val releaseKeyPassword = project.extra["linkpointReleaseKeyPassword"] as String?
 
     signingConfigs {
         if (hasDebugSigning) {
@@ -443,17 +358,10 @@ android {
                 keyAlias = debugKeyAlias
                 keyPassword = debugKeyPassword
             }
-        } else if (localDebugKeystore.isFile) {
-            getByName("debug") {
-                storeFile = localDebugKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-            }
         }
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = rootProject.file(releaseKeystorePath!!)
+                storeFile = releaseKeystoreFile
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
@@ -634,6 +542,16 @@ android {
         generateLocaleConfig = true
     }
     packaging {
+        dex {
+            // Compress unminified classes*.dex inside the APK (saves ~69 MiB
+            // while keeping isMinifyEnabled = false per the no-R8 policy).
+            useLegacyPackaging = true
+        }
+        jniLibs {
+            // Keep native .so libraries uncompressed for 16 KB ELF page alignment
+            // (enforced by tools/ci/verify_apk_native_alignment.py).
+            useLegacyPackaging = false
+        }
         resources {
             excludes +=
                 setOf(
@@ -895,6 +813,19 @@ androidComponents {
         }
     }
     onVariants(selector().withBuildType("release")) { variant ->
+        // Release ships ARM ABIs only (see release abiFilters above), but
+        // abiFilters alone can retain prebuilt x86/x86_64 .so files from
+        // dependency AARs (Filament, WebRTC, ML Kit translate): the shipped
+        // 2.0.492 APK carried 89.7 MB of x86+x86_64 libs. Exclude them at
+        // packaging time for the release variant only, so debug/benchmark
+        // x86_64 emulator builds keep their native libraries. Harmless if
+        // abiFilters already filtered them (patterns match nothing).
+        variant.packaging.jniLibs.excludes.addAll(
+            "**/x86/*.so",
+            "**/x86_64/*.so",
+            "lib/x86/**",
+            "lib/x86_64/**",
+        )
         val taskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestVersion"
         val stampTask =
             tasks.register<StampReleaseManifestTask>(taskName) {

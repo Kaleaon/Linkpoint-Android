@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,6 +38,7 @@ import androidx.core.net.toUri
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,16 +58,16 @@ object ProfileFlagBits {
 }
 
 /** Standard Second Life / OpenSim classified directory categories (1..9). */
-enum class ClassifiedCategory(val id: Int, val label: String) {
-    SHOPPING(1, "Shopping"),
-    LAND_RENTAL(2, "Land Rental"),
-    PROPERTY_RENTAL(3, "Property Rental"),
-    SPECIAL_ATTRACTION(4, "Special Attraction"),
-    NEW_PRODUCTS(5, "New Products"),
-    EMPLOYMENT(6, "Employment"),
-    WANTED(7, "Wanted"),
-    SERVICE(8, "Service"),
-    PERSONAL(9, "Personal"),
+enum class ClassifiedCategory(val id: Int, val label: String, @param:StringRes val labelRes: Int) {
+    SHOPPING(1, "Shopping", labelRes = R.string.enum_classified_category_shopping),
+    LAND_RENTAL(2, "Land Rental", labelRes = R.string.enum_classified_category_land_rental),
+    PROPERTY_RENTAL(3, "Property Rental", labelRes = R.string.enum_classified_category_property_rental),
+    SPECIAL_ATTRACTION(4, "Special Attraction", labelRes = R.string.enum_classified_category_special_attraction),
+    NEW_PRODUCTS(5, "New Products", labelRes = R.string.enum_classified_category_new_products),
+    EMPLOYMENT(6, "Employment", labelRes = R.string.enum_classified_category_employment),
+    WANTED(7, "Wanted", labelRes = R.string.enum_classified_category_wanted),
+    SERVICE(8, "Service", labelRes = R.string.enum_classified_category_service),
+    PERSONAL(9, "Personal", labelRes = R.string.enum_classified_category_personal),
     ;
 
     companion object {

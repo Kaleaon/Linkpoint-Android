@@ -202,6 +202,7 @@ internal fun ExperiencesScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("experiences_screen"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -448,6 +449,7 @@ private fun ExperienceRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("experience_row_$idStr"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier

@@ -403,6 +403,12 @@ internal class GlesTextureCache(
     /** Flush all cached asset textures on the GL thread while preserving active media textures. */
     fun flushCachedTextures() = coordinator.flushCachedTextures()
 
+    /** Evict all resident GPU variants of [id] on the GL thread. */
+    fun evictTexture(id: UUID): Boolean = coordinator.evictTexture(id)
+
+    /** Evict all resident GPU allocations for synthetic Local Texture UUIDs on the GL thread. */
+    fun evictLocalTextures(): Int = coordinator.evictLocalTextures()
+
     fun canAcceptForegroundUpload(): Boolean = coordinator.canAcceptForegroundUpload()
 
     fun enqueuePriority(

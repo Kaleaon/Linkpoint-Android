@@ -121,10 +121,23 @@ class PrivacyShieldTest {
         val shieldOff = PrivacyShieldState(manualEnabled = false)
         val shieldOn = PrivacyShieldState(manualEnabled = true)
 
-        assertEquals("L$ 4250", shieldOff.formatBalance(4250, "L$ ••••"))
-        assertEquals("L$ —", shieldOff.formatBalance(null, "L$ ••••"))
-        assertEquals("L$ ••••", shieldOn.formatBalance(4250, "L$ ••••"))
-        assertEquals("L$ ••••", shieldOn.formatBalance(null, "L$ ••••"))
+        assertEquals("L$ 4,250", shieldOff.formatBalance(4250, "L$ ••••", java.util.Locale.US))
+        assertEquals("L$ 4.250", shieldOff.formatBalance(4250, "L$ ••••", java.util.Locale.GERMANY))
+        val arabicLocale = java.util.Locale.forLanguageTag("ar-EG")
+        val arabicBalance = shieldOff.formatBalance(4250, "L$ ••••", arabicLocale)
+        assertTrue(
+            "Arabic RTL balance should be wrapped in Unicode LRI/PDI isolation: $arabicBalance",
+            arabicBalance.startsWith("\u2066") && arabicBalance.endsWith("\u2069"),
+        )
+        assertTrue(
+            "Arabic RTL balance should preserve L$ token and grouped digits: $arabicBalance",
+            arabicBalance.contains("L$ "),
+        )
+        val arabicNullBalance = shieldOff.formatBalance(null, "L$ ••••", arabicLocale)
+        assertEquals("\u2066L$ —\u2069", arabicNullBalance)
+        assertEquals("L$ —", shieldOff.formatBalance(null, "L$ ••••", java.util.Locale.US))
+        assertEquals("L$ ••••", shieldOn.formatBalance(4250, "L$ ••••", java.util.Locale.US))
+        assertEquals("L$ ••••", shieldOn.formatBalance(null, "L$ ••••", java.util.Locale.US))
 
         val entry = ChatEntry(
             id = 42L,

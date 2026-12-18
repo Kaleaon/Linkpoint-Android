@@ -1014,6 +1014,12 @@ class ThemeAndLayoutTest {
         assertTrue(standard.rowVerticalPadding < comfortable.rowVerticalPadding)
         assertTrue(compact.listSpacing < standard.listSpacing)
         assertTrue(standard.listSpacing < comfortable.listSpacing)
+        assertTrue(compact.screenPadding < standard.screenPadding)
+        assertTrue(standard.screenPadding < comfortable.screenPadding)
+        assertTrue(compact.cardPadding < standard.cardPadding)
+        assertTrue(standard.cardPadding < comfortable.cardPadding)
+        assertTrue(compact.sectionSpacing < standard.sectionSpacing)
+        assertTrue(standard.sectionSpacing < comfortable.sectionSpacing)
 
         val palette = Palettes.ALL.first()
         val byProfile = mutableMapOf<DensityProfile, Int>()
@@ -1177,6 +1183,62 @@ class ThemeAndLayoutTest {
         assertFalse(downgradedTokens.isExpressiveActive)
         assertEquals(MotionProfile.STANDARD, downgradedTokens.effectiveProfile)
         assertEquals(MotionResolver.STANDARD_SETTLE_DURATION_MS, downgradedTokens.settleDurationMs)
+    }
+
+    @Test
+    fun contrastSafeContainerAndSubtleTintHelpersMeetWcagAaAcrossAllCombos() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected 21 layout packs", 21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+
+                for (tone in ContainerTone.entries) {
+                    val opaquePair = scheme.opaqueContainerColors(tone)
+                    assertEquals("$tag opaqueContainerColors($tone).container must be opaque", 1f, opaquePair.container.alpha, 0.001f)
+                    assertEquals("$tag opaqueContainerColors($tone).content must be opaque", 1f, opaquePair.content.alpha, 0.001f)
+                    assertContrast(
+                        "$tag opaqueContainerColors($tone)",
+                        opaquePair.content,
+                        opaquePair.container,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+
+                    val defaultTint = scheme.subtleContainerTint(tone)
+                    val clampedHighTint = scheme.subtleContainerTint(tone, alpha = 0.65f)
+                    for ((variantName, tint) in listOf("default" to defaultTint, "clampedHigh" to clampedHighTint)) {
+                        assertTrue(
+                            "$tag subtleContainerTint($tone, $variantName) alpha ${tint.alpha} exceeded $MAX_SUBTLE_CONTAINER_TINT_ALPHA",
+                            tint.alpha <= MAX_SUBTLE_CONTAINER_TINT_ALPHA + 0.0001f,
+                        )
+                        val overSurface = ColorContrast.compositeOver(tint, scheme.surface)
+                        val overSurfaceHigh = ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh)
+                        for ((bgName, compositedBg) in listOf("surface" to overSurface, "surfaceContainerHigh" to overSurfaceHigh)) {
+                            assertContrast(
+                                "$tag onSurface on subtleContainerTint($tone, $variantName) over $bgName",
+                                scheme.onSurface,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            assertContrast(
+                                "$tag onSurfaceVariant on subtleContainerTint($tone, $variantName) over $bgName",
+                                scheme.onSurfaceVariant,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            assertContrast(
+                                "$tag primary on subtleContainerTint($tone, $variantName) over $bgName",
+                                scheme.primary,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

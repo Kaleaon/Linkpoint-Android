@@ -8,6 +8,7 @@ import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
+import app.linkpoint.core.chat.TypingPeerTracker
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -1767,6 +1768,38 @@ class ViewerSession(
 
     /** Resident UUIDs currently typing in 1-to-1 IM (`ImDialog.TYPING_START` / `TYPING_STOP`). */
     val typingPeers: StateFlow<Set<UUID>> = _typingPeers
+    private val typingPeerTracker = TypingPeerTracker()
+
+    /**
+     * Records an inbound 1-to-1 IM typing signal. A start (or a repeated
+     * start, which some clients send while typing continues) refreshes
+     * the peer's expiry deadline; a stop or a delivered message clears
+     * it. Peers whose stop never arrives — peer crash, lost packet,
+     * offline queue replay — expire instead of showing as typing for
+     * the rest of the session.
+     */
+    internal fun noteTypingPeer(from: UUID, typing: Boolean) {
+        if (from == Messages.NULL_UUID || from == agentIdBacking) return
+        if (!typing) {
+            typingPeerTracker.noteStop(from)
+            _typingPeers.update { it - from }
+            return
+        }
+        val deadline = typingPeerTracker.noteStart(from, clock())
+        _typingPeers.update { it + from }
+        scope.launch {
+            delay((deadline - clock()).coerceAtLeast(1L))
+            val expired = typingPeerTracker.expireDue(clock())
+            if (expired.isNotEmpty()) {
+                _typingPeers.update { it - expired }
+            }
+        }
+    }
+
+    internal fun clearTypingPeers() {
+        typingPeerTracker.clear()
+        _typingPeers.value = emptySet()
+    }
     private val outgoingTypingLock = Any()
     private var localChatTypingActive = false
     private var activeTypingAnimationId: UUID? = null
@@ -3272,6 +3305,17 @@ class ViewerSession(
     /** Returns `true` if [groupId] has completed session startup on the current circuit. */
     fun isGroupSessionReady(groupId: UUID): Boolean = groupId in _readyGroupSessions.value
 
+    private val _groupSessionStartSettledCount = MutableStateFlow(0L)
+
+    /**
+     * Monotonic count of group-session start attempts whose completion has been fully
+     * processed: `ChatSessionRequest` success, failure with UDP fallback, stale-epoch /
+     * disconnected discard, or synchronous UDP `SESSION_GROUP_START` fallback. Lets an
+     * observer barrier on "the in-flight start attempt finished being handled" before
+     * asserting on [readyGroupSessions], instead of racing the completion coroutine.
+     */
+    val groupSessionStartSettledCount: StateFlow<Long> = _groupSessionStartSettledCount
+
     init {
         scope.launch(Dispatchers.IO) {
             combine(
@@ -3470,14 +3514,20 @@ class ViewerSession(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join spatial voice")
+            }
             false
         }
     }
 
     /** Switch back to the active/recent multiagent call if one exists. */
     suspend fun switchToActiveCall(): Boolean {
-        val call = _activeMultiagentCall.value ?: return false
+        val call = _activeMultiagentCall.value ?: run {
+            voice.reportFailure("No active voice call to switch to")
+            return false
+        }
         return joinMultiagentCall(call)
     }
 
@@ -3497,8 +3547,11 @@ class ViewerSession(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             _activeVoiceChannelLabel.value = null
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join voice call")
+            }
             false
         }
     }
@@ -3644,11 +3697,58 @@ class ViewerSession(
     fun stopObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop)
     fun seekObjectMedia(objectId: UUID, faceIndex: Int, time: Float) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
     }
+
+    /**
+     * Focus a single object media face (`(objectId, faceIndex)`), clearing focus on any other
+     * previously focused impl in [mediaImpls]. If a [MediaEntry] exists on the object without a
+     * [MediaImplState] yet, creates and focuses the impl.
+     */
+    fun focusObjectMedia(objectId: UUID, faceIndex: Int) {
+        val targetKey = objectId to faceIndex
+        for (key in mediaImpls.keys) {
+            if (key != targetKey) {
+                val _ = mediaImpls.computeIfPresent(key) { _, impl ->
+                    if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+                }
+            }
+        }
+        val _ = mediaImpls.compute(targetKey) { _, previous ->
+            if (previous != null) {
+                ObjectMediaPlayback.focus(previous)
+            } else {
+                val obj = scene.findByFullId(objectId) ?: return@compute null
+                val entry = obj.mediaEntries.getOrNull(faceIndex) ?: return@compute null
+                val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex)
+                    ?.takeIf { it != FaceAppearance.NULL_ID }
+                    ?: UUID.randomUUID()
+                val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
+                ObjectMediaPlayback.focus(
+                    ObjectMediaPlayback.newImpl(
+                        objectId = objectId,
+                        faceIndex = faceIndex,
+                        mediaTextureId = mediaTextureId,
+                        entry = entry,
+                        maxTextureDimension = maxMediaDim,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Clear first-click focus on all active object media impls. */
+    fun clearObjectMediaFocus() {
+        for (key in mediaImpls.keys) {
+            val _ = mediaImpls.computeIfPresent(key) { _, impl ->
+                if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+            }
+        }
+    }
+
     private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
     }
 
     /**
@@ -3809,6 +3909,9 @@ class ViewerSession(
 
     /** Objects of the current region, kept up to date from the simulator's object messages. */
     val scene = SceneStore()
+
+    /** Session-scoped client-only Local Textures (Firestorm parity) for zero-L$ prim preview. */
+    val localTextures = app.linkpoint.core.image.LocalTextureRegistry()
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
@@ -4068,7 +4171,7 @@ class ViewerSession(
                 }
                 recomputeChatUnreadState()
             }
-            _typingPeers.value = emptySet()
+            clearTypingPeers()
             resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             val libraryRootFolderId = result.libraryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -8786,12 +8889,12 @@ class ViewerSession(
             requireNotLibraryFolder(
                 targetFolderId,
                 "Cannot save landmarks inside the Library.",
-                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.LANDMARK),
             )
             requireNotTrashFolder(
                 targetFolderId,
                 "Cannot save landmarks inside Trash.",
-                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.LANDMARK),
             )
             requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
             targetFolderId
@@ -12818,7 +12921,13 @@ class ViewerSession(
             val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
             if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                 if (!limitNotified) {
-                    val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                            typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                            expectedUserError = true,
+                        ),
+                    )
                     limitNotified = true
                 }
                 continue
@@ -14478,8 +14587,8 @@ class ViewerSession(
         profile: GridCapabilityProfile,
         inlineFeatures: Map<String, Any?>?,
     ) {
-        _capabilities.value = profile.capabilities
         _gridCapabilityProfile.value = profile
+        _capabilities.value = profile.capabilities
         refreshAccountMaturityCapability(profile.capabilities)
         refreshExperienceCapabilities(profile.capabilities)
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
@@ -16106,7 +16215,13 @@ class ViewerSession(
         val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
         if (newTotal > WearableType.MAX_WORN_WEARABLES) {
             val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
             return OutfitActionResult.Failed(msg)
         }
         val inv = _inventory.value
@@ -17364,10 +17479,11 @@ class ViewerSession(
                 else -> "Outfit folder contains no wearable items"
             }
             if (limitExceeded) {
-                _notices.tryEmit(
+                val _ = _notices.tryEmit(
                     ViewerNotice.Error(
                         text = msg,
                         typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                        expectedUserError = true,
                     ),
                 )
             }
@@ -17384,7 +17500,13 @@ class ViewerSession(
             )
         }
         if (limitExceeded) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
         }
         if (attachmentsBlockedByRlva) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
@@ -21416,7 +21538,13 @@ class ViewerSession(
                 val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
                 if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue
@@ -21433,7 +21561,13 @@ class ViewerSession(
                 val alreadyInSlot = existingList.any { it.itemId == item.id }
                 if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue
@@ -24817,9 +24951,148 @@ class ViewerSession(
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
         requireConnected()
         val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
-        circuit!!.send(Messages.objectImage(agentId, sessionId, localId, textureEntry.serialize(), mediaUrl))
+        val wireEntry = localTextures.sanitizeForSimulator(localId, textureEntry)
+        circuit!!.send(Messages.objectImage(agentId, sessionId, localId, wireEntry.serialize(), mediaUrl))
         scene.updateObjectLocal(localId) { it.copy(textures = textureEntry) }
     }
+
+    /**
+     * Apply a client-only Local Texture preview to [localId] on [faceIdx] (or all faces when
+     * `faceIdx < 0`) strictly inside [scene] without emitting any simulator packet.
+     */
+    fun applyLocalTextureOverride(
+        localId: Long,
+        faceIdx: Int,
+        localTextureId: UUID,
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        val te = obj.textures ?: TextureEntry(
+            FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            emptyMap(),
+        )
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        val updatedTe = if (faceIdx < 0) {
+            val origDefault = te.default.textureId
+            if (!localTextures.bindFace(localId, -1, localTextureId, origDefault)) return false
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (f in 0 until faceCount) {
+                val origFaceId = te.face(f).textureId
+                val _ = localTextures.bindFace(localId, f, localTextureId, origFaceId)
+            }
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx).copy(textureId = localTextureId)
+            }
+            TextureEntry(
+                default = te.default.copy(textureId = localTextureId),
+                faces = updatedFaces,
+            )
+        } else {
+            val curFace = te.face(faceIdx)
+            if (!localTextures.bindFace(localId, faceIdx, localTextureId, curFace.textureId)) return false
+            te.withFace(faceIdx, curFace.copy(textureId = localTextureId))
+        }
+        scene.updateObjectLocal(localId) { it.copy(textures = updatedTe) }
+        return true
+    }
+
+    /**
+     * Revert a client-only Local Texture preview on [localId] ([faceIdx], or all faces when
+     * `faceIdx < 0`) back to its original server texture UUID strictly locally.
+     */
+    fun clearLocalTextureOverride(localId: Long, faceIdx: Int) {
+        val obj = scene.get(localId) ?: return
+        val te = obj.textures ?: return
+        val faceCount = obj.resolvedFaceCount().coerceAtLeast(1)
+        if (faceIdx < 0) {
+            val origDefault = localTextures.unbindFace(localId, -1)
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx)
+            }
+            for (f in 0 until faceCount) {
+                val origFace = localTextures.unbindFace(localId, f)
+                if (origFace != null) {
+                    updatedFaces[f] = te.face(f).copy(textureId = origFace)
+                }
+            }
+            val nextDefault = if (origDefault != null) te.default.copy(textureId = origDefault) else te.default
+            scene.updateObjectLocal(localId) { it.copy(textures = TextureEntry(nextDefault, updatedFaces)) }
+        } else {
+            val origFace = localTextures.unbindFace(localId, faceIdx) ?: return
+            val updatedTe = te.withFace(faceIdx, te.face(faceIdx).copy(textureId = origFace))
+            scene.updateObjectLocal(localId) { it.copy(textures = updatedTe) }
+        }
+    }
+
+    /**
+     * Remove a registered Local Texture and restore all prim faces referencing it back to their
+     * original server texture UUIDs locally (no simulator packets sent).
+     */
+    fun removeLocalTexture(localTextureId: UUID) {
+        val restores = localTextures.removeTexture(localTextureId)
+        val byObject = restores.groupBy { it.localId }
+        for ((objLocalId, faceRestores) in byObject) {
+            val obj = scene.get(objLocalId) ?: continue
+            val te = obj.textures ?: continue
+            var nextDefault = te.default
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx)
+            }
+            for (restore in faceRestores) {
+                if (restore.faceIndex < 0) {
+                    nextDefault = nextDefault.copy(textureId = restore.originalServerTextureId)
+                } else {
+                    updatedFaces[restore.faceIndex] = te.face(restore.faceIndex).copy(textureId = restore.originalServerTextureId)
+                }
+            }
+            scene.updateObjectLocal(objLocalId) { it.copy(textures = TextureEntry(nextDefault, updatedFaces)) }
+        }
+    }
+
+    /**
+     * Replace all active overrides of [localTextureId] with a newly uploaded [serverAssetId],
+     * sending real `ObjectImage` updates to the simulator for each affected prim.
+     */
+    fun promoteLocalTextureToServerAsset(
+        localTextureId: UUID,
+        serverAssetId: UUID,
+    ): Int {
+        val promotions = localTextures.promoteTexture(localTextureId, serverAssetId)
+        if (promotions.isEmpty()) return 0
+        val byObject = promotions.groupBy { it.localId }
+        var updatedObjects = 0
+        for ((objLocalId, facePromotions) in byObject) {
+            val obj = scene.get(objLocalId) ?: continue
+            val te = obj.textures ?: TextureEntry(
+                FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            )
+            var nextDefault = te.default
+            val updatedFaces = HashMap<Int, FaceAppearance>(te.explicitFaces.size)
+            for (idx in te.explicitFaces) {
+                updatedFaces[idx] = te.face(idx)
+            }
+            for (promotion in facePromotions) {
+                if (promotion.faceIndex < 0) {
+                    nextDefault = nextDefault.copy(textureId = serverAssetId)
+                } else {
+                    updatedFaces[promotion.faceIndex] = te.face(promotion.faceIndex).copy(textureId = serverAssetId)
+                }
+            }
+            val updatedTe = TextureEntry(default = nextDefault, faces = updatedFaces)
+            if (_state.value == ConnectionState.CONNECTED && circuit != null) {
+                updateObjectTextureEntry(objLocalId, updatedTe)
+            } else {
+                scene.updateObjectLocal(objLocalId) { it.copy(textures = updatedTe) }
+            }
+            updatedObjects += 1
+        }
+        return updatedObjects
+    }
+
+    /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
+    fun clearLocalTextures(): Set<UUID> = localTextures.clear()
 
     /**
      * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
@@ -28179,46 +28452,50 @@ class ViewerSession(
         if (!shouldStart) return
         if (capUrl != null) {
             scope.launch {
-                val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
-                if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
-                    return@launch
-                }
-                if (ok) {
-                    if (
-                        startedGroupSessions.replace(
-                            groupId,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
-                        )
-                    ) {
-                        markGroupSessionReady(groupId)
+                try {
+                    val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
+                    if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
+                        return@launch
                     }
-                } else {
-                    if (
-                        startedGroupSessions.replace(
-                            groupId,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
-                            GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
-                        )
-                    ) {
-                        if (!isUpgrade) {
-                            val activeLogin = login
-                            if (activeLogin != null) {
-                                circuit?.send(
-                                    Messages.instantMessage(
-                                        agentId = agentId,
-                                        sessionId = sessionId,
-                                        fromName = activeLogin.fullName,
-                                        toId = groupId,
-                                        text = "",
-                                        dialog = ImDialog.SESSION_GROUP_START,
-                                        sessionIdForIm = groupId,
-                                    ),
-                                )
-                            }
+                    if (ok) {
+                        if (
+                            startedGroupSessions.replace(
+                                groupId,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
+                            )
+                        ) {
+                            markGroupSessionReady(groupId)
                         }
-                        markGroupSessionReady(groupId)
+                    } else {
+                        if (
+                            startedGroupSessions.replace(
+                                groupId,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                                GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                            )
+                        ) {
+                            if (!isUpgrade) {
+                                val activeLogin = login
+                                if (activeLogin != null) {
+                                    circuit?.send(
+                                        Messages.instantMessage(
+                                            agentId = agentId,
+                                            sessionId = sessionId,
+                                            fromName = activeLogin.fullName,
+                                            toId = groupId,
+                                            text = "",
+                                            dialog = ImDialog.SESSION_GROUP_START,
+                                            sessionIdForIm = groupId,
+                                        ),
+                                    )
+                                }
+                            }
+                            markGroupSessionReady(groupId)
+                        }
                     }
+                } finally {
+                    _groupSessionStartSettledCount.update { it + 1L }
                 }
             }
         } else {
@@ -28236,6 +28513,7 @@ class ViewerSession(
             if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
                 markGroupSessionReady(groupId)
             }
+            _groupSessionStartSettledCount.update { it + 1L }
         }
     }
 
@@ -30964,6 +31242,7 @@ class ViewerSession(
             inventoryFetchHandler.cancelPendingUdpFolderFetches()
             _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
             settingsAssets.clear()
+            val _ = localTextures.clear()
             rlvaSharedEffectsChannel?.close()
             rlvaSharedEffectsChannel = null
             val drainedSessionJobs = drainSessionJobs()
@@ -30997,7 +31276,7 @@ class ViewerSession(
             _nearby.value = emptyList()
             coarse = null
             radarPresenceTracker.reset()
-            _typingPeers.value = emptySet()
+            clearTypingPeers()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
             clearRegionRestartState(resolutionSummary = "Session disconnected")

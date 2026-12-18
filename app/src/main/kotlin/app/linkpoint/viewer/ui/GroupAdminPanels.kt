@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,9 @@ import app.linkpoint.core.model.GroupRoleUpdateType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -336,6 +340,7 @@ private fun GroupRoleCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("group_role_card_${role.roleId}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -392,15 +397,16 @@ private fun GroupRoleCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val chipColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                     activeAbilityLabels.take(4).forEach { desc ->
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = cs.secondaryContainer.copy(alpha = 0.55f),
+                            color = chipColors.container,
                         ) {
                             Text(
                                 text = stringResource(desc.labelRes),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSecondaryContainer,
+                                color = chipColors.content,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
@@ -579,6 +585,7 @@ internal fun LazyListScope.groupBansTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("group_ban_row_${entry.agentId}"),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -641,12 +648,23 @@ internal fun RoleEditorDialog(
     val canEditProperties = isCreate || GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_PROPERTIES)
     val canEditAbilities = (isCreate || GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_CHANGE_ACTIONS)) && !isOwnersRole
 
-    var name by remember(existingRole?.roleId) { mutableStateOf(existingRole?.name.orEmpty()) }
-    var title by remember(existingRole?.roleId) { mutableStateOf(existingRole?.title.orEmpty()) }
-    var description by remember(existingRole?.roleId) { mutableStateOf(existingRole?.description.orEmpty()) }
-    var powers by remember(existingRole?.roleId) { mutableLongStateOf(existingRole?.powers ?: 0L) }
+    val baselineName = existingRole?.name.orEmpty()
+    val baselineTitle = existingRole?.title.orEmpty()
+    val baselineDescription = existingRole?.description.orEmpty()
+    val baselinePowers = existingRole?.powers ?: 0L
+    val roleKey = "$groupId:${existingRole?.roleId}"
+
+    var name by rememberSaveable(roleKey) { mutableStateOf(baselineName) }
+    var title by rememberSaveable(roleKey) { mutableStateOf(baselineTitle) }
+    var description by rememberSaveable(roleKey) { mutableStateOf(baselineDescription) }
+    var powers by rememberSaveable(roleKey) { mutableLongStateOf(baselinePowers) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var submitError by remember { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember(roleKey) { mutableStateOf(false) }
+    val hasUnsavedChanges = name != baselineName ||
+        title != baselineTitle ||
+        description != baselineDescription ||
+        powers != baselinePowers
     val nameRequiredText = stringResource(R.string.group_role_name_required)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val saveFailedMsg = stringResource(R.string.group_role_save_failed)
@@ -656,6 +674,8 @@ internal fun RoleEditorDialog(
             if (isCreate) R.string.group_role_editor_create_title else R.string.group_role_editor_edit_title,
         ),
         onDismissRequest = onDismiss,
+        canDismiss = !hasUnsavedChanges,
+        onDismissBlocked = { showDiscardConfirm = true },
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -716,7 +736,7 @@ internal fun RoleEditorDialog(
         },
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = { if (hasUnsavedChanges) showDiscardConfirm = true else onDismiss() },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
@@ -813,6 +833,18 @@ internal fun RoleEditorDialog(
                 )
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "group_role_discard_confirm",
+            keepEditingTestTag = "group_role_discard_keep_editing",
+        )
     }
 }
 
@@ -1190,15 +1222,22 @@ internal fun EditGroupInfoDialog(
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val defaults = resolveEditGroupInfoDefaults(profile)
-    var charter by remember(group.id, defaults.charterKey) { mutableStateOf(defaults.charter) }
-    var insigniaText by remember(group.id, defaults.insigniaKey) { mutableStateOf(defaults.insigniaText) }
-    var feeText by remember(group.id, defaults.feeKey) { mutableStateOf(defaults.feeText) }
-    var openEnrollment by remember(group.id, defaults.openEnrollmentKey) { mutableStateOf(defaults.openEnrollment) }
-    var showInList by remember(group.id, defaults.showInListKey) { mutableStateOf(defaults.showInList) }
-    var maturePublish by remember(group.id, defaults.maturePublishKey) { mutableStateOf(defaults.maturePublish) }
+    var charter by rememberSaveable(group.id, defaults.charterKey) { mutableStateOf(defaults.charter) }
+    var insigniaText by rememberSaveable(group.id, defaults.insigniaKey) { mutableStateOf(defaults.insigniaText) }
+    var feeText by rememberSaveable(group.id, defaults.feeKey) { mutableStateOf(defaults.feeText) }
+    var openEnrollment by rememberSaveable(group.id, defaults.openEnrollmentKey) { mutableStateOf(defaults.openEnrollment) }
+    var showInList by rememberSaveable(group.id, defaults.showInListKey) { mutableStateOf(defaults.showInList) }
+    var maturePublish by rememberSaveable(group.id, defaults.maturePublishKey) { mutableStateOf(defaults.maturePublish) }
     var insigniaError by remember { mutableStateOf<String?>(null) }
     var feeError by remember { mutableStateOf<String?>(null) }
     var submitError by remember { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember(group.id) { mutableStateOf(false) }
+    val hasUnsavedChanges = charter != defaults.charter ||
+        insigniaText != defaults.insigniaText ||
+        feeText != defaults.feeText ||
+        openEnrollment != defaults.openEnrollment ||
+        showInList != defaults.showInList ||
+        maturePublish != defaults.maturePublish
     val invalidInsigniaMsg = stringResource(R.string.group_create_invalid_insignia)
     val invalidFeeMsg = stringResource(R.string.group_create_invalid_fee)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -1207,6 +1246,8 @@ internal fun EditGroupInfoDialog(
     ThemedDialog(
         title = stringResource(R.string.group_edit_info_title, group.name.ifBlank { "—" }),
         onDismissRequest = onDismiss,
+        canDismiss = !hasUnsavedChanges,
+        onDismissBlocked = { showDiscardConfirm = true },
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -1265,7 +1306,7 @@ internal fun EditGroupInfoDialog(
         },
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = { if (hasUnsavedChanges) showDiscardConfirm = true else onDismiss() },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
@@ -1365,6 +1406,18 @@ internal fun EditGroupInfoDialog(
             }
         }
     }
+
+    if (showDiscardConfirm) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "group_edit_info_discard_confirm",
+            keepEditingTestTag = "group_edit_info_discard_keep_editing",
+        )
+    }
 }
 
 /**
@@ -1379,13 +1432,13 @@ internal fun CreateGroupDialog(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
 
-    var name by remember { mutableStateOf("") }
-    var charter by remember { mutableStateOf("") }
-    var insigniaText by remember { mutableStateOf("") }
-    var feeText by remember { mutableStateOf("0") }
-    var openEnrollment by remember { mutableStateOf(true) }
-    var showInList by remember { mutableStateOf(true) }
-    var maturePublish by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var charter by rememberSaveable { mutableStateOf("") }
+    var insigniaText by rememberSaveable { mutableStateOf("") }
+    var feeText by rememberSaveable { mutableStateOf("0") }
+    var openEnrollment by rememberSaveable { mutableStateOf(true) }
+    var showInList by rememberSaveable { mutableStateOf(true) }
+    var maturePublish by rememberSaveable { mutableStateOf(false) }
 
     var nameError by remember { mutableStateOf<String?>(null) }
     var insigniaError by remember { mutableStateOf<String?>(null) }
@@ -1393,6 +1446,14 @@ internal fun CreateGroupDialog(
     var submitError by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var showFeeConfirm by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val hasUnsavedChanges = name.isNotEmpty() ||
+        charter.isNotEmpty() ||
+        insigniaText.isNotEmpty() ||
+        feeText != "0" ||
+        !openEnrollment ||
+        !showInList ||
+        maturePublish
 
     val nameRequiredMsg = stringResource(R.string.group_create_name_required)
     val invalidInsigniaMsg = stringResource(R.string.group_create_invalid_insignia)
@@ -1402,7 +1463,12 @@ internal fun CreateGroupDialog(
     ThemedDialog(
         title = stringResource(R.string.group_create_title),
         onDismissRequest = { if (!submitting) onDismiss() },
-        canDismiss = !submitting,
+        canDismiss = !submitting && !hasUnsavedChanges,
+        onDismissBlocked = {
+            if (!submitting && hasUnsavedChanges) {
+                showDiscardConfirm = true
+            }
+        },
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -1434,7 +1500,11 @@ internal fun CreateGroupDialog(
         dismissButton = {
             ThemedButton(
                 enabled = !submitting,
-                onClick = onDismiss,
+                onClick = {
+                    if (!submitting) {
+                        if (hasUnsavedChanges) showDiscardConfirm = true else onDismiss()
+                    }
+                },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
@@ -1448,15 +1518,16 @@ internal fun CreateGroupDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val feeNoticeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                color = feeNoticeColors.container,
                 border = BorderStroke(1.dp, cs.outlineVariant),
             ) {
                 Text(
                     text = stringResource(R.string.group_create_fee_notice),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSecondaryContainer,
+                    color = feeNoticeColors.content,
                     modifier = Modifier.padding(10.dp),
                 )
             }
@@ -1608,6 +1679,18 @@ internal fun CreateGroupDialog(
         ) {
             Text(stringResource(R.string.group_create_confirm_body, name.trim()))
         }
+    }
+
+    if (showDiscardConfirm && !submitting) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "group_create_discard_confirm",
+            keepEditingTestTag = "group_create_discard_keep_editing",
+        )
     }
 }
 

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewParent
 import android.view.Window
@@ -25,7 +26,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import android.graphics.Color as AndroidColor
 
@@ -92,6 +95,101 @@ val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
 
 /** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
 const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
+
+/**
+ * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.
+ * Mid-alpha fills (`> 0.22f` and `< 1.0f`) composite into a luminance dead zone where neither
+ * `on*Container` nor `onSurface`/`primary` meets WCAG 2.1 AA across all 128 palette modes.
+ */
+const val MAX_SUBTLE_CONTAINER_TINT_ALPHA: Float = 0.22f
+
+/** Semantic container families backed by WCAG 2.1 AA contrast-verified pairs in [ColorScheme]. */
+enum class ContainerTone {
+    PRIMARY,
+    SECONDARY,
+    TERTIARY,
+    ERROR,
+}
+
+/** Opaque container/content color pair verified at >= 4.5:1 WCAG 2.1 AA contrast. */
+@Immutable
+data class ContrastSafeContainerColors(
+    val container: Color,
+    val content: Color,
+)
+
+/**
+ * Returns an opaque, WCAG 2.1 AA contrast-verified `(container, content)` pair for
+ * high-emphasis surfaces (active shell tabs, alert banners, status cards, and badges).
+ */
+fun ColorScheme.opaqueContainerColors(tone: ContainerTone): ContrastSafeContainerColors = when (tone) {
+    ContainerTone.PRIMARY -> ContrastSafeContainerColors(
+        container = primaryContainer.copy(alpha = 1f),
+        content = onPrimaryContainer.copy(alpha = 1f),
+    )
+
+    ContainerTone.SECONDARY -> ContrastSafeContainerColors(
+        container = secondaryContainer.copy(alpha = 1f),
+        content = onSecondaryContainer.copy(alpha = 1f),
+    )
+
+    ContainerTone.TERTIARY -> ContrastSafeContainerColors(
+        container = tertiaryContainer.copy(alpha = 1f),
+        content = onTertiaryContainer.copy(alpha = 1f),
+    )
+
+    ContainerTone.ERROR -> ContrastSafeContainerColors(
+        container = errorContainer.copy(alpha = 1f),
+        content = onErrorContainer.copy(alpha = 1f),
+    )
+}
+
+/**
+ * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)
+ * and verified via Porter-Duff SrcOver compositing over both [ColorScheme.surface] and
+ * [ColorScheme.surfaceContainerHigh] to maintain >= 4.5:1 WCAG 2.1 AA contrast against
+ * [ColorScheme.onSurface], [ColorScheme.onSurfaceVariant], and [ColorScheme.primary].
+ */
+fun ColorScheme.subtleContainerTint(
+    tone: ContainerTone,
+    alpha: Float = MAX_SUBTLE_CONTAINER_TINT_ALPHA,
+): Color {
+    val baseContainer = when (tone) {
+        ContainerTone.PRIMARY -> primaryContainer
+        ContainerTone.SECONDARY -> secondaryContainer
+        ContainerTone.TERTIARY -> tertiaryContainer
+        ContainerTone.ERROR -> errorContainer
+    }.copy(alpha = 1f)
+    val cappedAlpha = alpha.coerceIn(0f, MAX_SUBTLE_CONTAINER_TINT_ALPHA)
+    if (cappedAlpha <= 0f) return baseContainer.copy(alpha = 0f)
+
+    val backdrops = listOf(surface, surfaceContainerHigh)
+    val foregrounds = listOf(onSurface, onSurfaceVariant, primary)
+    fun meetsAa(candidateAlpha: Float): Boolean {
+        val tint = baseContainer.copy(alpha = candidateAlpha)
+        for (bg in backdrops) {
+            val composited = ColorContrast.compositeOver(tint, bg)
+            for (fg in foregrounds) {
+                if (ColorContrast.contrastRatio(fg, composited) < ColorContrast.WCAG_AA_TEXT) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    if (meetsAa(cappedAlpha)) {
+        return baseContainer.copy(alpha = cappedAlpha)
+    }
+
+    var lo = 0f
+    var hi = cappedAlpha
+    repeat(10) {
+        val mid = (lo + hi) * 0.5f
+        if (meetsAa(mid)) lo = mid else hi = mid
+    }
+    return baseContainer.copy(alpha = lo)
+}
 
 /**
  * Returns the effective font scale for responsive layout guards (scrollable nav bars,
@@ -531,6 +629,20 @@ internal fun ComponentActivity.enableTransparentEdgeToEdge() {
         navigationBarStyle = transparentBarStyle,
     )
     window.isNavigationBarContrastEnforced = false
+}
+
+/**
+ * Re-resolves `android:windowBackground` after a handled configuration change.
+ * MainActivity and BubbleChatActivity declare `uiMode` in `android:configChanges`,
+ * so a system dark/light flip does not recreate them and the window background
+ * resolved from the theme at creation (values/ vs values-night/ window_background)
+ * would otherwise stay in the old mode behind the Compose UI. Reading the color
+ * again here resolves it against the new configuration.
+ */
+internal fun ComponentActivity.refreshWindowBackgroundForConfigChange() {
+    window.setBackgroundDrawable(
+        ColorDrawable(ContextCompat.getColor(this, R.color.window_background)),
+    )
 }
 
 /**

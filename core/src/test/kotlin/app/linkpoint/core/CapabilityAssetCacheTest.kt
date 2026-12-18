@@ -16,10 +16,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -64,6 +64,69 @@ class CapabilityAssetCacheTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    // Completion-driven texture waits, same pattern as TextureCompressionTest /
+    // TextureFetcherConcurrencyTest: observeFullAsync fires onReady/onFailed from the
+    // cache Deferred's invokeOnCompletion, so the wakeup is decode completion itself,
+    // not a peek/delay poll. Request acceptance is still asserted at each call site
+    // before joining via observe; the withTimeout in awaitObserved is only the same
+    // 5_000ms deadlock guard the polls used, now carrying fetcher.failure(id) so a
+    // decode failure is distinguishable from a hang.
+    private fun observeFullDeferred(
+        fetcher: TextureFetcher,
+        id: UUID,
+        label: String,
+        highPriority: Boolean = false,
+    ): CompletableDeferred<Unit> {
+        val done = CompletableDeferred<Unit>()
+        assertTrue(
+            "$label: observeFullAsync must join the request for $id",
+            fetcher.observeFullAsync(
+                id = id,
+                highPriority = highPriority,
+                onReady = { val _ = done.complete(Unit) },
+                onFailed = {
+                    val _ = done.completeExceptionally(
+                        AssertionError("$label failed for $id (failure=${fetcher.failure(id)})", it),
+                    )
+                },
+            ),
+        )
+        return done
+    }
+
+    private fun observeFullFailureDeferred(
+        fetcher: TextureFetcher,
+        id: UUID,
+        label: String,
+    ): CompletableDeferred<Unit> {
+        val done = CompletableDeferred<Unit>()
+        assertTrue(
+            "$label: observeFullAsync must join the request for $id",
+            fetcher.observeFullAsync(
+                id = id,
+                onReady = {
+                    val _ = done.completeExceptionally(
+                        AssertionError("$label unexpectedly decoded for $id"),
+                    )
+                },
+                onFailed = { val _ = done.complete(Unit) },
+            ),
+        )
+        return done
+    }
+
+    private suspend fun CompletableDeferred<Unit>.awaitObserved(
+        fetcher: TextureFetcher,
+        id: UUID,
+        label: String,
+    ) {
+        try {
+            withTimeout(5_000L) { await() }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$label did not complete for $id (failure=${fetcher.failure(id)})", e)
+        }
     }
 
     @Test
@@ -341,9 +404,14 @@ class CapabilityAssetCacheTest {
             val fetcher = SculptFetcher(http, scope, { "https://sim.example/GetTexture" })
             assertTrue(fetcher.request(sculptId))
 
-            withTimeout(5_000) {
-                while (fetcher.peek(sculptId) == null) delay(10)
-            }
+            // SculptFetcher exposes no completion flow; its download/decode job is a
+            // child of this dedicated scope, so awaitIdle joins it exactly (same
+            // 5_000ms guard the poll used) instead of polling peek.
+            scope.awaitIdle(timeoutMs = 5_000L, what = "sculpt map fetch for $sculptId")
+            assertNull(
+                "sculpt map fetch must not fail (failure=${fetcher.failure(sculptId)})",
+                fetcher.failure(sculptId),
+            )
 
             val img = fetcher.peek(sculptId)!!
             assertEquals(64, img.width)
@@ -376,9 +444,10 @@ class CapabilityAssetCacheTest {
             assertTrue(fetcher.request(goodId))
             assertTrue(fetcher.request(badId))
 
-            withTimeout(5_000) {
-                while (fetcher.peek(goodId) == null || fetcher.failure(badId) == null) delay(10)
-            }
+            val goodDone = observeFullDeferred(fetcher, goodId, "good texture fetch")
+            val badDone = observeFullFailureDeferred(fetcher, badId, "bad texture fetch")
+            goodDone.awaitObserved(fetcher, goodId, "good texture fetch")
+            badDone.awaitObserved(fetcher, badId, "bad texture fetch")
 
             assertNotNull(fetcher.peek(goodId))
             fetcher.release(goodId)
@@ -400,9 +469,8 @@ class CapabilityAssetCacheTest {
         try {
             val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
             assertTrue(fetcher.requestAvatarProgressive(texId))
-            withTimeout(5_000) {
-                while (fetcher.peek(texId) == null) delay(10)
-            }
+            observeFullDeferred(fetcher, texId, "avatar progressive texture fetch", highPriority = true)
+                .awaitObserved(fetcher, texId, "avatar progressive texture fetch")
             val full = fetcher.peek(texId)!!
             assertEquals(128, full.width)
             assertEquals(128, full.height)

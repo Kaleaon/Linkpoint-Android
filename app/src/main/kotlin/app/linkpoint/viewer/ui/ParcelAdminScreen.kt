@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,6 +12,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -50,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,14 +155,15 @@ import kotlin.math.roundToInt
 
 private enum class ParcelAdminTab(
     val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    GENERAL("General"),
-    MEDIA("Media"),
-    PERMISSIONS("Options"),
-    OBJECTS("Objects"),
-    ACCESS("Access & Return"),
-    TERRAFORM("Terraform"),
-    ESTATE("Land & Estate"),
+    GENERAL("General", labelRes = R.string.enum_parcel_admin_tab_general),
+    MEDIA("Media", labelRes = R.string.enum_parcel_admin_tab_media),
+    PERMISSIONS("Options", labelRes = R.string.enum_parcel_admin_tab_permissions),
+    OBJECTS("Objects", labelRes = R.string.enum_parcel_admin_tab_objects),
+    ACCESS("Access & Return", labelRes = R.string.enum_parcel_admin_tab_access),
+    TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
+    ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
 }
 
 private enum class ParcelLandToolMode {
@@ -303,7 +309,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             p != null && host.session.canManageParcel(p)
         }
 
-    var draft by remember { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
+    val draftSaver = remember(host) { parcelEditDraftSaver { host.session.parcel.value } }
+    var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
     LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
     val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
     val activeDraftLocalId = activeDraft?.localId
@@ -312,8 +319,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var passPriceErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
     var passHoursErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
     var selectedOwnerIds by remember(parcelLocalId) { mutableStateOf<Set<UUID>>(emptySet()) }
-    var residentQuery by remember { mutableStateOf("") }
-    var addUuidText by remember { mutableStateOf("") }
+    var residentQuery by rememberSaveable { mutableStateOf("") }
+    var addUuidText by rememberSaveable { mutableStateOf("") }
     var showUuidFallback by remember { mutableStateOf(false) }
     var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
     var residentSearchError by remember { mutableStateOf<String?>(null) }
@@ -322,6 +329,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var retryAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var savingAction by remember { mutableStateOf<ParcelSaveAction?>(null) }
     val saving = savingAction != null
+    ParcelDirtyBackGuard(activeDraft?.hasDirtyFields == true, saving) { draft = activeDraft?.reloadServerValues() ?: p?.let(ParcelEditDraft::fromParcel) }
     var pendingReturnType by remember { mutableStateOf<Long?>(null) }
     var pendingReturnSelectedIds by remember { mutableStateOf<List<UUID>?>(null) }
     var pendingBanTarget by remember { mutableStateOf<PendingParcelBanTarget?>(null) }
@@ -557,7 +565,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     }
 
     ResponsiveScreenContainer(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
@@ -659,6 +667,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("parcel_draft_switch_banner"),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Column(
                         modifier = Modifier
@@ -719,6 +728,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("parcel_draft_conflict_banner"),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Column(
                         modifier = Modifier
@@ -1874,7 +1884,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     ThemedChip(
                                         selected = terraformAction == act,
                                         onClick = { terraformAction = act },
-                                        label = { Text(act.label) },
+                                        label = { Text(stringResource(act.labelRes())) },
                                     )
                                 }
                             }
@@ -1908,29 +1918,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 valueRange = 2f..12f,
                                 unit = SliderValueUnit.METERS,
                             )
-                            ThemedButton(
-                                onClick = {
-                                    host.session.terraformLand(
-                                        terraformAction,
-                                        brushSize = brushSize,
-                                        radiusMeters = brushRadius,
-                                    )
+                            ParcelTerraformApplyButton(
+                                terraformAction = terraformAction,
+                                canManage = canManage,
+                                onApply = { terraformActionLabel ->
+                                    host.session.terraformLand(terraformAction, brushSize = brushSize, radiusMeters = brushRadius)
                                     retryAction = null
-                                    actionFeedback =
-                                        AsyncActionFeedback.Success(
-                                            "Applied ${terraformAction.label} brush around avatar.",
-                                        )
+                                    actionFeedback = AsyncActionFeedback.Success("Applied $terraformActionLabel brush around avatar.")
                                 },
-                                enabled = canManage,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("parcel_terraform_apply"),
-                            ) {
-                                Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformAction.label))
-                            }
+                            )
                         }
                     }
 
@@ -2050,14 +2046,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
     val selectedIdsToReturn = pendingReturnSelectedIds
     if (!selectedIdsToReturn.isNullOrEmpty()) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_parcel_admin_confirm_return_selected_title),
-            message =
-            stringResource(
-                R.string.settings_parcel_admin_confirm_return_selected_message,
-                selectedIdsToReturn.size,
-            ),
-            confirmLabel = stringResource(R.string.settings_parcel_admin_confirm_return_selected_action),
+        ParcelConfirmReturnSelectedDialog(
+            selectedCount = selectedIdsToReturn.size,
             onConfirm = {
                 pendingReturnSelectedIds = null
                 if (host.session.returnParcelObjects(16L, selectedIdsToReturn)) {
@@ -2078,7 +2068,60 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
             },
             onDismiss = { pendingReturnSelectedIds = null },
-            confirmTestTag = "parcel_confirm_return_selected",
+        )
+    }
+}
+
+@Composable
+private fun ParcelConfirmReturnSelectedDialog(
+    selectedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.settings_parcel_admin_confirm_return_selected_title),
+        message = stringResource(
+            R.string.settings_parcel_admin_confirm_return_selected_message,
+            selectedCount,
+        ),
+        confirmLabel = stringResource(R.string.settings_parcel_admin_confirm_return_selected_action),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "parcel_confirm_return_selected",
+    )
+}
+
+@Composable
+private fun ParcelDirtyBackGuard(
+    hasDirtyFields: Boolean,
+    saving: Boolean,
+    onDiscard: () -> Unit,
+) {
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    var pendingBackAfterDiscard by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = hasDirtyFields && !saving) {
+        showDiscardConfirm = true
+    }
+
+    LaunchedEffect(pendingBackAfterDiscard, hasDirtyFields) {
+        if (pendingBackAfterDiscard && !hasDirtyFields) {
+            pendingBackAfterDiscard = false
+            backDispatcher?.onBackPressed()
+        }
+    }
+
+    if (showDiscardConfirm && !saving) {
+        app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDiscard()
+                pendingBackAfterDiscard = true
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "parcel_discard_confirm",
+            keepEditingTestTag = "parcel_discard_keep_editing",
         )
     }
 }
@@ -3703,5 +3746,25 @@ private fun ParcelAccountVerificationGatesCard(
                 Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
             }
         }
+    }
+}
+
+@Composable
+private fun ParcelTerraformApplyButton(
+    terraformAction: TerraformAction,
+    canManage: Boolean,
+    onApply: (String) -> Unit,
+) {
+    val terraformActionLabel = stringResource(terraformAction.labelRes())
+    ThemedButton(
+        onClick = { onApply(terraformActionLabel) },
+        enabled = canManage,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_terraform_apply"),
+    ) {
+        Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
     }
 }

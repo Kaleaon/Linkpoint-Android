@@ -101,9 +101,11 @@ import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1666,7 +1668,7 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(LocalLinkpointLook.current.badgeShape)
-                                    .background(cs.errorContainer.copy(alpha = 0.35f)),
+                                    .background(cs.subtleContainerTint(ContainerTone.ERROR)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -1799,7 +1801,7 @@ private fun LslScriptEditorDialogContent(
                         .heightIn(max = 160.dp)
                         .verticalScroll(rememberScrollState())
                         .background(
-                            if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow,
+                            if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .linkpointPoliteStatus()

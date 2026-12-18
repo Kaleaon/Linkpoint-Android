@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,10 +51,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -135,8 +136,6 @@ internal fun DeveloperSettingsScreen(
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(SettingsThemeStyle.listSpacing(layout)),
         ) {
             item(key = "dev_settings_overview_panel") {
                 ThemedToolPanel(
@@ -459,9 +458,10 @@ internal fun DeveloperSettingsScreen(
 
                     val statusMsg = exportFeedback ?: lastExport
                     if (!statusMsg.isNullOrBlank()) {
+                        val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                         Surface(
-                            color = cs.secondaryContainer.copy(alpha = 0.55f),
-                            contentColor = cs.onSecondaryContainer,
+                            color = statusColors.container,
+                            contentColor = statusColors.content,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -78,6 +78,8 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -308,7 +310,7 @@ fun VisualGameControllerPanel(
                     } else {
                         null
                     },
-                    label = { Text(preset.label) },
+                    label = { Text(stringResource(preset.labelRes)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("gamepad_preset_${preset.name.lowercase()}"),
@@ -331,7 +333,8 @@ fun VisualGameControllerPanel(
         }
 
         Text(
-            text = activePreset?.summary ?: stringResource(R.string.settings_controller_mapping_custom_summary),
+            text = activePreset?.let { stringResource(it.summaryRes) }
+                ?: stringResource(R.string.settings_controller_mapping_custom_summary),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -529,8 +532,8 @@ fun VisualGameControllerPanel(
             )
             for (mode in LeftStickMode.entries) {
                 ThemedRadioRow(
-                    title = mode.label,
-                    summary = mode.summary,
+                    title = stringResource(mode.labelRes),
+                    summary = stringResource(mode.summaryRes),
                     selected = config.leftStickMode == mode,
                     onClick = { onChangeLeftStickMode(mode) },
                     modifier = Modifier.testTag("left_stick_mode_${mode.name.lowercase()}"),
@@ -544,14 +547,15 @@ fun VisualGameControllerPanel(
             val activeNames = liveState.pressedButtons.map { KeyChord.gamepadButtonLabel(it) }
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
-                val actionSuffix = if (action != null) " ${LocaleFormatters.directionalArrow()} ${action.label}" else " (Unbound)"
+                val actionSuffix = if (action != null) " ${LocaleFormatters.directionalArrow()} ${stringResource(action.labelRes)}" else " (Unbound)"
                 "Pressed: ${activeNames.joinToString(" + ")}$actionSuffix"
             } else {
                 "Last button pressed: ${KeyChord.gamepadButtonLabel(lastCode ?: 0)}"
             }
+            val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                color = statusColors.container,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -559,11 +563,11 @@ fun VisualGameControllerPanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
                     Text(
                         text = statusLine,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSecondaryContainer,
+                        color = statusColors.content,
                     )
                 }
             }
@@ -651,18 +655,21 @@ private fun ShoulderButtonHotspot(
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
-                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                    pressed = pressed,
-                    selected = selected,
-                    isBound = isBound,
-                    analogPull = analogPull,
-                )
-                onClick(label = "Map ${spec.fullName}") {
-                    onClick()
-                    true
+            .let { mod ->
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                mod.clearAndSetSemantics {
+                    role = Role.Button
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                        pressed = pressed,
+                        selected = selected,
+                        isBound = isBound,
+                        analogPull = analogPull,
+                    )
+                    onClick(label = mapActionLabel) {
+                        onClick()
+                        true
+                    }
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
@@ -907,17 +914,20 @@ private fun PadNodeButton(
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
-                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                    pressed = pressed,
-                    selected = selected,
-                    isBound = isBound,
-                )
-                onClick(label = "Map ${spec.fullName}") {
-                    onClick()
-                    true
+            .let { mod ->
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                mod.clearAndSetSemantics {
+                    role = Role.Button
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                        pressed = pressed,
+                        selected = selected,
+                        isBound = isBound,
+                    )
+                    onClick(label = mapActionLabel) {
+                        onClick()
+                        true
+                    }
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
@@ -1063,7 +1073,8 @@ fun AssignGamepadButtonDialog(
         subtitle = stringResource(
             R.string.settings_controller_mapping_dia_sl_default_current,
             buttonSpec.secondLifeHint,
-            currentAction?.label ?: stringResource(R.string.settings_controller_mapping_unbound),
+            currentAction?.let { stringResource(it.labelRes) }
+                ?: stringResource(R.string.settings_controller_mapping_unbound),
         ),
         onDismissRequest = onDismiss,
         scrollableBody = false,
@@ -1120,7 +1131,7 @@ fun AssignGamepadButtonDialog(
                     ThemedChip(
                         selected = categoryFilter == cat,
                         onClick = { categoryFilter = cat },
-                        label = { Text(cat.label) },
+                        label = { Text(stringResource(cat.labelRes)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                 }
@@ -1135,13 +1146,14 @@ fun AssignGamepadButtonDialog(
             ) {
                 items(filteredActions, key = { it.name }) { action ->
                     val existingButton = config.gamepadBindings[action] ?: 0
+                    val catLabel = stringResource(action.category.labelRes)
                     val existingNote = when {
                         action == currentAction -> "Currently bound to ${buttonSpec.shortGlyph}"
-                        existingButton != 0 -> "${action.category.label} · Currently on ${KeyChord.gamepadButtonLabel(existingButton)} (will reassign)"
-                        else -> "${action.category.label} · Unbound"
+                        existingButton != 0 -> "$catLabel · Currently on ${KeyChord.gamepadButtonLabel(existingButton)} (will reassign)"
+                        else -> "$catLabel · Unbound"
                     }
                     ThemedRadioRow(
-                        title = action.label,
+                        title = stringResource(action.labelRes),
                         summary = existingNote,
                         selected = action == currentAction,
                         onClick = {

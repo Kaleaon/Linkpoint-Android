@@ -60,7 +60,9 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -251,8 +253,7 @@ fun ObjectBuySheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            contentsError = e.message?.takeIf { it.isNotBlank() }
-                ?: resources.getString(R.string.world_object_buy_error_contents_timeout)
+            contentsError = e.toUserFacingError(context, fallbackResId = R.string.world_object_buy_error_contents_timeout)
             return@LaunchedEffect
         }
         val loaded = withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS) {
@@ -271,8 +272,7 @@ fun ObjectBuySheet(
             throw e
         } catch (e: Exception) {
             if (session.balance.value == null) {
-                balanceError = e.message?.takeIf { it.isNotBlank() }
-                    ?: resources.getString(R.string.world_object_buy_error_balance_timeout)
+                balanceError = e.toUserFacingError(context, fallbackResId = R.string.world_object_buy_error_balance_timeout)
             }
             return@LaunchedEffect
         }
@@ -465,7 +465,7 @@ fun ObjectBuySheet(
                 when {
                     contents == null && contentsError != null -> {
                         Surface(
-                            color = cs.errorContainer.copy(alpha = 0.25f),
+                            color = cs.subtleContainerTint(ContainerTone.ERROR),
                             shape = MaterialTheme.shapes.medium,
                             border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
                             modifier = Modifier
@@ -624,7 +624,7 @@ fun ObjectBuySheet(
 
                 if (balance == null && balanceError != null) {
                     Surface(
-                        color = cs.errorContainer.copy(alpha = 0.25f),
+                        color = cs.subtleContainerTint(ContainerTone.ERROR),
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
                         modifier = Modifier
@@ -796,7 +796,7 @@ fun ObjectBuySheet(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                feedbackError = e.message ?: resources.getString(R.string.commerce_object_buy_failed)
+                                feedbackError = e.toUserFacingError(context, fallbackResId = R.string.commerce_object_buy_failed)
                             } finally {
                                 submitting = false
                             }

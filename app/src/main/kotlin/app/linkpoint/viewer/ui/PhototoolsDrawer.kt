@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,8 +91,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -135,11 +139,12 @@ enum class PhototoolsCaptureMode {
 
 enum class PhototoolsTab(
     val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    CAPTURE("Capture"),
-    ENVIRONMENT("Sky"),
-    LOOK("Look"),
-    CAMERA("Camera"),
+    CAPTURE("Capture", labelRes = R.string.enum_phototools_tab_capture),
+    ENVIRONMENT("Sky", labelRes = R.string.enum_phototools_tab_environment),
+    LOOK("Look", labelRes = R.string.enum_phototools_tab_look),
+    CAMERA("Camera", labelRes = R.string.enum_phototools_tab_camera),
 }
 
 internal enum class PhototoolsCapabilityMode {
@@ -399,7 +404,7 @@ fun PhototoolsDrawer(
             SubViewEntry(
                 id = tab.name.lowercase(),
                 label = tabLabel,
-                shortLabel = tab.label.take(3).uppercase(),
+                shortLabel = tabLabel.take(3).uppercase(),
                 code = "0${idx + 1}",
             )
         }
@@ -473,7 +478,7 @@ fun PhototoolsDrawer(
                                 width = 1.dp,
                                 color =
                                 if (offscreenPostEnabled) {
-                                    cs.primaryContainer.copy(alpha = 0.55f)
+                                    cs.subtleContainerTint(ContainerTone.PRIMARY)
                                 } else {
                                     cs.outlineVariant
                                 },
@@ -850,7 +855,7 @@ fun PhototoolsDrawer(
                             ThemedChip(
                                 selected = weatherSettings.preset == preset,
                                 onClick = { host.setWeatherPreset(preset) },
-                                label = { Text(preset.label) },
+                                label = { Text(stringResource(preset.labelRes())) },
                                 modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
                             )
                         }
@@ -947,7 +952,7 @@ fun PhototoolsDrawer(
                                     selected = cinematicLook.lookFilter == filter,
                                     enabled = offscreenPostEnabled,
                                     onClick = { host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
-                                    label = { Text(filter.label) },
+                                    label = { Text(stringResource(filter.labelRes())) },
                                     modifier = Modifier.testTag("phototools_look_${filter.name.lowercase()}"),
                                 )
                             }
@@ -961,18 +966,19 @@ fun PhototoolsDrawer(
                                     selected = cinematicLook.toneMapper == tm,
                                     enabled = offscreenPostEnabled,
                                     onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
-                                    label = { Text(stringResource(R.string.world_phototools_tone, tm.label)) },
+                                    label = { Text(stringResource(R.string.world_phototools_tone, stringResource(tm.labelRes()))) },
                                     modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
                                 )
                             }
                         }
+                        val evUnitTemplate = stringResource(R.string.world_phototools_unit_ev)
                         ThemedLabeledSlider(
                             label = stringResource(R.string.world_phototools_exposure_label),
                             value = cinematicLook.exposureEv,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
                             valueRange = -2.0f..2.0f,
                             enabled = offscreenPostEnabled,
-                            valueFormatter = { v -> "%+.2f EV".format(v) },
+                            valueFormatter = { v -> LocaleFormatters.formatSignedDecimal(v, decimals = 2, template = evUnitTemplate) },
                             sliderModifier = Modifier.testTag("phototools_exposure"),
                         )
                         ThemedLabeledSlider(
@@ -1153,7 +1159,7 @@ fun PhototoolsDrawer(
                                 ThemedChip(
                                     selected = cinematicLook.studioBackdrop == backdrop,
                                     onClick = { host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
-                                    label = { Text(backdrop.label) },
+                                    label = { Text(stringResource(backdrop.labelRes())) },
                                     modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
                                 )
                             }
@@ -1195,6 +1201,7 @@ fun PhototoolsDrawer(
                                     )
                                 }
                             }
+                            val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
                             ThemedLabeledSlider(
                                 label = stringResource(R.string.world_phototools_studio_light_intensity),
                                 value = cinematicLook.studioLight.intensityCandela,
@@ -1208,7 +1215,7 @@ fun PhototoolsDrawer(
                                     )
                                 },
                                 valueRange = 0f..240f,
-                                valueFormatter = { v -> "%.0f cd".format(v) },
+                                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
                                 sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
                             )
                             if (
@@ -1229,6 +1236,7 @@ fun PhototoolsDrawer(
                                     ),
                                 )
                             }
+                            val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
                             ThemedLabeledSlider(
                                 label = stringResource(
                                     R.string.world_phototools_studio_light_color_temperature,
@@ -1244,7 +1252,7 @@ fun PhototoolsDrawer(
                                     )
                                 },
                                 valueRange = 2200f..7500f,
-                                valueFormatter = { v -> "%.0f K".format(v) },
+                                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
                                 sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
                             )
                         }
@@ -1295,7 +1303,7 @@ fun PhototoolsDrawer(
                                     selected = effectiveAaMode == mode,
                                     enabled = controlCap.isAntiAliasingModeEnabled(mode),
                                     onClick = { host.setAntiAliasingMode(mode) },
-                                    label = { Text(mode.shortLabel) },
+                                    label = { Text(stringResource(mode.shortLabelRes)) },
                                     modifier = Modifier.testTag("phototools_aa_${mode.key}"),
                                 )
                             }
@@ -1315,7 +1323,7 @@ fun PhototoolsDrawer(
                                     selected = effectiveSsao == quality,
                                     enabled = controlCap.ssaoEnabled,
                                     onClick = { host.setSsaoQuality(quality) },
-                                    label = { Text(quality.shortLabel) },
+                                    label = { Text(stringResource(quality.shortLabelRes)) },
                                     modifier = Modifier.testTag("phototools_ssao_${quality.key}"),
                                 )
                             }
@@ -1361,7 +1369,7 @@ fun PhototoolsDrawer(
                                         cameraRig.mode = m
                                         onCameraChanged()
                                     },
-                                    label = { Text(m.label) },
+                                    label = { Text(stringResource(m.labelRes())) },
                                     modifier = Modifier.testTag("phototools_cam_${m.name.lowercase()}"),
                                 )
                             }
@@ -1647,58 +1655,12 @@ fun PhototoolsDrawer(
             }
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                            ),
-                            icon = Icons.Filled.CameraAlt,
-                            active = true,
-                            onClick = { if (!capturing) onCapture2d() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_2d"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.phototools_action_stitching
-                                } else {
-                                    R.string.phototools_action_360_pano
-                                },
-                            ),
-                            icon = Icons.Filled.PanoramaPhotosphere,
-                            active = true,
-                            accent = cs.tertiary,
-                            onClick = { if (!capturing) onCapture360() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_360"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.snapshot_preview_capturing
-                                } else {
-                                    R.string.phototools_action_upload_sl
-                                },
-                            ),
-                            icon = Icons.Filled.CloudUpload,
-                            onClick = { if (!capturing) onUploadSnapshotToSl() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_upload_sl"),
-                        )
-                    }
+                    PhototoolsPhotoCaptureBarRow(
+                        capturing = capturing,
+                        onCapture2d = onCapture2d,
+                        onCapture360 = onCapture360,
+                        onUploadSnapshotToSl = onUploadSnapshotToSl,
+                    )
                 }
 
                 PhototoolsCaptureMode.LENS -> {
@@ -1730,6 +1692,65 @@ fun PhototoolsDrawer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PhototoolsPhotoCaptureBarRow(
+    capturing: Boolean,
+    onCapture2d: () -> Unit,
+    onCapture360: () -> Unit,
+    onUploadSnapshotToSl: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+            ),
+            icon = Icons.Filled.CameraAlt,
+            active = true,
+            onClick = { if (!capturing) onCapture2d() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_capture_2d"),
+        )
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) {
+                    R.string.phototools_action_stitching
+                } else {
+                    R.string.phototools_action_360_pano
+                },
+            ),
+            icon = Icons.Filled.PanoramaPhotosphere,
+            active = true,
+            accent = cs.tertiary,
+            onClick = { if (!capturing) onCapture360() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_capture_360"),
+        )
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) {
+                    R.string.snapshot_preview_capturing
+                } else {
+                    R.string.phototools_action_upload_sl
+                },
+            ),
+            icon = Icons.Filled.CloudUpload,
+            onClick = { if (!capturing) onUploadSnapshotToSl() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_upload_sl"),
+        )
     }
 }
 
@@ -1807,7 +1828,7 @@ private fun PhototoolsVideoCaptureBarRow(
             Surface(
                 shape = LocalLinkpointLook.current.badgeShape,
                 color = if (videoRecordingState.isRecording) {
-                    cs.errorContainer.copy(alpha = 0.35f)
+                    cs.subtleContainerTint(ContainerTone.ERROR)
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
@@ -1884,7 +1905,7 @@ private fun PhototoolsVideoSettingsSection(
                     selected = effectiveVideoResolution == res,
                     enabled = videoControlsEditable,
                     onClick = { onSelectVideoResolution(res) },
-                    label = { Text(res.label) },
+                    label = { Text(stringResource(res.labelRes)) },
                     modifier = Modifier.testTag("phototools_video_res_${res.key}"),
                 )
             }
@@ -2614,13 +2635,14 @@ private fun PhototoolsDofControls(
         )
     }
 
+    val fStopUnitTemplate = stringResource(R.string.world_phototools_unit_fstop)
     ThemedLabeledSlider(
         label = stringResource(R.string.world_phototools_aperture_label),
         value = cinematicLook.dofApertureFStop,
         onValueChange = { onUpdateLook(cinematicLook.copy(dofApertureFStop = it)) },
         valueRange = 1.4f..11f,
         enabled = enabled,
-        valueFormatter = { v -> "f/%.1f".format(v) },
+        valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 1, template = fStopUnitTemplate) },
         sliderModifier = Modifier.testTag("phototools_dof_aperture"),
     )
 }
@@ -2655,7 +2677,7 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                 ThemedChip(
                     selected = effectiveSnapshotFormat == fmt,
                     onClick = { onSelectFormat(fmt) },
-                    label = { Text(fmt.label) },
+                    label = { Text(stringResource(fmt.labelRes)) },
                     modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
                 )
             }
@@ -2668,7 +2690,7 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                 ThemedChip(
                     selected = effectiveSnapshotResolution == res,
                     onClick = { onSelectResolution(res) },
-                    label = { Text(res.label) },
+                    label = { Text(stringResource(res.labelRes)) },
                     modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
                 )
             }

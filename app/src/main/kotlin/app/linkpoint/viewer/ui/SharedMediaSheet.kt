@@ -238,10 +238,22 @@ object SharedMediaLogic {
         )
     }
 
+    /** Outcome of evaluating a user tap on a prim face for Shared Media interaction. */
+    sealed interface SharedMediaTapDecision {
+        /** Open [SharedMediaSheet] immediately for [face]. */
+        data class OpenSheet(val face: ResolvedMediaFace) : SharedMediaTapDecision
+
+        /** Focus the unfocused `firstClickInteract = false` media face and consume the tap. */
+        data class FocusFace(val faceIndex: Int, val entry: MediaEntry) : SharedMediaTapDecision
+
+        /** Do not handle as Shared Media; clear media focus and fall through to normal click/touch. */
+        data object Fallthrough : SharedMediaTapDecision
+    }
+
     /**
      * Evaluates whether a Quick-Touch tap on [pickedFaceIndex] should open the Shared Media sheet
      * directly via [ObjectMediaPlayback.firstClickShouldInteract]. Only applies when the tapped
-     * face itself carries a [MediaEntry].
+     * face itself carries a [MediaEntry] and [settingAllows] is true.
      */
     fun shouldOpenSharedMediaOnFirstClick(
         obj: SimObject,
@@ -249,6 +261,7 @@ object SharedMediaLogic {
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
     ): ResolvedMediaFace? {
+        if (!settingAllows) return null
         val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
         val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
             focused = mediaImpl?.focused == true,
@@ -263,6 +276,66 @@ object SharedMediaLogic {
             )
         } else {
             null
+        }
+    }
+
+    /**
+     * Evaluates whether a tap on [pickedFaceIndex] should focus an unfocused
+     * `firstClickInteract = false` Shared Media face (first tap of the Second Life two-tap flow)
+     * instead of opening the sheet or falling through to LSL touch.
+     */
+    fun shouldFocusSharedMediaOnFirstClick(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        settingAllows: Boolean = true,
+    ): ResolvedMediaFace? {
+        if (!settingAllows) return null
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
+        val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
+            focused = mediaImpl?.focused == true,
+            firstClickInteract = entry.firstClickInteract,
+            settingAllows = settingAllows,
+        )
+        return if (!shouldInteract) {
+            ResolvedMediaFace(
+                faceIndex = pickedFaceIndex,
+                entry = entry,
+                isPickedFace = true,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Evaluates a two-tap Shared Media interaction on [pickedFaceIndex]:
+     * - When [mediaEnabled] is false, always returns [SharedMediaTapDecision.Fallthrough].
+     * - When the face qualifies for immediate interaction (either `firstClickInteract = true` or
+     *   already focused), returns [SharedMediaTapDecision.OpenSheet].
+     * - When [mediaEnabled] is true and the face has an unfocused `firstClickInteract = false`
+     *   [MediaEntry], returns [SharedMediaTapDecision.FocusFace].
+     * - When the face has no [MediaEntry], returns [SharedMediaTapDecision.Fallthrough].
+     */
+    fun evaluateMediaTap(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        mediaEnabled: Boolean,
+    ): SharedMediaTapDecision {
+        if (!mediaEnabled) return SharedMediaTapDecision.Fallthrough
+        val resolved = shouldOpenSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = pickedFaceIndex,
+            mediaImpl = mediaImpl,
+            settingAllows = true,
+        )
+        if (resolved != null) return SharedMediaTapDecision.OpenSheet(resolved)
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex)
+        return if (entry != null) {
+            SharedMediaTapDecision.FocusFace(pickedFaceIndex, entry)
+        } else {
+            SharedMediaTapDecision.Fallthrough
         }
     }
 
@@ -1414,7 +1487,7 @@ fun SharedMediaSheet(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        contentDescription = stringResource(if (isPlaying) R.string.media_action_pause else R.string.media_action_play),
                     )
                 }
             }
@@ -1429,7 +1502,7 @@ fun SharedMediaSheet(
 
             TransportCircleButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = if (isMuted) "Unmute" else "Mute",
+                contentDescription = stringResource(if (isMuted) R.string.voice_action_unmute else R.string.voice_action_mute),
                 stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(isMuted),
                 enabled = true,
                 onClick = { isMuted = !isMuted },

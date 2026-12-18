@@ -237,7 +237,7 @@ class WorldToolHostSplitTest {
         val sheetFn = bodyShapeSrc.substringAfter("fun BodyShapeStudioSheet(")
         assertTrue("BodyShapeStudioSheet must accept embeddedInSheet", sheetFn.contains("embeddedInSheet: Boolean = false"))
         assertTrue("BodyShapeStudioSheet must delegate to ThemedToolPanel", sheetFn.contains("ThemedToolPanel("))
-        assertTrue("BodyShapeStudioSheet must preserve shape_sheet_toggle", sheetFn.contains("testTag(\"shape_sheet_toggle\")"))
+        assertTrue("BodyShapeStudioSheet must preserve shape_sheet_toggle", sheetFn.contains("testTag = \"shape_sheet_toggle\""))
         assertTrue("BodyShapeStudioSheet must preserve shape_sheet_close", sheetFn.contains("closeTestTag = \"shape_sheet_close\""))
         assertFalse("BodyShapeStudioSheet must not duplicate outer Surface", sheetFn.contains("Surface("))
 
@@ -266,7 +266,7 @@ class WorldToolHostSplitTest {
         assertTrue("WorldActionSheet must apply heightIn(max = maxSheetHeight)", actionSheetSrc.contains(".heightIn(max = maxSheetHeight)"))
 
         val eepSrc = readAppSource("app/linkpoint/viewer/ui/EepEditorDialog.kt")
-        assertTrue("EepEditorDialog must use ExpandLess and ExpandMore chevrons", eepSrc.contains("Icons.Filled.ExpandLess") && eepSrc.contains("Icons.Filled.ExpandMore"))
+        assertTrue("EepEditorDialog must delegate collapse chevron to ThemedToolPanelCollapseButton", eepSrc.contains("ThemedToolPanelCollapseButton("))
         assertFalse("EepEditorDialog must not use Visibility or VisibilityOff peek icons", eepSrc.contains("Icons.Filled.Visibility"))
 
         val systemDialogSrc = readAppSource("app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")

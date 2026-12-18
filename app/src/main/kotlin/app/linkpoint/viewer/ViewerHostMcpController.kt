@@ -18,6 +18,7 @@ import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -73,18 +74,64 @@ internal class ViewerHostMcpController(
             .putExtra(McpBridgeService.EXTRA_PORT, host.mcpPort.value)
         if (enabled) {
             host.ensureMcpTokensLoadedAsync()
-            try {
-                host.app.startForegroundService(intent)
-            } catch (e: Exception) {
-                host.prefs.mcpEnabled = false
-                McpRuntime.updateStatus(
-                    McpRuntimeStatus.Failed(e.message ?: "Could not start MCP foreground service"),
-                )
+            // Fresh agent token per enable (Joe, Dec 18, 2026): a block
+            // pasted from a previous session stops working, and toggling
+            // MCP off revokes reachability until the next enable mints a
+            // new token. Only on a stopped -> enabled transition, so
+            // scope/URL/port restarts while running keep the live block
+            // valid. Relay scope also mints a fresh room + app token
+            // (below), so the relay's TOFU pin never locks the phone
+            // out: a new room has no pin yet.
+            val freshEnable = host.mcpStatus.value !is McpRuntimeStatus.Running &&
+                host.mcpStatus.value !is McpRuntimeStatus.Starting
+            if (freshEnable) {
+                val _ = host.scope.launch(Dispatchers.IO) {
+                    host.mcpTokensMutex.withLock {
+                        host.mcpBearerToken.value = host.prefs.rotateMcpBearerToken()
+                        if (scopeMode == McpAccessScope.INTERNET_RELAY) {
+                            // Shared relay spec: fresh room + app token
+                            // per enable too, so the old pasted block's
+                            // address dies with the old tokens. The
+                            // phone dials out to the relay; no PC, no
+                            // inbound port, reachable from anywhere.
+                            host.mcpRelayToken.value = host.prefs.rotateMcpRelayToken()
+                            val room = ByteArray(18).also {
+                                java.security.SecureRandom().nextBytes(it)
+                            }
+                            val roomId = android.util.Base64.encodeToString(
+                                room,
+                                android.util.Base64.URL_SAFE or
+                                    android.util.Base64.NO_PADDING or
+                                    android.util.Base64.NO_WRAP,
+                            )
+                            val relayUrl =
+                                "wss://linkpoint-mcp-relay.kalaeon.workers.dev" +
+                                    "/relay/$roomId?role=app"
+                            host.prefs.mcpRelayUrl = relayUrl
+                            host.mcpRelayUrl.value = relayUrl
+                            intent.putExtra(McpBridgeService.EXTRA_RELAY_URL, relayUrl)
+                        }
+                    }
+                    withContext(Dispatchers.Main) { startMcpService(intent) }
+                }
+            } else {
+                startMcpService(intent)
             }
         } else {
             host.app.stopService(Intent(host.app, McpBridgeService::class.java))
             McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
             McpRuntime.updateRelayState(McpRelayConnectionState())
+        }
+    }
+
+    private fun startMcpService(intent: Intent) {
+        try {
+            host.app.startForegroundService(intent)
+        } catch (e: Exception) {
+            host.prefs.mcpEnabled = false
+            McpRuntime.updateStatus(
+                McpRuntimeStatus.Failed(e.message ?: "Could not start MCP foreground service"),
+            )
         }
     }
 

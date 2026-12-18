@@ -536,6 +536,14 @@ class Prefs(
         get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, deviceTierDefaults.systemSearchIndexingEnabled)
         set(v) = sp.edit { putBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, v) }
 
+    /**
+     * Privacy toggle controlling whether allowlisted non-secret viewer settings are staged for
+     * Android Auto Backup and Device-to-Device Transfer. Manual SAF export/restore is unaffected.
+     */
+    var autoBackupSettingsEnabled: Boolean
+        get() = sp.getBoolean(KEY_AUTO_BACKUP_SETTINGS_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_AUTO_BACKUP_SETTINGS_ENABLED, v) }
+
     var antiAliasingMode: AntiAliasingMode
         get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", deviceTierDefaults.antiAliasingModeKey))
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
@@ -713,6 +721,7 @@ class Prefs(
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
+        const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"
@@ -3327,6 +3336,7 @@ class Prefs(
         document: SettingsBackupDocument,
         selectedCategories: Set<SettingsCategory>,
         syncActiveGridCacheKey: Boolean = true,
+        commit: Boolean = false,
     ): SettingsImportResult {
         val validatedEntries = LinkedHashMap<String, TypedPrefValue>()
         val appliedCategories = LinkedHashSet<SettingsCategory>()
@@ -3387,10 +3397,10 @@ class Prefs(
             null
         }
         if (importedLocaleEntry != null) {
-            localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
+            localeSp.edit(commit = commit) { putString(KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
         }
         if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null) {
-            sp.edit {
+            sp.edit(commit = commit) {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
                 }

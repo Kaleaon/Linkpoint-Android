@@ -4,10 +4,12 @@ import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.MAX_SPOT_SHADOWS
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.scene.SPOT_SHADOW_DETAIL_MIN
+import app.linkpoint.core.scene.SPOT_SHADOW_HYSTERESIS_FACTOR
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_DEFAULT
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MAX
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MIN
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.resolveSpotShadowContactShadows
 import app.linkpoint.core.scene.resolveSpotShadowMapSize
 import app.linkpoint.core.scene.selectSpotShadowLights
 import app.linkpoint.core.scene.spotShadowPriority
@@ -171,6 +173,126 @@ class SpotShadowTest {
         assertTrue(p.isFinite())
         // 0.001f is not exactly 0.001 in float32, so allow a small slack.
         assertEquals(25_000_000.0, p.toDouble(), 10.0)
+    }
+
+    // ---- winner hysteresis ----
+
+    @Test fun hysteresisPreservesActiveWinnerWithinBandAndSwitchesAboveThreshold() {
+        assertEquals(1.15f, SPOT_SHADOW_HYSTERESIS_FACTOR, 0f)
+        // Spotlight 1 is closest (always wins slot 1).
+        // Spotlight 2 (active winner) at z=20 → priority (5/20)² = 0.0625.
+        // With 1.15× hysteresis bonus → effective priority 0.071875.
+        val anchor = spot(1, Vec3(0f, 0f, 10f))
+        val incumbent = spot(2, Vec3(0f, 0f, 20f))
+        // Competitor at z=19 → priority (5/19)² ≈ 0.06925 (> 0.0625, < 0.071875).
+        val closeChallenger = spot(3, Vec3(0f, 0f, 19f))
+        assertTrue(spotShadowPriority(closeChallenger, cam, camAt) > spotShadowPriority(incumbent, cam, camAt))
+        assertTrue(
+            spotShadowPriority(closeChallenger, cam, camAt) <
+                spotShadowPriority(incumbent, cam, camAt) * SPOT_SHADOW_HYSTERESIS_FACTOR,
+        )
+        // Without hysteresis, challenger wins.
+        assertEquals(
+            setOf(1L, 3L),
+            selectSpotShadowLights(listOf(anchor, incumbent, closeChallenger), cam, camAt, 2),
+        )
+        // With previousWinners = {1, 2}, incumbent retains its slot within the 15% band.
+        assertEquals(
+            setOf(1L, 2L),
+            selectSpotShadowLights(
+                listOf(anchor, incumbent, closeChallenger),
+                cam,
+                camAt,
+                2,
+                previousWinners = setOf(1L, 2L),
+            ),
+        )
+
+        // Stronger challenger at z=18 → priority (5/18)² ≈ 0.07716 (> 0.071875).
+        val strongChallenger = spot(3, Vec3(0f, 0f, 18f))
+        assertTrue(
+            spotShadowPriority(strongChallenger, cam, camAt) >
+                spotShadowPriority(incumbent, cam, camAt) * SPOT_SHADOW_HYSTERESIS_FACTOR,
+        )
+        assertEquals(
+            setOf(1L, 3L),
+            selectSpotShadowLights(
+                listOf(anchor, incumbent, strongChallenger),
+                cam,
+                camAt,
+                2,
+                previousWinners = setOf(1L, 2L),
+            ),
+        )
+    }
+
+    @Test fun hysteresisDoesNotPromoteZeroRadiusIncumbent() {
+        val zeroIncumbent = spot(1, Vec3(0f, 0f, 1f), radius = 0f)
+        val normalA = spot(2, Vec3(0f, 0f, 20f))
+        val normalB = spot(3, Vec3(0f, 0f, 30f))
+        assertEquals(
+            setOf(2L, 3L),
+            selectSpotShadowLights(
+                listOf(zeroIncumbent, normalA, normalB),
+                cam,
+                camAt,
+                2,
+                previousWinners = setOf(1L),
+            ),
+        )
+    }
+
+    // ---- spotlight contact shadows gating ----
+
+    @Test fun spotShadowContactShadowsMatchesSunShadowTierAndPowerGating() {
+        assertTrue(
+            resolveSpotShadowContactShadows(
+                shadowDetail = 2,
+                gpuOverloaded = false,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            resolveSpotShadowContactShadows(
+                shadowDetail = 3,
+                gpuOverloaded = false,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            resolveSpotShadowContactShadows(
+                shadowDetail = 1,
+                gpuOverloaded = false,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            resolveSpotShadowContactShadows(
+                shadowDetail = 2,
+                gpuOverloaded = true,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            resolveSpotShadowContactShadows(
+                shadowDetail = 2,
+                gpuOverloaded = false,
+                batterySaverEnabled = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            resolveSpotShadowContactShadows(
+                shadowDetail = 3,
+                gpuOverloaded = false,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
     }
 
     // ---- spotlight shadow map size scaling ----

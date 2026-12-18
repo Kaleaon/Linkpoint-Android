@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
@@ -10,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.R
 
 /**
  * Structural navigation chrome for each of Linkpoint's orthogonal layout packs
@@ -147,28 +149,28 @@ data class LayoutLook(
 /**
  * Corner geometry profile from linkpoint-design `layout-schema.v3.json`.
  */
-enum class CornerProfile(val label: String) {
-    SHARP("Sharp"),
-    ROUNDED("Rounded"),
-    PILLED("Pilled"),
+enum class CornerProfile(val label: String, @param:StringRes val labelRes: Int) {
+    SHARP("Sharp", labelRes = R.string.enum_corner_profile_sharp),
+    ROUNDED("Rounded", labelRes = R.string.enum_corner_profile_rounded),
+    PILLED("Pilled", labelRes = R.string.enum_corner_profile_pilled),
 }
 
 /**
  * Spacing density tier from linkpoint-design `layout-schema.v3.json`.
  */
-enum class DensityProfile(val label: String) {
-    COMPACT("Compact"),
-    STANDARD("Standard"),
-    COMFORTABLE("Comfortable"),
+enum class DensityProfile(val label: String, @param:StringRes val labelRes: Int) {
+    COMPACT("Compact", labelRes = R.string.enum_density_profile_compact),
+    STANDARD("Standard", labelRes = R.string.enum_density_profile_standard),
+    COMFORTABLE("Comfortable", labelRes = R.string.enum_density_profile_comfortable),
 }
 
 /**
  * Motion curve profile from linkpoint-design `android-canonical-tokens.schema.v4.json`.
  */
-enum class MotionProfile(val label: String) {
-    REDUCED("Reduced"),
-    STANDARD("Standard"),
-    EXPRESSIVE("Expressive"),
+enum class MotionProfile(val label: String, @param:StringRes val labelRes: Int) {
+    REDUCED("Reduced", labelRes = R.string.enum_motion_profile_reduced),
+    STANDARD("Standard", labelRes = R.string.enum_motion_profile_standard),
+    EXPRESSIVE("Expressive", labelRes = R.string.enum_motion_profile_expressive),
 }
 
 /**
@@ -196,10 +198,10 @@ data class NavIndicatorRadius(
 /**
  * Floater and panel shadow policy from linkpoint-design `layout-schema.v3.json`.
  */
-enum class ShadowPolicy(val label: String) {
-    NONE("None"),
-    BEVEL("Bevel"),
-    ELEVATED("Elevated"),
+enum class ShadowPolicy(val label: String, @param:StringRes val labelRes: Int) {
+    NONE("None", labelRes = R.string.enum_shadow_policy_none),
+    BEVEL("Bevel", labelRes = R.string.enum_shadow_policy_bevel),
+    ELEVATED("Elevated", labelRes = R.string.enum_shadow_policy_elevated),
 }
 
 /**
@@ -463,12 +465,12 @@ object LayoutPacks {
 }
 
 /** Palette families per docs/NEW-VERSION-DESIGN.md §7. */
-enum class PaletteFamily(val label: String) {
-    ALL("All"),
-    TERMINAL_NEON("Terminal & Neon"),
-    CONSOLE_AMBER("Console & Amber"),
-    METAL_JEWEL("Metal & Jewel"),
-    DAYLIGHT("Daylight"),
+enum class PaletteFamily(val label: String, @param:StringRes val labelRes: Int) {
+    ALL("All", labelRes = R.string.enum_palette_family_all),
+    TERMINAL_NEON("Terminal & Neon", labelRes = R.string.enum_palette_family_terminal_neon),
+    CONSOLE_AMBER("Console & Amber", labelRes = R.string.enum_palette_family_console_amber),
+    METAL_JEWEL("Metal & Jewel", labelRes = R.string.enum_palette_family_metal_jewel),
+    DAYLIGHT("Daylight", labelRes = R.string.enum_palette_family_daylight),
 }
 
 /** Curated layout × palette pairing featured in Appearance Studio. */

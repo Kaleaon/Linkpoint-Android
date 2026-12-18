@@ -220,6 +220,7 @@ internal fun ContactsScreen(host: ViewerHost) {
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             val e = editing
             when {
@@ -232,7 +233,7 @@ internal fun ContactsScreen(host: ViewerHost) {
 
                 contacts.isEmpty() -> {
                     LinkpointStateBlock(
-                        message = "Save friends from the People tab to keep them here.",
+                        message = stringResource(R.string.social_contacts_empty_hint),
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -103,11 +104,13 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
@@ -533,6 +536,7 @@ fun ChatScreen(host: ViewerHost) {
                         onActiveImChanged = { activeImThreadName = it },
                         onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
                         onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                         onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
                     )
                 }
@@ -545,6 +549,7 @@ fun ChatScreen(host: ViewerHost) {
                     onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
                     onActiveGroupChanged = { activeGroupThreadName = it },
                     onActiveGroupIdChanged = { dragDropState.openGroupId = it },
+                    onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                     onThreadOpenChanged = { isGroupThreadOpen = it },
                     onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
@@ -955,7 +960,7 @@ private fun LocalChat(
         )
         TranscriptList(
             messages = transcriptMessages,
-            emptyMessage = "Nothing yet.",
+            emptyMessage = stringResource(R.string.social_chat_transcript_empty),
             clipboardLabel = "Chat Message",
             rowTestTagPrefix = "chat_message_row_",
             modifier = Modifier.weight(1f),
@@ -1078,7 +1083,9 @@ private fun LocalChat(
                     LocalChatRange.WHISPER -> cs.secondary
                 }
                 val nextRange = range.next()
-                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, range.shortLabel, nextRange.shortLabel)
+                val rangeLabel = stringResource(range.shortLabelRes)
+                val nextRangeLabel = stringResource(nextRange.shortLabelRes)
+                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, rangeLabel, nextRangeLabel)
                 val isNonZeroChannel = activeChannel != 0
                 val channelBg = if (isNonZeroChannel) cs.primaryContainer else cs.surfaceContainerHighest
                 val channelFg = if (isNonZeroChannel) cs.onPrimaryContainer else cs.onSurfaceVariant
@@ -1095,7 +1102,7 @@ private fun LocalChat(
                             .clip(pillShape)
                             .audioClickable(
                                 role = Role.Button,
-                                onClickLabel = "Switch to ${nextRange.shortLabel} range",
+                                onClickLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel),
                                 onClick = { range = range.next() },
                             )
                             .semantics {
@@ -1115,7 +1122,7 @@ private fun LocalChat(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = range.shortLabel,
+                                text = rangeLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                                 color = pillFg,
@@ -1312,7 +1319,11 @@ private fun Messages(
     }
     LaunchedEffect(openId, openConferenceId, onActiveConversationChanged) {
         val activeKey = openId?.let { BackgroundNotificationManager.privateImKey(it) }
+            ?: openConferenceId?.let { BackgroundNotificationManager.conferenceChatKey(it) }
         onActiveConversationChanged?.invoke(activeKey)
+    }
+    DisposableEffect(onActiveConversationChanged) {
+        onDispose { onActiveConversationChanged?.invoke(null) }
     }
     LaunchedEffect(openConferenceId, clearNotificationOnOpen) {
         openConferenceId?.let { confId ->
@@ -1751,6 +1762,7 @@ private fun Messages(
                                 openId = null
                                 openConferenceId = conf.sessionId
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1804,6 +1816,7 @@ private fun Messages(
                             onClick = {
                                 openImThread(thread.peerId, displayName)
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -2162,7 +2175,7 @@ private fun Messages(
                 )
                 TranscriptList(
                     messages = transcriptMessages,
-                    emptyMessage = "Nothing yet.",
+                    emptyMessage = stringResource(R.string.social_chat_transcript_empty),
                     clipboardLabel = "Chat Message",
                     rowTestTagPrefix = "chat_message_row_",
                     modifier = Modifier.weight(1f),
@@ -2306,16 +2319,7 @@ private fun Messages(
                     },
                 ) { outgoingText ->
                     host.session.setImTyping(id, false)
-                    val payload = if (
-                        replyTranslateEnabled &&
-                        (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
-                        !outgoingPreview.isExcluded &&
-                        !outgoingPreview.translatedText.isNullOrBlank()
-                    ) {
-                        outgoingPreview.translatedText
-                    } else {
-                        outgoingText
-                    }
+                    val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
                     if (host.canQueueOutboundChat()) {
                         val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)
                         if (enqueued != null) {
@@ -2708,7 +2712,7 @@ internal fun ConferenceConversationView(
                                 .testTag("conference_message_row_${line.id}"),
                             containerColor = when {
                                 isKeywordMatch -> keywordAlertStyle.bubbleSurface
-                                line.outgoing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                line.outgoing -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
                                 else -> null
                             },
                             border = when {
@@ -2716,6 +2720,7 @@ internal fun ConferenceConversationView(
                                 isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2994,6 +2999,9 @@ private fun GroupsChat(
             onThreadOpenChanged?.invoke(false)
         }
     }
+    DisposableEffect(onActiveConversationChanged) {
+        onDispose { onActiveConversationChanged?.invoke(null) }
+    }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {
         val byId = LinkedHashMap<UUID, GroupInfo>()
@@ -3179,6 +3187,7 @@ private fun GroupsChat(
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -3728,7 +3737,7 @@ private fun GroupsChat(
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,
-                                emptyMessage = "Group session joined. Messages sent while you are connected appear here.",
+                                emptyMessage = stringResource(R.string.social_chat_group_session_joined_empty),
                                 clipboardLabel = "Group Message",
                                 rowTestTagPrefix = "group_message_row_",
                                 modifier = mod,
@@ -3897,16 +3906,7 @@ private fun GroupsChat(
                             null
                         },
                     ) { outgoingText ->
-                        val payload = if (
-                            replyTranslateEnabled &&
-                            (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
-                            !outgoingPreview.isExcluded &&
-                            !outgoingPreview.translatedText.isNullOrBlank()
-                        ) {
-                            outgoingPreview.translatedText
-                        } else {
-                            outgoingText
-                        }
+                        val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
                         if (host.canQueueOutboundChat()) {
                             val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
                             if (enqueued != null) {
@@ -3931,6 +3931,22 @@ private fun GroupsChat(
             }
         }
     }
+}
+
+private fun resolveTranslatedOutgoingPayload(
+    outgoingText: String,
+    currentDraftText: String,
+    replyTranslateEnabled: Boolean,
+    outgoingPreview: OutgoingTranslationPreviewState,
+): String = if (
+    replyTranslateEnabled &&
+    (outgoingText == currentDraftText || outgoingPreview.sourceText == outgoingText.trim()) &&
+    !outgoingPreview.isExcluded &&
+    !outgoingPreview.translatedText.isNullOrBlank()
+) {
+    outgoingPreview.translatedText
+} else {
+    outgoingText
 }
 
 @Composable
@@ -4622,7 +4638,7 @@ private fun QueuedChatBubble(
         QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
     }
     val accentColor = if (isFailed) cs.error else lp.warn
-    val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
+    val bubbleBg = if (isFailed) cs.subtleContainerTint(ContainerTone.ERROR) else lp.warn.copy(alpha = 0.12f)
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
     val locale = Locale.getDefault()
     val time = remember(queued.enqueuedAtMs, locale) {

@@ -56,6 +56,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -569,7 +571,7 @@ internal fun InventoryMediaPreviewSheetContent(
                         kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
+                                color = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .weight(1f, fill = false)
@@ -606,14 +608,14 @@ internal fun InventoryMediaPreviewSheetContent(
                         playbackNotice != PreviewPlaybackNotice.NONE -> {
                             val isWarning = playbackNotice.isWarning()
                             val pillContainer = if (isWarning) {
-                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR)
                             } else {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
                             }
                             val pillBorder = if (isWarning) {
                                 MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                             } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
                             }
                             val dotColor = if (isWarning) {
                                 MaterialTheme.colorScheme.error
@@ -768,7 +770,7 @@ internal fun InventoryMediaPreviewSheetContent(
             variant = ThemedButtonVariant.TONAL,
             enabled = canStop,
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
                 contentColor = MaterialTheme.colorScheme.error,
             ),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),

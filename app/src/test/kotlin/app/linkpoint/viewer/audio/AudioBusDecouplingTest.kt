@@ -130,7 +130,9 @@ class AudioBusDecouplingTest {
             assertNull(SoundController.playStereoPanTest(soundDisabled, scope) { val _ = invocations.incrementAndGet() })
             assertNull(SoundController.playStereoPanTest(zeroVolume, scope) { val _ = invocations.incrementAndGet() })
 
-            Thread.sleep(100L)
+            // Each call returned null before any launch (the effective-volume gate
+            // precedes scope.launch in playStereoPanTest), so no job exists that
+            // could invoke playback later; no negative-window sleep is needed.
             assertEquals(0, invocations.get())
         } finally {
             scope.cancel()

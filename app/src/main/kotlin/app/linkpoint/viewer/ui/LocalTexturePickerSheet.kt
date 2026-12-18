@@ -1,0 +1,337 @@
+package app.linkpoint.viewer.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/**
+ * Session-scoped Local Texture picker sheet for Build Studio (Firestorm Local Texture parity).
+ *
+ * Allows creators to pick an image via zero-permission Photo Picker or capture a square texture
+ * with CameraX (requesting `CAMERA` strictly on demand), apply it to the selected prim face at
+ * L$0 cost, promote any entry to Upload Studio with one tap, or remove entries to free GPU memory.
+ */
+@Composable
+internal fun LocalTexturePickerSheet(
+    host: ViewerHost,
+    onApplyLocalTexture: (LocalTextureEntry) -> Unit,
+    onPromoteToUpload: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val entries by host.session.localTextures.activeEntries.collectAsState()
+
+    var showCameraDialog by remember { mutableStateOf(false) }
+    var statusError by remember { mutableStateOf<String?>(null) }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            statusError = null
+            showCameraDialog = true
+        } else {
+            statusError = ctx.getString(R.string.upload_camera_permission_denied)
+        }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        statusError = null
+        scope.launch {
+            val registered = withContext(Dispatchers.IO) {
+                runCatching {
+                    val label = "local_${System.currentTimeMillis() / 1000L}"
+                    LocalTextureBitmapHelper.registerUri(
+                        context = ctx,
+                        registry = host.session.localTextures,
+                        uri = uri,
+                        displayName = label,
+                    )
+                }.getOrNull()
+            }
+            if (registered != null) {
+                val (entry, evicted) = registered
+                host.evictLocalTextureIds(evicted)
+                onApplyLocalTexture(entry)
+                onDismiss()
+            } else {
+                statusError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+            }
+        }
+    }
+
+    ThemedDialog(
+        title = stringResource(R.string.world_build_studio_local_texture_title),
+        onDismissRequest = onDismiss,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("local_texture_picker_close"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_close))
+            }
+        },
+        confirmButton = {},
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("local_texture_picker_sheet"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.world_build_studio_local_texture_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        val _ = photoPicker.safeLaunch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        ) {
+                            statusError = ctx.getString(R.string.picker_photo_unavailable)
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("local_texture_pick_photo_btn"),
+                ) {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_build_studio_local_texture_pick_photo))
+                }
+                ThemedButton(
+                    onClick = {
+                        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            statusError = null
+                            showCameraDialog = true
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("local_texture_capture_camera_btn"),
+                ) {
+                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_build_studio_local_texture_capture_camera))
+                }
+            }
+
+            statusError?.let { err ->
+                Text(
+                    text = err,
+                    color = cs.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("local_texture_picker_error"),
+                )
+            }
+
+            if (entries.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_local_texture_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp).testTag("local_texture_picker_empty"),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(entries.reversed(), key = { it.id }) { entry ->
+                        LocalTextureEntryRow(
+                            entry = entry,
+                            onApply = {
+                                onApplyLocalTexture(entry)
+                                onDismiss()
+                            },
+                            onUpload = {
+                                onDismiss()
+                                onPromoteToUpload(entry.id)
+                            },
+                            onRemove = {
+                                host.removeLocalTexture(entry.id)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCameraDialog) {
+        CameraTextureCaptureDialog(
+            onCaptured = { bitmap, suggestedName ->
+                showCameraDialog = false
+                scope.launch {
+                    val registered = withContext(Dispatchers.Default) {
+                        runCatching {
+                            LocalTextureBitmapHelper.registerBitmap(
+                                registry = host.session.localTextures,
+                                bitmap = bitmap,
+                                displayName = suggestedName.substringBeforeLast('.'),
+                            )
+                        }.getOrNull()
+                    }
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                    if (registered != null) {
+                        val (entry, evicted) = registered
+                        host.evictLocalTextureIds(evicted)
+                        onApplyLocalTexture(entry)
+                        onDismiss()
+                    } else {
+                        statusError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+                    }
+                }
+            },
+            onDismiss = { showCameraDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun LocalTextureEntryRow(
+    entry: LocalTextureEntry,
+    onApply: () -> Unit,
+    onUpload: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val thumb = remember(entry.id) {
+        runCatching {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeByteArray(entry.pngBytes, 0, entry.pngBytes.size, opts)?.asImageBitmap()
+        }.getOrNull()
+    }
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${entry.width}×${entry.height} · ${stringResource(R.string.world_build_studio_local_texture_badge)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                )
+            }
+            ThemedButton(
+                onClick = onApply,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("local_texture_apply_btn"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_local_texture_apply))
+            }
+            ThemedIconButton(
+                onClick = onUpload,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_upload_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudUpload,
+                    contentDescription = stringResource(R.string.world_build_studio_local_texture_upload),
+                    tint = cs.primary,
+                )
+            }
+            ThemedIconButton(
+                onClick = onRemove,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_remove_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = stringResource(R.string.world_build_studio_local_texture_remove),
+                    tint = cs.error,
+                )
+            }
+        }
+    }
+}

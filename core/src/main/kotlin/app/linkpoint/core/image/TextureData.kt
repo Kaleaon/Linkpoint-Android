@@ -442,6 +442,7 @@ class TextureFetcher(
     maxResponseBytes: Int = MAX_TEXTURE_RESPONSE_BYTES,
     maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
     tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
+    private val localTextureResolver: ((UUID) -> TextureData?)? = null,
 ) {
     private val capLock = Any()
 
@@ -780,6 +781,9 @@ class TextureFetcher(
 
     /** Full-resolution decoded texture, or null while downloading/decoding or failed. */
     fun peek(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
+        if (LocalTextureRegistry.isLocalTextureId(id)) {
+            return localTextureResolver?.invoke(id)
+        }
         val key = UsageCacheKey(id, usage)
         val value = fullCache[key]?.completedValueOrNull() ?: return null
         synchronized(decodedLock) { val _ = fullDecodedLru[key] }
@@ -788,6 +792,7 @@ class TextureFetcher(
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
     fun peekMip(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
+        if (LocalTextureRegistry.isLocalTextureId(id)) return null
         val key = UsageCacheKey(id, usage)
         val value = mipCache[key]?.completedValueOrNull() ?: return null
         synchronized(decodedLock) { val _ = mipDecodedLru[key] }
@@ -799,6 +804,9 @@ class TextureFetcher(
 
     /** True when either a full-resolution fetch or a predictive preview mip fetch is active or decoded. */
     fun hasAny(id: UUID, usage: TextureUsage? = null): Boolean {
+        if (LocalTextureRegistry.isLocalTextureId(id)) {
+            return localTextureResolver?.invoke(id) != null
+        }
         if (usage != null) {
             val key = UsageCacheKey(id, usage)
             return fullCache.containsKey(key) || mipCache.containsKey(key)
@@ -913,6 +921,9 @@ class TextureFetcher(
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Boolean {
         if (AvatarTextureSlots.isBomSentinel(id)) return false
+        if (LocalTextureRegistry.isLocalTextureId(id)) {
+            return localTextureResolver?.invoke(id) != null
+        }
         val safeMax = maxDimension.coerceAtLeast(1)
         val minTarget = minOf(MIN_PRELOAD_MIP_DIM, safeMax)
         val clampedTarget = targetMaxDimension.coerceIn(minTarget, safeMax)
@@ -1150,8 +1161,12 @@ class TextureFetcher(
      * (or returns `null` if no capability is available or decoding fails). Intended for
      * lightweight 2D UI previews such as resident profile portraits and pick/classified snapshots.
      */
-    suspend fun awaitTexture(id: UUID): TextureData? {
+    suspend fun awaitTexture(
+        id: UUID,
+        targetMaxDimension: Int = maxDimension,
+    ): TextureData? {
         if (AvatarTextureSlots.isBomSentinel(id)) return null
+        val activeMax = targetMaxDimension.coerceIn(1, maxDimension.coerceAtLeast(1))
         peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let { return it }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
@@ -1178,7 +1193,6 @@ class TextureFetcher(
                         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                         withContext(Dispatchers.Default) {
                             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                            val activeMax = maxDimension.coerceAtLeast(1)
                             val discard = J2kHeader.discardLevelsFor(bytesToDecode, activeMax)
                             val img = J2kDecoder.decode(
                                 bytesToDecode,
@@ -1202,7 +1216,7 @@ class TextureFetcher(
                 if (err is CancellationException) throw err
             }.getOrNull()
         }
-        if (!request(id)) return null
+        if (!requestForDistance(id, targetMaxDimension = activeMax)) return null
         return runCatching {
             fullCache[UsageCacheKey(id, TextureUsage.LINEAR_DATA)]?.await()?.getOrNull()
         }.onFailure { err ->
@@ -1289,6 +1303,7 @@ class TextureFetcher(
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Boolean {
         if (AvatarTextureSlots.isBomSentinel(id)) return false
+        if (LocalTextureRegistry.isLocalTextureId(id)) return false
         val usageKey = UsageCacheKey(id, usage)
         val existingFull = fullCache[usageKey]
         if (existingFull != null) {
@@ -1876,6 +1891,7 @@ class TextureFetcher(
             initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
             maxDimension: Int = tier.maxDimension,
             maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
+            localTextureResolver: ((UUID) -> TextureData?)? = null,
         ): TextureFetcher = TextureFetcher(
             http = http,
             scope = scope,
@@ -1895,6 +1911,7 @@ class TextureFetcher(
             maxResponseBytes = tier.maxResponseBytes,
             maxSourcePixels = tier.maxSourcePixels,
             tierMaxDimension = tier.maxAllowedDimension,
+            localTextureResolver = localTextureResolver,
         )
     }
 }
