@@ -3719,6 +3719,7 @@ class ViewerHost(
     }
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
+
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<InventoryClipboardItem?>(null)
     val activePeopleHubTab = MutableStateFlow<String?>(null)

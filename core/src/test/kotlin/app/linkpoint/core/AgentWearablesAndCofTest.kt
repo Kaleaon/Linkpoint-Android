@@ -29,7 +29,6 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -1644,14 +1643,7 @@ class AgentWearablesAndCofTest {
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val observedErrors = CopyOnWriteArrayList<ViewerNotice.Error>()
-            val collectorJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                session.notices.collect { notice ->
-                    if (notice is ViewerNotice.Error) {
-                        observedErrors.add(notice)
-                    }
-                }
-            }
+            val notices = session.notices.recordIn(scope)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 syncInitialWearables(sim, session)
@@ -1714,28 +1706,34 @@ class AgentWearablesAndCofTest {
                 assertTrue("Attaching an object at 60-wearable cap must succeed", session.wearItem(meshAttachment, replace = false))
                 assertTrue(
                     "No MaxWornWearablesExceeded error should be emitted for valid cap operations",
-                    observedErrors.none { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded },
+                    notices.value.filterIsInstance<ViewerNotice.Error>()
+                        .none { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded },
                 )
 
                 // Wearing a 61st distinct wearable must fail and emit typed MaxWornWearablesExceeded with expectedUserError = true.
                 assertFalse("61st distinct wearable must be rejected", session.wearItem(overflowTattoo, replace = false))
                 assertEquals(WearableType.MAX_WORN_WEARABLES, session.wornWearables.value.values.sumOf { it.size })
-                val capError = observedErrors.lastOrNull { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded }
-                assertNotNull("61st wearable rejection must emit MaxWornWearablesExceeded notice", capError)
+                val capError = notices.awaitStateValue(what = "61st wearable rejection MaxWornWearablesExceeded notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
+                        .lastOrNull { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded }
+                }
                 assertEquals(
                     SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
-                    capError!!.typedReason,
+                    capError.typedReason,
                 )
                 assertTrue("MaxWornWearablesExceeded must be marked expectedUserError", capError.expectedUserError)
+                val capErrorsBeforeSwap = notices.value.filterIsInstance<ViewerNotice.Error>()
+                    .count { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded }
 
                 // Swapping to a full 60-wearable outfit that also contains attachments and gestures must succeed without cap error.
-                observedErrors.clear()
                 val swapResult = session.wearOutfitFolderResult(outfitId, replace = true)
                 assertTrue("Full 60-wearable outfit swap with attachments/gestures must succeed: $swapResult", swapResult.isSuccess)
                 assertEquals(WearableType.MAX_WORN_WEARABLES, session.wornWearables.value.values.sumOf { it.size })
-                assertTrue(
+                assertEquals(
                     "Outfit swap must not emit MaxWornWearablesExceeded",
-                    observedErrors.none { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded },
+                    capErrorsBeforeSwap,
+                    notices.value.filterIsInstance<ViewerNotice.Error>()
+                        .count { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded },
                 )
 
                 // Replacing a stackable slot at cap must subtract the replaced layers before checking the limit.
@@ -1744,12 +1742,13 @@ class AgentWearablesAndCofTest {
                     session.wearItem(singleReplacementUniversal, replace = true),
                 )
                 assertEquals(5, session.wornWearables.value.values.sumOf { it.size })
-                assertTrue(
+                assertEquals(
                     "Replacing stackable slot must not emit MaxWornWearablesExceeded",
-                    observedErrors.none { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded },
+                    capErrorsBeforeSwap,
+                    notices.value.filterIsInstance<ViewerNotice.Error>()
+                        .count { it.typedReason is SessionNoticeReason.MaxWornWearablesExceeded },
                 )
             } finally {
-                collectorJob.cancel()
                 session.logout()
                 scope.cancel()
             }
