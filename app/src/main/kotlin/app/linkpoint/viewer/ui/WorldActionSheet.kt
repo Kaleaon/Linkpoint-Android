@@ -1705,7 +1705,7 @@ internal fun ObjectDetailsSummary(
                 onClick = { showWeightsBreakdown = !showWeightsBreakdown },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("world_details_weights_toggle"),
             ) {
                 Text(
