@@ -2007,6 +2007,10 @@
     <string name="world_touch_cockpit_external_display_fallback">شاشة خارجية</string>
     <string name="world_touch_cockpit_hud_free_badge">عرض بدون HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">عرض HUD مفعل</string>
+    <string name="world_touch_cockpit_orbit_down">تدوير للأسفل</string>
+    <string name="world_touch_cockpit_orbit_left">تدوير لليسار</string>
+    <string name="world_touch_cockpit_orbit_right">تدوير لليمين</string>
+    <string name="world_touch_cockpit_orbit_up">تدوير للأعلى</string>
     <string name="world_touch_cockpit_preset_behind">خلف</string>
     <string name="world_touch_cockpit_preset_front">أمام</string>
     <string name="world_touch_cockpit_preset_overhead">علوي</string>
