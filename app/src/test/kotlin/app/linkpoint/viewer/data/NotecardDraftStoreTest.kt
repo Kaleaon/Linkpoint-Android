@@ -105,8 +105,7 @@ class NotecardDraftStoreTest {
     fun meaningfulChangesTruthTable() {
         val create = NotecardDraftKey.Create(UUID.randomUUID())
         val edit = NotecardDraftKey.Edit(UUID.randomUUID())
-        fun draft(key: NotecardDraftKey, title: String, body: String) =
-            NotecardDraft(key, title, body, 0L)
+        fun draft(key: NotecardDraftKey, title: String, body: String) = NotecardDraft(key, title, body, 0L)
 
         assertFalse(draft(create, "New Notecard", "").hasMeaningfulChanges(true, "New Notecard", ""))
         assertFalse(draft(create, "New Notecard", "  \n").hasMeaningfulChanges(true, "New Notecard", ""))

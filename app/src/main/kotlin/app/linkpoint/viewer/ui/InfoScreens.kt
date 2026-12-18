@@ -512,7 +512,7 @@ fun InventoryScreen(
         if (inventoryLocked) {
             RlvaLockedScreenPlaceholder(
                 title = stringResource(R.string.more_inventory_label),
-                message = "Inventory is locked by an active RLVa restriction (@showinv).",
+                message = stringResource(R.string.world_rlva_inventory_locked_message),
                 onEmergencyClear = { host.session.clearRlvaRestrictions() },
                 onDisableRlva = { host.setRlvaEnabled(false) },
                 modifier = Modifier.testTag("inventory_rlva_locked"),
@@ -612,7 +612,7 @@ fun InventoryScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: "Could not $actionLabel"
+                    error = e.toUserFacingError(ctx, fallbackMessage = "Could not $actionLabel")
                 } finally {
                     mutationBusy = false
                 }
@@ -723,7 +723,7 @@ fun InventoryScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: defaultLoadError
+                    error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
                     canRetryInventoryLoad = true
                     lastFailedRefreshFolderId = folderId
                 } finally {
@@ -983,7 +983,7 @@ private fun launchBulkInventoryOperation(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = e.message ?: "Could not complete $verb"
+                val msg = e.toUserFacingError(ctx, fallbackMessage = "Could not complete $verb")
                 error = msg
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(
@@ -1031,6 +1031,7 @@ private fun InventoryLoadingEffects(
     defaultLoadError: String,
 ) {
     with(uiState) {
+        val ctx = LocalContext.current
         // Keep current navigation path valid with full parent ancestry if a folder was moved or deleted.
         LaunchedEffect(inv.folders, path) {
             val reconciled = InventoryActionLogic.reconcileNavigationPath(inv, path)
@@ -1136,7 +1137,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: defaultLoadError
+                error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
                 canRetryInventoryLoad = true
                 lastFailedRefreshFolderId = current
             } finally {
@@ -1168,7 +1169,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notecardError = e.message ?: "Could not load notecard."
+                notecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
             } finally {
                 notecardLoading = false
             }
@@ -1192,7 +1193,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                editingNotecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+                editingNotecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
             } finally {
                 editingNotecardLoading = false
             }
@@ -1257,7 +1258,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: defaultLoadError
+                error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
                 canRetryInventoryLoad = true
                 lastFailedRefreshFolderId = targetFolderId
             } finally {
@@ -1952,7 +1953,7 @@ private fun InventorySearchAndStatusSection(
                             clearActiveSelection()
                             recentWindow = window
                         },
-                        label = { Text(window.label, maxLines = 1) },
+                        label = { Text(stringResource(window.labelRes), maxLines = 1) },
                         shape = LocalLinkpointLook.current.badgeShape,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -2197,8 +2198,13 @@ private fun InventorySearchAndStatusSection(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, LocaleFormatters.isolateBidi(folderName))
+                            e.toUserFacingError(
+                                ctx,
+                                fallbackMessage = ctx.getString(
+                                    R.string.social_info_remove_folder_failed_fallback,
+                                    LocaleFormatters.isolateBidi(folderName),
+                                ),
+                            )
                         }
                     }
                 },
@@ -2728,8 +2734,13 @@ private fun InventoryContextualActionSheetHost(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, LocaleFormatters.isolateBidi(folder.name))
+                            e.toUserFacingError(
+                                ctx,
+                                fallbackMessage = ctx.getString(
+                                    R.string.social_info_remove_folder_failed_fallback,
+                                    LocaleFormatters.isolateBidi(folder.name),
+                                ),
+                            )
                         }
                     }
                 },
@@ -2945,7 +2956,7 @@ private fun InventoryContextualActionSheetHost(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            outfitNotice = e.message ?: "Could not apply Settings asset."
+                            outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Could not apply Settings asset.")
                         }
                     }
                 },
@@ -3033,7 +3044,7 @@ private fun InventoryOrganizeDialogsHost(
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        outfitNotice = e.message ?: "Parcel EEP update failed."
+                                        outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Parcel EEP update failed.")
                                     }
                                 }
                             }
@@ -3074,7 +3085,7 @@ private fun InventoryOrganizeDialogsHost(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        subtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                        subtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = subtreeLoadFailedMsg)
                     } finally {
                         subtreeLoadInProgress = false
                     }
@@ -3108,7 +3119,7 @@ private fun InventoryOrganizeDialogsHost(
                                 val _ = host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
                                 outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
                             } catch (e: Exception) {
-                                error = e.message ?: shareFailedMsg
+                                error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
                             }
                         }
 
@@ -3124,7 +3135,7 @@ private fun InventoryOrganizeDialogsHost(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    error = e.message ?: shareFailedMsg
+                                    error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
                                 }
                             }
                         }
@@ -3161,7 +3172,9 @@ private fun InventoryOrganizeDialogsHost(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            propertiesFeedback = AsyncActionFeedback.Error(e.message ?: saveFailedMsg)
+                            propertiesFeedback = AsyncActionFeedback.Error(
+                                e.toUserFacingError(ctx, fallbackMessage = saveFailedMsg),
+                            )
                         }
                     }
                 },
@@ -3841,7 +3854,7 @@ private fun InventoryBulkActionDialogsHost(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        bulkSubtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                        bulkSubtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = subtreeLoadFailedMsg)
                     } finally {
                         bulkSubtreeLoadInProgress = false
                     }
@@ -4184,10 +4197,12 @@ internal fun ItemRow(
     onEnterMultiSelect: () -> Unit = {},
 ) {
     val isWorn = wornWearable != null || isAttached
-    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached) {
+    val wornLayerLabel = wornWearable?.let { stringResource(it.wearableType.labelRes()) }
+    val resolvedWearableLabel = inv.resolveWearableType(item)?.let { stringResource(it.labelRes()) }
+    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel) {
         if (wornWearable != null) {
             buildString {
-                append("Worn · ${wornWearable.wearableType.label} layer")
+                append("Worn · ${wornLayerLabel.orEmpty()} layer")
                 if (showLocation) {
                     append(" · ")
                     append(inv.folderBreadcrumb(item.parentId))
@@ -4217,9 +4232,9 @@ internal fun ItemRow(
         } else {
             buildString {
                 append(InventoryActionLogic.assetTypeLabel(inv, item))
-                inv.resolveWearableType(item)?.let { wt ->
+                resolvedWearableLabel?.let { wtLabel ->
                     append(" · ")
-                    append(wt.label)
+                    append(wtLabel)
                 }
                 if (!item.isLink) {
                     append(" · ")
@@ -4541,7 +4556,7 @@ internal fun InventoryCreateMenuBottomSheet(
                     InventoryCreateMenuPage.CLOTHES -> {
                         clothingTypes.forEach { wearableType ->
                             SafeListItem(
-                                headlineContent = { Text(wearableType.label) },
+                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
                                 leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -4554,7 +4569,7 @@ internal fun InventoryCreateMenuBottomSheet(
                     InventoryCreateMenuPage.BODY_PARTS -> {
                         bodyPartTypes.forEach { wearableType ->
                             SafeListItem(
-                                headlineContent = { Text(wearableType.label) },
+                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
                                 leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -4880,7 +4895,7 @@ private fun InventoryWornWearableActions(
         supportingContent = if (isMandatory) {
             { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
         } else {
-            { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+            { Text(stringResource(R.string.social_info_remove_from_layer, stringResource(wornEntry.wearableType.labelRes()))) }
         },
         leadingContent = {
             Icon(
@@ -4897,6 +4912,52 @@ private fun InventoryWornWearableActions(
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(enabled = !isMandatory, role = Role.Button, onClick = onTakeOff)
             .testTag("inventory_sheet_takeoff_item"),
+    )
+}
+
+@Composable
+private fun InventoryLinkedFolderOutfitActions(
+    linkedFolder: InventoryFolder,
+    isOutfitSwapBusy: Boolean,
+    onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onRemoveFolderOutfit: (InventoryFolder) -> Unit,
+) {
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+        supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
+        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+            .testTag("inventory_sheet_wear_folder"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+        supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
+        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+            .testTag("inventory_sheet_add_folder"),
+    )
+    val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+    SafeListItem(
+        headlineContent = { Text(removeLinkedFolderLabel) },
+        supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+        leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                    removeLinkedFolderLabel,
+                    linkedFolder.name,
+                )
+            }
+            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+            .testTag("inventory_sheet_remove_folder"),
     )
 }
 
@@ -5468,7 +5529,6 @@ internal fun InventoryActionBottomSheet(
     aisThumbnailSupportedOverride: Boolean? = null,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
-    val inventoryClipboard by host.inventoryClipboard.collectAsState()
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
@@ -5960,14 +6020,14 @@ internal fun InventoryActionBottomSheet(
                                     headlineContent = {
                                         Text(
                                             if (wt != null) {
-                                                stringResource(R.string.social_info_wear_replace_slot, wt.label)
+                                                stringResource(R.string.social_info_wear_replace_slot, stringResource(wt.labelRes()))
                                             } else {
                                                 stringResource(R.string.social_info_wear)
                                             },
                                         )
                                     },
                                     supportingContent = wt?.let { slot ->
-                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
+                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, stringResource(slot.labelRes()))) }
                                     },
                                     leadingContent = {
                                         Icon(
@@ -5998,7 +6058,7 @@ internal fun InventoryActionBottomSheet(
                                     SafeListItem(
                                         headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
                                         supportingContent = wt?.let { slot ->
-                                            { Text(stringResource(R.string.social_info_wear_on_top_of_layers, slot.label)) }
+                                            { Text(stringResource(R.string.social_info_wear_on_top_of_layers, stringResource(slot.labelRes()))) }
                                         },
                                         leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                         modifier = Modifier
@@ -6047,42 +6107,11 @@ internal fun InventoryActionBottomSheet(
                                 linkedFolder != null &&
                                 InventoryActionLogic.capabilitiesFor(inv, InventoryTarget.Folder(linkedFolder)).canCreateSubfolder
                             ) {
-                                SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
-                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                        .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
-                                        .testTag("inventory_sheet_wear_folder"),
-                                )
-                                SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
-                                    leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                        .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
-                                        .testTag("inventory_sheet_add_folder"),
-                                )
-                                val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
-                                SafeListItem(
-                                    headlineContent = { Text(removeLinkedFolderLabel) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
-                                    leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                        .semantics(mergeDescendants = true) {
-                                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                                                removeLinkedFolderLabel,
-                                                linkedFolder.name,
-                                            )
-                                        }
-                                        .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
-                                        .testTag("inventory_sheet_remove_folder"),
+                                InventoryLinkedFolderOutfitActions(
+                                    linkedFolder = linkedFolder,
+                                    isOutfitSwapBusy = isOutfitSwapBusy,
+                                    onWearFolderOutfit = onWearFolderOutfit,
+                                    onRemoveFolderOutfit = onRemoveFolderOutfit,
                                 )
                             }
                         }
@@ -6151,7 +6180,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.playGestureItem(resolved) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.toUserFacingError(sheetCtx, fallbackResId = R.string.core_error_offline)) }
                                         },
                                 )
                                 SafeListItem(
@@ -6162,7 +6191,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.activateGesture(resolved) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.toUserFacingError(sheetCtx, fallbackResId = R.string.core_error_offline)) }
                                         },
                                 )
                             }
@@ -6200,7 +6229,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.deactivateGesture(targetId) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.toUserFacingError(sheetCtx, fallbackResId = R.string.core_error_offline)) }
                                         }
                                         .testTag("inventory_sheet_deactivate_gesture"),
                                 )
@@ -6380,65 +6409,14 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (target is InventoryTarget.Item &&
-                    InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
-                        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
-                            .testTag("inventory_sheet_copy_clipboard"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-                        supportingContent = {
-                            Text(
-                                if (inventoryClipboard.size == 1) {
-                                    inventoryClipboard.single().name
-                                } else {
-                                    stringResource(
-                                        R.string.inventory_clipboard_count,
-                                        inventoryClipboard.size,
-                                    )
-                                },
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-                        supportingContent = {
-                            Text(
-                                if (inventoryClipboard.size == 1) {
-                                    inventoryClipboard.single().name
-                                } else {
-                                    stringResource(
-                                        R.string.inventory_clipboard_count,
-                                        inventoryClipboard.size,
-                                    )
-                                },
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste_as_link"),
-                    )
-                }
+                InventoryClipboardActionSection(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    onCopyToClipboard = onCopyToClipboard,
+                    onPasteIntoFolder = onPasteIntoFolder,
+                    onPasteLinkIntoFolder = onPasteLinkIntoFolder,
+                )
 
                 if (caps.canRestoreFromTrash) {
                     SafeListItem(
@@ -6549,7 +6527,7 @@ private fun InventoryActionSheetHeader(
                     val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
                     val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
                     if (wt != null) {
-                        "$typeLabel · ${wt.label} · $permLabel"
+                        "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"
                     } else {
                         "$typeLabel · $permLabel"
                     }
@@ -6564,7 +6542,7 @@ private fun InventoryActionSheetHeader(
                 modifier = Modifier.testTag("inventory_sheet_header_meta"),
             )
             if (wornWearableType != null) {
-                InventoryActionSheetWornBadge(wornWearableType.label)
+                InventoryActionSheetWornBadge(stringResource(wornWearableType.labelRes()))
             }
         }
         ThemedIconButton(
@@ -6745,6 +6723,78 @@ private fun InventoryChangeThumbnailActionRow(
 }
 
 @Composable
+private fun InventoryClipboardActionSection(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onCopyToClipboard: (InventoryItem) -> Unit,
+    onPasteIntoFolder: (InventoryFolder) -> Unit,
+    onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
+) {
+    val inventoryClipboard by host.inventoryClipboard.collectAsState()
+
+    if (target is InventoryTarget.Item &&
+        InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
+            leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
+                .testTag("inventory_sheet_copy_clipboard"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+            supportingContent = {
+                Text(
+                    if (inventoryClipboard.size == 1) {
+                        inventoryClipboard.single().name
+                    } else {
+                        stringResource(
+                            R.string.inventory_clipboard_count,
+                            inventoryClipboard.size,
+                        )
+                    },
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+            supportingContent = {
+                Text(
+                    if (inventoryClipboard.size == 1) {
+                        inventoryClipboard.single().name
+                    } else {
+                        stringResource(
+                            R.string.inventory_clipboard_count,
+                            inventoryClipboard.size,
+                        )
+                    },
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste_as_link"),
+        )
+    }
+}
+
+@Composable
 private fun InventoryDestinationFolderPickerDialog(
     title: String,
     inv: InventoryState,
@@ -6916,7 +6966,7 @@ fun GroupsScreen(host: ViewerHost) {
                 if (err is CancellationException || err is IllegalStateException) {
                     throw err
                 }
-                val msg = err.message?.trim()?.takeIf { it.isNotEmpty() } ?: failureFallback
+                val msg = err.toUserFacingError(ctx, fallbackMessage = failureFallback)
                 showMemberSnackbar(msg)
             }
         }
@@ -7438,7 +7488,7 @@ private fun GroupDetailView(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: noticeLoadFailedMsg
+            errorMsg = e.toUserFacingError(ctx, fallbackMessage = noticeLoadFailedMsg)
             false
         }
         if (!dispatched) {
@@ -8663,8 +8713,10 @@ private fun LazyListScope.groupDetailMembersItems(
                                     throw err
                                 }
                                 failed = true
-                                val msg = err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.group_member_teleport_offer_failed)
+                                val msg = err.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.group_member_teleport_offer_failed,
+                                )
                                 showMemberSnackbar(msg)
                             }
                     }
@@ -8687,8 +8739,10 @@ private fun LazyListScope.groupDetailMembersItems(
                                     throw err
                                 }
                                 failed = true
-                                val msg = err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.group_member_friend_request_failed)
+                                val msg = err.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.group_member_friend_request_failed,
+                                )
                                 showMemberSnackbar(msg)
                             }
                     }
@@ -9108,6 +9162,7 @@ private fun GroupsDialogsHost(
     onClearSelectedGroup: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     modals.confirmLeave?.let { grp ->
         ThemedDialog(
             title = stringResource(R.string.social_info_leave_group, LocaleFormatters.isolateBidi(grp.name)),
@@ -9238,7 +9293,7 @@ private fun GroupsDialogsHost(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
-                    errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: deleteRoleFailedMsg
+                    errorMsg = e.toUserFacingError(ctx, fallbackMessage = deleteRoleFailedMsg)
                     false
                 }
                 when {
@@ -9289,7 +9344,7 @@ private fun GroupsDialogsHost(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
-                    errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: assignRolesFailedMsg
+                    errorMsg = e.toUserFacingError(ctx, fallbackMessage = assignRolesFailedMsg)
                     false
                 }
                 when {
@@ -9815,6 +9870,7 @@ internal fun PostGroupNoticeDialogContent(
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
     ThemedDialog(
@@ -9834,7 +9890,7 @@ internal fun PostGroupNoticeDialogContent(
                         onSendNotice(subject, body, selectedItem).fold(
                             onSuccess = { onDismiss() },
                             onFailure = { error ->
-                                validationError = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: sendFailedMsg
+                                validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
                             },
                         )
                     }
@@ -10006,6 +10062,7 @@ private fun InviteGroupMemberDialog(
     var submitError by remember { mutableStateOf<String?>(null) }
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val inviteFailedMsg = stringResource(R.string.group_invite_failed)
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
     val candidates = remember(friends, nearby, gridSearch.people, searchQuery) {
@@ -10057,7 +10114,7 @@ private fun InviteGroupMemberDialog(
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {
-                        submitError = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: inviteFailedMsg
+                        submitError = e.toUserFacingError(ctx, fallbackMessage = inviteFailedMsg)
                         false
                     }
                     if (succeeded) {

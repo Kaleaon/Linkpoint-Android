@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -136,11 +137,12 @@ enum class PhototoolsCaptureMode {
 
 enum class PhototoolsTab(
     val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    CAPTURE("Capture"),
-    ENVIRONMENT("Sky"),
-    LOOK("Look"),
-    CAMERA("Camera"),
+    CAPTURE("Capture", labelRes = R.string.enum_phototools_tab_capture),
+    ENVIRONMENT("Sky", labelRes = R.string.enum_phototools_tab_environment),
+    LOOK("Look", labelRes = R.string.enum_phototools_tab_look),
+    CAMERA("Camera", labelRes = R.string.enum_phototools_tab_camera),
 }
 
 internal enum class PhototoolsCapabilityMode {
@@ -400,7 +402,7 @@ fun PhototoolsDrawer(
             SubViewEntry(
                 id = tab.name.lowercase(),
                 label = tabLabel,
-                shortLabel = tab.label.take(3).uppercase(),
+                shortLabel = tabLabel.take(3).uppercase(),
                 code = "0${idx + 1}",
             )
         }
@@ -851,7 +853,7 @@ fun PhototoolsDrawer(
                             ThemedChip(
                                 selected = weatherSettings.preset == preset,
                                 onClick = { host.setWeatherPreset(preset) },
-                                label = { Text(preset.label) },
+                                label = { Text(stringResource(preset.labelRes())) },
                                 modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
                             )
                         }
@@ -948,7 +950,7 @@ fun PhototoolsDrawer(
                                     selected = cinematicLook.lookFilter == filter,
                                     enabled = offscreenPostEnabled,
                                     onClick = { host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
-                                    label = { Text(filter.label) },
+                                    label = { Text(stringResource(filter.labelRes())) },
                                     modifier = Modifier.testTag("phototools_look_${filter.name.lowercase()}"),
                                 )
                             }
@@ -962,7 +964,7 @@ fun PhototoolsDrawer(
                                     selected = cinematicLook.toneMapper == tm,
                                     enabled = offscreenPostEnabled,
                                     onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
-                                    label = { Text(stringResource(R.string.world_phototools_tone, tm.label)) },
+                                    label = { Text(stringResource(R.string.world_phototools_tone, stringResource(tm.labelRes()))) },
                                     modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
                                 )
                             }
@@ -1155,7 +1157,7 @@ fun PhototoolsDrawer(
                                 ThemedChip(
                                     selected = cinematicLook.studioBackdrop == backdrop,
                                     onClick = { host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
-                                    label = { Text(backdrop.label) },
+                                    label = { Text(stringResource(backdrop.labelRes())) },
                                     modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
                                 )
                             }
@@ -1299,7 +1301,7 @@ fun PhototoolsDrawer(
                                     selected = effectiveAaMode == mode,
                                     enabled = controlCap.isAntiAliasingModeEnabled(mode),
                                     onClick = { host.setAntiAliasingMode(mode) },
-                                    label = { Text(mode.shortLabel) },
+                                    label = { Text(stringResource(mode.shortLabelRes)) },
                                     modifier = Modifier.testTag("phototools_aa_${mode.key}"),
                                 )
                             }
@@ -1319,7 +1321,7 @@ fun PhototoolsDrawer(
                                     selected = effectiveSsao == quality,
                                     enabled = controlCap.ssaoEnabled,
                                     onClick = { host.setSsaoQuality(quality) },
-                                    label = { Text(quality.shortLabel) },
+                                    label = { Text(stringResource(quality.shortLabelRes)) },
                                     modifier = Modifier.testTag("phototools_ssao_${quality.key}"),
                                 )
                             }
@@ -1365,7 +1367,7 @@ fun PhototoolsDrawer(
                                         cameraRig.mode = m
                                         onCameraChanged()
                                     },
-                                    label = { Text(m.label) },
+                                    label = { Text(stringResource(m.labelRes())) },
                                     modifier = Modifier.testTag("phototools_cam_${m.name.lowercase()}"),
                                 )
                             }
@@ -1651,58 +1653,12 @@ fun PhototoolsDrawer(
             }
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                            ),
-                            icon = Icons.Filled.CameraAlt,
-                            active = true,
-                            onClick = { if (!capturing) onCapture2d() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_2d"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.phototools_action_stitching
-                                } else {
-                                    R.string.phototools_action_360_pano
-                                },
-                            ),
-                            icon = Icons.Filled.PanoramaPhotosphere,
-                            active = true,
-                            accent = cs.tertiary,
-                            onClick = { if (!capturing) onCapture360() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_360"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.snapshot_preview_capturing
-                                } else {
-                                    R.string.phototools_action_upload_sl
-                                },
-                            ),
-                            icon = Icons.Filled.CloudUpload,
-                            onClick = { if (!capturing) onUploadSnapshotToSl() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_upload_sl"),
-                        )
-                    }
+                    PhototoolsPhotoCaptureBarRow(
+                        capturing = capturing,
+                        onCapture2d = onCapture2d,
+                        onCapture360 = onCapture360,
+                        onUploadSnapshotToSl = onUploadSnapshotToSl,
+                    )
                 }
 
                 PhototoolsCaptureMode.LENS -> {
@@ -1734,6 +1690,65 @@ fun PhototoolsDrawer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PhototoolsPhotoCaptureBarRow(
+    capturing: Boolean,
+    onCapture2d: () -> Unit,
+    onCapture360: () -> Unit,
+    onUploadSnapshotToSl: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+            ),
+            icon = Icons.Filled.CameraAlt,
+            active = true,
+            onClick = { if (!capturing) onCapture2d() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_capture_2d"),
+        )
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) {
+                    R.string.phototools_action_stitching
+                } else {
+                    R.string.phototools_action_360_pano
+                },
+            ),
+            icon = Icons.Filled.PanoramaPhotosphere,
+            active = true,
+            accent = cs.tertiary,
+            onClick = { if (!capturing) onCapture360() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_capture_360"),
+        )
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) {
+                    R.string.snapshot_preview_capturing
+                } else {
+                    R.string.phototools_action_upload_sl
+                },
+            ),
+            icon = Icons.Filled.CloudUpload,
+            onClick = { if (!capturing) onUploadSnapshotToSl() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_upload_sl"),
+        )
     }
 }
 
@@ -1888,7 +1903,7 @@ private fun PhototoolsVideoSettingsSection(
                     selected = effectiveVideoResolution == res,
                     enabled = videoControlsEditable,
                     onClick = { onSelectVideoResolution(res) },
-                    label = { Text(res.label) },
+                    label = { Text(stringResource(res.labelRes)) },
                     modifier = Modifier.testTag("phototools_video_res_${res.key}"),
                 )
             }
@@ -2660,7 +2675,7 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                 ThemedChip(
                     selected = effectiveSnapshotFormat == fmt,
                     onClick = { onSelectFormat(fmt) },
-                    label = { Text(fmt.label) },
+                    label = { Text(stringResource(fmt.labelRes)) },
                     modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
                 )
             }
@@ -2673,7 +2688,7 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                 ThemedChip(
                     selected = effectiveSnapshotResolution == res,
                     onClick = { onSelectResolution(res) },
-                    label = { Text(res.label) },
+                    label = { Text(stringResource(res.labelRes)) },
                     modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
                 )
             }

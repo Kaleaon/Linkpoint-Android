@@ -1,19 +1,84 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.diagnostics.MeshAnomalyType
+import app.linkpoint.core.diagnostics.MeshAssetSourceKind
+import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.McpAccessScope
+import app.linkpoint.core.mcp.McpAuditDecision
+import app.linkpoint.core.mcp.McpPermissionProfile
+import app.linkpoint.core.mcp.McpToolCategory
+import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.GridSearchLandType
+import app.linkpoint.core.model.GridSearchPlaceCategory
+import app.linkpoint.core.model.GridSearchSortOrder
+import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.MaturityRating
+import app.linkpoint.core.model.MeanCollisionType
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.TerraformAction
+import app.linkpoint.core.model.WearableCategory
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.core.scene.PhotoLookFilter
+import app.linkpoint.core.scene.PoseBoneGroup
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.StudioLightPlacement
+import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.DoubleTapLandAction
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.input.ActionCategory
+import app.linkpoint.viewer.input.GamepadPreset
+import app.linkpoint.viewer.input.LeftStickMode
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.CustomThemeCodec
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.MotionProfile
+import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.ThemeContrastPair
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
+import app.linkpoint.viewer.ui.components.UiAudioProfile
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotFramingMode
+import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.VideoResolution
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.viewer.labelRes as presenceLabelRes
+import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
 
 /**
  * Automated localization regression guardrail enforced in `:app:testDebugUnitTest` and CI.
@@ -1656,6 +1721,194 @@ class UiLocalizationCoverageTest {
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun allLocalizedCoreAndAppEnumsBuiltInRoutinesAndAppFunctionsHaveValidStringResources() {
+        val checkedIds = mutableListOf<Pair<String, Int>>()
+        fun record(label: String, resId: Int) {
+            assertTrue("Expected non-zero @StringRes for $label", resId != 0)
+            checkedIds += label to resId
+        }
+
+        // Pure-JVM :core enum mappers in LocalizedCoreEnums.kt + PresenceLocalization.kt
+        AbuseReportCategory.entries.forEach { record("AbuseReportCategory.${it.name}", it.labelRes()) }
+        AoSlot.entries.forEach {
+            record("AoSlot.${it.name}.label", it.labelRes())
+            record("AoSlot.${it.name}.short", it.shortLabelRes())
+        }
+        AssetBlacklistType.entries.forEach { record("AssetBlacklistType.${it.name}", it.labelRes()) }
+        BugReportSeverity.entries.forEach { record("BugReportSeverity.${it.name}", it.labelRes()) }
+        BugReportStatus.entries.forEach { record("BugReportStatus.${it.name}", it.labelRes()) }
+        CacheBucket.entries.forEach {
+            record("CacheBucket.${it.name}.label", it.labelRes())
+            record("CacheBucket.${it.name}.desc", it.descriptionRes())
+        }
+        CameraMode.entries.forEach { record("CameraMode.${it.name}", it.labelRes()) }
+        CameraSnapPreset.entries.forEach { record("CameraSnapPreset.${it.name}", it.labelRes()) }
+        GridSearchLandType.entries.forEach { record("GridSearchLandType.${it.name}", it.labelRes()) }
+        GridSearchPlaceCategory.entries.forEach { record("GridSearchPlaceCategory.${it.name}", it.labelRes()) }
+        GridSearchSortOrder.entries.forEach { record("GridSearchSortOrder.${it.name}", it.labelRes()) }
+        GridSearchTab.entries.forEach { record("GridSearchTab.${it.name}", it.labelRes()) }
+        MaturityRating.entries.forEach { record("MaturityRating.${it.name}", it.labelRes()) }
+        McpAccessScope.entries.forEach {
+            record("McpAccessScope.${it.name}.label", it.labelRes())
+            record("McpAccessScope.${it.name}.summary", it.summaryRes())
+        }
+        McpAuditDecision.entries.forEach { record("McpAuditDecision.${it.name}", it.labelRes()) }
+        McpPermissionProfile.entries.forEach {
+            record("McpPermissionProfile.${it.name}.label", it.labelRes())
+            record("McpPermissionProfile.${it.name}.desc", it.descriptionRes())
+        }
+        McpToolCategory.entries.forEach { record("McpToolCategory.${it.name}", it.labelRes()) }
+        McpToolPermission.entries.forEach { record("McpToolPermission.${it.name}", it.labelRes()) }
+        MeanCollisionType.entries.forEach { record("MeanCollisionType.${it.name}", it.descriptionRes()) }
+        MeshAnomalyType.entries.forEach { record("MeshAnomalyType.${it.name}", it.labelRes()) }
+        MeshAssetSourceKind.entries.forEach { record("MeshAssetSourceKind.${it.name}", it.labelRes()) }
+        MuteType.entries.forEach { record("MuteType.${it.name}", it.labelRes()) }
+        PhotoLookFilter.entries.forEach { record("PhotoLookFilter.${it.name}", it.labelRes()) }
+        PoseBoneGroup.entries.forEach { record("PoseBoneGroup.${it.name}", it.labelRes()) }
+        PresenceStatus.entries.forEach {
+            record("PresenceStatus.${it.name}.label", it.presenceLabelRes())
+            record("PresenceStatus.${it.name}.short", it.presenceShortLabelRes())
+        }
+        PrimPreset.entries.forEach { record("PrimPreset.${it.name}", it.labelRes()) }
+        StudioBackdropMode.entries.forEach { record("StudioBackdropMode.${it.name}", it.labelRes()) }
+        StudioLightPlacement.entries.forEach { record("StudioLightPlacement.${it.name}", it.labelRes()) }
+        TerraformAction.entries.forEach { record("TerraformAction.${it.name}", it.labelRes()) }
+        ToneMapperCurve.entries.forEach { record("ToneMapperCurve.${it.name}", it.labelRes()) }
+        WearableCategory.entries.forEach { record("WearableCategory.${it.name}", it.labelRes()) }
+        WearableType.entries.forEach { record("WearableType.${it.name}", it.labelRes()) }
+        WeatherPreset.entries.forEach { record("WeatherPreset.${it.name}", it.labelRes()) }
+
+        // :app enums with @StringRes properties
+        MovementControlStyle.entries.forEach {
+            record("MovementControlStyle.${it.name}.label", it.labelRes)
+            record("MovementControlStyle.${it.name}.short", it.shortLabelRes)
+        }
+        JoystickHorizontalMode.entries.forEach { record("JoystickHorizontalMode.${it.name}", it.labelRes) }
+        ThumbstickPlacement.entries.forEach {
+            record("ThumbstickPlacement.${it.name}.label", it.labelRes)
+            record("ThumbstickPlacement.${it.name}.short", it.shortLabelRes)
+        }
+        DoubleTapLandAction.entries.forEach {
+            record("DoubleTapLandAction.${it.name}.label", it.labelRes)
+            record("DoubleTapLandAction.${it.name}.short", it.shortLabelRes)
+        }
+        ActionCategory.entries.forEach { record("ActionCategory.${it.name}", it.labelRes) }
+        WorldAction.entries.forEach { record("WorldAction.${it.name}", it.labelRes) }
+        LeftStickMode.entries.forEach {
+            record("LeftStickMode.${it.name}.label", it.labelRes)
+            record("LeftStickMode.${it.name}.summary", it.summaryRes)
+        }
+        GamepadPreset.entries.forEach {
+            record("GamepadPreset.${it.name}.label", it.labelRes)
+            record("GamepadPreset.${it.name}.summary", it.summaryRes)
+        }
+        CornerProfile.entries.forEach { record("CornerProfile.${it.name}", it.labelRes) }
+        DensityProfile.entries.forEach { record("DensityProfile.${it.name}", it.labelRes) }
+        MotionProfile.entries.forEach { record("MotionProfile.${it.name}", it.labelRes) }
+        ShadowPolicy.entries.forEach { record("ShadowPolicy.${it.name}", it.labelRes) }
+        PaletteFamily.entries.forEach { record("PaletteFamily.${it.name}", it.labelRes) }
+        AreaSearchBulkAction.entries.forEach { record("AreaSearchBulkAction.${it.name}", it.labelRes) }
+        LayerManagerCategory.entries.forEach { record("LayerManagerCategory.${it.name}", it.labelRes) }
+        BuildStudioTab.entries.forEach { record("BuildStudioTab.${it.name}", it.labelRes) }
+        LegacyMappingOption.entries.forEach { record("LegacyMappingOption.${it.name}", it.labelRes) }
+        LegacyShininessOption.entries.forEach { record("LegacyShininessOption.${it.name}", it.labelRes) }
+        LegacyBumpinessOption.entries.forEach { record("LegacyBumpinessOption.${it.name}", it.labelRes) }
+        GridSplashTab.entries.forEach { record("GridSplashTab.${it.name}", it.labelRes) }
+        InventoryViewMode.entries.forEach { record("InventoryViewMode.${it.name}", it.labelRes) }
+        RecentTimeWindow.entries.forEach { record("RecentTimeWindow.${it.name}", it.labelRes) }
+        InventoryAssetFilter.entries.forEach { record("InventoryAssetFilter.${it.name}", it.labelRes) }
+        NotificationFilterTab.entries.forEach { record("NotificationFilterTab.${it.name}", it.labelRes) }
+        PhototoolsTab.entries.forEach { record("PhototoolsTab.${it.name}", it.labelRes) }
+        ClassifiedCategory.entries.forEach { record("ClassifiedCategory.${it.name}", it.labelRes) }
+        LocalChatRange.entries.forEach {
+            record("LocalChatRange.${it.name}.short", it.shortLabelRes)
+            record("LocalChatRange.${it.name}.placeholder", it.placeholderRes)
+        }
+        TouchCockpitTab.entries.forEach { record("TouchCockpitTab.${it.name}", it.labelRes) }
+        UiAudioProfile.entries.forEach { record("UiAudioProfile.${it.name}", it.labelRes) }
+        VSyncMode.entries.forEach {
+            record("VSyncMode.${it.name}.label", it.labelRes)
+            record("VSyncMode.${it.name}.short", it.shortLabelRes)
+            record("VSyncMode.${it.name}.summary", it.summaryRes)
+        }
+        FrameRateCap.entries.forEach { record("FrameRateCap.${it.name}", it.labelRes()) }
+        GraphicsPreset.entries.forEach {
+            record("GraphicsPreset.${it.name}.label", it.labelRes)
+            record("GraphicsPreset.${it.name}.short", it.shortLabelRes)
+            record("GraphicsPreset.${it.name}.summary", it.summaryRes)
+        }
+        SnapshotFormat.entries.forEach { record("SnapshotFormat.${it.name}", it.labelRes) }
+        SnapshotResolution.entries.forEach { record("SnapshotResolution.${it.name}", it.labelRes) }
+        SnapshotFramingMode.entries.forEach { record("SnapshotFramingMode.${it.name}", it.labelRes) }
+        VideoResolution.entries.forEach { record("VideoResolution.${it.name}", it.labelRes) }
+        RenderEngineBackend.entries.forEach {
+            record("RenderEngineBackend.${it.name}.display", it.displayNameRes)
+            record("RenderEngineBackend.${it.name}.short", it.shortLabelRes)
+        }
+        FilamentGraphicsApi.entries.forEach {
+            record("FilamentGraphicsApi.${it.name}.display", it.displayNameRes)
+            record("FilamentGraphicsApi.${it.name}.short", it.shortLabelRes)
+        }
+        FilamentBackendApi.entries.forEach {
+            record("FilamentBackendApi.${it.name}.label", it.labelRes)
+            record("FilamentBackendApi.${it.name}.engine", it.engineLabelRes)
+        }
+        AntiAliasingMode.entries.forEach {
+            record("AntiAliasingMode.${it.name}.label", it.labelRes)
+            record("AntiAliasingMode.${it.name}.short", it.shortLabelRes)
+        }
+        SsaoQuality.entries.forEach {
+            record("SsaoQuality.${it.name}.label", it.labelRes)
+            record("SsaoQuality.${it.name}.short", it.shortLabelRes)
+        }
+
+        // All 6 built-in Quick Routines + all 17 built-in steps
+        assertEquals(6, BuiltInRoutines.ALL.size)
+        var totalBuiltInSteps = 0
+        for (routine in BuiltInRoutines.ALL) {
+            val nameRes = LocalizedQuickRoutines.nameResOrNull(routine.id)
+            val summaryRes = LocalizedQuickRoutines.summaryResOrNull(routine.id)
+            assertNotNull("Missing localized nameRes for built-in routine ${routine.id}", nameRes)
+            assertNotNull("Missing localized summaryRes for built-in routine ${routine.id}", summaryRes)
+            record("QuickRoutine.${routine.id}.name", nameRes!!)
+            record("QuickRoutine.${routine.id}.summary", summaryRes!!)
+            routine.steps.forEachIndexed { idx, step ->
+                totalBuiltInSteps++
+                val stepRes = LocalizedQuickRoutines.stepLabelResOrNull(routine.id, idx)
+                assertNotNull("Missing localized stepLabelRes for ${routine.id}[$idx]", stepRes)
+                record("QuickRoutine.${routine.id}.step[$idx]", stepRes!!)
+                val byToolAndLabel = LocalizedQuickRoutines.builtInStepLabelResOrNull(step.toolName, step.label)
+                assertNotNull("Missing builtInStepLabelResOrNull for ${step.toolName}/${step.label}", byToolAndLabel)
+                assertTrue("Expected non-zero builtInStepLabelResOrNull", byToolAndLabel!! != 0)
+            }
+        }
+        assertEquals(17, totalBuiltInSteps)
+        assertNull(LocalizedQuickRoutines.nameResOrNull("custom_user_routine"))
+        assertNull(LocalizedQuickRoutines.summaryResOrNull("custom_user_routine"))
+        assertNull(LocalizedQuickRoutines.stepLabelResOrNull("custom_user_routine", 0))
+
+        // All 12 AppFunctions error string resources + routine copy format string
+        listOf(
+            "app_functions_error_disabled" to R.string.app_functions_error_disabled,
+            "app_functions_error_unknown_function" to R.string.app_functions_error_unknown_function,
+            "app_functions_error_kill_switch_engaged" to R.string.app_functions_error_kill_switch_engaged,
+            "app_functions_error_runner_uninitialized" to R.string.app_functions_error_runner_uninitialized,
+            "app_functions_error_missing_routine_selector" to R.string.app_functions_error_missing_routine_selector,
+            "app_functions_error_routine_not_found" to R.string.app_functions_error_routine_not_found,
+            "app_functions_error_disallowed_routine_tool" to R.string.app_functions_error_disallowed_routine_tool,
+            "app_functions_error_routine_cancelled" to R.string.app_functions_error_routine_cancelled,
+            "app_functions_error_routine_failed" to R.string.app_functions_error_routine_failed,
+            "app_functions_error_routine_already_running" to R.string.app_functions_error_routine_already_running,
+            "app_functions_error_runtime_unavailable" to R.string.app_functions_error_runtime_unavailable,
+            "app_functions_error_cancelled" to R.string.app_functions_error_cancelled,
+            "app_functions_error_unexpected" to R.string.app_functions_error_unexpected,
+            "automation_routine_copy_name" to R.string.automation_routine_copy_name,
+        ).forEach { (k, id) -> record(k, id) }
+
+        assertTrue("Expected hundreds of verified @StringRes mappings", checkedIds.size >= 400)
     }
 
     @Test

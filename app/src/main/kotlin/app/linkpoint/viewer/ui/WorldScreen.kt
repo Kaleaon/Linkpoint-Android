@@ -1010,7 +1010,7 @@ fun WorldScreen(
     val pendingBuildStudioEdit by host.pendingBuildStudioEdit.collectAsState()
     val camMode by renderer.cameraRig.modeFlow.collectAsState()
     val camFocusTarget by renderer.cameraRig.focusTargetFlow.collectAsState()
-    val camModeLabel = camMode.label
+    val camModeLabel = stringResource(camMode.labelRes())
     val isCameraDecoupled = camMode.isDecoupled
     val sitCamera by host.session.sitCamera.collectAsState()
     LaunchedEffect(renderer, sitCamera) {
@@ -1086,7 +1086,7 @@ fun WorldScreen(
             currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
                 captureStatus = ctx.getString(
                     R.string.phototools_video_status_recording,
-                    videoRecordingState.resolution.label,
+                    ctx.getString(videoRecordingState.resolution.labelRes),
                     ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
                 )
             }
@@ -1641,7 +1641,7 @@ fun WorldScreen(
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                     val label = props?.name?.takeIf { it.isNotBlank() }
                         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: "Object #${hit.obj.localId}"
+                        ?: ctx.getString(R.string.world_unnamed_object)
                     val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
                     var disconnectedBanner: String? = null
                     val outcome = dispatchQuickTouch(
@@ -1909,7 +1909,7 @@ fun WorldScreen(
             val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
             val label = props?.name?.takeIf { it.isNotBlank() }
                 ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: "Object #${liveObj.localId}"
+                ?: ctx.getString(R.string.world_unnamed_object)
             when (clickAction) {
                 ClickAction.PAY -> {
                     if (targetId == null) {
@@ -4642,7 +4642,7 @@ fun WorldScreen(
                                             ?: host.session.objectPropertiesFor(targetHit.obj.localId, targetId)
                                         val label = props?.name?.takeIf { it.isNotBlank() }
                                             ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                                            ?: "Object #${targetHit.obj.localId}"
+                                            ?: ctx.getString(R.string.world_unnamed_object)
                                         visualLensTarget = VisualLensSessionTarget.PrimSign(
                                             hit = targetHit,
                                             displayName = label,
@@ -4722,7 +4722,7 @@ fun WorldScreen(
                             ?: host.session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
                         val buyDisplayName = buyProps?.name?.takeIf { it.isNotBlank() }
                             ?: buyTargetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                            ?: "Object #${buyHit.obj.localId}"
+                            ?: stringResource(R.string.world_unnamed_object)
                         LaunchedEffect(buyHit, buyProps) {
                             if (buyProps == null) {
                                 delay(5_000L)
@@ -4802,7 +4802,7 @@ fun WorldScreen(
                                     WorldToolsMenuSheetContent(
                                         avatarPoseEnabled = avatarPoseState.enabled,
                                         aoEnabled = aoRuntime.enabled,
-                                        aoSlotShortLabel = aoRuntime.detectedSlot.shortLabel,
+                                        aoSlotShortLabel = stringResource(aoRuntime.detectedSlot.shortLabelRes()),
                                         activeTool = activeTool,
                                         miniMapVisible = miniMapState.visible,
                                         quickTouch = quickTouch,
@@ -4997,75 +4997,40 @@ fun WorldScreen(
                 val showLiveCaptionsOverlay = liveCaptionState.supported &&
                     liveCaptionState.enabled &&
                     (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
-                val showBottomChatColumn = (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) ||
-                    showLiveCaptionsOverlay
-                if (showBottomChatColumn) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = 8.dp + extraHudPadH,
-                                end = 8.dp + extraHudPadH,
-                                top = 6.dp,
-                                bottom = 6.dp + extraHudPadBottom,
-                            )
-                            .widthIn(max = 680.dp),
-                    ) {
-                        if (showLiveCaptionsOverlay) {
-                            DisposableEffect(Unit) {
-                                onDispose { liveCaptionHeightPxState.intValue = 0 }
+                val showChatBarInColumn = chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded
+                if (showChatBarInColumn || showLiveCaptionsOverlay) {
+                    WorldBottomChatAndCaptionsColumn(
+                        host = host,
+                        showLiveCaptionsOverlay = showLiveCaptionsOverlay,
+                        showChatBar = showChatBarInColumn,
+                        extraHudPadH = extraHudPadH,
+                        extraHudPadBottom = extraHudPadBottom,
+                        hudEditLayoutMode = hudEditLayoutMode,
+                        worldChatFocusRequester = worldChatFocusRequester,
+                        onFocusChat = onFocusChat,
+                        onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                        onChatDismissed = {
+                            if (shouldRestoreViewportFocusAfterChatDismissal(
+                                    isActive = isActive,
+                                    anyOverlayOpen = anyOverlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                    composeHudFocused = composeHudFocused,
+                                )
+                            ) {
+                                requestViewportFocus(clearComposeFocus = true)
                             }
-                            VoiceLiveCaptionOverlay(
-                                host = host,
-                                modifier = Modifier
-                                    .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
-                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                            )
-                        }
-                        if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
-                            DisposableEffect(Unit) {
-                                onDispose { chatInputBarHeightPxState.intValue = 0 }
-                            }
-                            WorldChatBar(
-                                host = host,
-                                focusRequester = worldChatFocusRequester,
-                                onOpenFullChat = onFocusChat,
-                                onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
-                                onDismissed = {
-                                    if (shouldRestoreViewportFocusAfterChatDismissal(
-                                            isActive = isActive,
-                                            anyOverlayOpen = anyOverlayOpen,
-                                            textInputFocused = host.worldInput.textInputFocused,
-                                            isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                                            composeHudFocused = composeHudFocused,
-                                        )
-                                    ) {
-                                        requestViewportFocus(clearComposeFocus = true)
-                                    }
-                                },
-                                compactLayout = isCompactChatBar,
-                                feedExpanded = chatMiniFeedExpanded,
-                                onFeedExpandedChange = { expanded ->
-                                    applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                                },
-                                onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
-                                modifier = Modifier
-                                    .then(
-                                        if (chatMiniFeedExpanded) {
-                                            Modifier.predictiveBackSheetPreview(
-                                                progress = worldBackPreviewState.progress,
-                                                reducedMotion = worldReducedMotion,
-                                            )
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                            )
-                        }
-                    }
+                        },
+                        isCompactChatBar = isCompactChatBar,
+                        chatMiniFeedExpanded = chatMiniFeedExpanded,
+                        onFeedExpandedChange = { expanded ->
+                            applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
+                        },
+                        worldBackPreviewProgress = worldBackPreviewState.progress,
+                        worldReducedMotion = worldReducedMotion,
+                        onLiveCaptionHeightChanged = { liveCaptionHeightPxState.intValue = it },
+                        onChatInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
+                    )
                 }
             }
 
@@ -5271,6 +5236,81 @@ fun WorldScreen(
                 id = profileId,
                 name = profileName,
                 onDismiss = { radialProfileTarget = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.WorldBottomChatAndCaptionsColumn(
+    host: ViewerHost,
+    showLiveCaptionsOverlay: Boolean,
+    showChatBar: Boolean,
+    extraHudPadH: Dp,
+    extraHudPadBottom: Dp,
+    hudEditLayoutMode: Boolean,
+    worldChatFocusRequester: FocusRequester,
+    onFocusChat: () -> Unit,
+    onMessageSent: () -> Unit,
+    onChatDismissed: () -> Unit,
+    isCompactChatBar: Boolean,
+    chatMiniFeedExpanded: Boolean,
+    onFeedExpandedChange: (Boolean) -> Unit,
+    worldBackPreviewProgress: Float,
+    worldReducedMotion: Boolean,
+    onLiveCaptionHeightChanged: (Int) -> Unit,
+    onChatInputBarHeightChanged: (Int) -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(
+                start = 8.dp + extraHudPadH,
+                end = 8.dp + extraHudPadH,
+                top = 6.dp,
+                bottom = 6.dp + extraHudPadBottom,
+            )
+            .widthIn(max = 680.dp),
+    ) {
+        if (showLiveCaptionsOverlay) {
+            DisposableEffect(Unit) {
+                onDispose { onLiveCaptionHeightChanged(0) }
+            }
+            VoiceLiveCaptionOverlay(
+                host = host,
+                modifier = Modifier
+                    .onSizeChanged { onLiveCaptionHeightChanged(it.height) }
+                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+            )
+        }
+        if (showChatBar) {
+            DisposableEffect(Unit) {
+                onDispose { onChatInputBarHeightChanged(0) }
+            }
+            WorldChatBar(
+                host = host,
+                focusRequester = worldChatFocusRequester,
+                onOpenFullChat = onFocusChat,
+                onMessageSent = onMessageSent,
+                onDismissed = onChatDismissed,
+                compactLayout = isCompactChatBar,
+                feedExpanded = chatMiniFeedExpanded,
+                onFeedExpandedChange = onFeedExpandedChange,
+                onInputBarHeightChanged = onChatInputBarHeightChanged,
+                modifier = Modifier
+                    .then(
+                        if (chatMiniFeedExpanded) {
+                            Modifier.predictiveBackSheetPreview(
+                                progress = worldBackPreviewProgress,
+                                reducedMotion = worldReducedMotion,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
             )
         }
     }
@@ -6360,7 +6400,7 @@ private fun WorldCameraControlsSheetContent(
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
                 },
-                label = { Text(preset.label) },
+                label = { Text(stringResource(preset.labelRes())) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_cam_snap_${preset.name.lowercase()}"),
@@ -8407,18 +8447,23 @@ private class WorldDragAndStylusState {
     }
 }
 
-private fun resolveWorldPickTargetName(host: ViewerHost, hit: PickHit): String {
+private fun resolveWorldPickTargetName(
+    host: ViewerHost,
+    hit: PickHit,
+    unnamedObjectLabel: String = "Unnamed object",
+    nearbyResidentLabel: String = "Nearby resident",
+): String {
     val targetId = hit.fullId ?: hit.obj.fullId
     if (hit.isAvatar) {
         return targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
             ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-            ?: "Avatar"
+            ?: nearbyResidentLabel
     }
     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
     return props?.name?.takeIf { it.isNotBlank() }
         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
         ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-        ?: "Object #${hit.obj.localId}"
+        ?: unnamedObjectLabel
 }
 
 private fun evaluateWorldDrop(

@@ -3,6 +3,8 @@ package app.linkpoint.viewer.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.annotation.StringRes
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,11 +21,11 @@ import kotlin.math.hypot
 import kotlin.math.sign
 
 /** Logical action categories for the Controls & Keybindings settings screen. */
-enum class ActionCategory(val label: String) {
-    MOVEMENT("Movement"),
-    CAMERA("Camera"),
-    INTERACTION("Interaction"),
-    INTERFACE("Interface"),
+enum class ActionCategory(val label: String, @param:StringRes val labelRes: Int) {
+    MOVEMENT("Movement", labelRes = R.string.enum_action_category_movement),
+    CAMERA("Camera", labelRes = R.string.enum_action_category_camera),
+    INTERACTION("Interaction", labelRes = R.string.enum_action_category_interaction),
+    INTERFACE("Interface", labelRes = R.string.enum_action_category_interface),
 }
 
 /** Every bindable 3D world action in Linkpoint. */
@@ -31,38 +33,39 @@ enum class WorldAction(
     val label: String,
     val category: ActionCategory,
     val isHold: Boolean = false,
+    @param:StringRes val labelRes: Int,
 ) {
-    MOVE_FORWARD("Move Forward", ActionCategory.MOVEMENT, isHold = true),
-    MOVE_BACKWARD("Move Backward", ActionCategory.MOVEMENT, isHold = true),
-    TURN_LEFT("Turn Left", ActionCategory.MOVEMENT, isHold = true),
-    TURN_RIGHT("Turn Right", ActionCategory.MOVEMENT, isHold = true),
-    STRAFE_LEFT("Strafe Left", ActionCategory.MOVEMENT, isHold = true),
-    STRAFE_RIGHT("Strafe Right", ActionCategory.MOVEMENT, isHold = true),
-    JUMP_FLY_UP("Jump / Fly Up", ActionCategory.MOVEMENT, isHold = true),
-    CROUCH_FLY_DOWN("Crouch / Fly Down", ActionCategory.MOVEMENT, isHold = true),
-    TOGGLE_FLY("Toggle Fly", ActionCategory.MOVEMENT),
-    TOGGLE_RUN("Toggle Always Run", ActionCategory.MOVEMENT),
+    MOVE_FORWARD("Move Forward", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_move_forward),
+    MOVE_BACKWARD("Move Backward", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_move_backward),
+    TURN_LEFT("Turn Left", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_turn_left),
+    TURN_RIGHT("Turn Right", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_turn_right),
+    STRAFE_LEFT("Strafe Left", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_strafe_left),
+    STRAFE_RIGHT("Strafe Right", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_strafe_right),
+    JUMP_FLY_UP("Jump / Fly Up", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_jump_fly_up),
+    CROUCH_FLY_DOWN("Crouch / Fly Down", ActionCategory.MOVEMENT, isHold = true, labelRes = R.string.enum_world_action_crouch_fly_down),
+    TOGGLE_FLY("Toggle Fly", ActionCategory.MOVEMENT, labelRes = R.string.enum_world_action_toggle_fly),
+    TOGGLE_RUN("Toggle Always Run", ActionCategory.MOVEMENT, labelRes = R.string.enum_world_action_toggle_run),
 
-    TOGGLE_MOUSELOOK("Toggle Mouselook", ActionCategory.CAMERA),
-    RESET_CAMERA("Reset Camera", ActionCategory.CAMERA),
-    ZOOM_IN("Zoom In", ActionCategory.CAMERA, isHold = true),
-    ZOOM_OUT("Zoom Out", ActionCategory.CAMERA, isHold = true),
-    ORBIT_UP("Orbit Camera Up", ActionCategory.CAMERA, isHold = true),
-    ORBIT_DOWN("Orbit Camera Down", ActionCategory.CAMERA, isHold = true),
-    ORBIT_LEFT("Orbit Camera Left", ActionCategory.CAMERA, isHold = true),
-    ORBIT_RIGHT("Orbit Camera Right", ActionCategory.CAMERA, isHold = true),
+    TOGGLE_MOUSELOOK("Toggle Mouselook", ActionCategory.CAMERA, labelRes = R.string.enum_world_action_toggle_mouselook),
+    RESET_CAMERA("Reset Camera", ActionCategory.CAMERA, labelRes = R.string.enum_world_action_reset_camera),
+    ZOOM_IN("Zoom In", ActionCategory.CAMERA, isHold = true, labelRes = R.string.enum_world_action_zoom_in),
+    ZOOM_OUT("Zoom Out", ActionCategory.CAMERA, isHold = true, labelRes = R.string.enum_world_action_zoom_out),
+    ORBIT_UP("Orbit Camera Up", ActionCategory.CAMERA, isHold = true, labelRes = R.string.enum_world_action_orbit_up),
+    ORBIT_DOWN("Orbit Camera Down", ActionCategory.CAMERA, isHold = true, labelRes = R.string.enum_world_action_orbit_down),
+    ORBIT_LEFT("Orbit Camera Left", ActionCategory.CAMERA, isHold = true, labelRes = R.string.enum_world_action_orbit_left),
+    ORBIT_RIGHT("Orbit Camera Right", ActionCategory.CAMERA, isHold = true, labelRes = R.string.enum_world_action_orbit_right),
 
-    INTERACT_RETICLE("Touch / Interact Target", ActionCategory.INTERACTION),
-    PRIMARY_FIRE("Primary Fire / Trigger", ActionCategory.INTERACTION, isHold = true),
-    RELEASE_CONTROLS("Release Script Controls", ActionCategory.INTERACTION),
-    SIT_OR_STAND("Sit / Stand", ActionCategory.INTERACTION),
-    SIT_ON_GROUND("Sit on Ground", ActionCategory.INTERACTION),
-    TOGGLE_VOICE_MUTE("Toggle Voice Mic", ActionCategory.INTERACTION),
+    INTERACT_RETICLE("Touch / Interact Target", ActionCategory.INTERACTION, labelRes = R.string.enum_world_action_interact_reticle),
+    PRIMARY_FIRE("Primary Fire / Trigger", ActionCategory.INTERACTION, isHold = true, labelRes = R.string.enum_world_action_primary_fire),
+    RELEASE_CONTROLS("Release Script Controls", ActionCategory.INTERACTION, labelRes = R.string.enum_world_action_release_controls),
+    SIT_OR_STAND("Sit / Stand", ActionCategory.INTERACTION, labelRes = R.string.enum_world_action_sit_or_stand),
+    SIT_ON_GROUND("Sit on Ground", ActionCategory.INTERACTION, labelRes = R.string.enum_world_action_sit_on_ground),
+    TOGGLE_VOICE_MUTE("Toggle Voice Mic", ActionCategory.INTERACTION, labelRes = R.string.enum_world_action_toggle_voice_mute),
 
-    FOCUS_CHAT("Focus Local Chat", ActionCategory.INTERFACE),
-    TOGGLE_ZEN_HUD("Hide / Show HUD", ActionCategory.INTERFACE),
-    OPEN_QUICK_MENU("Open Quick Menu", ActionCategory.INTERFACE),
-    TOGGLE_MASTER_MUTE("Mute / Unmute All Audio", ActionCategory.INTERFACE),
+    FOCUS_CHAT("Focus Local Chat", ActionCategory.INTERFACE, labelRes = R.string.enum_world_action_focus_chat),
+    TOGGLE_ZEN_HUD("Hide / Show HUD", ActionCategory.INTERFACE, labelRes = R.string.enum_world_action_toggle_zen_hud),
+    OPEN_QUICK_MENU("Open Quick Menu", ActionCategory.INTERFACE, labelRes = R.string.enum_world_action_open_quick_menu),
+    TOGGLE_MASTER_MUTE("Mute / Unmute All Audio", ActionCategory.INTERFACE, labelRes = R.string.enum_world_action_toggle_master_mute),
 }
 
 /** A keyboard chord: Android KeyEvent keyCode + modifier flags. */
@@ -179,9 +182,9 @@ data class KeyChord(
 }
 
 /** How the physical game controller's Left Analog Stick horizontal axis behaves. */
-enum class LeftStickMode(val label: String, val summary: String) {
-    SL_STRAFE("Twin-Stick (Move & Strafe)", "Left stick moves & strafes; Right stick rotates camera"),
-    SL_TURN("SL Classic (Move & Turn)", "Left stick moves & turns like W/A/S/D; Right stick orbits camera"),
+enum class LeftStickMode(val label: String, val summary: String, @param:StringRes val labelRes: Int, @param:StringRes val summaryRes: Int) {
+    SL_STRAFE("Twin-Stick (Move & Strafe)", "Left stick moves & strafes; Right stick rotates camera", labelRes = R.string.enum_left_stick_mode_sl_strafe, summaryRes = R.string.enum_left_stick_mode_sl_strafe_summary),
+    SL_TURN("SL Classic (Move & Turn)", "Left stick moves & turns like W/A/S/D; Right stick orbits camera", labelRes = R.string.enum_left_stick_mode_sl_turn, summaryRes = R.string.enum_left_stick_mode_sl_turn_summary),
 }
 
 /** Visual layout zone on the interactive physical controller diagram. */
@@ -208,6 +211,8 @@ enum class GamepadPreset(
     val summary: String,
     val bindings: Map<WorldAction, Int>,
     val leftStickMode: LeftStickMode,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val summaryRes: Int,
 ) {
     SL_STANDARD(
         label = "SL Standard",
@@ -231,6 +236,8 @@ enum class GamepadPreset(
             WorldAction.TOGGLE_ZEN_HUD to KeyEvent.KEYCODE_BUTTON_SELECT,
         ),
         leftStickMode = LeftStickMode.SL_STRAFE,
+        labelRes = R.string.enum_gamepad_preset_sl_standard,
+        summaryRes = R.string.enum_gamepad_preset_sl_standard_summary,
     ),
     SL_CAMERA_ORBIT(
         label = "SL Camera & Flycam",
@@ -254,6 +261,8 @@ enum class GamepadPreset(
             WorldAction.TOGGLE_ZEN_HUD to KeyEvent.KEYCODE_BUTTON_SELECT,
         ),
         leftStickMode = LeftStickMode.SL_TURN,
+        labelRes = R.string.enum_gamepad_preset_sl_camera_orbit,
+        summaryRes = R.string.enum_gamepad_preset_sl_camera_orbit_summary,
     ),
 }
 

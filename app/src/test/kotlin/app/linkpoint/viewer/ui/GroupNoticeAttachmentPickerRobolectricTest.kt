@@ -357,7 +357,7 @@ class GroupNoticeAttachmentPickerRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_post_notice_error")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("Not connected to Second Life")
+            .assertTextContains("Not connected to a simulator.")
         val _ = composeRule.onNodeWithTag("group_post_notice_subject").assertTextContains("Weekly Meetup")
         val _ = composeRule.onNodeWithTag("group_post_notice_body").assertTextContains("See everyone at the rooftop!")
         val _ = composeRule.onNodeWithTag("group_post_notice_attachment_name").assertTextContains("Club Rooftop")

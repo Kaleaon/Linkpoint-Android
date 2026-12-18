@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -154,14 +155,15 @@ import kotlin.math.roundToInt
 
 private enum class ParcelAdminTab(
     val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    GENERAL("General"),
-    MEDIA("Media"),
-    PERMISSIONS("Options"),
-    OBJECTS("Objects"),
-    ACCESS("Access & Return"),
-    TERRAFORM("Terraform"),
-    ESTATE("Land & Estate"),
+    GENERAL("General", labelRes = R.string.enum_parcel_admin_tab_general),
+    MEDIA("Media", labelRes = R.string.enum_parcel_admin_tab_media),
+    PERMISSIONS("Options", labelRes = R.string.enum_parcel_admin_tab_permissions),
+    OBJECTS("Objects", labelRes = R.string.enum_parcel_admin_tab_objects),
+    ACCESS("Access & Return", labelRes = R.string.enum_parcel_admin_tab_access),
+    TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
+    ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
 }
 
 private enum class ParcelLandToolMode {
@@ -1882,7 +1884,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     ThemedChip(
                                         selected = terraformAction == act,
                                         onClick = { terraformAction = act },
-                                        label = { Text(act.label) },
+                                        label = { Text(stringResource(act.labelRes())) },
                                     )
                                 }
                             }
@@ -1916,29 +1918,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 valueRange = 2f..12f,
                                 unit = SliderValueUnit.METERS,
                             )
-                            ThemedButton(
-                                onClick = {
-                                    host.session.terraformLand(
-                                        terraformAction,
-                                        brushSize = brushSize,
-                                        radiusMeters = brushRadius,
-                                    )
+                            ParcelTerraformApplyButton(
+                                terraformAction = terraformAction,
+                                canManage = canManage,
+                                onApply = { terraformActionLabel ->
+                                    host.session.terraformLand(terraformAction, brushSize = brushSize, radiusMeters = brushRadius)
                                     retryAction = null
-                                    actionFeedback =
-                                        AsyncActionFeedback.Success(
-                                            "Applied ${terraformAction.label} brush around avatar.",
-                                        )
+                                    actionFeedback = AsyncActionFeedback.Success("Applied $terraformActionLabel brush around avatar.")
                                 },
-                                enabled = canManage,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("parcel_terraform_apply"),
-                            ) {
-                                Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformAction.label))
-                            }
+                            )
                         }
                     }
 
@@ -2058,14 +2046,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
     val selectedIdsToReturn = pendingReturnSelectedIds
     if (!selectedIdsToReturn.isNullOrEmpty()) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_parcel_admin_confirm_return_selected_title),
-            message =
-            stringResource(
-                R.string.settings_parcel_admin_confirm_return_selected_message,
-                selectedIdsToReturn.size,
-            ),
-            confirmLabel = stringResource(R.string.settings_parcel_admin_confirm_return_selected_action),
+        ParcelConfirmReturnSelectedDialog(
+            selectedCount = selectedIdsToReturn.size,
             onConfirm = {
                 pendingReturnSelectedIds = null
                 if (host.session.returnParcelObjects(16L, selectedIdsToReturn)) {
@@ -2086,9 +2068,27 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
             },
             onDismiss = { pendingReturnSelectedIds = null },
-            confirmTestTag = "parcel_confirm_return_selected",
         )
     }
+}
+
+@Composable
+private fun ParcelConfirmReturnSelectedDialog(
+    selectedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.settings_parcel_admin_confirm_return_selected_title),
+        message = stringResource(
+            R.string.settings_parcel_admin_confirm_return_selected_message,
+            selectedCount,
+        ),
+        confirmLabel = stringResource(R.string.settings_parcel_admin_confirm_return_selected_action),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "parcel_confirm_return_selected",
+    )
 }
 
 @Composable
@@ -3746,5 +3746,25 @@ private fun ParcelAccountVerificationGatesCard(
                 Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
             }
         }
+    }
+}
+
+@Composable
+private fun ParcelTerraformApplyButton(
+    terraformAction: TerraformAction,
+    canManage: Boolean,
+    onApply: (String) -> Unit,
+) {
+    val terraformActionLabel = stringResource(terraformAction.labelRes())
+    ThemedButton(
+        onClick = { onApply(terraformActionLabel) },
+        enabled = canManage,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_terraform_apply"),
+    ) {
+        Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
     }
 }

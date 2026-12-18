@@ -1638,7 +1638,7 @@ fun OfflineGridScreen(
                             } else {
                                 buckets.forEach { stat ->
                                     SafeListItem(
-                                        headlineContent = { Text(stat.bucket.label, fontWeight = FontWeight.Medium) },
+                                        headlineContent = { Text(stringResource(stat.bucket.labelRes()), fontWeight = FontWeight.Medium) },
                                         supportingContent = {
                                             Text(
                                                 text = pluralStringResource(
@@ -1747,8 +1747,8 @@ fun OfflineGridScreen(
 
     pendingClearBucket?.let { bucket ->
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
-            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, stringResource(bucket.labelRes())),
+            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, stringResource(bucket.labelRes())),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear),
             onConfirm = {
                 pendingClearBucket = null
@@ -1780,35 +1780,52 @@ fun OfflineGridScreen(
     }
 
     pendingClearGrid?.let { target ->
-        val targetLabel = remember(target.gridKey, customGrids, host) {
-            host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
-        }
-        val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
-            message = if (target.isActive) {
-                stringResource(
-                    R.string.settings_cache_settings_clear_current_grid_body,
-                    targetLabel,
-                    formattedSize,
-                )
-            } else {
-                stringResource(
-                    R.string.settings_cache_cached_grids_clear_inactive_body,
-                    targetLabel,
-                    formattedSize,
-                )
-            },
-            confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+        OfflineGridClearGridDialog(
+            target = target,
+            host = host,
+            customGrids = customGrids,
             onConfirm = {
                 pendingClearGrid = null
                 host?.clearGridCache(target.gridKey)
             },
             onDismiss = { pendingClearGrid = null },
-            confirmTestTag = "offline_grid_clear_grid_confirm",
-            dismissTestTag = "offline_grid_clear_grid_dismiss",
         )
     }
+}
+
+@Composable
+private fun OfflineGridClearGridDialog(
+    target: GridCacheSummary,
+    host: ViewerHost?,
+    customGrids: List<Any>,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val targetLabel = remember(target.gridKey, customGrids, host) {
+        host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
+    }
+    val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
+        message = if (target.isActive) {
+            stringResource(
+                R.string.settings_cache_settings_clear_current_grid_body,
+                targetLabel,
+                formattedSize,
+            )
+        } else {
+            stringResource(
+                R.string.settings_cache_cached_grids_clear_inactive_body,
+                targetLabel,
+                formattedSize,
+            )
+        },
+        confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "offline_grid_clear_grid_confirm",
+        dismissTestTag = "offline_grid_clear_grid_dismiss",
+    )
 }
 
 internal enum class GridConsoleSeverity {
