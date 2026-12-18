@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.InventoryFolder
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -499,5 +501,25 @@ class ChangeThumbnailSheetRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_sheet_change_thumbnail").assertDoesNotExist()
+    }
+
+    @Test
+    fun encodeThumbnailBitmapToJ2cDownscalesOversizedBitmapWithin256PxTarget() {
+        val oversized = Bitmap.createBitmap(1024, 768, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(32, 160, 224))
+        }
+        try {
+            val j2cBytes = encodeThumbnailBitmapToJ2c(oversized)
+            assertTrue("Encoded J2C payload must be non-empty", j2cBytes.isNotEmpty())
+            assertFalse("Caller bitmap must not be recycled by encoder", oversized.isRecycled)
+
+            val decoded = J2kDecoder.decode(j2cBytes)
+            assertTrue("Decoded J2C width ${decoded.width} must be <= 256", decoded.width <= 256)
+            assertTrue("Decoded J2C height ${decoded.height} must be <= 256", decoded.height <= 256)
+        } finally {
+            if (!oversized.isRecycled) {
+                oversized.recycle()
+            }
+        }
     }
 }

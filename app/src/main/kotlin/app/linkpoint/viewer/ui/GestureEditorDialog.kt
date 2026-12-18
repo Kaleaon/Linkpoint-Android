@@ -932,6 +932,11 @@ internal fun GestureEditorDialogContent(
     onReloadAnimations: (() -> Unit)? = null,
     onReloadSounds: (() -> Unit)? = null,
     textFieldModifier: () -> Modifier = { Modifier },
+    // Seam for tests: the step-picker filter runs on this dispatcher. Production
+    // keeps the off-main-thread default; tests inject a test dispatcher so the
+    // first filter landing does not depend on the shared Dispatchers.Default
+    // pool being scheduled under CI load.
+    pickerFilterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1431,6 +1436,7 @@ internal fun GestureEditorDialogContent(
             onReloadAnimations = onReloadAnimations,
             onReloadSounds = onReloadSounds,
             textFieldModifier = textFieldModifier,
+            pickerFilterDispatcher = pickerFilterDispatcher,
             onConfirm = { newStep ->
                 steps = if (req.editIndex != null) {
                     GestureEditorLogic.updateStep(steps, req.editIndex, newStep)
@@ -1601,6 +1607,7 @@ private fun GestureStepEditorDialog(
     onReloadAnimations: (() -> Unit)?,
     onReloadSounds: (() -> Unit)?,
     textFieldModifier: () -> Modifier,
+    pickerFilterDispatcher: CoroutineDispatcher,
     onConfirm: (GestureStep) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1640,7 +1647,7 @@ private fun GestureStepEditorDialog(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_ANIMATION,
                     query = searchQuery,
-                    dispatcher = Dispatchers.Default,
+                    dispatcher = pickerFilterDispatcher,
                     locale = defaultLocale,
                 )
                 hasFilteredCandidates = true
@@ -1785,7 +1792,7 @@ private fun GestureStepEditorDialog(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_SOUND,
                     query = searchQuery,
-                    dispatcher = Dispatchers.Default,
+                    dispatcher = pickerFilterDispatcher,
                     locale = defaultLocale,
                 )
                 hasFilteredCandidates = true
