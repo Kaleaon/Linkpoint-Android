@@ -798,4 +798,32 @@ class ChatVoiceDictationControllerTest {
         assertEquals("Hello from fallback", result.finalText)
         assertFalse("Spatial voice mic must be restored once fallback completes", voiceMic.muted)
     }
+
+    @Test
+    fun onListeningStateChangedNotifiesImmediatelyOnStartAndResetsOnResultErrorCancelAndRelease() {
+        val client = FakeSpeechRecognizerClient()
+        val listeningTransitions = mutableListOf<Boolean>()
+        val controller = ChatVoiceDictationController(
+            clientFactory = { client },
+            onListeningStateChanged = { listeningTransitions += it },
+        )
+
+        controller.startListening()
+        assertEquals(listOf(true), listeningTransitions)
+
+        client.activeCallback?.onResults("done")
+        assertEquals(listOf(true, false), listeningTransitions)
+
+        controller.startListening()
+        client.activeCallback?.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        assertEquals(listOf(true, false, true, false), listeningTransitions)
+
+        controller.startListening()
+        controller.cancel()
+        assertEquals(listOf(true, false, true, false, true, false), listeningTransitions)
+
+        controller.startListening()
+        controller.release()
+        assertEquals(listOf(true, false, true, false, true, false, true, false), listeningTransitions)
+    }
 }
