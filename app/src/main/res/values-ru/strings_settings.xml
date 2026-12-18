@@ -178,6 +178,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Файл не является корректным документом LLSD autoreplace.xml из Firestorm.</string>
     <string name="settings_auto_replace_import_list">Импорт списка</string>
     <string name="settings_auto_replace_import_malformed">Не удалось разобрать LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Файл автозамены не является корректным XML.</string>
     <string name="settings_auto_replace_import_no_lists">В выбранном файле не найдено корректных списков автозамены.</string>
     <string name="settings_auto_replace_import_read_error">Не удалось прочитать файл: %1$s</string>
     <plurals name="settings_auto_replace_import_success">

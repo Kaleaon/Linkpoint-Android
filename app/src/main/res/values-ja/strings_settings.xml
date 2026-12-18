@@ -160,6 +160,7 @@
     <string name="settings_auto_replace_import_invalid_schema">有効な Firestorm autoreplace.xml LLSD ドキュメントではありません。</string>
     <string name="settings_auto_replace_import_list">リストを読み込む</string>
     <string name="settings_auto_replace_import_malformed">LLSD XML を解析できませんでした: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">自動置換ファイルは有効なXMLではありません。</string>
     <string name="settings_auto_replace_import_no_lists">選択されたファイルに有効な置換リストが見つかりませんでした。</string>
     <string name="settings_auto_replace_import_read_error">ファイルを読み込めませんでした: %1$s</string>
     <plurals name="settings_auto_replace_import_success">

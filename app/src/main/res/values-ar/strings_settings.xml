@@ -190,6 +190,7 @@
     <string name="settings_auto_replace_import_invalid_schema">الملف ليس مستند LLSD صالحًا لملف autoreplace.xml من Firestorm.</string>
     <string name="settings_auto_replace_import_list">استيراد القائمة</string>
     <string name="settings_auto_replace_import_malformed">تعذر تحليل LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">ملف الاستبدال التلقائي ليس بتنسيق XML صالح.</string>
     <string name="settings_auto_replace_import_no_lists">لم يتم العثور على قوائم استبدال صالحة في الملف المحدد.</string>
     <string name="settings_auto_replace_import_read_error">تعذرت قراءة الملف: %1$s</string>
     <plurals name="settings_auto_replace_import_success">

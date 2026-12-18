@@ -574,7 +574,7 @@ private fun Main(
                 is ViewerNotice.Teleport -> Unit
 
                 is ViewerNotice.Info -> {
-                    val _ = snack.showSnackbar(n.text)
+                    val _ = snack.showSnackbar(n.typedReason.formatLocalized(context))
                 }
 
                 // Presented in branded TeleportModalSheet

@@ -431,26 +431,155 @@ sealed interface DisconnectReason {
     }
 }
 
+/** Pure-JVM action kind for world object target validation errors. */
+enum class WorldObjectAction {
+    DELETE,
+    TAKE,
+    TAKE_COPY,
+    RETURN,
+    TRASH,
+    ATTACH,
+}
+
+/** Pure-JVM inventory creation target kind for library/trash/COF restrictions. */
+enum class InventoryCreationKind {
+    FOLDER,
+    NOTECARD,
+    SCRIPT,
+    WEARABLE,
+    GESTURE,
+    UPLOAD,
+}
+
+/** Pure-JVM action blocked on read-only Library items. */
+enum class LibraryItemAction {
+    MODIFY,
+    RENAME,
+    SHARE,
+    MOVE,
+    MOVE_TO_TRASH,
+    DELETE,
+    ADD_TO_OBJECT,
+}
+
+/** Pure-JVM action blocked on items inside Current Outfit Folder. */
+enum class CurrentOutfitItemAction {
+    RENAME,
+    MOVE,
+    MOVE_TO_TRASH,
+    COPY,
+    CREATE_LINK,
+    DELETE,
+}
+
+/** Pure-JVM editable inventory item kind for notecard/script/gesture edit checks. */
+enum class EditableInventoryItemKind {
+    NOTECARD,
+    SCRIPT,
+    GESTURE,
+}
+
+/** Pure-JVM issue preventing editing an inventory item. */
+enum class EditableInventoryItemIssue {
+    LINK_TARGET_NOT_LOADED,
+    LIBRARY_READ_ONLY,
+    IN_TRASH,
+    NO_MODIFY,
+}
+
+/** Pure-JVM action blocked while an inventory item is in Trash. */
+enum class TrashBlockedAction {
+    COPY,
+    CREATE_LINK,
+    WEAR,
+    ATTACH,
+    REZ,
+    ACTIVATE_GESTURE,
+    PLAY_GESTURE,
+}
+
+/** Pure-JVM inventory mutation operation for failure notices. */
+enum class InventoryMutationOp {
+    PIN_FAVORITE,
+    UNPIN_FAVORITE,
+    CREATE_FOLDER,
+    RENAME_FOLDER,
+    MOVE_FOLDER,
+    DELETE_FOLDER,
+    RENAME_ITEM,
+    MOVE_ITEM,
+    COPY_ITEM,
+    DELETE_ITEM,
+    EMPTY_FOLDER,
+    REMOVE_OUTFIT_ITEM,
+}
+
+/** Pure-JVM outfit folder action for COF/Trash validation notices. */
+enum class OutfitFolderAction {
+    WEAR,
+    REMOVE,
+    UPDATE,
+}
+
+/** Pure-JVM failure kind for Current Outfit Folder server sync. */
+enum class CofSyncFailureKind {
+    SAVE_LINK,
+    REFRESH_AFTER_CREATE,
+    SAVE_LAYER_ORDER,
+    LOAD_BEFORE_UPDATE,
+    DELETE_LINK,
+}
+
 /**
- * Pure-JVM typed reason for [ViewerNotice.Error], mapped exhaustively to localized Android
- * string resources in `:app` while [ViewerNotice.Error.debugMessage] retains raw English.
+ * Pure-JVM typed reason for [ViewerNotice.Error] and [ViewerNotice.Info], mapped exhaustively
+ * to localized Android string resources in `:app` while `debugMessage` retains raw English.
  */
 sealed interface SessionNoticeReason {
+    data object NotConnected : SessionNoticeReason
     data object RlvaEnvironmentRestricted : SessionNoticeReason
     data object RlvaPublicChatRestricted : SessionNoticeReason
     data object RlvaTeleportLocationRestricted : SessionNoticeReason
     data object RlvaTeleportHomeRestricted : SessionNoticeReason
+    data object RlvaTeleportLandmarkRestricted : SessionNoticeReason
     data object RlvaTeleportSeatedRestricted : SessionNoticeReason
     data object RlvaTeleportLureRestricted : SessionNoticeReason
     data object RlvaFlyingRestricted : SessionNoticeReason
+    data object RlvaSittingRestricted : SessionNoticeReason
+    data object RlvaGroundSittingRestricted : SessionNoticeReason
+    data object RlvaStandingUpRestricted : SessionNoticeReason
+    data object RlvaAlwaysRunRestricted : SessionNoticeReason
+    data object RlvaOutfitRestricted : SessionNoticeReason
+    data object RlvaShapeRestricted : SessionNoticeReason
     data class RlvaTouchDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
+    data class RlvaSitDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
+    data class RlvaRemoveWearableRestricted(val wearableType: WearableType) : SessionNoticeReason
+    data class RlvaReorderWearableRestricted(val wearableType: WearableType) : SessionNoticeReason
+    data class RlvaAllClothingRestricted(val lockedCount: Int) : SessionNoticeReason
+    data class RlvaAllOutfitItemsRestricted(val folderName: String, val lockedCount: Int) : SessionNoticeReason
+    data class RlvaAllAttachmentsRestricted(val lockedCount: Int) : SessionNoticeReason
+    data object RlvaAttachDefaultPointRestricted : SessionNoticeReason
+    data object RlvaAttachObjectsRestricted : SessionNoticeReason
+    data class RlvaAttachPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data object RlvaReplaceAttachmentsRestricted : SessionNoticeReason
+    data class RlvaReplaceAttachmentOnPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data class RlvaReplaceLockedAttachmentOnPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data object RlvaReplaceDefaultPointRestricted : SessionNoticeReason
+    data object RlvaDetachRestricted : SessionNoticeReason
+    data object RlvaDetachLockedAttachmentRestricted : SessionNoticeReason
+    data class RlvaDetachPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data class RlvaAttachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
+    data class RlvaDetachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason
     data object EventQueueGone : SessionNoticeReason
+    data class EventQueueError(val detail: String) : SessionNoticeReason
+    data object CapabilitiesExpiredRestoring : SessionNoticeReason
     data class CapabilitiesUnreachable(val detail: String? = null) : SessionNoticeReason
     data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
+    data class RegionRestartCancelled(val regionName: String? = null, val serverDetail: String? = null) : SessionNoticeReason
     data object StandUpBeforeFlying : SessionNoticeReason
+    data object UnableToSitOnObject : SessionNoticeReason
     data object ResidentNotInRegion : SessionNoticeReason
     data object ResidentNotNearbyToFollow : SessionNoticeReason
     data object ParcelDetailsUnavailableForTeleport : SessionNoticeReason
@@ -458,6 +587,69 @@ sealed interface SessionNoticeReason {
     data object GroupEjectFailed : SessionNoticeReason
     data object GroupJoinFailed : SessionNoticeReason
     data object GroupLeaveFailed : SessionNoticeReason
+    data class GroupBanRequestHttpFailed(val statusCode: Int) : SessionNoticeReason
+    data class GroupBanRequestFailed(val detail: String? = null) : SessionNoticeReason
+    data class GroupServerMessage(val message: String) : SessionNoticeReason
+    data object GroupLandContributionNegative : SessionNoticeReason
+    data class PaymentFailed(val serverDetail: String? = null) : SessionNoticeReason
+    data class InsufficientLindenBalance(val requiredAmount: Int, val currentBalance: Int) : SessionNoticeReason
+    data class CannotTargetAvatar(val action: WorldObjectAction) : SessionNoticeReason
+    data class CannotTargetWornAttachment(val action: WorldObjectAction) : SessionNoticeReason
+    data object NoModifyPermissionForObject : SessionNoticeReason
+    data object NoModifyPermissionForScript : SessionNoticeReason
+    data class LibraryFolderReadOnly(val folderName: String? = null) : SessionNoticeReason
+    data class LibraryFolderCannotEmpty(val folderName: String) : SessionNoticeReason
+    data class SystemFolderProtected(val folderName: String) : SessionNoticeReason
+    data class SystemFolderCannotEmpty(val folderName: String) : SessionNoticeReason
+    data object CurrentOutfitFoldersProtected : SessionNoticeReason
+    data class CannotCreateInLibrary(val kind: InventoryCreationKind) : SessionNoticeReason
+    data object CannotCreateInCurrentOutfit : SessionNoticeReason
+    data class CannotCreateInTrash(val kind: InventoryCreationKind) : SessionNoticeReason
+    data class LibraryItemReadOnly(val action: LibraryItemAction) : SessionNoticeReason
+    data class CurrentOutfitItemProtected(val action: CurrentOutfitItemAction) : SessionNoticeReason
+    data class EditableInventoryItemError(
+        val itemKind: EditableInventoryItemKind,
+        val issue: EditableInventoryItemIssue,
+    ) : SessionNoticeReason
+    data object DestinationFolderNotFound : SessionNoticeReason
+    data object CannotPlaceInLibrary : SessionNoticeReason
+    data object CannotPlaceInCurrentOutfit : SessionNoticeReason
+    data object UseMoveToTrashForTrash : SessionNoticeReason
+    data class CannotMoveFolderIntoSelf(val folderName: String? = null) : SessionNoticeReason
+    data class ItemInTrashBeforeAction(val itemName: String, val action: TrashBlockedAction) : SessionNoticeReason
+    data class CannotCopyInventoryLink(val itemName: String) : SessionNoticeReason
+    data class NoCopyPermission(val itemName: String) : SessionNoticeReason
+    data class InventoryMutationFailed(val operation: InventoryMutationOp, val detail: String? = null) : SessionNoticeReason
+    data object PersonalInventoryNotReady : SessionNoticeReason
+    data object InventoryRootUnavailable : SessionNoticeReason
+    data class CopyToMyInventoryFailed(val itemName: String, val detail: String? = null) : SessionNoticeReason
+    data class CopySkippedItems(val count: Int, val sourceName: String) : SessionNoticeReason
+    data class CreatePersonalFolderFailed(val folderName: String, val detail: String? = null) : SessionNoticeReason
+    data class ItemCannotBeRezzed(val itemName: String) : SessionNoticeReason
+    data class RezLinkOpenOriginalFolderFirst(val itemName: String) : SessionNoticeReason
+    data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
+    data object OutfitOperationInProgress : SessionNoticeReason
+    data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
+    data class LinkedItemLoadFailed(val itemName: String, val detail: String? = null) : SessionNoticeReason
+    data object WearablesSyncingFromServer : SessionNoticeReason
+    data class MaxWornWearablesExceeded(val maxWearables: Int) : SessionNoticeReason
+    data class CannotRemoveRequiredBodyPart(val wearableType: WearableType? = null) : SessionNoticeReason
+    data class CurrentOutfitFolderActionDisallowed(val action: OutfitFolderAction) : SessionNoticeReason
+    data class FolderInTrashBeforeOutfitAction(val action: OutfitFolderAction) : SessionNoticeReason
+    data class OutfitFolderLoadFailed(val detail: String? = null) : SessionNoticeReason
+    data object CofLoadFailedBeforeSave : SessionNoticeReason
+    data object CofLoadFailedBeforeUpdate : SessionNoticeReason
+    data class CreateOutfitFolderFailed(val outfitName: String, val detail: String? = null) : SessionNoticeReason
+    data class SaveOutfitAllLinksFailed(val outfitName: String, val linkCount: Int, val detail: String? = null) : SessionNoticeReason
+    data class SaveOutfitPartiallySaved(val outfitName: String, val savedCount: Int, val failedCount: Int) : SessionNoticeReason
+    data class UpdateOutfitPartiallyUpdated(val savedCount: Int, val failedCount: Int, val detail: String? = null) : SessionNoticeReason
+    data class UpdateOutfitLinksFailed(val detail: String? = null) : SessionNoticeReason
+    data class UpdateOutfitLayerOrderFailed(val detail: String? = null) : SessionNoticeReason
+    data class RemoveStaleOutfitLinksFailed(val detail: String? = null) : SessionNoticeReason
+    data object SomeStaleOutfitLinksNotRemoved : SessionNoticeReason
+    data class OutfitUpdatedRefreshFailed(val folderName: String, val detail: String? = null) : SessionNoticeReason
+    data class SaveShapeFailed(val isNewShape: Boolean, val detail: String? = null) : SessionNoticeReason
+    data class CofSyncFailed(val kind: CofSyncFailureKind) : SessionNoticeReason
     data class Generic(val detail: String) : SessionNoticeReason
 }
 
@@ -468,7 +660,11 @@ sealed class ViewerNotice {
 
     data class Info(
         val text: String,
-    ) : ViewerNotice()
+        val typedReason: SessionNoticeReason,
+    ) : ViewerNotice() {
+        /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
+        val debugMessage: String get() = text
+    }
 
     data class Disconnected(
         val reason: String,
@@ -481,10 +677,10 @@ sealed class ViewerNotice {
 
     data class Error(
         val text: String,
+        val typedReason: SessionNoticeReason,
         val expectedUserError: Boolean = false,
         val reasonCode: String? = null,
         val transientRecovery: Boolean = false,
-        val typedReason: SessionNoticeReason = SessionNoticeReason.Generic(text),
     ) : ViewerNotice() {
         /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
         val debugMessage: String get() = text
@@ -1802,43 +1998,68 @@ data class InventoryState(
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
 
     /**
-     * Returns a user-facing error message when [destinationFolderId] is not a valid destination for
-     * a move, copy, or link operation, or `null` when the destination is allowed.
+     * Typed counterpart of [destinationValidationError] for localized UI notices.
      *
      * Rejects:
      * - Unknown folder IDs not present in [folders]
+     * - Library folders (`isLibraryFolder`)
      * - Current Outfit (`typeDefault == 46`) and any of its descendants
      * - Trash (`typeDefault == 14`) and its descendants unless [allowTrash] is true
      * - [movingFolderId] itself or any of its descendants (to prevent folder cycles)
      */
-    fun destinationValidationError(
+    fun destinationValidationReason(
         destinationFolderId: UUID,
         movingFolderId: UUID? = null,
         allowTrash: Boolean = false,
-    ): String? {
+    ): SessionNoticeReason? {
         val destination = folders[destinationFolderId]
-            ?: return "Destination folder not found."
+            ?: return SessionNoticeReason.DestinationFolderNotFound
         if (isLibraryFolder(destination.id)) {
-            return "Cannot place items or folders in the Library."
+            return SessionNoticeReason.CannotPlaceInLibrary
         }
         if (isInCurrentOutfit(destination.id)) {
-            return "Cannot place items or folders in Current Outfit."
+            return SessionNoticeReason.CannotPlaceInCurrentOutfit
         }
         if (!allowTrash) {
             val trash = trashFolderId()
             if (destination.typeDefault == 14 || (trash != null && isInSubtree(destination.id, trash))) {
-                return "Use Move to Trash to move items or folders into Trash."
+                return SessionNoticeReason.UseMoveToTrashForTrash
             }
         }
         if (movingFolderId != null && isInSubtree(destination.id, movingFolderId)) {
-            val movingName = folders[movingFolderId]?.name
-            return if (movingName != null) {
-                "Cannot move \"$movingName\" into itself or one of its subfolders."
-            } else {
-                "Cannot move a folder into itself or one of its subfolders."
-            }
+            return SessionNoticeReason.CannotMoveFolderIntoSelf(folders[movingFolderId]?.name)
         }
         return null
+    }
+
+    fun destinationValidationError(
+        destinationFolderId: UUID,
+        movingFolderId: UUID? = null,
+        allowTrash: Boolean = false,
+    ): String? = when (
+        val reason = destinationValidationReason(
+            destinationFolderId = destinationFolderId,
+            movingFolderId = movingFolderId,
+            allowTrash = allowTrash,
+        )
+    ) {
+        null -> null
+
+        SessionNoticeReason.DestinationFolderNotFound -> "Destination folder not found."
+
+        SessionNoticeReason.CannotPlaceInLibrary -> "Cannot place items or folders in the Library."
+
+        SessionNoticeReason.CannotPlaceInCurrentOutfit -> "Cannot place items or folders in Current Outfit."
+
+        SessionNoticeReason.UseMoveToTrashForTrash -> "Use Move to Trash to move items or folders into Trash."
+
+        is SessionNoticeReason.CannotMoveFolderIntoSelf -> if (reason.folderName != null) {
+            "Cannot move \"${reason.folderName}\" into itself or one of its subfolders."
+        } else {
+            "Cannot move a folder into itself or one of its subfolders."
+        }
+
+        else -> null
     }
 
     /** True when [destinationFolderId] satisfies [destinationValidationError]. */
