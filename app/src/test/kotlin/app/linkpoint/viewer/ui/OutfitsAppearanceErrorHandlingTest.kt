@@ -32,7 +32,7 @@ class OutfitsAppearanceErrorHandlingTest {
             throw IOException("Inventory service returned an item without an ID.")
         }
         assertEquals(
-            OutfitStatusMessage("Inventory service returned an item without an ID.", isError = true),
+            OutfitStatusMessage("Could not wear Formal", isError = true),
             status,
         )
     }
@@ -102,7 +102,7 @@ class OutfitsAppearanceErrorHandlingTest {
     fun folderFetchActionCatchesIoExceptionAndRethrowsCancellation() = runBlocking {
         assertNull(executeInventoryFolderFetch { /* success */ })
         assertEquals(
-            "Inventory service answered HTTP 503",
+            "Could not load inventory folder.",
             executeInventoryFolderFetch {
                 throw IOException("Inventory service answered HTTP 503")
             },
@@ -320,7 +320,7 @@ class OutfitsAppearanceErrorHandlingTest {
             executeShapeSyncAction(isConnected = true) { true },
         )
         assertEquals(
-            "Upload timed out",
+            "Shape sync failed.",
             executeShapeSyncAction(isConnected = true) {
                 throw IOException("Upload timed out")
             },
@@ -345,7 +345,7 @@ class OutfitsAppearanceErrorHandlingTest {
         )
         assertNull(executeRebakeAction(isConnected = true) { /* ok */ })
         assertEquals(
-            "Sim unavailable",
+            "Rebake unavailable.",
             executeRebakeAction(isConnected = true) {
                 throw IllegalStateException("Sim unavailable")
             },
@@ -411,7 +411,7 @@ class OutfitsAppearanceErrorHandlingTest {
         }
         assertFalse(unconfirmed.saved)
         assertEquals(
-            "Simulator did not confirm inventory update for \"My Shirt\". Try again or use Save As Copy.",
+            "Could not save wearable",
             unconfirmed.errorMessage,
         )
 
@@ -421,7 +421,7 @@ class OutfitsAppearanceErrorHandlingTest {
         }
         assertFalse(metadataError.saved)
         assertEquals(
-            "Could not load inventory metadata for worn shirt. Use Save As Copy instead.",
+            "Could not save wearable",
             metadataError.errorMessage,
         )
 
@@ -551,12 +551,12 @@ class OutfitsAppearanceErrorHandlingTest {
         assertEquals(copiedWorn, blankBakeFailed.newWorn)
         assertEquals("Could not save wearable copy", blankBakeFailed.errorMessage)
 
-        // 5. Upload exception -> newWorn is null and exception message is surfaced.
+        // 5. Upload exception -> newWorn is null and generic fallback error is surfaced without leaking raw message.
         val uploadFailed = executeWearableCopySave(isConnected = true) {
             throw IOException("Asset upload failed")
         }
         assertNull(uploadFailed.newWorn)
-        assertEquals("Asset upload failed", uploadFailed.errorMessage)
+        assertEquals("Could not save wearable copy", uploadFailed.errorMessage)
 
         // 6. CancellationException propagates.
         try {

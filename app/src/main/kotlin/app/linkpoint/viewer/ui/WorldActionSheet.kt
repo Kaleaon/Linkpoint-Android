@@ -268,13 +268,13 @@ internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiTe
 
 /**
  * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
- * hover text, or a deterministic `#localId` fallback.
+ * hover text, or a plain localized fallback.
  */
 internal fun resolveObjectDisplayName(
     obj: SimObject,
     props: ObjectPropertiesInfo?,
     knownNames: Map<UUID, String>,
-    fallbackTitle: String? = null,
+    fallbackLabel: String = "Unnamed object",
 ): String {
     val fullId = obj.fullId
     return props?.name?.takeIf { it.isNotBlank() }
@@ -284,8 +284,7 @@ internal fun resolveObjectDisplayName(
             ?.firstOrNull()
             ?.take(42)
             ?.takeIf { it.isNotBlank() }
-        ?: fallbackTitle
-        ?: "Object #${obj.localId}"
+        ?: fallbackLabel
 }
 
 /**
@@ -301,13 +300,16 @@ internal fun resolveObjectOwnerName(
     return knownNames[ownerId]?.takeIf { it.isNotBlank() } ?: "—"
 }
 
-internal fun objectGeometryKindLabel(obj: SimObject): String = when {
+internal fun objectGeometryKindLabel(
+    obj: SimObject,
+    genericLabel: String = "Object",
+): String = when {
     obj.isTree -> "Tree"
     obj.isGrass -> "Grass"
     obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
     obj.sculpt != null -> "Sculpt"
     obj.pcode == PCode.PRIM -> "Prim"
-    else -> "Object (pcode ${obj.pcode})"
+    else -> genericLabel
 }
 
 /** True when [obj] is a non-avatar world object that the local resident can attach directly. */
@@ -415,6 +417,7 @@ fun WorldActionSheet(
     val maxSitDist = sitReach.maxDistanceMeters
     val sitTooFarByRlva = sitReach.blockedByDistance
     val sitBlockedByRlva = sitReach.blockedByRlva
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
     val liveObj =
@@ -473,23 +476,18 @@ fun WorldActionSheet(
         }
     }
 
-    val context = LocalContext.current
-    val requestFailedMsg = stringResource(R.string.shell_request_failed)
+    val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+    val nearbyResidentLabel = stringResource(R.string.world_nearby_resident)
+    val touchedObjectMsg = stringResource(R.string.world_action_touched_object)
     val displayName =
         if (hit.isAvatar) {
             if (hideNames) {
-                stringResource(R.string.notif_fallback_resident)
+                nearbyResidentLabel
             } else {
-                targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.world_action_resident_fallback_title, obj.localId)
+                targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: nearbyResidentLabel
             }
         } else {
-            resolveObjectDisplayName(
-                obj,
-                props,
-                knownNames,
-                fallbackTitle = stringResource(R.string.world_action_object_fallback_title, obj.localId),
-            )
+            resolveObjectDisplayName(obj, props, knownNames, fallbackLabel = unnamedObjectLabel)
         }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
 
@@ -543,7 +541,6 @@ fun WorldActionSheet(
                 R.string.world_action_sheet_object_subtitle_for_sale,
                 ownerName,
                 LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
-                hit.faceIndex,
                 props.salePrice,
                 props.saleTypeLabel,
             )
@@ -552,7 +549,6 @@ fun WorldActionSheet(
                 R.string.world_action_sheet_object_subtitle,
                 ownerName,
                 LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
-                hit.faceIndex,
             )
         },
         accentColor = if (hit.isAvatar) cs.secondary else cs.primary,
@@ -856,7 +852,7 @@ fun WorldActionSheet(
                                         session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                     }
                                 ) {
-                                    statusMsg = context.getString(R.string.world_action_status_touched_face, hit.faceIndex)
+                                    statusMsg = touchedObjectMsg
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
@@ -1335,11 +1331,11 @@ fun WorldActionSheet(
                         detailsCostState = ResourceLoadState.Loading
                         scope.launch {
                             detailsCostState = try {
-                                session.requestObjectCostResult(targetId).toResourceLoadState()
+                                session.requestObjectCostResult(targetId).toResourceLoadState(context)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                ResourceLoadState.Error(e.message ?: requestFailedMsg)
+                                ResourceLoadState.Error(e.toUserFacingError(context))
                             }
                         }
                     }
@@ -1355,11 +1351,11 @@ fun WorldActionSheet(
                         }
                         detailsCostState = ResourceLoadState.Loading
                         detailsCostState = try {
-                            session.requestObjectCostResult(targetId).toResourceLoadState()
+                            session.requestObjectCostResult(targetId).toResourceLoadState(context)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            ResourceLoadState.Error(e.message ?: requestFailedMsg)
+                            ResourceLoadState.Error(e.toUserFacingError(context))
                         }
                     }
                     val creatorName =
@@ -1911,13 +1907,12 @@ fun ObjectDetailsDialog(
         }
     }
 
-    val context = LocalContext.current
-    val requestFailedMsg = stringResource(R.string.shell_request_failed)
+    val dialogContext = LocalContext.current
     val displayName = resolveObjectDisplayName(
         obj,
         props,
         knownNames,
-        fallbackTitle = stringResource(R.string.world_action_object_fallback_title, obj.localId),
+        fallbackLabel = stringResource(R.string.world_unnamed_object),
     )
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
     val creatorName =
@@ -1951,11 +1946,11 @@ fun ObjectDetailsDialog(
         dialogCostState = ResourceLoadState.Loading
         scope.launch {
             dialogCostState = try {
-                session.requestObjectCostResult(targetId).toResourceLoadState()
+                session.requestObjectCostResult(targetId).toResourceLoadState(dialogContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: requestFailedMsg)
+                ResourceLoadState.Error(e.toUserFacingError(dialogContext))
             }
         }
     }
@@ -1972,11 +1967,11 @@ fun ObjectDetailsDialog(
         }
         dialogCostState = ResourceLoadState.Loading
         dialogCostState = try {
-            session.requestObjectCostResult(targetId).toResourceLoadState()
+            session.requestObjectCostResult(targetId).toResourceLoadState(dialogContext)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ResourceLoadState.Error(e.message ?: requestFailedMsg)
+            ResourceLoadState.Error(e.toUserFacingError(dialogContext))
         }
     }
 

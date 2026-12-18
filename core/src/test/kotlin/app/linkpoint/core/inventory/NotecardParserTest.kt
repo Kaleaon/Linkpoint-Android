@@ -580,6 +580,67 @@ class NotecardParserTest {
     }
 
     @Test
+    fun appendNeverClaimsOrphanBodyMarkerIndexAndRemoveKeepsSharedMarkerForSurvivor() {
+        val added = InventoryItem(
+            id = UUID.fromString("dddddddd-1111-4111-8111-111111111111"),
+            parentId = UUID.randomUUID(),
+            name = "Added",
+            assetType = 3,
+            invType = 3,
+            description = "",
+            assetId = UUID.fromString("dddddddd-2222-4222-8222-222222222222"),
+        )
+        // Body marker #1 has no embedded entry (orphan). Appending must
+        // skip index 1 instead of claiming the orphan position.
+        val (bodyAfterAppend, itemsAfterAppend) = NotecardParser.appendEmbeddedItem(
+            "Orphan: \uDBC0\uDC01 + ",
+            emptyList(),
+            added,
+        )
+        assertEquals(listOf(2), itemsAfterAppend.map { it.extCharIndex })
+        assertEquals("Orphan: \uDBC0\uDC01 + \uDBC0\uDC02", bodyAfterAppend)
+
+        // Two entries share ext index 0 (malformed block). Removing the
+        // first must keep the shared marker for the survivor, re-indexed
+        // to its new position, instead of deleting the marker outright.
+        val shared = listOf(
+            NotecardEmbeddedItem(
+                extCharIndex = 0,
+                itemId = UUID.fromString("11111111-1111-4111-8111-111111111111"),
+                name = "First",
+                assetType = 3,
+                invType = 3,
+            ),
+            NotecardEmbeddedItem(
+                extCharIndex = 0,
+                itemId = UUID.fromString("22222222-2222-4222-8222-222222222222"),
+                name = "Survivor",
+                assetType = 3,
+                invType = 3,
+            ),
+            NotecardEmbeddedItem(
+                extCharIndex = 1,
+                itemId = UUID.fromString("33333333-3333-4333-8333-333333333333"),
+                name = "Tail",
+                assetType = 3,
+                invType = 3,
+            ),
+        )
+        val (bodyAfterRemove, itemsAfterRemove) = NotecardParser.removeEmbeddedItem(
+            "A \uDBC0\uDC00 B \uDBC0\uDC01",
+            shared,
+            removeIndex = 0,
+        )
+        assertEquals(listOf("Survivor", "Tail"), itemsAfterRemove.map { it.name })
+        assertEquals(listOf(0, 1), itemsAfterRemove.map { it.extCharIndex })
+        assertEquals("A \uDBC0\uDC00 B \uDBC0\uDC01", bodyAfterRemove)
+        assertEquals(
+            "A [Survivor] B [Tail]",
+            NotecardParser.formatBodyForDisplay(bodyAfterRemove, itemsAfterRemove),
+        )
+    }
+
+    @Test
     fun losslessRoundTripPreservesUnmodifiedLegacyInvItemBlockWhenAppendingNewItem() {
         val legacyId = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val legacyBlock = """

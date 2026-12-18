@@ -92,6 +92,7 @@ fun AvatarHealthSheet(
     },
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -126,7 +127,6 @@ fun AvatarHealthSheet(
     }
     val skeletonResetStatus = stringResource(R.string.world_avatar_health_skeleton_reset_status)
     val offlineHint = stringResource(R.string.world_avatar_health_offline_hint)
-    val requestFailedMsg = stringResource(R.string.shell_request_failed)
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var scriptsState by remember {
         mutableStateOf<ResourceLoadState<AttachmentResourcesReport>>(
@@ -146,11 +146,11 @@ fun AvatarHealthSheet(
         scriptsState = ResourceLoadState.Loading
         scope.launch {
             scriptsState = try {
-                host.session.requestAttachmentResources().toResourceLoadState()
+                host.session.requestAttachmentResources().toResourceLoadState(context)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: requestFailedMsg)
+                ResourceLoadState.Error(e.toUserFacingError(context))
             }
         }
     }

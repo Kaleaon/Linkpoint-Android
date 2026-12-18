@@ -883,6 +883,17 @@ class VoiceController(
         }
     }
 
+    /** Record a pre-session or UI-visible voice failure so controls can surface it. */
+    fun reportFailure(message: String) {
+        val clean = message.trim().ifEmpty { return }
+        synchronized(sessionStateLock) {
+            _failure.value = clean
+            if (session == null) {
+                _state.value = VoiceSessionState.FAILED
+            }
+        }
+    }
+
     private suspend fun joinInternal(
         spec: VoiceChannelSpec,
         primary: Boolean,
@@ -891,8 +902,13 @@ class VoiceController(
         expectedRecoveryRegionGeneration: Long? = null,
         onSessionGenerationAssigned: ((Long, VoiceChannelSession) -> Unit)? = null,
     ) {
-        val eng = engine ?: throw VoiceException("No voice engine installed")
+        val eng = engine ?: run {
+            val msg = "No voice engine installed"
+            reportFailure(msg)
+            throw VoiceException(msg)
+        }
         leaveInternal(clearSpatialIntent = false)
+        _failure.value = null
         currentCoroutineContext().ensureActive()
         if (isRecovery &&
             expectedRecoveryRegionGeneration != null &&
@@ -1114,6 +1130,8 @@ class VoiceController(
             synchronized(sessionStateLock) {
                 if (session === s) {
                     _failure.value = s.failure.value
+                        ?: e.message?.takeIf { it.isNotBlank() }
+                        ?: "Voice connection failed"
                     _state.value = s.state.value
                     if (!isRecovery) {
                         val hasPendingOffline = synchronized(offlineRecoveryLock) { pendingOfflineRecovery != null }
@@ -1189,6 +1207,7 @@ class VoiceController(
             _isSpatialChannel.value = false
             if (clearSpatialIntent) {
                 _activeCallLabel.value = null
+                _failure.value = null
             }
             _hasMicrophoneCapture.value = false
             _pttActive.value = false
@@ -1391,7 +1410,10 @@ class VoiceController(
      * (used when `RECORD_AUDIO` is granted mid-call while in listen-only mode).
      */
     suspend fun rejoinActiveWithMicrophone(): Boolean {
-        val spec = activeSpec ?: return false
+        val spec = activeSpec ?: run {
+            reportFailure("No active voice channel to rejoin")
+            return false
+        }
         val primary = session?.isPrimary ?: true
         _listenOnly.value = false
         _hasMicrophoneCapture.value = false

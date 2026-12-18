@@ -276,7 +276,6 @@ internal object SafeMathExpressionEvaluator {
 
     fun evaluate(
         expression: String,
-        invalidExpressionFallback: String = "Invalid expression",
     ): MathEvalResult {
         val parser = Parser(expression)
         val value = try {
@@ -287,7 +286,7 @@ internal object SafeMathExpressionEvaluator {
             }
             result
         } catch (e: EvalException) {
-            return MathEvalResult.Error(e.message ?: invalidExpressionFallback)
+            return MathEvalResult.Error(e.reason)
         }
         if (!value.isFinite()) {
             return MathEvalResult.Error("Result is not finite")
@@ -309,7 +308,7 @@ internal object SafeMathExpressionEvaluator {
             .trimEnd('.')
     }
 
-    private class EvalException(message: String) : RuntimeException(message)
+    private class EvalException(val reason: String) : RuntimeException(reason)
 
     private class Parser(private val input: String) {
         private var pos = 0
@@ -956,6 +955,7 @@ internal fun dispatchChatOrSlashCommandResult(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     scope: CoroutineScope? = null,
+    context: android.content.Context? = null,
     commandLineEnabled: Boolean = true,
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
@@ -1112,7 +1112,7 @@ internal fun dispatchChatOrSlashCommandResult(
                             )
                         }.onFailure { err ->
                             if (err is CancellationException) throw err
-                            val reason = err.message?.takeIf { it.isNotBlank() } ?: context?.getString(R.string.world_chat_error_region_lookup_failed) ?: "Region lookup failed"
+                            val reason = context?.let { err.toUserFacingError(it, fallbackResId = R.string.world_chat_error_region_lookup_failed) } ?: "Region lookup failed"
                             session.appendSystemMessage("Teleport to \"${action.regionName}\" failed: $reason")
                         }
                     }
@@ -1217,7 +1217,7 @@ internal fun dispatchChatOrSlashCommandResult(
     }.getOrElse { err ->
         if (err is CancellationException) throw err
         SlashCommandDispatchResult.Error(
-            message = err.message?.takeIf { it.isNotBlank() } ?: context?.getString(R.string.world_chat_error_command_failed) ?: "Command failed",
+            message = context?.let { err.toUserFacingError(it, fallbackResId = R.string.world_chat_error_command_failed) } ?: "Command failed",
             clearInput = false,
         )
     }

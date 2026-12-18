@@ -2348,7 +2348,14 @@ class WorldRenderer(
     )
 
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
-    private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
+    private val hudRenderer = HudRenderer(
+        engine = engine,
+        session = session,
+        meshes = meshes,
+        sculpts = sculpts,
+        host = this,
+        mediaEnabledProvider = { sharedMediaEnabled },
+    )
     private val hudControls = SharedHudControlCoordinator(
         session = session,
         multiHudState = multiHudState,
@@ -2565,6 +2572,8 @@ class WorldRenderer(
         stereoPreviewEnabled = stereoPreviewEnabled,
         cubemapCaptureActive = cubemapPoseOverride != null,
         externalDisplayOnlyMode = externalDisplayOnlyMode,
+        externalViewportWidth = externalViewportWidth,
+        externalViewportHeight = externalViewportHeight,
     ) && isRgba16fColorAttachmentSupported()
 
     private fun isRgba16fColorAttachmentSupported(): Boolean {
@@ -2612,13 +2621,15 @@ class WorldRenderer(
         }
     }
 
-    private fun executeOffscreenHdrCapturePass(request: PendingHdrCaptureRequest) {
+    private fun executeOffscreenHdrCapturePass(
+        request: PendingHdrCaptureRequest,
+        srcW: Int,
+        srcH: Int,
+    ) {
         if (request.cancelled.get() || destroyed || !isHdrSnapshotEligible(effectiveBatterySaver)) {
             request.finish(null)
             return
         }
-        val srcW = viewportWidth
-        val srcH = viewportHeight
         if (srcW <= 0 || srcH <= 0) {
             request.finish(null)
             return
@@ -3260,6 +3271,74 @@ class WorldRenderer(
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, enabled)
     }
 
+    private fun dispatchPostFrameVideoRecorder(
+        displayWidth: Int,
+        displayHeight: Int,
+        displayAspect: Double,
+        frameTimeNanos: Long,
+    ) {
+        val activeRecorder = videoRecorder
+        val currentVideoState = activeRecorder?.state?.value?.state
+        if (activeRecorder != null &&
+            (
+                currentVideoState == VideoRecordingState.RECORDING ||
+                    currentVideoState == VideoRecordingState.ARMED_REPLAY ||
+                    currentVideoState == VideoRecordingState.STARTING
+                )
+        ) {
+            val powerState = displayPowerMonitor.telemetry.value.powerState
+            val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
+            val stopTrigger = if (currentVideoState == VideoRecordingState.ARMED_REPLAY) {
+                val liveReplayDecision = evaluateReplayBufferPolicy()
+                val trigger = VideoRecordingPolicy.evaluateActiveReplayDisarmReason(
+                    decision = liveReplayDecision,
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                    activeBitrateBps = activeRecorder.activeBitrateBps,
+                    activeBufferMaxBytes = activeRecorder.activeReplayBufferMaxBytes,
+                )
+                if (trigger != null && liveReplayDecision.blockReason != null) {
+                    _videoRecordingState.value = _videoRecordingState.value.copy(
+                        lastBlockReason = liveReplayDecision.blockReason,
+                    )
+                }
+                trigger
+            } else {
+                val liveDecision = evaluateVideoRecordingPolicy()
+                VideoRecordingPolicy.evaluateActiveStopReason(
+                    decision = liveDecision,
+                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
+                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                    activeBitrateBps = activeRecorder.activeBitrateBps,
+                )
+            }
+            if (stopTrigger != null) {
+                activeRecorder.stop(stopTrigger.toVideoStopReason())
+            } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
+                val _ = activeRecorder.renderFrameIfDue(
+                    renderer = renderer,
+                    view = view,
+                    camera = camera,
+                    fovDegrees = fovDegrees,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
+                    displayAspect = displayAspect,
+                    near = CAMERA_NEAR,
+                    far = CAMERA_FAR,
+                    frameTimeNanos = frameTimeNanos,
+                )
+            }
+        } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
+            activeRecorder.cleanupPendingFaultOnFilamentThread()
+        }
+    }
+
     /**
      * Renders the 3D scene directly onto the external `Presentation` [SwapChain] while skipping
      * redundant primary-screen 3D rendering in Touch Cockpit mode.
@@ -3316,44 +3395,19 @@ class WorldRenderer(
                         hudRenderer.setViewport(viewportWidth, viewportHeight)
                     }
                 }
+                val hdrRequest = pendingHdrCapture.getAndSet(null)
+                if (hdrRequest != null) {
+                    executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
+                }
             } finally {
                 renderer.endFrame()
             }
-            val activeRecorder = videoRecorder
-            val currentVideoState = activeRecorder?.state?.value?.state
-            if (activeRecorder != null &&
-                (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)
-            ) {
-                val powerState = displayPowerMonitor.telemetry.value.powerState
-                val liveDecision = evaluateVideoRecordingPolicy()
-                val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
-                val stopTrigger = VideoRecordingPolicy.evaluateActiveStopReason(
-                    decision = liveDecision,
-                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
-                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
-                    availableStorageBytes = sampledFreeBytes,
-                    isSevereThermal = powerState.isSevereThermal,
-                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
-                )
-                if (stopTrigger != null) {
-                    activeRecorder.stop(stopTrigger.toVideoStopReason())
-                } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
-                    val _ = activeRecorder.renderFrameIfDue(
-                        renderer = renderer,
-                        view = view,
-                        camera = camera,
-                        fovDegrees = fovDegrees,
-                        displayWidth = extW,
-                        displayHeight = extH,
-                        displayAspect = extAspect,
-                        near = CAMERA_NEAR,
-                        far = CAMERA_FAR,
-                        frameTimeNanos = frameTimeNanos,
-                    )
-                }
-            } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
-                activeRecorder.cleanupPendingFaultOnFilamentThread()
-            }
+            dispatchPostFrameVideoRecorder(
+                displayWidth = extW,
+                displayHeight = extH,
+                displayAspect = extAspect,
+                frameTimeNanos = frameTimeNanos,
+            )
             textureDestroyer.onFrameCompleted()
             val workNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordRenderedFrame(
@@ -4290,7 +4344,7 @@ class WorldRenderer(
                     }
                     val hdrRequest = pendingHdrCapture.getAndSet(null)
                     if (hdrRequest != null) {
-                        executeOffscreenHdrCapturePass(hdrRequest)
+                        executeOffscreenHdrCapturePass(hdrRequest, viewportWidth, viewportHeight)
                     }
                 }
             } finally {
@@ -4309,66 +4363,12 @@ class WorldRenderer(
             ) {
                 renderSecondaryExternalFrame(extSc, frameTimeNanos)
             }
-            val activeRecorder = videoRecorder
-            val currentVideoState = activeRecorder?.state?.value?.state
-            if (activeRecorder != null &&
-                (
-                    currentVideoState == VideoRecordingState.RECORDING ||
-                        currentVideoState == VideoRecordingState.ARMED_REPLAY ||
-                        currentVideoState == VideoRecordingState.STARTING
-                    )
-            ) {
-                val powerState = displayPowerMonitor.telemetry.value.powerState
-                val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
-                val stopTrigger = if (currentVideoState == VideoRecordingState.ARMED_REPLAY) {
-                    val liveReplayDecision = evaluateReplayBufferPolicy()
-                    val trigger = VideoRecordingPolicy.evaluateActiveReplayDisarmReason(
-                        decision = liveReplayDecision,
-                        availableStorageBytes = sampledFreeBytes,
-                        isSevereThermal = powerState.isSevereThermal,
-                        lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
-                        activeResolution = activeRecorder.activeResolution.toPolicyCap(),
-                        activeBitrateBps = activeRecorder.activeBitrateBps,
-                        activeBufferMaxBytes = activeRecorder.activeReplayBufferMaxBytes,
-                    )
-                    if (trigger != null && liveReplayDecision.blockReason != null) {
-                        _videoRecordingState.value = _videoRecordingState.value.copy(
-                            lastBlockReason = liveReplayDecision.blockReason,
-                        )
-                    }
-                    trigger
-                } else {
-                    val liveDecision = evaluateVideoRecordingPolicy()
-                    VideoRecordingPolicy.evaluateActiveStopReason(
-                        decision = liveDecision,
-                        activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
-                        elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
-                        availableStorageBytes = sampledFreeBytes,
-                        isSevereThermal = powerState.isSevereThermal,
-                        lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
-                        activeResolution = activeRecorder.activeResolution.toPolicyCap(),
-                        activeBitrateBps = activeRecorder.activeBitrateBps,
-                    )
-                }
-                if (stopTrigger != null) {
-                    activeRecorder.stop(stopTrigger.toVideoStopReason())
-                } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
-                    val _ = activeRecorder.renderFrameIfDue(
-                        renderer = renderer,
-                        view = view,
-                        camera = camera,
-                        fovDegrees = fovDegrees,
-                        displayWidth = viewportWidth,
-                        displayHeight = viewportHeight,
-                        displayAspect = aspect,
-                        near = CAMERA_NEAR,
-                        far = CAMERA_FAR,
-                        frameTimeNanos = frameTimeNanos,
-                    )
-                }
-            } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
-                activeRecorder.cleanupPendingFaultOnFilamentThread()
-            }
+            dispatchPostFrameVideoRecorder(
+                displayWidth = viewportWidth,
+                displayHeight = viewportHeight,
+                displayAspect = aspect,
+                frameTimeNanos = frameTimeNanos,
+            )
             textureDestroyer.onFrameCompleted()
             val workNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordRenderedFrame(
@@ -5193,8 +5193,17 @@ class WorldRenderer(
         val camVec = cullingParams.camPos
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
+        val drawDist = effectiveDrawDistanceMeters()
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
+            val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+                deviceTier = deviceTier,
+                budgetTier = budget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+                drawDistanceMeters = drawDist,
+                baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
+                baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+            )
             avatarRenderer.updatePoses(
                 scene = session.scene,
                 dt = dt,
@@ -5210,7 +5219,7 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
-                maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
@@ -5219,7 +5228,6 @@ class WorldRenderer(
         var failed = 0
         var skippedSculpts = 0
         val culler = frustumCuller
-        val drawDist = effectiveDrawDistanceMeters()
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
@@ -5229,7 +5237,7 @@ class WorldRenderer(
         val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
             deviceTier = deviceTier,
             thermalTier = appliedThermalTier,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
         )
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
@@ -6208,6 +6216,14 @@ class WorldRenderer(
         val avatars = session.scene.avatars()
         val animesh = session.scene.animeshObjects()
         if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return
+        val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaverEnabled = effectiveBatterySaver,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
+            baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+        )
         if (!posesAlreadyUpdated) {
             avatarRenderer.updatePoses(
                 scene = session.scene,
@@ -6224,13 +6240,13 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
-                maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
         ownerTransformCache.beginFrame()
-        val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
-        val maxGpuSkinD2 = AVATAR_GPU_SKIN_DISTANCE * AVATAR_GPU_SKIN_DISTANCE
+        val maxSkinD2 = skinDistances.cpuDistanceSq
+        val maxGpuSkinD2 = skinDistances.gpuDistanceSq
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
             if (d.isAnimesh && d.riggedSkin != null) {
@@ -13581,13 +13597,17 @@ internal fun isHdrSnapshotRenderStateEligible(
     stereoPreviewEnabled: Boolean,
     cubemapCaptureActive: Boolean,
     externalDisplayOnlyMode: Boolean,
+    externalViewportWidth: Int = viewportWidth,
+    externalViewportHeight: Int = viewportHeight,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): Boolean {
     if (!SnapshotCapture.isUltraHdrSupported(deviceTier = deviceTier, batterySaverEnabled = batterySaverActive, sdkInt = sdkInt)) {
         return false
     }
-    if (!started || destroyed || viewportWidth <= 0 || viewportHeight <= 0) return false
-    if (stereoPreviewEnabled || cubemapCaptureActive || externalDisplayOnlyMode) return false
+    val activeWidth = if (externalDisplayOnlyMode) externalViewportWidth else viewportWidth
+    val activeHeight = if (externalDisplayOnlyMode) externalViewportHeight else viewportHeight
+    if (!started || destroyed || activeWidth <= 0 || activeHeight <= 0) return false
+    if (stereoPreviewEnabled || cubemapCaptureActive) return false
     return true
 }
 
