@@ -636,11 +636,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">Задать или очистить синхронизированную миниатюру AISv3</string>
     <string name="inventory_action_cleanup_broken_links">Очистить битые ссылки…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Проверить и удалить висячие ссылки нарядов или инвентаря</string>
+    <string name="inventory_action_copy">Копировать</string>
     <string name="inventory_action_copy_to_my_inventory">Копировать в мой инвентарь…</string>
     <string name="inventory_action_find_all_links">Найти все ссылки</string>
     <string name="inventory_action_find_all_links_subtitle">Перечислить каждый наряд и папку, ссылающиеся на этот элемент</string>
     <string name="inventory_action_find_original">Найти оригинал</string>
     <string name="inventory_action_find_original_subtitle">Перейти к исходному объекту или папке в инвентаре</string>
+    <string name="inventory_action_paste">Вставить</string>
+    <string name="inventory_action_paste_as_link">Вставить как ссылку</string>
     <string name="inventory_action_properties">Свойства</string>
     <string name="inventory_action_properties_subtitle">Права, создатель и настройки продажи</string>
     <string name="inventory_action_replace_links">Заменить ссылки…</string>
@@ -709,6 +712,9 @@
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
+    <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
+    <string name="inventory_clipboard_pasted">«%1$s» вставлено в %2$s.</string>
+    <string name="inventory_clipboard_pasted_link">Ссылка на «%1$s» вставлена в %2$s.</string>
     <string name="inventory_empty_filtered">Нет предметов, соответствующих поиску или фильтрам.</string>
     <string name="inventory_empty_inbox">Полученных предметов пока нет.</string>
     <string name="inventory_empty_library">Эта сеть не предоставила библиотеку.</string>

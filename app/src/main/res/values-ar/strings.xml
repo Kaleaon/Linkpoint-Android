@@ -662,11 +662,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">تعيين أو مسح الصورة المصغّرة المتزامنة عبر AISv3</string>
     <string name="inventory_action_cleanup_broken_links">تنظيف الروابط المعطلة…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">فحص وإزالة روابط الزي أو المخزون المعلّقة</string>
+    <string name="inventory_action_copy">نسخ</string>
     <string name="inventory_action_copy_to_my_inventory">نسخ إلى مخزوني…</string>
     <string name="inventory_action_find_all_links">العثور على كل الروابط</string>
     <string name="inventory_action_find_all_links_subtitle">سرد كل زي ومجلد يرتبط بهذا العنصر</string>
     <string name="inventory_action_find_original">العثور على الأصل</string>
     <string name="inventory_action_find_original_subtitle">الانتقال إلى العنصر أو المجلد الأصلي في المخزون</string>
+    <string name="inventory_action_paste">لصق</string>
+    <string name="inventory_action_paste_as_link">لصق كرابط</string>
     <string name="inventory_action_properties">الممتلكات</string>
     <string name="inventory_action_properties_subtitle">الأذون والمبدعين ومواقع البيع</string>
     <string name="inventory_action_replace_links">استبدال الروابط…</string>
@@ -745,6 +748,9 @@
     <string name="inventory_bulk_verb_sharing">التقاسم</string>
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
+    <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
+    <string name="inventory_clipboard_pasted">تم لصق \"%1$s\" في %2$s.</string>
+    <string name="inventory_clipboard_pasted_link">تم لصق رابط إلى \"%1$s\" في %2$s.</string>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
     <string name="inventory_empty_inbox">لم يرد أي شيء بعد.</string>
     <string name="inventory_empty_library">لم توفر هذه الشبكة مكتبة.</string>
