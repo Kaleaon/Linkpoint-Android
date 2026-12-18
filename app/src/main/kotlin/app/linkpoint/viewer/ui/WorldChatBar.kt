@@ -955,7 +955,7 @@ internal fun dispatchChatOrSlashCommandResult(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     scope: CoroutineScope? = null,
-    context: android.content.Context? = null,
+    context: Context? = null,
     commandLineEnabled: Boolean = true,
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
@@ -966,7 +966,6 @@ internal fun dispatchChatOrSlashCommandResult(
     onSetDrawDistance: (Float) -> Float = { WorldRenderOptimization.clampDrawDistance(it) },
     onSetAoEnabled: (AoCommandMode) -> Boolean = { it == AoCommandMode.ON },
     onClearChat: () -> Unit = { session.clearHistoricalChat() },
-    context: Context? = null,
 ): SlashCommandDispatchResult {
     val action = parseViewerSlashCommand(raw, range, commandLineEnabled = commandLineEnabled)
         ?: return SlashCommandDispatchResult.Ignored

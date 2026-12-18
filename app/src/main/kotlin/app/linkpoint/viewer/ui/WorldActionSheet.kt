@@ -2047,7 +2047,7 @@ fun ObjectDetailsDialog(
                                     ok = session.standUp()
                                 }
                             ) {
-                                feedback = context.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
+                                feedback = dialogContext.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
                             }
                         },
                         modifier = Modifier
@@ -2069,7 +2069,7 @@ fun ObjectDetailsDialog(
                                 feedback = if (sitTooFarByRlva) {
                                     dialogSitBlockedMaxMsg
                                 } else {
-                                    context.getString(R.string.world_action_sit_blocked_rlva)
+                                    dialogContext.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             } else {
                                 var ok = false
@@ -2078,7 +2078,7 @@ fun ObjectDetailsDialog(
                                         ok = session.sitOn(targetId, sitOffset)
                                     }
                                 ) {
-                                    feedback = if (ok) context.getString(R.string.world_action_sitting_on, displayName) else context.getString(R.string.world_action_sit_blocked_rlva)
+                                    feedback = if (ok) dialogContext.getString(R.string.world_action_sitting_on, displayName) else dialogContext.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             }
                         },
