@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assert
@@ -583,10 +584,15 @@ class GestureEditorComposeRobolectricTest {
         }
 
         // Empty Animation picker offers inline Reload and search Clear button.
+        // Reload only appears once the first filter has landed and confirmed the
+        // inventory is really empty; before that the picker shows loading.
         val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        waitForPickerCondition("empty animation picker to offer reload") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_reload")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_step_picker_reload")
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -803,28 +809,42 @@ class GestureEditorComposeRobolectricTest {
      *
      * Two different clocks gate the picker result, and neither advances on its own here:
      * the query-coalescing `delay(...)` in the picker's LaunchedEffect is scheduled on the
-     * Compose test clock (75 ms once a previous result exists, so the initial blank-query
-     * load with a 0 ms delay lands but a typed search never does), while the
+     * Compose test clock (75 ms once a previous result exists), while the
      * Dispatchers.Default filter result and the nested Dialog's recomposition resume
      * through the Android main looper, which Robolectric pauses. `waitForIdle()` stops as
      * soon as composition is idle -- before the coalescing delay elapses -- and real time
-     * passing does not move either virtual clock, so each condition check first advances
-     * the test clock past the coalescing delay and idles the paused looper forward by the
+     * passing does not move either virtual clock, so each condition check advances the
+     * test clock past the coalescing delay and idles the paused looper forward by the
      * same step, letting the delay fire, the off-main-thread filter run, and its posted
-     * resume plus Dialog recomposition land. Compose's `waitUntil` supplies the real-time
-     * 10s bound (the filter itself runs on a real Dispatchers.Default thread); on timeout
-     * the message names which picker surfaces were present so a future failure
-     * distinguishes "dialog never opened" from "filter never returned" from "items
-     * filtered out".
+     * resume plus Dialog recomposition land.
+     *
+     * The clock is pumped manually with auto-advance off, following the pattern the
+     * profile async-load tests use: with auto-advance on, `waitUntil` also advances a
+     * frame per check on top of the manual pump, so virtual time races far ahead of
+     * the real Dispatchers.Default thread the result depends on, and a loaded CI
+     * runner can starve that thread for the whole budget while the picker sits in
+     * its initial (empty-candidates) state. Snapshot apply notifications are sent
+     * explicitly so a candidates write that resumes off the main thread still
+     * invalidates the Dialog composition before the condition is re-checked.
+     * Compose's `waitUntil` supplies the real-time 10s bound and yields between
+     * checks; on timeout the message names which picker surfaces were present so a
+     * future failure distinguishes "dialog never opened" from "filter never
+     * returned" (loading) from "items filtered out" (empty).
      */
     private fun waitForPickerCondition(description: String, condition: () -> Boolean) {
+        composeRule.mainClock.autoAdvance = false
         try {
             composeRule.waitUntil(timeoutMillis = 10_000L) {
                 if (condition()) {
                     true
                 } else {
+                    Snapshot.sendApplyNotifications()
                     composeRule.mainClock.advanceTimeBy(100L)
-                    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100L))
+                    val shadowLooper = Shadows.shadowOf(Looper.getMainLooper())
+                    shadowLooper.idleFor(Duration.ofMillis(100L))
+                    shadowLooper.idle()
+                    Snapshot.sendApplyNotifications()
+                    composeRule.mainClock.advanceTimeByFrame()
                     condition()
                 }
             }
@@ -844,6 +864,8 @@ class GestureEditorComposeRobolectricTest {
                     "picker surfaces present: $presentTags",
                 timeout,
             )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
     }
 }
