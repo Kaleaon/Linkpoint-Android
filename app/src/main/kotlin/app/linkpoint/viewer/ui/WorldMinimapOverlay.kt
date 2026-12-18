@@ -917,6 +917,7 @@ fun WorldMinimapOverlay(
     )
 
     val context = LocalContext.current
+    val minimapLabels = MinimapAccessibility.localizedCanvasSemanticsLabels()
     val accessibilitySnapshotState = remember(context, quantizedSelfPosState, pipsState, rlvaCanShowLocation, state.zoom.label, state.rotateWithCamera, state.activeWaypoint) {
         derivedStateOf {
             val qPos = quantizedSelfPosState.value
@@ -1025,47 +1026,34 @@ fun WorldMinimapOverlay(
                                 onPanWest = onPanWest,
                             )
                         }
-                        .let { mod ->
-                            val minimapLabels = MinimapAccessibility.localizedCanvasSemanticsLabels()
-                            mod.semantics {
-                                val snapshot = accessibilitySnapshotState.value
-                                MinimapAccessibility.buildMinimapCanvasSemantics(
-                                    description = snapshot.description,
-                                    state = snapshot.stateDescription,
-                                    nearestPip = snapshot.nearestPip,
-                                    onWalkToCenter = {
-                                        onTapWalk(
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                        )
-                                    },
-                                    onTeleportToCenter = {
-                                        onLongPressTeleport(
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                        )
-                                    },
-                                    onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
-                                    onTeleportToNearest = { pip ->
-                                        if (onTeleportToAvatar != null) {
-                                            onTeleportToAvatar(pip)
-                                        } else {
-                                            onLongPressTeleport(pip.x, pip.y)
-                                        }
-                                    },
-                                    rlvaCanShowNames = rlvaCanShowNames,
-                                    onSelectNearest = { pip -> selectedPipId = pip.id },
-                                    labels = minimapLabels,
-                                    panNorthLabel = panNorthLabel,
-                                    panSouthLabel = panSouthLabel,
-                                    panEastLabel = panEastLabel,
-                                    panWestLabel = panWestLabel,
-                                    onPanNorth = onPanNorth,
-                                    onPanSouth = onPanSouth,
-                                    onPanEast = onPanEast,
-                                    onPanWest = onPanWest,
-                                ).invoke(this)
-                            }
+                        .semantics {
+                            val snapshot = accessibilitySnapshotState.value
+                            MinimapAccessibility.buildMinimapCanvasSemantics(
+                                description = snapshot.description,
+                                state = snapshot.stateDescription,
+                                nearestPip = snapshot.nearestPip,
+                                onWalkToCenter = { onTapWalk(MinimapAccessibility.REGION_CENTER_COORD, MinimapAccessibility.REGION_CENTER_COORD) },
+                                onTeleportToCenter = { onLongPressTeleport(MinimapAccessibility.REGION_CENTER_COORD, MinimapAccessibility.REGION_CENTER_COORD) },
+                                onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
+                                onTeleportToNearest = { pip ->
+                                    if (onTeleportToAvatar != null) {
+                                        onTeleportToAvatar(pip)
+                                    } else {
+                                        onLongPressTeleport(pip.x, pip.y)
+                                    }
+                                },
+                                rlvaCanShowNames = rlvaCanShowNames,
+                                onSelectNearest = { pip -> selectedPipId = pip.id },
+                                labels = minimapLabels,
+                                panNorthLabel = panNorthLabel,
+                                panSouthLabel = panSouthLabel,
+                                panEastLabel = panEastLabel,
+                                panWestLabel = panWestLabel,
+                                onPanNorth = onPanNorth,
+                                onPanSouth = onPanSouth,
+                                onPanEast = onPanEast,
+                                onPanWest = onPanWest,
+                            ).invoke(this)
                         }
                         .pointerInput(Unit) {
                             var dragPanX = 0f
