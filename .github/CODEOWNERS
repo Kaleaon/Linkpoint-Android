@@ -38,6 +38,7 @@
 /app/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon
+/wear/build.gradle.kts @Kaleaon
 /.github/CODEOWNERS @Kaleaon
 /.github/sensitive-paths.json @Kaleaon
 **/AndroidManifest.xml @Kaleaon

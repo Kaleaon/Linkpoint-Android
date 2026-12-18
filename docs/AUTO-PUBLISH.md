@@ -123,7 +123,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 - **Isolated standalone PRs:**
   - Any `major` version bump for routine libraries or GitHub Actions.
   - Standalone high-risk toolchain and networking dependencies: `com.android.*` (AGP), Gradle wrapper, `com.squareup.okhttp3:*`, `com.diffplug.spotless`, and KSP.
-  - Note: `com.google.android.filament:*` updates are held in `.github/dependabot.yml` and `gradle/libs.versions.toml`; manual Filament upgrades must update `filament` (and its `# dependabot-hold:` / ignore version or lift the hold), add the matching Linux release archive digest in `tools/ci/filament_matc.sha256`, and recompile `app/src/main/assets/materials/*.filamat` with `./tools/compile_materials.sh`.
+  - Note: `com.google.android.filament:*` updates are held in `.github/dependabot.yml` and `gradle/libs.versions.toml`; manual Filament upgrades must update `filament` (and its `# dependabot-hold:` / ignore version or lift the hold), add the matching Linux release archive digest in `tools/ci/filament_matc.sha256`, and verify shader compilation into a temporary directory with `OUT_DIR="$(mktemp -d)" ./tools/compile_materials.sh` or `./gradlew :app:compileFilamentMaterials` (do not commit `app/src/main/assets/materials/*.filamat`, which Gradle generates at build time and `.githooks/pre-commit` rejects).
 
 ## OpenSim live protocol verification (`.github/workflows/opensim-live.yml`)
 

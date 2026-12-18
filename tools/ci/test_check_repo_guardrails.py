@@ -28,6 +28,7 @@ SNAPSHOT_DIRS = (
     *FIXTURE_DIRS,
     "app/src/main/res",
     "app/src/test/kotlin",
+    "wear/src/main/res",
 )
 
 FIXTURE_FILES = (
@@ -46,6 +47,8 @@ FIXTURE_FILES = (
     "gradlew",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
+    "wear/build.gradle.kts",
+    "wear/src/main/AndroidManifest.xml",
 )
 
 STUB_STRINGS_XML = (
@@ -104,6 +107,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             stub_strings = root / "app/src/main/res/values/strings.xml"
             stub_strings.parent.mkdir(parents=True, exist_ok=True)
             stub_strings.write_text(STUB_STRINGS_XML, encoding="utf-8")
+
+            wear_stub_strings = root / "wear/src/main/res/values/strings.xml"
+            wear_stub_strings.parent.mkdir(parents=True, exist_ok=True)
+            wear_stub_strings.write_text(STUB_STRINGS_XML, encoding="utf-8")
 
             (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
@@ -845,6 +852,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradle/wrapper/",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
+            "wear/build.gradle.kts",
             "tools/opensim/",
             "tools/compile_materials.sh",
         )
@@ -1665,6 +1673,56 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("required directory 'app/src/main/res' is missing", result.stderr)
 
+    def test_validates_wear_xml_when_wear_module_exists_and_skips_when_absent(self) -> None:
+        with self.subTest(case="malformed_wear_manifest"):
+            fixture = self._create_repo_fixture()
+            wear_manifest = fixture / "wear/src/main/AndroidManifest.xml"
+            wear_manifest.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("wear/src/main/AndroidManifest.xml is not well-formed XML", result.stderr)
+            self.assertIn("line 1, column", result.stderr)
+
+        with self.subTest(case="malformed_wear_res_xml"):
+            fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+            wear_res_xml = fixture / "wear/src/main/res/values/strings.xml"
+            wear_res_xml.write_text('<resources><string name="broken">unclosed</resources>\n', encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("wear/src/main/res/values/strings.xml is not well-formed XML", result.stderr)
+            self.assertIn("line 1, column", result.stderr)
+
+        with self.subTest(case="missing_wear_manifest"):
+            fixture = self._create_repo_fixture()
+            (fixture / "wear/src/main/AndroidManifest.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required file 'wear/src/main/AndroidManifest.xml' is missing", result.stderr)
+
+        with self.subTest(case="missing_wear_res"):
+            fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+            shutil.rmtree(fixture / "wear/src/main/res")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required directory 'wear/src/main/res' is missing", result.stderr)
+
+        with self.subTest(case="skips_wear_xml_when_wear_build_file_absent"):
+            fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+            (fixture / "wear/build.gradle.kts").unlink()
+            (fixture / "wear/src/main/AndroidManifest.xml").unlink()
+            shutil.rmtree(fixture / "wear/src/main/res")
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0 when wear/build.gradle.kts is absent.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+
     def test_reports_all_malformed_xml_files_in_sorted_order(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
         manifest_path = fixture / "app/src/main/AndroidManifest.xml"
@@ -1862,6 +1920,70 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result = self._run_guardrails(fixture)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_core_settings_test_task(self) -> None:
+        task = ":core:settingsTest"
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                f'.githooks/pre-commit: missing required CI task "{task}"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                f'AGENTS.md: missing required CI task "{task}"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path, task=task):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(task, content)
+                target_path.write_text(
+                    content.replace(task, "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_omits_wear_local_tasks(self) -> None:
+        wear_tasks = (
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+        )
+        for task in wear_tasks:
+            for rel_path, writable_dirs in (
+                (".githooks/pre-commit", (".githooks",)),
+                ("AGENTS.md", ()),
+            ):
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(task, content)
+                    target_path.write_text(
+                        content.replace(task, "REMOVED_WEAR_TASK"),
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f'{rel_path}: missing required Wear local task "{task}"',
+                        result.stderr,
+                    )
 
     def test_fails_when_pre_commit_uses_gnu_grep_p(self) -> None:
         for forbidden_line in (
