@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -81,7 +82,9 @@ class UrlConnectionHttpDeadlineTest {
                 try {
                     val sock = listener.accept()
                     // Hold the TCP socket open without replying to TLS ClientHello.
-                    Thread.sleep(3_000L)
+                    // Cancellable delay: the finally-cancel below stops the hold
+                    // immediately instead of leaving the IO thread asleep for 3s.
+                    delay(3_000L)
                     sock.close()
                 } catch (_: Throwable) {
                 }
@@ -126,7 +129,7 @@ class UrlConnectionHttpDeadlineTest {
                         // Trickle 1 byte every 80ms (~2000ms total): per-read soTimeout alone would
                         // never fire, so only a monotonic deadline stops this within timeoutMs.
                         repeat(25) {
-                            Thread.sleep(80L)
+                            delay(80L)
                             out.write('a'.code)
                             out.flush()
                         }
