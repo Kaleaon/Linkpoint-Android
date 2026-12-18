@@ -915,6 +915,42 @@ class AvatarPoseWorkspaceTest {
     }
 
     @Test
+    fun computePoseIntoAndAnimeshPoseIntoApplyClampedPelvisOffsetAndResetClearsIt() {
+        val workspace = AvatarPoseWorkspace()
+        val baseline = AvatarRig.computePoseInto(workspace, avatarScaleZ = 2.4f)
+        val basePelvisZ = baseline.pelvisZ
+        val baseHeadZ = baseline.jointPosition("mHead").z
+
+        val shifted = AvatarRig.computePoseInto(workspace, avatarScaleZ = 2.4f, pelvisOffsetZ = 0.15f)
+        assertEquals(basePelvisZ + 0.15f, shifted.pelvisZ, 1e-5f)
+        assertEquals(baseHeadZ + 0.15f, shifted.jointPosition("mHead").z, 1e-5f)
+
+        val clampedHigh = AvatarRig.computePoseInto(workspace, avatarScaleZ = 2.4f, pelvisOffsetZ = 10f)
+        assertEquals(basePelvisZ + 3.0f, clampedHigh.pelvisZ, 1e-5f)
+
+        val nonFinite = AvatarRig.computePoseInto(workspace, avatarScaleZ = 2.4f, pelvisOffsetZ = Float.NaN)
+        assertEquals(basePelvisZ, nonFinite.pelvisZ, 1e-5f)
+
+        val reset = AvatarRig.resetWorkspaceToBindPose(workspace, avatarScaleZ = 2.4f)
+        assertEquals(basePelvisZ, reset.pelvisZ, 1e-5f)
+
+        // Animesh pose workspace
+        val animeshBase = AvatarRig.computeAnimeshPoseInto(workspace)
+        assertEquals(0f, animeshBase.pelvisZ, 1e-6f)
+        val animeshBaseHeadZ = animeshBase.jointPosition("mHead").z
+
+        val animeshShifted = AvatarRig.computeAnimeshPoseInto(workspace, pelvisOffsetZ = 0.25f)
+        assertEquals(0.25f, animeshShifted.pelvisZ, 1e-5f)
+        assertEquals(animeshBaseHeadZ + 0.25f, animeshShifted.jointPosition("mHead").z, 1e-5f)
+
+        val animeshClamped = AvatarRig.computeAnimeshPoseInto(workspace, pelvisOffsetZ = -9.5f)
+        assertEquals(-3.0f, animeshClamped.pelvisZ, 1e-5f)
+
+        val animeshNaN = AvatarRig.computeAnimeshPoseInto(workspace, pelvisOffsetZ = Float.POSITIVE_INFINITY)
+        assertEquals(0f, animeshNaN.pelvisZ, 1e-6f)
+    }
+
+    @Test
     fun pelvisPositionWeightBlendingMatchesBetweenEvaluateAndEvaluateInto() {
         val idLow = UUID(9L, 1L)
         val idHigh = UUID(9L, 2L)
