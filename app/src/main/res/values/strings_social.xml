@@ -154,6 +154,12 @@
         <item quantity="one">Filters, %1$d active</item>
         <item quantity="other">Filters, %1$d active</item>
     </plurals>
+    <string name="inventory_landmark_about_title">About Landmark</string>
+    <string name="inventory_landmark_coordinates_label">Coordinates</string>
+    <string name="inventory_landmark_pinned_notice">Pinned \"%1$s\" to Favorites.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl Copied</string>
+    <string name="inventory_landmark_unpin_from_favorites">Unpin from Favorites</string>
+    <string name="inventory_landmark_unpinned_notice">Removed \"%1$s\" from Favorites.</string>
     <string name="inventory_preview_animation_action">Preview Animation</string>
     <string name="inventory_preview_animation_action_desc">Preview on your avatar locally or in world</string>
     <string name="inventory_preview_animation_sheet_title">Animation Playback Controls</string>

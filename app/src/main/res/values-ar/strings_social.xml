@@ -179,6 +179,12 @@
         <item quantity="many">المرشحات، %1$d نشط</item>
         <item quantity="other">المرشحات، %1$d نشط</item>
     </plurals>
+    <string name="inventory_landmark_about_title">حول المعلم</string>
+    <string name="inventory_landmark_coordinates_label">الإحداثيات</string>
+    <string name="inventory_landmark_pinned_notice">تم تثبيت \"%1$s\" في المفضلة.</string>
+    <string name="inventory_landmark_slurl_copied_label">تم نسخ SLurl</string>
+    <string name="inventory_landmark_unpin_from_favorites">إزالة من المفضلة</string>
+    <string name="inventory_landmark_unpinned_notice">تمت إزالة \"%1$s\" من المفضلة.</string>
     <string name="inventory_preview_animation_action">معاينة الحركة</string>
     <string name="inventory_preview_animation_action_desc">المعاينة على صورتك الرمزية محليًا أو في العالم</string>
     <string name="inventory_preview_animation_sheet_title">عناصر التحكم في تشغيل الحركة</string>

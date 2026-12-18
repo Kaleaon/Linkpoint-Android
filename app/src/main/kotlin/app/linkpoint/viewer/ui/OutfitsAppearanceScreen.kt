@@ -3729,7 +3729,7 @@ internal fun AppearanceEditorTab(
                                         if (isWearableHover) {
                                             stringResource(R.string.appearance_wearable_shape_hover_summary)
                                         } else {
-                                            null
+                                            BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) }
                                         },
                                         sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
                                         numericInputConfig = SliderNumericInputConfig(

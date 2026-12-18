@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
@@ -532,12 +533,15 @@ object ViewportVideoMediaStore {
 
     /**
      * Launch the native Android share sheet for a [SavedVideoClip].
+     *
+     * @return `true` when the share chooser activity launched, or `false` if no compatible target
+     *   could be started (e.g. [ActivityNotFoundException] or [SecurityException]).
      */
     fun launchVideoShareIntent(
         context: Context,
         clip: SavedVideoClip,
         chooserTitle: CharSequence,
-    ) {
+    ): Boolean {
         val chooser = SnapshotCapture.buildShareIntent(
             uri = clip.uri,
             mimeType = MIME_VIDEO_MP4,
@@ -545,7 +549,14 @@ object ViewportVideoMediaStore {
             chooserTitle = chooserTitle,
             addNewTaskFlag = context !is Activity,
         )
-        context.startActivity(chooser)
+        return try {
+            context.startActivity(chooser)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     /**

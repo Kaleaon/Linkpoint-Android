@@ -161,6 +161,12 @@
         <item quantity="many">Filtros, %1$d activos</item>
         <item quantity="other">Filtros, %1$d activos</item>
     </plurals>
+    <string name="inventory_landmark_about_title">Acerca del hito</string>
+    <string name="inventory_landmark_coordinates_label">Coordenadas</string>
+    <string name="inventory_landmark_pinned_notice">Se fijó \"%1$s\" en Favoritos.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl copiada</string>
+    <string name="inventory_landmark_unpin_from_favorites">Quitar de Favoritos</string>
+    <string name="inventory_landmark_unpinned_notice">Se quitó \"%1$s\" de Favoritos.</string>
     <string name="inventory_preview_animation_action">Previsualizar animación</string>
     <string name="inventory_preview_animation_action_desc">Probar en tu avatar localmente o en el mundo</string>
     <string name="inventory_preview_animation_sheet_title">Controles de reproducción de animación</string>
