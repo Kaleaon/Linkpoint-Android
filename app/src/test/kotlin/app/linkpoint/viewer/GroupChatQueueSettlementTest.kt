@@ -41,6 +41,7 @@ import java.net.InetAddress
 import java.net.SocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Behavioral tests verifying that [ViewerHost] holds queued [OutboundChatTarget.GroupChat]
@@ -746,7 +747,10 @@ class GroupChatQueueSettlementTest {
         val groupId = UUID.randomUUID()
         val httpBlock = CompletableDeferred<HttpResponse>()
         val eqGate = CompletableDeferred<Unit>()
-        var eqDelivered = false
+        // Atomic: a caps restart can briefly overlap two EventQueue poll responders;
+        // exactly one may claim delivery of the start reply.
+        val eqDelivered = AtomicBoolean(false)
+        val eqPollEntered = AtomicBoolean(false)
         val activitySignal = TestSignal()
         val http = GatedCapsHttp(
             seedUrl = seedUrl,
@@ -760,9 +764,10 @@ class GroupChatQueueSettlementTest {
                 }
             },
             eventQueueResponder = {
+                eqPollEntered.set(true)
+                activitySignal.signal()
                 eqGate.await()
-                if (!eqDelivered) {
-                    eqDelivered = true
+                if (eqDelivered.compareAndSet(false, true)) {
                     val payload = Llsd.toXml(
                         mapOf(
                             "id" to 1,
@@ -810,9 +815,36 @@ class GroupChatQueueSettlementTest {
             assertFalse(host.session.isGroupSessionReady(groupId))
             assertEquals(1, host.outboundChatQueue.pendingMessages.value.size)
 
+            // Synchronize on the EventQueue poll actually being in flight before
+            // releasing the reply, mirroring the ChatSessionRequest await above.
+            // capabilitiesSettled flips before the caps coroutine enters the
+            // EventQueue loop, and that loop gates its first poll on
+            // networkMonitor.isOnline -- which the Android connectivity observer
+            // can flip back to offline (Robolectric has no validated network)
+            // after the setOnlineStatus(true) above. Completing eqGate before a
+            // poll is parked in the responder therefore left delivery at the
+            // mercy of caps-coroutine scheduling / the online gate inside the
+            // 5s drain window (Publish #613 timeout, queue still PENDING).
+            // Re-assert online, then await poll entry: once parked in
+            // eqGate.await(), a later offline flip cannot strand the reply.
+            val onlineBeforeEqAwait = host.networkMonitor.isOnline.value
+            host.networkMonitor.setOnlineStatus(true)
+            activitySignal.awaitCondition(
+                timeoutMs = 5_000L,
+                what = "EventQueue poll in flight (onlineBeforeEqAwait=$onlineBeforeEqAwait)",
+            ) {
+                eqPollEntered.get()
+            }
+
             // Deliver ChatterBoxSessionStartReply while HTTP ChatSessionRequest is still blocked.
             val _ = eqGate.complete(Unit)
-            val _ = host.outboundChatQueue.pendingMessages.awaitState(timeoutMs = 5_000L, what = "queue drained after start reply") {
+            val _ = host.outboundChatQueue.pendingMessages.awaitState(
+                timeoutMs = 5_000L,
+                what = "queue drained after start reply " +
+                    "(eqPollEntered=${eqPollEntered.get()}, eqDelivered=${eqDelivered.get()}, " +
+                    "online=${host.networkMonitor.isOnline.value}, " +
+                    "ready=${host.session.isGroupSessionReady(groupId)})",
+            ) {
                 it.isEmpty()
             }
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "SESSION_SEND delivered after ChatterBoxSessionStartReply") {
