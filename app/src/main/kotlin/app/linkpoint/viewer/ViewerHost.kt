@@ -1938,6 +1938,9 @@ class ViewerHost(
     val appSearchIndexManager = AppSearchIndexManager(app)
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    private val recentPeoplePersistenceLock = Any()
+    private var lastPersistedRecentAccountScope: String? = null
+    private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
     private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
@@ -2884,6 +2887,7 @@ class ViewerHost(
         val legacyAccount = legacyActiveAccountKey()
         refreshOutfitLookbookState()
         reloadContactSets()
+        reloadRecentPeople()
         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         assetBlacklistStore.loadPermanent(
             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -3982,6 +3986,7 @@ class ViewerHost(
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
+                        hydrateRecentPeopleForAccount(accountKey)
                         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                         assetBlacklistStore.loadPermanent(
                             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -4373,6 +4378,12 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
+        hydrateRecentPeopleForAccount(activeAccountKey())
+        scope.launch {
+            session.recentPeople.drop(1).collect { entries ->
+                persistRecentPeopleIfChanged(activeAccountKey(), entries)
+            }
+        }
         scope.launch {
             session.paymentNotices.drop(1).collect { notices ->
                 lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
@@ -10743,6 +10754,48 @@ class ViewerHost(
 
     fun reloadContactSets() {
         contactSetState.value = prefs.loadContactSets(activeAccountKey())
+    }
+
+    fun reloadRecentPeople() {
+        hydrateRecentPeopleForAccount(activeAccountKey())
+    }
+
+    private fun hydrateRecentPeopleForAccount(accountScope: String) {
+        val loaded = prefs.loadRecentPeople(accountScope)
+        synchronized(recentPeoplePersistenceLock) {
+            lastPersistedRecentAccountScope = accountScope
+            lastPersistedRecentPeople = loaded
+        }
+        session.hydrateRecentPeople(loaded)
+    }
+
+    private fun persistRecentPeopleIfChanged(
+        accountScope: String,
+        entries: List<app.linkpoint.core.RecentPerson>,
+    ) {
+        val shouldPersist = synchronized(recentPeoplePersistenceLock) {
+            if (lastPersistedRecentAccountScope == accountScope && lastPersistedRecentPeople == entries) {
+                false
+            } else {
+                lastPersistedRecentAccountScope = accountScope
+                lastPersistedRecentPeople = entries
+                true
+            }
+        }
+        if (shouldPersist) {
+            prefs.saveRecentPeople(accountScope, entries)
+        }
+    }
+
+    /** Clears all recently encountered residents from both session state and per-account storage. */
+    fun clearRecentPeople() {
+        val accountScope = activeAccountKey()
+        synchronized(recentPeoplePersistenceLock) {
+            lastPersistedRecentAccountScope = accountScope
+            lastPersistedRecentPeople = emptyList()
+        }
+        session.clearRecentPeople()
+        prefs.clearRecentPeople(accountScope)
     }
 
     /** Shared cross-surface resolver for Contact Set colors, badges, aliases, and presence alert rules. */

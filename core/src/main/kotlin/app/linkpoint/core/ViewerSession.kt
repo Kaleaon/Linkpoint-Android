@@ -888,6 +888,25 @@ class ViewerSession(
 
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
+    private val recentPeopleTracker = RecentPeopleTracker()
+    private val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
+
+    /** Bounded, newest-first list of residents recently encountered via chat, IM, or radar presence. */
+    val recentPeople: StateFlow<List<RecentPerson>> = _recentPeople.asStateFlow()
+
+    /** Hydrates the session's recent-people list from per-account local storage. */
+    fun hydrateRecentPeople(entries: List<RecentPerson>) {
+        _recentPeople.value = recentPeopleTracker.hydrate(
+            persistedEntries = entries,
+            selfId = agentIdBacking,
+            knownNameLookup = { id -> names[id] },
+        )
+    }
+
+    /** Clears all tracked recent residents from in-memory session state. */
+    fun clearRecentPeople() {
+        _recentPeople.value = recentPeopleTracker.clear()
+    }
     internal val _region = MutableStateFlow<RegionInfo?>(null)
     val region: StateFlow<RegionInfo?> = _region
     private val _regionRestartState = MutableStateFlow<RegionRestartState?>(null)
@@ -8817,18 +8836,31 @@ class ViewerSession(
         }
         val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
         _nearby.value = sorted
+        val nowMs = clock()
+        var recentSnapshot = recentPeopleTracker.recordNearby(
+            nearby = sorted,
+            timestampMs = nowMs,
+            selfId = agentIdBacking,
+            knownNameLookup = { id -> names[id] },
+        )
         if (detectTransitions) {
             val transitions = radarPresenceTracker.update(
                 nearby = sorted,
                 drawDistanceMeters = configuredDrawDistanceMeters.toDouble(),
-                timestampMs = clock(),
+                timestampMs = nowMs,
             )
             for (event in transitions) {
                 val _ = _radarPresenceEvents.tryEmit(event)
             }
+            recentPeopleTracker.recordRadarPresenceEvents(
+                events = transitions,
+                selfId = agentIdBacking,
+                knownNameLookup = { id -> names[id] },
+            )?.let { recentSnapshot = it }
         } else {
             radarPresenceTracker.updateKnownNames { id -> names[id] }
         }
+        recentSnapshot?.let { _recentPeople.value = it }
         requestNames(missing)
     }
 
@@ -8960,6 +8992,7 @@ class ViewerSession(
         }
         applyExperienceOwnerNameUpdates(formattedUpdates)
         applyNearbyNameUpdates(formattedUpdates)
+        recentPeopleTracker.updateKnownNames(formattedUpdates)?.let { _recentPeople.value = it }
     }
 
     private fun rebuildFormattedKnownNames() {
@@ -9005,6 +9038,7 @@ class ViewerSession(
         }
         applyExperienceOwnerNameUpdates(formattedUpdates)
         applyNearbyNameUpdates(formattedUpdates)
+        recentPeopleTracker.updateKnownNames(formattedUpdates)?.let { _recentPeople.value = it }
     }
 
     private fun applyExperienceOwnerNameUpdates(formattedUpdates: Map<UUID, String>) {
@@ -32648,5 +32682,10 @@ class ViewerSession(
                 )
             }
         }
+        recentPeopleTracker.recordChatEntry(
+            entry = e,
+            selfId = agentIdBacking,
+            knownNameLookup = { id -> names[id] },
+        )?.let { _recentPeople.value = it }
     }
 }
