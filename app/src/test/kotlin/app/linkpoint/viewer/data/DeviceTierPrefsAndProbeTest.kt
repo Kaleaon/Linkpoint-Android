@@ -97,6 +97,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(prefs.keepWorldSceneInBackground)
         assertFalse(prefs.auroraGodRaysEnabled)
         assertFalse(prefs.auroraSkyEnabled)
+        assertFalse(prefs.pbrMaterialsEnabled)
         assertFalse(prefs.crtEffectsEnabled)
         assertFalse(prefs.glassEffectsEnabled)
         assertEquals(512, prefs.cacheTotalLimitMb)
@@ -109,6 +110,7 @@ class DeviceTierPrefsAndProbeTest {
         assertTrue(backup.categories.values.all { it.isEmpty() })
 
         val host = ViewerHost(app, prefs)
+        assertFalse(host.pbrMaterialsEnabled.value)
         assertEquals(256, host.maxTextureDimension.value)
         assertEquals(256, host.textures.maxDimension)
         assertEquals(64, host.vramBudgetMb.value)
@@ -387,6 +389,7 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(AntiAliasingMode.NONE, secondaryPrefs.antiAliasingMode)
         assertFalse(secondaryPrefs.auroraGodRaysEnabled)
         assertFalse(secondaryPrefs.auroraSkyEnabled)
+        assertFalse(secondaryPrefs.pbrMaterialsEnabled)
         assertFalse(secondaryPrefs.predictiveTexturePreloading)
         assertFalse(secondaryPrefs.keepWorldSceneInBackground)
         assertFalse(secondaryPrefs.crtEffectsEnabled)
@@ -404,6 +407,7 @@ class DeviceTierPrefsAndProbeTest {
         constrainedHost.applyGraphicsPreset(GraphicsPreset.ULTRA)
         constrainedHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.LOW, constrainedHost.recommendedGraphicsPreset)
+        assertFalse(constrainedHost.pbrMaterialsEnabled.value)
         assertTrue(constrainedHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.LOW.toSnapshot()))
 
         val standardHost = ViewerHost(app, Prefs(freshSharedPreferences("host_standard"), DeviceTierDefaults.STANDARD))
@@ -411,13 +415,16 @@ class DeviceTierPrefsAndProbeTest {
         standardHost.applyGraphicsPreset(GraphicsPreset.ULTRA)
         standardHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.MID, standardHost.recommendedGraphicsPreset)
+        assertTrue(standardHost.pbrMaterialsEnabled.value)
         assertTrue(standardHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.MID.toSnapshot()))
 
         val highEndHost = ViewerHost(app, Prefs(freshSharedPreferences("host_high_end"), DeviceTierDefaults.HIGH_END))
         assertEquals(DeviceTier.HIGH_END, highEndHost.session.deviceTier)
         highEndHost.applyGraphicsPreset(GraphicsPreset.LOW)
+        assertFalse(highEndHost.pbrMaterialsEnabled.value)
         highEndHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.HIGH, highEndHost.recommendedGraphicsPreset)
+        assertTrue(highEndHost.pbrMaterialsEnabled.value)
         assertTrue(highEndHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.HIGH.toSnapshot()))
     }
 
