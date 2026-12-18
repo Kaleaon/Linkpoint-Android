@@ -8,6 +8,7 @@ import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import app.linkpoint.core.net.isCompletedSuccess
+import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -825,6 +826,7 @@ class TextureFetcher(
         highPriority: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Boolean {
+        if (AvatarTextureSlots.isBomSentinel(id)) return false
         val safeMax = maxDimension.coerceAtLeast(1)
         val minTarget = minOf(MIN_PRELOAD_MIP_DIM, safeMax)
         val clampedTarget = targetMaxDimension.coerceIn(minTarget, safeMax)
@@ -1057,6 +1059,7 @@ class TextureFetcher(
      * lightweight 2D UI previews such as resident profile portraits and pick/classified snapshots.
      */
     suspend fun awaitTexture(id: UUID): TextureData? {
+        if (AvatarTextureSlots.isBomSentinel(id)) return null
         peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let { return it }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
@@ -1170,6 +1173,7 @@ class TextureFetcher(
         targetMaxDimension: Int = DEFAULT_PRELOAD_MIP_DIM,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Boolean {
+        if (AvatarTextureSlots.isBomSentinel(id)) return false
         val usageKey = UsageCacheKey(id, usage)
         val existingFull = fullCache[usageKey]
         if (existingFull != null) {

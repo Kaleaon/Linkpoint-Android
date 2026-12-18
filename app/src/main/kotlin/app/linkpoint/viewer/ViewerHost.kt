@@ -4205,30 +4205,49 @@ class ViewerHost(
                 null
             }
         }
-        // Drive built-in client-side Animation Overrider whenever locomotion, region, HUD animation
-        // sources, or AO profile changes. On simulator handoffs (teleport / region crossing),
-        // invalidate stale simulator playback tracking without sending a stop packet to the old sim.
+        // Drive built-in client-side Animation Overrider whenever locomotion, region, simulator
+        // animation epoch, HUD animation sources, or AO profile changes. On disconnects, local
+        // teleports, or simulator handoffs, invalidate stale simulator playback tracking without
+        // sending a stop packet to the old or disconnected simulator.
         scope.launch {
             var lastRegionHandle: Long? = null
-            combine(
+            var lastAnimationEpoch: Long? = null
+            val connectionAndSimulatorFlow = combine(
                 session.state,
+                session.region,
+                session.simulatorAnimationEpoch,
+            ) { st, region, animationEpoch -> Triple(st, region?.handle, animationEpoch) }
+            val aoInputsFlow = combine(
                 session.locomotion,
                 aoProfile,
-                session.region,
                 session.selfAnimationSources,
-            ) { st, _, _, region, _ -> st to region?.handle }.collect { (st, regionHandle) ->
-                if (st == ConnectionState.CONNECTED) {
-                    if (regionHandle != null && regionHandle != 0L && lastRegionHandle != null && regionHandle != lastRegionHandle) {
+            ) { locomotion, profile, sources -> Triple(locomotion, profile, sources) }
+            combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
+                .collect { (st, regionHandle, animationEpoch) ->
+                    if (st == ConnectionState.CONNECTED) {
+                        val regionChanged =
+                            regionHandle != null && regionHandle != 0L && lastRegionHandle != null && regionHandle != lastRegionHandle
+                        val epochAdvanced = lastAnimationEpoch != null && animationEpoch != lastAnimationEpoch
+                        if (regionChanged || epochAdvanced) {
+                            aoController.invalidateSimulatorState()
+                        }
+                        if (regionHandle != null && regionHandle != 0L) {
+                            lastRegionHandle = regionHandle
+                        }
+                        lastAnimationEpoch = animationEpoch
+                        evaluateAoNow()
+                    } else {
+                        lastRegionHandle = null
+                        lastAnimationEpoch = null
                         aoController.invalidateSimulatorState()
+                        if (aoRuntime.value.playingAssetId != null || aoRuntime.value.playingName != null) {
+                            aoRuntime.value = aoRuntime.value.copy(
+                                playingAssetId = null,
+                                playingName = null,
+                            )
+                        }
                     }
-                    if (regionHandle != null && regionHandle != 0L) {
-                        lastRegionHandle = regionHandle
-                    }
-                    evaluateAoNow()
-                } else if (st == ConnectionState.DISCONNECTED) {
-                    lastRegionHandle = null
                 }
-            }
         }
         // Event-driven stand-cycling scheduler: wakes only when connected, foregrounded, enabled,
         // standing, not yielded to a HUD AO, and configured with at least two stand animations.
@@ -10476,6 +10495,7 @@ class ViewerHost(
             legacyMaterials.trimMemory()
             sounds.trimMemory()
             session.settingsAssets.trimMemory()
+            session.scene.trimRecentAvatarAnimations()
         }
     }
 
@@ -11324,11 +11344,26 @@ class ViewerHost(
 
     // ---- Animation Explorer --------------------------------------------------------------------
 
+    private fun clearAoPlayingAssetIfMatched(animationId: UUID) {
+        if (aoController.clearPlayingAsset(animationId)) {
+            aoRuntime.value = aoRuntime.value.copy(
+                playingAssetId = null,
+                playingName = null,
+            )
+        }
+    }
+
     /**
      * Stop a single animation on the self avatar without pausing the client-side AO so unrelated
      * Bento/AO animations and worn attachments keep running.
      */
-    fun stopSingleAnimationForExplorer(animationId: UUID): app.linkpoint.core.AvatarHealthActionResult = session.stopSingleAnimation(animationId)
+    fun stopSingleAnimationForExplorer(animationId: UUID): app.linkpoint.core.AvatarHealthActionResult {
+        val result = session.stopSingleAnimation(animationId)
+        if (result.success) {
+            clearAoPlayingAssetIfMatched(animationId)
+        }
+        return result
+    }
 
     /**
      * Stop a single animation and revoke permissions only for its paired [sourceObjectId], without
@@ -11337,7 +11372,13 @@ class ViewerHost(
     fun stopAndRevokeAnimationSourceForExplorer(
         animationId: UUID,
         sourceObjectId: UUID?,
-    ): app.linkpoint.core.AvatarHealthActionResult = session.stopAndRevokeAnimationSource(animationId, sourceObjectId)
+    ): app.linkpoint.core.AvatarHealthActionResult {
+        val result = session.stopAndRevokeAnimationSource(animationId, sourceObjectId)
+        if (result.success) {
+            clearAoPlayingAssetIfMatched(animationId)
+        }
+        return result
+    }
 
     /**
      * Permanently blacklist an offending animation source object (or avatar) in [AssetBlacklistStore].

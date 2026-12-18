@@ -1013,36 +1013,54 @@ class ShapeSaveAndBakeStatusTest {
 
                 val params = VisualParams.defaultParams()
 
-                // 1. saveAndSyncShape: failed SSA bake keeps dirty true; succeeded bake clears dirty.
+                // 1. saveAndSyncShape: failed post-upload SSA bake emits Failed(persisted = true) and clears dirty.
                 bakeSucceeds = false
                 session.setAppearanceEditingDirty(true)
                 assertFalse(session.saveAndSyncShape(params))
-                assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Failed)
-                assertTrue("Failed shape bake must keep isAppearanceEditingDirty true", session.isAppearanceEditingDirty.value)
+                val shapeFailed = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertNotNull("Expected AppearanceSyncState.Failed on shape bake failure", shapeFailed)
+                assertTrue("Post-upload shape bake failure must mark persisted = true", shapeFailed!!.persisted)
+                assertFalse("Persisted shape upload must clear isAppearanceEditingDirty even on bake failure", session.isAppearanceEditingDirty.value)
+
+                // 1b. saveAndSyncShape(saveAsNew = true): failed post-upload SSA bake still equips new copy and clears dirty.
+                session.setAppearanceEditingDirty(true)
+                assertFalse(session.saveAndSyncShape(params, saveAsNew = true, newShapeName = "Recovered Copy Shape"))
+                val newShapeFailed = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertNotNull("Expected AppearanceSyncState.Failed on new shape bake failure", newShapeFailed)
+                assertTrue("Post-upload new shape bake failure must mark persisted = true", newShapeFailed!!.persisted)
+                assertFalse("Persisted new shape copy must clear isAppearanceEditingDirty", session.isAppearanceEditingDirty.value)
+                assertEquals(
+                    "Recovered Copy Shape",
+                    session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.name,
+                )
 
                 bakeSucceeds = true
                 assertTrue(session.saveAndSyncShape(params))
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertFalse("Confirmed shape bake must clear isAppearanceEditingDirty", session.isAppearanceEditingDirty.value)
 
-                // 2. saveWearableInPlace: failed bake keeps dirty true; succeeded bake clears dirty.
+                // 2. saveWearableInPlace: failed post-upload bake emits Failed(persisted = true) and clears dirty.
                 bakeSucceeds = false
                 session.setAppearanceEditingDirty(true)
                 val _ = session.saveWearableInPlace(WearableType.SKIN, baseSkin, params)
-                assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Failed)
-                assertTrue("Failed wearable in-place bake must keep isAppearanceEditingDirty true", session.isAppearanceEditingDirty.value)
+                val skinInPlaceFailed = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertNotNull("Expected AppearanceSyncState.Failed on in-place skin bake failure", skinInPlaceFailed)
+                assertTrue("Post-upload in-place bake failure must mark persisted = true", skinInPlaceFailed!!.persisted)
+                assertFalse("Persisted wearable in-place upload must clear isAppearanceEditingDirty", session.isAppearanceEditingDirty.value)
 
                 bakeSucceeds = true
                 val _ = session.saveWearableInPlace(WearableType.SKIN, baseSkin, params)
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertFalse("Confirmed wearable in-place bake must clear isAppearanceEditingDirty", session.isAppearanceEditingDirty.value)
 
-                // 3. saveWearableAsCopy: failed bake keeps dirty true; succeeded bake clears dirty.
+                // 3. saveWearableAsCopy: failed post-upload bake emits Failed(persisted = true) and clears dirty.
                 bakeSucceeds = false
                 session.setAppearanceEditingDirty(true)
                 val _ = session.saveWearableAsCopy(WearableType.SKIN, baseSkin, "Skin Copy", params)
-                assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Failed)
-                assertTrue("Failed wearable copy bake must keep isAppearanceEditingDirty true", session.isAppearanceEditingDirty.value)
+                val skinCopyFailed = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertNotNull("Expected AppearanceSyncState.Failed on skin copy bake failure", skinCopyFailed)
+                assertTrue("Post-upload copy bake failure must mark persisted = true", skinCopyFailed!!.persisted)
+                assertFalse("Persisted wearable copy upload must clear isAppearanceEditingDirty", session.isAppearanceEditingDirty.value)
 
                 bakeSucceeds = true
                 val _ = session.saveWearableAsCopy(WearableType.SKIN, baseSkin, "Skin Copy 2", params)

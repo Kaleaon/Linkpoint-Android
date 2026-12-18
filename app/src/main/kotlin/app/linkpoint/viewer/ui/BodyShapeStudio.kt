@@ -105,6 +105,7 @@ internal fun BodyShapeStudioContent(
             newShapeName = newShapeName,
         )
     },
+    rebakeAction: () -> Unit = { host.session.rebakeAvatarTextures() },
 ) {
     val selfId = host.session.selfId
     val ctx = LocalContext.current
@@ -160,6 +161,9 @@ internal fun BodyShapeStudioContent(
     LaunchedEffect(syncState) {
         val wasActive = previousSyncState.isActive
         previousSyncState = syncState
+        if (syncState is AppearanceSyncState.Succeeded || syncState.isActive) {
+            syncError = null
+        }
         if (syncState is AppearanceSyncState.Idle && !wasActive) {
             return@LaunchedEffect
         }
@@ -283,17 +287,44 @@ internal fun BodyShapeStudioContent(
                 syncError = err
                 host.appearanceDraft.onSyncFinishedWithError()
             } else if (!syncedOk) {
-                val failedMessage = (host.session.appearanceSyncState.value as? AppearanceSyncState.Failed)?.message
+                val failed = host.session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                if (failed?.persisted == true) {
+                    val syncedWornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                    host.appearanceDraft.onSyncStateChanged(
+                        syncState = failed,
+                        shapeItemId = syncedWornShape?.itemId ?: wornShapeItemId,
+                        shapeName = newShapeName?.trim()?.takeIf { it.isNotEmpty() } ?: syncedWornShape?.name,
+                        ownerId = host.session.selfId,
+                        savedAsNew = saveAsNew,
+                    )
+                } else {
+                    host.appearanceDraft.onSyncFinishedWithError()
+                }
                 syncError =
-                    failedMessage?.takeIf { it.isNotBlank() }
+                    failed?.message?.takeIf { it.isNotBlank() }
                         ?: fallbackFailedMessage
-                host.appearanceDraft.onSyncFinishedWithError()
             }
         }
     }
 
     fun handleSyncToGrid() {
         launchShapeSync(saveAsNew = false)
+    }
+
+    fun handleRetrySync() {
+        val currentSync = host.session.appearanceSyncState.value
+        if (currentSync is AppearanceSyncState.Failed && currentSync.persisted) {
+            localStatus = null
+            syncError = null
+            executeRebakeAction(
+                isConnected = isConnected,
+                disconnectedError = disconnectedMessage,
+            ) {
+                rebakeAction()
+            }?.let { syncError = it }
+        } else {
+            launchShapeSync(saveAsNew = false)
+        }
     }
 
     val isMale = editorState.isMale
@@ -352,7 +383,7 @@ internal fun BodyShapeStudioContent(
                             syncState = syncState,
                             localStatus = localStatus,
                             syncError = syncError,
-                            onRetrySync = ::handleSyncToGrid,
+                            onRetrySync = ::handleRetrySync,
                             onSaveAsNew = { showSaveAsDialog = true },
                         )
                     }
@@ -398,7 +429,7 @@ internal fun BodyShapeStudioContent(
                             syncState = syncState,
                             localStatus = localStatus,
                             syncError = syncError,
-                            onRetrySync = ::handleSyncToGrid,
+                            onRetrySync = ::handleRetrySync,
                             onSaveAsNew = { showSaveAsDialog = true },
                         )
                     }

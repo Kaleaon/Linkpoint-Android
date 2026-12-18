@@ -1762,6 +1762,18 @@ class ViewerSession(
 
     internal val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
 
+    private val _simulatorAnimationEpoch = MutableStateFlow(0L)
+
+    /**
+     * Monotonically increasing epoch incremented whenever simulator-side avatar animation state
+     * may have been reset (same-region teleports, region transitions, or session animation resets).
+     */
+    val simulatorAnimationEpoch: StateFlow<Long> = _simulatorAnimationEpoch
+
+    private fun advanceSimulatorAnimationEpoch() {
+        _simulatorAnimationEpoch.update { it + 1L }
+    }
+
     private fun resetOutgoingTypingState() {
         synchronized(outgoingTypingLock) {
             localChatTypingActive = false
@@ -1770,6 +1782,7 @@ class ViewerSession(
         }
         _selfAnimationSources.value = emptyList()
         _selfActiveAnimations.value = emptySet()
+        advanceSimulatorAnimationEpoch()
     }
     private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
 
@@ -4773,6 +4786,7 @@ class ViewerSession(
             scene.clear()
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
+            advanceSimulatorAnimationEpoch()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
         }
@@ -7174,6 +7188,7 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
+                advanceSimulatorAnimationEpoch()
                 refreshSwimmingState()
                 syncSimulatorAlwaysRun()
                 sendAgentUpdate()
@@ -7389,8 +7404,15 @@ class ViewerSession(
             }
 
             is Incoming.AvatarAnimation -> {
-                scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
-                if (m.avatarId == agentIdBacking) {
+                val isSelf = m.avatarId == agentIdBacking
+                scene.applyAvatarAnimation(
+                    avatarId = m.avatarId,
+                    animations = m.animations,
+                    animationSources = m.animationSources,
+                    animationSequences = m.animationSequences,
+                    recordHistory = isSelf,
+                )
+                if (isSelf) {
                     val cleanSources = m.animationSources.filter { it != Messages.NULL_UUID }.distinct()
                     if (_selfAnimationSources.value != cleanSources) {
                         _selfAnimationSources.value = cleanSources
@@ -14295,6 +14317,7 @@ class ViewerSession(
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
         bakingMessage: String = "Requesting grid bake…",
         successMessage: String = "Appearance synced to grid",
+        persistedAfterUpload: Boolean = false,
     ): Job {
         val job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             val selfJob = coroutineContext[Job]
@@ -14318,6 +14341,7 @@ class ViewerSession(
                         _appearanceSyncState.value = AppearanceSyncState.Failed(
                             message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
                             retryable = true,
+                            persisted = persistedAfterUpload,
                         )
                     }
                 }
@@ -18270,6 +18294,7 @@ class ViewerSession(
             )
         }
 
+        var persisted = false
         try {
             val wornShape = _wornWearables.value[WearableType.SHAPE]?.firstOrNull()
             val shapeItem = if (saveAsNew) {
@@ -18410,12 +18435,13 @@ class ViewerSession(
                 _wornWearables.value = updatedWearables
                 transmitWornWearables(updatedWearables)
             }
+            persisted = true
 
             if (appearanceBakeCoordinator.isSsaEnabled) {
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
                 val baked = requestServerSideBake()
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
                 if (baked) {
-                    clearDirtyAppearanceSlot(WearableType.SHAPE)
                     markTerminalState()
                     _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                         if (!shouldUpdateInPlace) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
@@ -18427,6 +18453,7 @@ class ViewerSession(
                     _appearanceSyncState.value = AppearanceSyncState.Failed(
                         message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
                         retryable = true,
+                        persisted = true,
                     )
                     false
                 }
@@ -18446,9 +18473,13 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             markTerminalState()
+            if (persisted) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+            }
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 message = e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed.",
                 retryable = true,
+                persisted = persisted,
             )
             false
         }
@@ -18517,6 +18548,7 @@ class ViewerSession(
                     AppearanceSyncState.Failed(
                         message = "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
                         retryable = true,
+                        persisted = true,
                     )
                 }
             } finally {
@@ -18545,6 +18577,7 @@ class ViewerSession(
                 parsedWearablesSeed = parsedWearablesSeed,
                 bakingMessage = "Baking appearance…",
                 successMessage = successMessage,
+                persistedAfterUpload = true,
             )
             try {
                 bakeJob.join()
@@ -19054,7 +19087,10 @@ class ViewerSession(
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
         markTerminalState()
-        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+        val syncState = _appearanceSyncState.value
+        if (syncState is AppearanceSyncState.Succeeded ||
+            (syncState is AppearanceSyncState.Failed && syncState.persisted)
+        ) {
             clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
@@ -19185,7 +19221,10 @@ class ViewerSession(
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
         markTerminalState()
-        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+        val syncState = _appearanceSyncState.value
+        if (syncState is AppearanceSyncState.Succeeded ||
+            (syncState is AppearanceSyncState.Failed && syncState.persisted)
+        ) {
             clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved copy \"$cleanName\" and equipped it")
