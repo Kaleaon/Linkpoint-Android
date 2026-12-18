@@ -534,6 +534,7 @@ fun ChatScreen(host: ViewerHost) {
                         onActiveImChanged = { activeImThreadName = it },
                         onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
                         onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                         onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
                     )
                 }
@@ -546,6 +547,7 @@ fun ChatScreen(host: ViewerHost) {
                     onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
                     onActiveGroupChanged = { activeGroupThreadName = it },
                     onActiveGroupIdChanged = { dragDropState.openGroupId = it },
+                    onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                     onThreadOpenChanged = { isGroupThreadOpen = it },
                     onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
@@ -956,7 +958,7 @@ private fun LocalChat(
         )
         TranscriptList(
             messages = transcriptMessages,
-            emptyMessage = "Nothing yet.",
+            emptyMessage = stringResource(R.string.social_chat_transcript_empty),
             clipboardLabel = "Chat Message",
             rowTestTagPrefix = "chat_message_row_",
             modifier = Modifier.weight(1f),
@@ -1098,7 +1100,7 @@ private fun LocalChat(
                             .clip(pillShape)
                             .audioClickable(
                                 role = Role.Button,
-                                onClickLabel = "Switch to $nextRangeLabel range",
+                                onClickLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel),
                                 onClick = { range = range.next() },
                             )
                             .semantics {
@@ -1315,7 +1317,11 @@ private fun Messages(
     }
     LaunchedEffect(openId, openConferenceId, onActiveConversationChanged) {
         val activeKey = openId?.let { BackgroundNotificationManager.privateImKey(it) }
+            ?: openConferenceId?.let { BackgroundNotificationManager.conferenceChatKey(it) }
         onActiveConversationChanged?.invoke(activeKey)
+    }
+    DisposableEffect(onActiveConversationChanged) {
+        onDispose { onActiveConversationChanged?.invoke(null) }
     }
     LaunchedEffect(openConferenceId, clearNotificationOnOpen) {
         openConferenceId?.let { confId ->
@@ -2167,7 +2173,7 @@ private fun Messages(
                 )
                 TranscriptList(
                     messages = transcriptMessages,
-                    emptyMessage = "Nothing yet.",
+                    emptyMessage = stringResource(R.string.social_chat_transcript_empty),
                     clipboardLabel = "Chat Message",
                     rowTestTagPrefix = "chat_message_row_",
                     modifier = Modifier.weight(1f),
@@ -2994,6 +3000,9 @@ private fun GroupsChat(
             onThreadOpenChanged?.invoke(false)
         }
     }
+    DisposableEffect(onActiveConversationChanged) {
+        onDispose { onActiveConversationChanged?.invoke(null) }
+    }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {
         val byId = LinkedHashMap<UUID, GroupInfo>()
@@ -3729,7 +3738,7 @@ private fun GroupsChat(
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,
-                                emptyMessage = "Group session joined. Messages sent while you are connected appear here.",
+                                emptyMessage = stringResource(R.string.social_chat_group_session_joined_empty),
                                 clipboardLabel = "Group Message",
                                 rowTestTagPrefix = "group_message_row_",
                                 modifier = mod,

@@ -1273,6 +1273,8 @@
     <string name="service_action_unmute_readout">Vorlesen einschalten</string>
     <string name="service_channel">Anschluss</string>
     <string name="service_title">Linkpoint ist verbunden</string>
+    <string name="settings_backup_auto_backup_summary">Nicht-geheime Viewer-Einstellungen in verschlüsselte Android-Auto-Sicherung und Geräteübertragung einbeziehen. Deaktivieren, um Einstellungen lokal zu behalten und den manuellen Export weiterhin zu nutzen.</string>
+    <string name="settings_backup_auto_backup_title">Automatische Android-Einstellungssicherung</string>
     <string name="settings_backup_cancel">Abbrechen</string>
     <string name="settings_backup_cat_advanced_storage">Erweitert &amp; Speicher</string>
     <string name="settings_backup_cat_advanced_storage_summary">Cache-Limits und Bucket-Schalter, Entwicklermodus, Fehlerberichte und MCP-Servereinstellungen</string>
@@ -1343,6 +1345,9 @@
     <string name="shortcut_teleport_landmark_long">Nach %1$s teleportieren</string>
     <string name="shortcut_upload_texture_long">Textur hochladen</string>
     <string name="shortcut_upload_texture_short">Textur hochladen</string>
+    <string name="snapshot_preview_animated_webp_failed">Animierte WebP-Schleife konnte nicht exportiert werden</string>
+    <string name="snapshot_preview_animated_webp_label">Animierte WebP-Schleife</string>
+    <string name="snapshot_preview_animated_webp_summary">Endlos-WebP mit 15 fps (max. 3 s, 5 MB) für Discord und Messenger exportieren</string>
     <string name="snapshot_preview_capturing">Sichtport einfangen…</string>
     <string name="snapshot_preview_close_cd">Snapshot Preview schließen</string>
     <string name="snapshot_preview_confirm_upload_fee">Bestätigen Sie den Upload (L$%1$d)</string>
@@ -1365,6 +1370,10 @@
     <string name="snapshot_preview_include_location_summary">Region, Parzelle und SLURL in Fotometadaten und Text einbetten</string>
     <string name="snapshot_preview_include_photographer_label">Fotografennamen einschließen</string>
     <string name="snapshot_preview_include_photographer_summary">Avatarnamen zu Fotometadaten und Postkarten-Badge hinzufügen</string>
+    <string name="snapshot_preview_loop_badge">Schleife</string>
+    <string name="snapshot_preview_motion_badge">Bewegung</string>
+    <string name="snapshot_preview_motion_photo_label">Bewegungsfoto</string>
+    <string name="snapshot_preview_motion_photo_summary">Letzten Replay-Clip für Google Fotos und Galerie anhängen</string>
     <string name="snapshot_preview_name_label">Schnappschuss-Name</string>
     <string name="snapshot_preview_postcard_label">Postkarten-Badge</string>
     <string name="snapshot_preview_postcard_summary">Fügt dem Foto eine dezente Fußzeile mit Region, Parzelle und SLURL hinzu</string>

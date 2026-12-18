@@ -255,6 +255,32 @@ internal object MinimapAccessibility {
         hypot((pip.x - selfPos.x).toDouble(), (pip.y - selfPos.y).toDouble())
     }
 
+    data class MinimapCanvasSemanticsLabels(
+        val walkToCenter: String = "Walk to region center",
+        val teleportToCenter: String = "Teleport to region center",
+        val nearestAvatarFallback: String = "nearest avatar",
+        val formatInspectTarget: (String) -> String = { "Inspect $it" },
+        val formatWalkTarget: (String) -> String = { "Walk to $it" },
+        val formatTeleportTarget: (String) -> String = { "Teleport to $it" },
+    ) {
+        companion object {
+            val DEFAULT = MinimapCanvasSemanticsLabels()
+        }
+    }
+
+    @Composable
+    fun localizedCanvasSemanticsLabels(): MinimapCanvasSemanticsLabels {
+        val res = LocalContext.current.resources
+        return MinimapCanvasSemanticsLabels(
+            walkToCenter = stringResource(R.string.world_minimap_action_walk_center),
+            teleportToCenter = stringResource(R.string.world_minimap_action_teleport_center),
+            nearestAvatarFallback = stringResource(R.string.world_minimap_nearest_avatar_fallback),
+            formatInspectTarget = { target -> res.getString(R.string.world_minimap_action_inspect_target, target) },
+            formatWalkTarget = { target -> res.getString(R.string.world_minimap_action_walk_target, target) },
+            formatTeleportTarget = { target -> res.getString(R.string.world_minimap_action_teleport_target, target) },
+        )
+    }
+
     fun buildMinimapCanvasSemantics(
         description: String,
         state: String,
@@ -265,6 +291,7 @@ internal object MinimapAccessibility {
         onTeleportToNearest: ((MiniMapAvatarPip) -> Unit)? = null,
         rlvaCanShowNames: Boolean = true,
         onSelectNearest: ((MiniMapAvatarPip) -> Unit)? = null,
+        labels: MinimapCanvasSemanticsLabels = MinimapCanvasSemanticsLabels.DEFAULT,
         panNorthLabel: String = "Pan north",
         panSouthLabel: String = "Pan south",
         panEastLabel: String = "Pan east",
@@ -278,13 +305,13 @@ internal object MinimapAccessibility {
         stateDescription = state
         customActions = buildList {
             add(
-                CustomAccessibilityAction("Walk to region center") {
+                CustomAccessibilityAction(labels.walkToCenter) {
                     onWalkToCenter()
                     true
                 },
             )
             add(
-                CustomAccessibilityAction("Teleport to region center") {
+                CustomAccessibilityAction(labels.teleportToCenter) {
                     onTeleportToCenter()
                     true
                 },
@@ -293,11 +320,11 @@ internal object MinimapAccessibility {
                 val targetName = if (!rlvaCanShowNames) {
                     MASKED_RESIDENT_NAME
                 } else {
-                    nearestPip.name.takeIf { it.isNotBlank() } ?: "nearest avatar"
+                    nearestPip.name.takeIf { it.isNotBlank() } ?: labels.nearestAvatarFallback
                 }
                 if (onSelectNearest != null) {
                     add(
-                        CustomAccessibilityAction("Inspect $targetName") {
+                        CustomAccessibilityAction(labels.formatInspectTarget(targetName)) {
                             onSelectNearest(nearestPip)
                             true
                         },
@@ -305,7 +332,7 @@ internal object MinimapAccessibility {
                 }
                 if (onWalkToNearest != null) {
                     add(
-                        CustomAccessibilityAction("Walk to $targetName") {
+                        CustomAccessibilityAction(labels.formatWalkTarget(targetName)) {
                             onWalkToNearest(nearestPip)
                             true
                         },
@@ -313,7 +340,7 @@ internal object MinimapAccessibility {
                 }
                 if (onTeleportToNearest != null) {
                     add(
-                        CustomAccessibilityAction("Teleport to $targetName") {
+                        CustomAccessibilityAction(labels.formatTeleportTarget(targetName)) {
                             onTeleportToNearest(nearestPip)
                             true
                         },
@@ -890,6 +917,7 @@ fun WorldMinimapOverlay(
     )
 
     val context = LocalContext.current
+    val minimapLabels = MinimapAccessibility.localizedCanvasSemanticsLabels()
     val accessibilitySnapshotState = remember(context, quantizedSelfPosState, pipsState, rlvaCanShowLocation, state.zoom.label, state.rotateWithCamera, state.activeWaypoint) {
         derivedStateOf {
             val qPos = quantizedSelfPosState.value
@@ -1004,18 +1032,8 @@ fun WorldMinimapOverlay(
                                 description = snapshot.description,
                                 state = snapshot.stateDescription,
                                 nearestPip = snapshot.nearestPip,
-                                onWalkToCenter = {
-                                    onTapWalk(
-                                        MinimapAccessibility.REGION_CENTER_COORD,
-                                        MinimapAccessibility.REGION_CENTER_COORD,
-                                    )
-                                },
-                                onTeleportToCenter = {
-                                    onLongPressTeleport(
-                                        MinimapAccessibility.REGION_CENTER_COORD,
-                                        MinimapAccessibility.REGION_CENTER_COORD,
-                                    )
-                                },
+                                onWalkToCenter = { onTapWalk(MinimapAccessibility.REGION_CENTER_COORD, MinimapAccessibility.REGION_CENTER_COORD) },
+                                onTeleportToCenter = { onLongPressTeleport(MinimapAccessibility.REGION_CENTER_COORD, MinimapAccessibility.REGION_CENTER_COORD) },
                                 onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
                                 onTeleportToNearest = { pip ->
                                     if (onTeleportToAvatar != null) {
@@ -1026,6 +1044,7 @@ fun WorldMinimapOverlay(
                                 },
                                 rlvaCanShowNames = rlvaCanShowNames,
                                 onSelectNearest = { pip -> selectedPipId = pip.id },
+                                labels = minimapLabels,
                                 panNorthLabel = panNorthLabel,
                                 panSouthLabel = panSouthLabel,
                                 panEastLabel = panEastLabel,

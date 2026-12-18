@@ -1088,7 +1088,7 @@ fun ChatLogHistorySheet(
                     ) {
                         LinkpointLoadingState(
                             layout = LinkpointLoadingLayout.Block,
-                            label = "Loading chat logs…",
+                            label = stringResource(R.string.social_chat_logs_loading),
                         )
                     }
                 }

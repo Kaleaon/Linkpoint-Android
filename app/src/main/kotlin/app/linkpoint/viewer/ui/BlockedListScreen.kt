@@ -404,9 +404,9 @@ internal fun BlockedListScreen(host: ViewerHost) {
             if (filtered.isEmpty()) {
                 LinkpointStateBlock(
                     message = if (entries.isEmpty()) {
-                        stringResource(R.string.social_blocked_empty_all)
+                        stringResource(R.string.social_blocked_list_empty)
                     } else {
-                        stringResource(R.string.social_blocked_empty_filtered)
+                        stringResource(R.string.social_blocked_list_filter_empty)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )

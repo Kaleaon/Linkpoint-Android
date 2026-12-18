@@ -233,7 +233,7 @@ internal fun ContactsScreen(host: ViewerHost) {
 
                 contacts.isEmpty() -> {
                     LinkpointStateBlock(
-                        message = stringResource(R.string.social_contacts_empty_message),
+                        message = stringResource(R.string.social_contacts_empty_hint),
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

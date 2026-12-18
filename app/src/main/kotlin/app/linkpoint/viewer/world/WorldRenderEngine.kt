@@ -317,6 +317,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun saveReplayClip(metadata: SnapshotMetadata? = null): Boolean = false
 
+    suspend fun extractTrailingReplayMp4(
+        trailingDurationMs: Long = ViewportVideoRecorder.DEFAULT_MOTION_PHOTO_DURATION_MS,
+    ): ReplayMicroVideoClip? = null
+
     val wornHuds: List<HudOption>
     val visibleHudIds: List<Long>
     val displayedHudId: Long?

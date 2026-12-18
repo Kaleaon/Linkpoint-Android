@@ -526,7 +526,7 @@ fun InventoryScreen(
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
-                    message = stringResource(R.string.social_inventory_empty_message),
+                    message = stringResource(R.string.commerce_inv_grid_sent_no_inventory),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1548,7 +1548,11 @@ private fun InventoryHeaderAndBreadcrumbs(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(if (hasActiveSearch) R.string.social_inventory_clear_search_cd else R.string.social_inventory_navigate_up_cd),
+                            contentDescription = if (hasActiveSearch) {
+                                stringResource(R.string.inventory_share_clear_search_cd)
+                            } else {
+                                stringResource(R.string.world_world_up)
+                            },
                         )
                     }
                 }
@@ -6985,7 +6989,7 @@ fun GroupsScreen(host: ViewerHost) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LinkpointStateBlock(
-                    message = stringResource(R.string.social_groups_empty_message),
+                    message = stringResource(R.string.social_groups_grid_sent_no_groups),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ThemedButton(

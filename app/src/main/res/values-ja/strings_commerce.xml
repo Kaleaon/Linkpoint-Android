@@ -154,13 +154,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">この支払い（L$ %1$d）は1回あたりの警告しきい値（L$ %2$d）以上です。</string>
     <string name="commerce_guardrail_warning_title">支出ガード警告</string>
     <string name="commerce_inv_alpha_chip">アルファ</string>
+    <string name="commerce_inv_decoding_j2k_texture">J2Kテクスチャをデコード中…</string>
     <string name="commerce_inv_dismiss_unpack_cd">展開ステータスを閉じる</string>
+    <string name="commerce_inv_grid_sent_no_inventory">グリッドからインベントリが送信されませんでした。</string>
     <string name="commerce_inv_pan_down_cd">下へ移動</string>
     <string name="commerce_inv_pan_left_cd">左へ移動</string>
     <string name="commerce_inv_pan_right_cd">右へ移動</string>
     <string name="commerce_inv_pan_up_cd">上へ移動</string>
+    <string name="commerce_inv_reset_view_cd">表示をリセット</string>
     <string name="commerce_inv_reset_zoom_pan_cd">ズームと移動をリセット</string>
     <string name="commerce_inv_texture_preview_cd">%1$s のテクスチャプレビュー</string>
+    <string name="commerce_inv_unpacking_box">ボックスを展開中…</string>
     <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_inventory_properties_discard_title">未保存の変更を破棄しますか？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d バイト</string>

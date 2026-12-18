@@ -420,7 +420,11 @@ internal fun WorldZenToggleButton(
     ) {
         Icon(
             imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-            contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
+            contentDescription = if (zenMode) {
+                stringResource(R.string.world_zen_mode_exit_cd)
+            } else {
+                stringResource(R.string.world_zen_mode_enter_cd)
+            },
         )
     }
 }
@@ -1127,6 +1131,7 @@ fun WorldScreen(
     }
     var showSnapshotPreview by remember { mutableStateOf(false) }
     var snapshotPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var snapshotPreviewMotionClip by remember { mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null) }
     var snapshotPreviewIs360 by remember { mutableStateOf(false) }
     var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
     var retakingSnapshotPreview by remember { mutableStateOf(false) }
@@ -2955,8 +2960,23 @@ fun WorldScreen(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val motionClip = if (
+                        videoRecordingState.isReplayArmed &&
+                        videoRecordingState.replayBufferedBytes > 0L &&
+                        SnapshotCapture.isMotionExportSupported(
+                            is360Panorama = false,
+                            deviceTier = host.deviceTierState.value,
+                            batterySaverEnabled = batterySaver,
+                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
+                        )
+                    ) {
+                        renderer.extractTrailingReplayMp4()
+                    } else {
+                        null
+                    }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
                     activeTool = ActiveWorldTool.NONE
@@ -3002,8 +3022,23 @@ fun WorldScreen(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val motionClip = if (
+                        videoRecordingState.isReplayArmed &&
+                        videoRecordingState.replayBufferedBytes > 0L &&
+                        SnapshotCapture.isMotionExportSupported(
+                            is360Panorama = false,
+                            deviceTier = host.deviceTierState.value,
+                            batterySaverEnabled = batterySaver,
+                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
+                        )
+                    ) {
+                        renderer.extractTrailingReplayMp4()
+                    } else {
+                        null
+                    }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                 } else {
                     performHaptic(HapticEffect.REJECT)
@@ -3071,6 +3106,7 @@ fun WorldScreen(
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
                         captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
                         snapshotPreviewIs360 = true
+                        snapshotPreviewMotionClip = null
                         snapshotPreviewBitmap = stitched
                         showSnapshotPreview = true
                         activeTool = ActiveWorldTool.NONE
@@ -5181,6 +5217,7 @@ fun WorldScreen(
             retakingSnapshotPreview = retakingSnapshotPreview,
             freezeFrameEnabled = freezeFrameEnabled,
             snapshotPreviewIs360 = snapshotPreviewIs360,
+            snapshotPreviewMotionClip = snapshotPreviewMotionClip,
             radialProfileTarget = radialProfileTarget,
             onSelectFormat = { selectedSnapshotFormat = it },
             onSelectResolution = { selectedSnapshotResolution = it },
@@ -5193,6 +5230,7 @@ fun WorldScreen(
             onDismissSnapshotPreview = {
                 showSnapshotPreview = false
                 snapshotPreviewBitmap = null
+                snapshotPreviewMotionClip = null
                 snapshotPreviewIs360 = false
             },
             onStatusMessage = { captureStatus = it },
@@ -5251,6 +5289,7 @@ private fun WorldScreenTrailingOverlays(
     retakingSnapshotPreview: Boolean,
     freezeFrameEnabled: Boolean,
     snapshotPreviewIs360: Boolean,
+    snapshotPreviewMotionClip: app.linkpoint.viewer.world.ReplayMicroVideoClip?,
     radialProfileTarget: Pair<UUID, String>?,
     onSelectFormat: (SnapshotFormat) -> Unit,
     onSelectResolution: (SnapshotResolution) -> Unit,
@@ -5277,6 +5316,7 @@ private fun WorldScreenTrailingOverlays(
             onRetake = onRetake,
             onDismiss = onDismissSnapshotPreview,
             is360Panorama = snapshotPreviewIs360,
+            motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = onStatusMessage,
         )
     }
@@ -5619,7 +5659,11 @@ private fun BoxScope.WorldMovementPadOverlay(
                     ) {
                         Icon(
                             imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else Icons.Filled.Gamepad,
-                            contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) "Switch to D-Pad" else "Switch to Touch Joystick",
+                            contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                stringResource(R.string.world_touch_joystick_action_switch_dpad)
+                            } else {
+                                stringResource(R.string.world_touch_joystick_action_switch_joystick)
+                            },
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -6281,19 +6325,22 @@ private fun BoxScope.WorldCamFlyActionCluster(
                     },
                     shape = MaterialTheme.shapes.small,
                     label = { Text(stringResource(R.string.world_world_fly)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics {
-                            contentDescription = if (!parcelAllowsFly) {
-                                "Fly (parcel restricts flying)"
-                            } else {
-                                "Fly"
-                            }
-                            if (flyRlvaLocked) {
-                                stateDescription = flyLockedState
-                            }
+                    modifier = run {
+                        val flyContentDescription = if (!parcelAllowsFly) {
+                            stringResource(R.string.world_fly_parcel_restricted_cd)
+                        } else {
+                            stringResource(R.string.world_world_fly)
                         }
-                        .testTag("world_fly_chip"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = flyContentDescription
+                                if (flyRlvaLocked) {
+                                    stateDescription = flyLockedState
+                                }
+                            }
+                            .testTag("world_fly_chip")
+                    },
                 )
             }
         }
@@ -8838,16 +8885,19 @@ private fun WorldToolsMenuSheetContent(
                         icon = Icons.Filled.Speed,
                         selected = statsVisible,
                         onClick = onToggleStats,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics {
-                                stateDescription = if (statsVisible) {
-                                    "Filament and OpenGL ES render stats visible"
-                                } else {
-                                    "Filament and OpenGL ES render stats hidden"
-                                }
+                        modifier = run {
+                            val statsStateDescription = if (statsVisible) {
+                                stringResource(R.string.world_render_stats_visible_state)
+                            } else {
+                                stringResource(R.string.world_render_stats_hidden_state)
                             }
-                            .testTag("world_stats_toggle_chip"),
+                            Modifier
+                                .weight(1f)
+                                .semantics {
+                                    stateDescription = statsStateDescription
+                                }
+                                .testTag("world_stats_toggle_chip")
+                        },
                     )
                     WorldToolGridChip(
                         label = stringResource(R.string.world_tools_avatar_health),
