@@ -317,6 +317,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
+    var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+    fun selfComplexityReport(): AvatarComplexityReport?
     fun resetAvatarSkeleton(ownAvatarId: UUID? = null)
 
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)

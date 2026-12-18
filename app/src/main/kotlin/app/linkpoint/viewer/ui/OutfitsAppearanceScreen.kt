@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
@@ -95,6 +96,8 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AttachmentComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.SceneStore
@@ -250,6 +253,43 @@ internal fun resolveWornAttachmentRevealItemId(entry: MergedWornAttachment): UUI
     if (entry.inventoryItem != null) return entry.inventoryItem.id
     if (entry.isTemporary) return null
     return entry.detachItemId
+}
+
+internal fun matchAttachmentComplexity(
+    entry: MergedWornAttachment,
+    report: AvatarComplexityReport?,
+): AttachmentComplexity? {
+    val attachments = report?.attachments
+    if (attachments.isNullOrEmpty()) return null
+    entry.localId?.let { localId ->
+        attachments.firstOrNull { it.localId == localId }?.let { return it }
+    }
+    entry.detachItemId?.let { detachId ->
+        attachments.firstOrNull { it.attachItemId == detachId }?.let { return it }
+    }
+    entry.inventoryItem?.let { item ->
+        val targetId = item.assetId ?: item.id
+        attachments.firstOrNull { it.attachItemId == targetId }?.let { return it }
+        if (item.id != targetId) {
+            attachments.firstOrNull { it.attachItemId == item.id }?.let { return it }
+        }
+    }
+    return null
+}
+
+internal fun sortMergedWornAttachmentsByArc(
+    attachments: List<MergedWornAttachment>,
+    report: AvatarComplexityReport?,
+): List<MergedWornAttachment> {
+    if (attachments.size <= 1 || report == null || report.attachments.isEmpty()) return attachments
+    return attachments
+        .withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<MergedWornAttachment>> {
+                matchAttachmentComplexity(it.value, report)?.score ?: Int.MIN_VALUE
+            }.thenBy { it.index },
+        )
+        .map { it.value }
 }
 
 /**
@@ -1179,7 +1219,14 @@ private fun OutfitsAndWornTab(
             wornWearablesList.map { it.itemId }.toSet()
         }
     val structuralRevision by host.session.scene.structuralRevision.collectAsState()
+    val rendererSelfComplexity by host.selfAvatarComplexity.collectAsState()
+    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsState()
+    var sortWornByArc by rememberSaveable { mutableStateOf(false) }
     val selfId = host.session.selfId
+    val selfComplexity =
+        remember(rendererSelfComplexity, structuralRevision, maxAvatarComplexity, objectProps, selfId) {
+            host.resolveSelfAvatarComplexity(rendererSelfComplexity)
+        }
     val meObj =
         remember(selfId, structuralRevision) {
             selfId?.let { host.session.scene.findByFullId(it) }
@@ -1231,14 +1278,19 @@ private fun OutfitsAndWornTab(
             InventoryActionLogic.filterWornWearables(wornWearablesList, searchQuery)
         }
     val filteredWornAttachments =
-        remember(wornAttachments, searchQuery, attachmentFallbackLabel, structuralRevision) {
-            filterMergedWornAttachments(wornAttachments, searchQuery) { entry ->
+        remember(wornAttachments, searchQuery, attachmentFallbackLabel, structuralRevision, sortWornByArc, selfComplexity) {
+            val filtered = filterMergedWornAttachments(wornAttachments, searchQuery) { entry ->
                 resolveMergedWornAttachmentLabel(
                     entry = entry,
                     scene = host.session.scene,
                     fallback = attachmentFallbackLabel,
                     resolveTrackedPointId = host.session::resolveAttachmentPointId,
                 )
+            }
+            if (sortWornByArc) {
+                sortMergedWornAttachmentsByArc(filtered, selfComplexity)
+            } else {
+                filtered
             }
         }
     val filteredCurrentlyWornCount = filteredWornWearables.size + filteredWornAttachments.size
@@ -1690,45 +1742,20 @@ private fun OutfitsAndWornTab(
         }
 
         item(key = "sec_currently_worn") {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val wornTitle =
-                    if (isSearchActive) {
-                        "Currently Worn ($filteredCurrentlyWornCount/$totalCurrentlyWorn)"
-                    } else {
-                        "Currently Worn ($totalCurrentlyWorn)"
-                    }
-                ThemedSectionTitle(wornTitle)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.outfits_remove_all_clothes),
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = isConnected && hasRemovableClothes && !isOutfitMutationBusy,
-                        onClick = { confirmStripAction = QuickStripAction.REMOVE_ALL_CLOTHES },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("outfits_remove_all_clothes_button"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.outfits_detach_all),
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = isConnected && hasDetachableAttachments && !isOutfitMutationBusy,
-                        onClick = { confirmStripAction = QuickStripAction.DETACH_ALL_ATTACHMENTS },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("outfits_detach_all_button"),
-                    )
-                }
-            }
+            CurrentlyWornHeaderSection(
+                isSearchActive = isSearchActive,
+                filteredCurrentlyWornCount = filteredCurrentlyWornCount,
+                totalCurrentlyWorn = totalCurrentlyWorn,
+                selfComplexity = selfComplexity,
+                maxAvatarComplexity = maxAvatarComplexity,
+                sortWornByArc = sortWornByArc,
+                canSortByArc = selfComplexity != null && wornAttachments.isNotEmpty(),
+                onToggleSortByArc = { sortWornByArc = !sortWornByArc },
+                canRemoveAllClothes = isConnected && hasRemovableClothes && !isOutfitMutationBusy,
+                onRemoveAllClothes = { confirmStripAction = QuickStripAction.REMOVE_ALL_CLOTHES },
+                canDetachAll = isConnected && hasDetachableAttachments && !isOutfitMutationBusy,
+                onDetachAll = { confirmStripAction = QuickStripAction.DETACH_ALL_ATTACHMENTS },
+            )
         }
         if (filteredCurrentlyWornCount == 0 && !loading) {
             item(key = "no_worn_items") {
@@ -1766,7 +1793,6 @@ private fun OutfitsAndWornTab(
         }
         items(filteredWornAttachments, key = { it.key }) { entry ->
             val fallbackLabel = attachmentFallbackLabel
-            val attachmentActionsLabel = stringResource(R.string.outfits_attachment_actions_cd)
             val resolvedSlotLabel =
                 remember(entry, fallbackLabel, structuralRevision) {
                     resolveMergedWornAttachmentLabel(
@@ -1777,63 +1803,18 @@ private fun OutfitsAndWornTab(
                     )
                 }
             val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            attachmentActionsLabel,
-                            entry.name,
-                        ),
-                    ) { actionSheetAttachmentKey = entry.key }
-                    .testTag("cof_attachment_row_${entry.testTagId}"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = entry.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = resolvedSlotLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
-                        )
-                    }
-                    ThemedHudChip(
-                        label = stringResource(R.string.social_info_take_off),
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = isConnected && !isOutfitMutationBusy,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", entry.name),
-                        onClick = { onDetachWornAttachment(entry, resolvedPointName) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("cof_detach_${entry.testTagId}"),
-                    )
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.MoreVert,
-                        actionLabel = attachmentActionsLabel,
-                        entityName = entry.name,
-                        iconSize = 20.dp,
-                        onClick = { actionSheetAttachmentKey = entry.key },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("cof_attachment_more_${entry.testTagId}"),
-                    )
-                }
+            val matchedComplexity = remember(entry, selfComplexity) {
+                matchAttachmentComplexity(entry, selfComplexity)
             }
+            WornAttachmentRowCard(
+                entry = entry,
+                resolvedSlotLabel = resolvedSlotLabel,
+                matchedComplexity = matchedComplexity,
+                maxAvatarComplexity = maxAvatarComplexity,
+                canDetach = isConnected && !isOutfitMutationBusy,
+                onDetach = { onDetachWornAttachment(entry, resolvedPointName) },
+                onOpenActions = { actionSheetAttachmentKey = entry.key },
+            )
         }
 
         item(key = "sec_appearance_diagnostics") {
@@ -2201,6 +2182,164 @@ private fun OutfitsAndWornTab(
                 attachPickerItem = null
             },
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CurrentlyWornHeaderSection(
+    isSearchActive: Boolean,
+    filteredCurrentlyWornCount: Int,
+    totalCurrentlyWorn: Int,
+    selfComplexity: AvatarComplexityReport?,
+    maxAvatarComplexity: Int,
+    sortWornByArc: Boolean,
+    canSortByArc: Boolean,
+    onToggleSortByArc: () -> Unit,
+    canRemoveAllClothes: Boolean,
+    onRemoveAllClothes: () -> Unit,
+    canDetachAll: Boolean,
+    onDetachAll: () -> Unit,
+) {
+    val wornTitle =
+        if (isSearchActive) {
+            "Currently Worn ($filteredCurrentlyWornCount/$totalCurrentlyWorn)"
+        } else {
+            "Currently Worn ($totalCurrentlyWorn)"
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemedSectionTitle(wornTitle)
+        SelfAvatarComplexitySummaryCard(
+            report = selfComplexity,
+            maxAvatarComplexity = maxAvatarComplexity,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.outfits_arc_sort),
+                icon = Icons.AutoMirrored.Filled.Sort,
+                selected = sortWornByArc,
+                enabled = canSortByArc,
+                accessibilityLabel = stringResource(R.string.outfits_arc_sort_cd),
+                onClick = onToggleSortByArc,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_sort_by_arc_chip"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.outfits_remove_all_clothes),
+                icon = Icons.Filled.Checkroom,
+                enabled = canRemoveAllClothes,
+                onClick = onRemoveAllClothes,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_remove_all_clothes_button"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.outfits_detach_all),
+                icon = Icons.Filled.RemoveCircleOutline,
+                enabled = canDetachAll,
+                onClick = onDetachAll,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_detach_all_button"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WornAttachmentRowCard(
+    entry: MergedWornAttachment,
+    resolvedSlotLabel: String,
+    matchedComplexity: AttachmentComplexity?,
+    maxAvatarComplexity: Int,
+    canDetach: Boolean,
+    onDetach: () -> Unit,
+    onOpenActions: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val attachmentActionsLabel = stringResource(R.string.outfits_attachment_actions_cd)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .clickable(
+                role = Role.Button,
+                onClickLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                    attachmentActionsLabel,
+                    entry.name,
+                ),
+                onClick = onOpenActions,
+            )
+            .testTag("cof_attachment_row_${entry.testTagId}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = resolvedSlotLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
+                )
+            }
+            if (matchedComplexity != null) {
+                val isHeavy = isHeavyAttachmentComplexity(
+                    score = matchedComplexity.score,
+                    maxAvatarComplexity = maxAvatarComplexity,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.outfits_arc_item_badge,
+                        formatArcInteger(matchedComplexity.score),
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = if (isHeavy) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isHeavy) cs.secondary else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("cof_attachment_arc_${entry.testTagId}"),
+                )
+            }
+            ThemedHudChip(
+                label = stringResource(R.string.social_info_detach),
+                icon = Icons.Filled.RemoveCircleOutline,
+                enabled = canDetach,
+                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                    stringResource(R.string.social_info_detach),
+                    entry.name,
+                ),
+                onClick = onDetach,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("cof_detach_${entry.testTagId}"),
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MoreVert,
+                actionLabel = attachmentActionsLabel,
+                entityName = entry.name,
+                iconSize = 20.dp,
+                onClick = onOpenActions,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("cof_attachment_more_${entry.testTagId}"),
+            )
+        }
     }
 }
 
