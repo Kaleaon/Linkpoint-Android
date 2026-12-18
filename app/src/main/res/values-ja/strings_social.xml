@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">バックナンバー</string>
     <string name="chat_action_block">ブロック</string>
     <string name="chat_action_unblock">ブロック解除</string>
+    <string name="chat_ai_digest_collapse_cd">要約を折りたたむ</string>
+    <string name="chat_ai_digest_dismiss_cd">要約を閉じる</string>
+    <string name="chat_ai_digest_expand_cd">要約を展開する</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">要約 (%1$d件のメッセージ)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">端末内で要約中…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">メンション %1$d件</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">SLURL %1$d件</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">このチャットでAI支援を一時停止</string>
+    <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
+    <string name="chat_ai_tier_aicore">端末内AI要約</string>
+    <string name="chat_ai_tier_extractive">端末内ハイライト</string>
     <string name="chat_conference_decline">辞退</string>
     <string name="chat_conference_empty_transcript">このカンファレンスにはまだメッセージがありません。</string>
     <string name="chat_conference_invite_from">%1$sからの招待</string>
@@ -127,6 +144,7 @@
     <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
     <string name="notif_action_reply">返信</string>
+    <string name="notif_catch_up_sender_label">キャッチアップ要約</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
     <string name="notif_channel_group_chat_name">グループチャットと通知</string>
     <string name="notif_channel_inventory_offers_desc">Linkpointがバックグラウンドにある間に届くアイテム、オブジェクト、ランドマークの提供</string>
@@ -273,6 +291,7 @@
     <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
     <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="social_calendar_start_format_error">2026-11-05 19:30 の形式で入力してください。</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
@@ -283,6 +302,8 @@
     <string name="social_chat_block_resident">ブロック住民</string>
     <string name="social_chat_copy_message">コピーメッセージ</string>
     <string name="social_chat_decline">スケジュール</string>
+    <string name="social_chat_empty_nothing_yet">まだありません。</string>
+    <string name="social_chat_group_joined_empty">グループセッションに参加しました。接続中に送信されたメッセージがここに表示されます。</string>
     <string name="social_chat_group_roster">グループ・ロスター</string>
     <string name="social_chat_group_roster_block_personally">個人的にブロック</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$sを個人的にブロック</string>
@@ -362,6 +383,7 @@
     <string name="social_chat_translate_action">翻訳</string>
     <string name="social_chat_translated_from">%1$sから翻訳</string>
     <string name="social_chat_translating">翻訳中…</string>
+    <string name="social_chat_translation_pack_required">言語パックが必要です</string>
     <string name="social_chat_translation_retry">再試行</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>
     <string name="social_conference_cancel">キャンセル</string>
@@ -477,9 +499,17 @@
     <string name="social_info_folder_actions">フォルダ操作</string>
     <string name="social_info_folder_fallback">フォルダ</string>
     <string name="social_info_folder_name">フォルダ名</string>
+    <string name="social_info_group_active_tag_prefix">アクティブタグ · </string>
     <string name="social_info_group_active_title_header">%1$s · 有効なタイトル</string>
+    <string name="social_info_group_chat_active_suffix"> · チャット有効</string>
+    <plurals name="social_info_group_notice_count">
+        <item quantity="other">通知%1$d件</item>
+    </plurals>
     <string name="social_info_group_notice_fallback">グループ通知</string>
+    <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">グループ通知(%1$d)</string>
+    <string name="social_info_group_notices_off">通知オフ</string>
+    <string name="social_info_group_receives_notices">グループ通知を受信</string>
     <string name="social_info_group_roles_count">グループロール (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">グループをタップして規約・通知を表示、グループチャットを開く、またはタイトルを有効化</string>
     <string name="social_info_groups_panel_title">グループ (%1$d)</string>
@@ -505,7 +535,22 @@
     <string name="social_info_no_archived_notices_returned_by">シミュレータが返した通知はアーカイブしません。</string>
     <string name="social_info_no_group_notices_received_during">セッション中にグループ通知が届かない場合</string>
     <string name="social_info_no_matching_destination_folders">マッチング先のフォルダはありません。</string>
+    <string name="social_info_notice_applied_settings_parcel">「%1$s」を%2$sに適用しました。</string>
+    <string name="social_info_notice_copied_item">「%1$s」を%2$sにコピーしました。</string>
+    <string name="social_info_notice_created_link">%2$sに「%1$s」へのリンクを作成しました。</string>
+    <string name="social_info_notice_env_restricted_rlva">環境の変更はRLVaにより制限されています。</string>
+    <string name="social_info_notice_invalid_settings_uuid">この設定アイテムには有効なアセットUUIDがありません。</string>
+    <string name="social_info_notice_no_active_parcel">アクティブな区画が見つかりません。</string>
+    <string name="social_info_notice_restored_env">共有リージョン/区画の環境に戻しました。</string>
+    <string name="social_info_notice_restored_item">「%1$s」を%2$sに復元しました。</string>
     <string name="social_info_open_theme_layout_studio">オープンテーマ&amp;レイアウトスタジオ</string>
+    <plurals name="social_info_outfit_added_items">
+        <item quantity="other">「%2$s」から%1$d点のアウトフィットアイテムを追加しました。</item>
+    </plurals>
+    <string name="social_info_outfit_no_wearables">「%1$s」に着用または装着できるアイテムが見つかりませんでした。</string>
+    <plurals name="social_info_outfit_wearing_items">
+        <item quantity="other">「%2$s」から%1$d点のアウトフィットアイテムを着用しています。</item>
+    </plurals>
     <string name="social_info_permanently_delete_all_folders_and">ゴミ箱フォルダ内のすべてのフォルダとアイテムを永久に削除しますか?</string>
     <string name="social_info_permanently_delete_all_lost_and_found">遺失物フォルダ内のすべてのフォルダとアイテムを完全に削除しますか？</string>
     <string name="social_info_permanently_delete_named">「%1$s」は永久に削除されますか? これは、元に戻すことはできません。</string>
@@ -550,6 +595,23 @@
     <string name="social_info_wear_replace_desc">デフォルトポイントに既存の添付ファイルを置き換える</string>
     <string name="social_info_wear_replace_slot">着用 (%1$sを置換)</string>
     <string name="social_info_you_will_forfeit_your_group">グループの役割とタイトルをリ招待しない限り、あなたのグループの役割を認めます。</string>
+    <plurals name="social_inventory_bulk_failed">
+        <item quantity="other">%1$d件のアイテムで失敗しました。</item>
+    </plurals>
+    <string name="social_inventory_bulk_none_changed">変更されたアイテムはありません。</string>
+    <plurals name="social_inventory_bulk_partial">
+        <item quantity="other">%1$s：%2$d件（%3$d件失敗）。</item>
+    </plurals>
+    <plurals name="social_inventory_bulk_succeeded">
+        <item quantity="other">%1$s：%2$d件。</item>
+    </plurals>
+    <string name="social_inventory_save_outfit_failed">アウトフィットを保存できませんでした。</string>
+    <string name="social_inventory_save_outfit_not_connected">Second Lifeに接続されていません。アウトフィットを保存するには先に接続してください。</string>
+    <plurals name="social_inventory_saved_outfit">
+        <item quantity="other">アウトフィット「%1$s」を保存しました（%2$d件）</item>
+    </plurals>
+    <string name="social_inventory_saved_outfit_partial">警告：「%1$s」を保存しました（リンク%2$d件、失敗%3$d件）。現在のアウトフィットは変更されていません</string>
+    <string name="social_inventory_saved_outfit_partial_detail">警告：「%1$s」を保存しました（リンク%2$d件、失敗%3$d件）。現在のアウトフィットは変更されていません（%4$s）</string>
     <string name="social_logs_clear_cd">チャットログを消去</string>
     <string name="social_logs_clear_search_cd">ログ検索をクリア</string>
     <plurals name="social_logs_load_older_entries">
@@ -568,6 +630,14 @@
     <string name="social_lovense_trust_owner_cd">Lovense 制御で所有者 %1$s を信頼</string>
     <string name="social_notifications_close_cd">通知を閉じる</string>
     <string name="social_outfit_attach_item_title">添付ファイル %1$s</string>
+    <string name="social_outfits_error_load_folders">アウトフィットフォルダーを読み込めませんでした。</string>
+    <string name="social_outfits_error_refresh_folders">アウトフィットフォルダーを更新できませんでした。</string>
+    <string name="social_outfits_error_save_wearable_copy">ウェアラブルのコピーを保存できませんでした</string>
+    <string name="social_outfits_status_discarded">未保存の変更を破棄しました</string>
+    <string name="social_outfits_status_reset_sliders">ローカルシェイプスライダーをリセットしました</string>
+    <string name="social_outfits_status_restored_sliders">以前のシェイプスライダーを復元しました</string>
+    <string name="social_outfits_status_saved">%1$sを保存しました</string>
+    <string name="social_outfits_status_saved_and_wearing">「%1$s」を保存して着用しました</string>
     <string name="social_people_badge_blocked">ブロック中</string>
     <string name="social_people_badge_friend">フレンド</string>
     <string name="social_people_friends_search_clear">フレンド検索をクリア</string>
@@ -676,10 +746,17 @@
     <string name="social_presence_status_section">プレゼンス状態</string>
     <string name="social_profile_add_pick_here">現在地をピックに追加</string>
     <string name="social_profile_born_on">登録日: %1$s</string>
+    <string name="social_profile_card_groups">グループ</string>
+    <string name="social_profile_card_rezzed">登録日</string>
+    <string name="social_profile_card_second_life">セカンドライフ</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自動更新"</string>
     <string name="social_profile_classified_details">クラシファイド詳細</string>
     <string name="social_profile_classified_mature_suffix">" · モデレート"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_copied_name">住人名をクリップボードにコピーしました。</string>
+    <string name="social_profile_copied_uri">プロフィールリンクをクリップボードにコピーしました。</string>
+    <string name="social_profile_copy_failed">クリップボードにアクセスできませんでした。</string>
+    <string name="social_profile_copy_name">名前をコピー</string>
     <string name="social_profile_create_classified_ad">クラシファイド広告を作成</string>
     <string name="social_profile_current_region">現在のリージョン: %1$s</string>
     <string name="social_profile_display_name_cooldown_hint">Second Lifeは、7日ごとに表示名を変更できます。</string>
@@ -696,6 +773,9 @@
     <string name="social_profile_edit_classified_listing">クラシファイドを編集</string>
     <string name="social_profile_edit_display_name">表示名を編集する</string>
     <string name="social_profile_edit_pick">ピックを編集</string>
+    <string name="social_profile_error_ad_fee">0以上の有効なL$掲載料を入力してください。</string>
+    <string name="social_profile_error_fl_uuid">First Life写真のUUIDが有効ではありません。</string>
+    <string name="social_profile_error_sl_uuid">Second LifeポートレートのUUIDが有効ではありません。</string>
     <string name="social_profile_extras_about_bio_second_life_511">バイオ(Second Life・%1$s/511)について</string>
     <string name="social_profile_extras_add_friend">フレンドを追加</string>
     <string name="social_profile_extras_auto_renew_weekly">毎週自動更新</string>
@@ -766,13 +846,17 @@
     <string name="social_profile_hide_pick_form">ピックフォームを隠す</string>
     <string name="social_profile_invite_to_group">グループに招待</string>
     <string name="social_profile_listed_in_search">グリッド検索に掲載中</string>
+    <string name="social_profile_more_actions_cd">その他のプロフィール操作</string>
     <string name="social_profile_new_classified_listing">新規クラシファイド</string>
     <string name="social_profile_new_pick">新規ピック</string>
     <string name="social_profile_no_biography">プロフィール自己紹介はありません。</string>
     <string name="social_profile_no_description">(説明なし)</string>
     <string name="social_profile_notes_private_hint">グリッドに保存される個人メモ (自分のみ閲覧可能)</string>
     <string name="social_profile_notes_unsaved">未保存の変更 · 自分のみ閲覧可能</string>
+    <string name="social_profile_pick_detail_failed">%1$s の詳細を読み込めませんでした。</string>
     <string name="social_profile_pick_details">ピック詳細</string>
+    <string name="social_profile_pick_loading_details">ピックの詳細を読み込み中…</string>
+    <string name="social_profile_pick_tap_to_inspect">タップして場所を確認</string>
     <string name="social_profile_portrait_advanced_uuid_hide">マニュアルUUIDを隠す</string>
     <string name="social_profile_portrait_advanced_uuid_show">アドバンスト: マニュアルUUID</string>
     <string name="social_profile_portrait_change">変更の肖像</string>
@@ -788,6 +872,16 @@
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
     <string name="social_profile_save_pick">ピックを保存</string>
+    <string name="social_profile_share_profile">プロフィールを共有</string>
+    <string name="social_profile_status_clipboard_unavailable">クリップボードにアクセスできませんでした。</string>
+    <string name="social_profile_status_copied_uuid">住人UUIDをクリップボードにコピーしました。</string>
+    <string name="social_profile_status_deleted_classified">クラシファイドを削除しました。</string>
+    <string name="social_profile_status_deleted_pick">ピックを削除しました。</string>
+    <string name="social_profile_status_load_item_failed">「%1$s」の詳細を読み込めませんでした。</string>
+    <string name="social_profile_status_saved">プロフィールをグリッドに保存しました。</string>
+    <string name="social_profile_status_saved_notes">メモをグリッドに保存しました。</string>
+    <string name="social_profile_status_sent_friend_request">%1$sにフレンド申請を送信しました。</string>
+    <string name="social_profile_status_sent_tp_offer">%1$sにテレポート招待を送信しました。</string>
     <string name="social_profile_tab_about">新着情報</string>
     <string name="social_profile_tab_classifieds">クラシファイド</string>
     <string name="social_profile_tab_groups">グループ</string>
@@ -798,8 +892,32 @@
     <string name="social_profile_update_classified">クラシファイドを更新</string>
     <string name="social_profile_update_pick">ピックを更新</string>
     <string name="social_profile_your_resident_profile">在留資格者プロフィール</string>
+    <plurals name="social_radar_avatars_nearby">
+        <item quantity="other">近くのアバター%1$d人</item>
+    </plurals>
+    <string name="social_radar_blocked_count">ブロック中%1$d人</string>
+    <string name="social_radar_empty_avatars">リージョンレーダー：近くにアバターなし</string>
+    <string name="social_radar_empty_objects">リージョンレーダー：近くにオブジェクトなし</string>
     <string name="social_radar_freeze_order">凍結注文</string>
+    <plurals name="social_radar_friends_count">
+        <item quantity="other">フレンド%1$d人</item>
+    </plurals>
     <string name="social_radar_legend_cd">レーダー凡例: ひし形はフレンド、丸は住人、斜線付き四角はブロック済み、照準はあなた</string>
+    <string name="social_radar_list_join">%1$s、%2$s</string>
+    <plurals name="social_radar_meters">
+        <item quantity="other">%1$dメートル</item>
+    </plurals>
+    <plurals name="social_radar_objects_nearby">
+        <item quantity="other">近くのオブジェクト%1$d件</item>
+    </plurals>
+    <string name="social_radar_summary_base">リージョンレーダー：%1$s</string>
+    <string name="social_radar_summary_nearest">リージョンレーダー：%1$s、最寄り%2$s</string>
+    <string name="social_radar_summary_nearest_bearing">リージョンレーダー：%1$s、最寄り%2$s %3$s</string>
+    <string name="social_radar_summary_nearest_bearing_roles">リージョンレーダー：%1$s、最寄り%2$s %3$s、%4$s</string>
+    <string name="social_radar_summary_nearest_here">リージョンレーダー：%1$s、現在地で最寄り%2$s</string>
+    <string name="social_radar_summary_nearest_here_roles">リージョンレーダー：%1$s、現在地で最寄り%2$s、%3$s</string>
+    <string name="social_radar_summary_nearest_roles">リージョンレーダー：%1$s、最寄り%2$s、%3$s</string>
+    <string name="social_radar_summary_with_roles">リージョンレーダー：%1$s、%2$s</string>
     <string name="social_recent_clear">クリア</string>
     <string name="social_recent_clear_confirm_action">最近をクリア</string>
     <string name="social_recent_clear_confirm_message">このデバイスのこのアカウントから、最近出会った住人をすべて削除します。</string>

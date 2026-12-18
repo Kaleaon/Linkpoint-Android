@@ -172,6 +172,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Le fichier n\'est pas un document LLSD autoreplace.xml Firestorm valide.</string>
     <string name="settings_auto_replace_import_list">Importer une liste</string>
     <string name="settings_auto_replace_import_malformed">Impossible d\'analyser le LLSD XML : %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Le fichier de remplacement automatique n\'est pas un fichier XML valide.</string>
     <string name="settings_auto_replace_import_no_lists">Aucune liste de remplacement valide trouvée dans le fichier sélectionné.</string>
     <string name="settings_auto_replace_import_read_error">Impossible de lire le fichier : %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -196,6 +197,7 @@
     <string name="settings_auto_replace_replacement_label">Remplacement</string>
     <string name="settings_auto_replace_save">Enregistrer</string>
     <string name="settings_auto_replace_screen_title">Paramètres de remplacement auto</string>
+    <string name="settings_auto_replace_xml_error">Erreur XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Désactivé — le texte dicté reste dans la barre de chat pour relecture avant envoi</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Activé — la dictée vocale dans la barre de chat 3D est envoyée immédiatement dès la fin de la reconnaissance</string>
     <string name="settings_auto_send_dictated_chat_title">Envoyer automatiquement les messages dictés</string>
@@ -311,6 +313,27 @@
     <string name="settings_cellular_data_saver_title">Économiseur de données mobiles</string>
     <string name="settings_cellular_data_saver_usage_label">Données limitées de session : %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Réinitialiser</string>
+    <string name="settings_chat_ai_capability_aicore">IA sur l\'appareil (AICore) prête</string>
+    <string name="settings_chat_ai_capability_downloadable">Modèle IA disponible (points clés actifs)</string>
+    <string name="settings_chat_ai_capability_downloading">Préparation du modèle IA sur l\'appareil</string>
+    <string name="settings_chat_ai_capability_extractive">Points clés universels sur l\'appareil actifs</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">Réactiver l\'IA dans %1$d chat en pause</item>
+        <item quantity="many">Réactiver l\'IA dans %1$d chats en pause</item>
+        <item quantity="other">Réactiver l\'IA dans %1$d chats en pause</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Résumer les rafales de MP non lus, groupes et journaux après déconnexion</string>
+    <string name="settings_chat_ai_digest_title">Résumés rapides</string>
+    <string name="settings_chat_ai_privacy_note">Les résumés et réponses rapides s\'exécutent uniquement sur cet appareil. Aucun message n\'est envoyé vers des serveurs externes.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Désactivé insère d\'abord la suggestion dans le brouillon</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Envoyer immédiatement au toucher</string>
+    <string name="settings_chat_ai_smart_reply_summary">Afficher jusqu\'à 3 suggestions dans la zone de saisie et les notifications</string>
+    <string name="settings_chat_ai_smart_reply_title">Réponses rapides contextuelles</string>
+    <string name="settings_chat_ai_threshold_label">Afficher le résumé à partir de messages non lus</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">IA de chat sur l\'appareil</string>
+    <string name="settings_chat_ai_wifi_only_summary">Attendre un réseau Wi-Fi illimité avant de télécharger des modèles IA optionnels</string>
+    <string name="settings_chat_ai_wifi_only_title">Wi-Fi uniquement pour les modèles IA</string>
     <string name="settings_chat_auto_replace_summary_off">Désactivé — les abréviations et corrections du chat sont envoyées telles que saisies</string>
     <string name="settings_chat_auto_replace_summary_on">Activé — développer automatiquement les mots-clés dans le chat local, les MP et les groupes</string>
     <string name="settings_chat_auto_replace_title">Remplacement automatique des mots-clés</string>
@@ -411,6 +434,8 @@
     <string name="settings_dev_activate_perf_overlay">Activer la superposition du moniteur de performances</string>
     <string name="settings_dev_auto_crash_capture">Capture automatique des plantages et erreurs</string>
     <string name="settings_dev_export_bug_reports_cd">Exporter tous les rapports de bogues capturés vers Téléchargements</string>
+    <string name="settings_dev_export_failed">Échec de l\'exportation : %1$s</string>
+    <string name="settings_dev_export_saved">Enregistré dans %1$s</string>
     <string name="settings_dev_export_session_log_cd">Exporter le journal de session et de télémétrie vers Téléchargements</string>
     <string name="settings_dev_open_bug_reports_cd">Ouvrir la vue complète des rapports de bogues et diagnostics shaders</string>
     <string name="settings_dev_open_mcp_cd">Ouvrir le centre de contrôle du serveur MCP</string>
@@ -729,6 +754,9 @@
     <string name="settings_large_type_title">Grande police</string>
     <string name="settings_local_region_access_device_only">Cet appareil uniquement</string>
     <string name="settings_local_region_access_share_lan">Partager sur Wi-Fi/LAN</string>
+    <string name="settings_local_region_copied_invite_code">Code d\'invitation de région locale copié dans le presse-papiers</string>
+    <string name="settings_local_region_copied_login_url">URL de connexion de région locale copiée dans le presse-papiers</string>
+    <string name="settings_local_region_copied_pairing_uri">URI d\'appairage de région locale copié dans le presse-papiers</string>
     <string name="settings_local_region_device_summary">Seule cette application sur cet appareil peut se connecter</string>
     <string name="settings_local_region_disabled_summary">Démarrer ou arrêter le simulateur sur cet appareil</string>
     <string name="settings_local_region_enabled_summary">Une notification au premier plan maintient la région disponible tant que Linkpoint tourne</string>
@@ -749,6 +777,8 @@
     <string name="settings_lovense_disable_action">Désactiver Lovense</string>
     <string name="settings_lovense_discover_toys">Découvrez les jouets</string>
     <string name="settings_lovense_discovered_toys_header">Jouets découverts (%1$d)</string>
+    <string name="settings_lovense_discovering">Recherche d\'appareils…</string>
+    <string name="settings_lovense_discovery_error">Erreur de recherche : %1$s</string>
     <string name="settings_lovense_enable_summary_off">Arrêt par défaut — aucun trafic réseau local et aucune autorisation Bluetooth requise</string>
     <string name="settings_lovense_enable_summary_on">Relaie les commandes haptiques OwnerSay autorisées vers Lovense Remote / Connect sur votre téléphone ou réseau local</string>
     <string name="settings_lovense_enable_title">Activer l\'API standard Lovense</string>
@@ -768,9 +798,11 @@
     <string name="settings_lovense_panel_title">Lovense Haptiques (API standard)</string>
     <string name="settings_lovense_panic_stop_action">1-Tap PANIC STOP Tous les jouets</string>
     <string name="settings_lovense_panic_stop_engaged">PANIC STOP ENGAGED (Appliquez-vous à Re-Stop)</string>
+    <string name="settings_lovense_pulse_error">Erreur d\'impulsion de test : %1$s</string>
     <string name="settings_lovense_resume_action">Reprendre la sortie haptique</string>
     <string name="settings_lovense_revoke">Révocation</string>
     <string name="settings_lovense_save_endpoint">Enregistrer le point d\'arrivée</string>
+    <string name="settings_lovense_sending_pulse">Envoi d\'une impulsion de test…</string>
     <string name="settings_lovense_sheet_disabled_body">Lovense L\'intégration standard de l\'API est désactivée par défaut. Activez-le dans Paramètres → Lovense Haptics pour transmettre les commandes scriptées à Lovense Remote ou Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="one">Session active %1$d · Cap %2$d/20</item>
@@ -1226,6 +1258,7 @@
     <string name="settings_search_keywords_appearance">apparence thème disposition palette couleur sombre clair style</string>
     <string name="settings_search_keywords_backup_restore_reset">sauvegarde restaurer réinitialiser exporter importer paramètres par défaut</string>
     <string name="settings_search_keywords_brand_header">aperçu version canal palette disposition application informations</string>
+    <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
     <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau</string>
     <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée</string>

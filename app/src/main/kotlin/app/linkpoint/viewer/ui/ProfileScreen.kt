@@ -79,6 +79,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
@@ -92,7 +94,7 @@ internal fun formatResidentHandle(displayName: String): String {
     val trimmed = displayName.trim()
     if (trimmed.isEmpty()) return "—"
     val normalized = trimmed
-        .lowercase(Locale.US)
+        .lowercase(Locale.ROOT)
         .replace(Regex("\\s+"), ".")
         .replace(Regex("[^a-z0-9._-]"), "")
         .trim('.')
@@ -690,9 +692,9 @@ private fun ProfileGroupsCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     groups.forEach { group ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainerHigh,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            containerColor = cs.surfaceContainerHigh,
                             border = BorderStroke(1.dp, cs.outlineVariant),
                         ) {
                             Text(

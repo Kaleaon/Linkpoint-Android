@@ -27,7 +27,9 @@
     <string name="custom_grid_nearby_heading">Grilles à proximité</string>
     <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
     <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
+    <string name="dest_grid_console_all_count">TOUT : %1$d</string>
     <string name="dest_grid_console_clear">EFFACER</string>
+    <string name="dest_grid_console_clear_filter">EFFACER LE FILTRE</string>
     <string name="dest_grid_console_cleared_notice">Registres de télémétrie de consoles effacés</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="one">Copie de l\'entrée de journal %1$d dans le presse-papiers</item>
@@ -39,10 +41,20 @@
     <string name="dest_grid_console_download_failed_notice">Échec de l\'exportation des journaux : %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Loges exportées vers %1$s</string>
     <string name="dest_grid_console_empty">Aucune entrée de journal de télémétrie n\'a été enregistrée.</string>
-    <string name="dest_grid_console_entries_count">ENTRÉES : %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">Tous les filtres de gravité sont désactivés. Activez un niveau ou effacez les filtres pour afficher les journaux en mémoire tampon.</string>
+    <string name="dest_grid_console_empty_filter_no_match">Aucun journal en mémoire tampon ne correspond aux filtres de gravité et de recherche actifs.</string>
+    <string name="dest_grid_console_empty_query_no_match">Aucun journal en mémoire tampon ne correspond à \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERREURS: %1$d</string>
     <string name="dest_grid_console_errors_empty">Aucune erreur d\'entrée de télémétrie enregistrée.</string>
     <string name="dest_grid_console_filter_label">Filter les journaux de télémétrie</string>
+    <string name="dest_grid_console_info_count">INFO : %1$d</string>
+    <string name="dest_grid_console_pause">PAUSE</string>
+    <string name="dest_grid_console_resume">REPRENDRE</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="one">REPRENDRE (+%1$d nouveau)</item>
+        <item quantity="many">REPRENDRE (+%1$d nouveaux)</item>
+        <item quantity="other">REPRENDRE (+%1$d nouveaux)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Journal de télémétrie en direct (entrée %1$d)</item>
         <item quantity="many">Journal de télémétrie en direct (entrées %1$d)</item>
@@ -272,6 +284,7 @@
         <item quantity="other">Charger plus (%1$d restantes)</item>
     </plurals>
     <string name="offline_hub_chat_loading_more">Chargement…</string>
+    <string name="offline_hub_chat_queue_im_reply">Mettre la réponse MI en file</string>
     <string name="offline_hub_chat_search_label">Rechercher dans les transcriptions</string>
     <string name="offline_hub_chat_search_placeholder">Filtrer par résident, canal ou message</string>
     <string name="offline_hub_chat_share_failed">Échec du partage : %1$s</string>
@@ -302,12 +315,71 @@
     <string name="offline_hub_outfits_filter_all">Toutes (%1$d)</string>
     <string name="offline_hub_outfits_filter_pinned">Épinglées (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Épinglée</string>
+    <string name="offline_hub_outfits_queued_next_login">En file pour la connexion</string>
     <string name="offline_hub_outfits_search_label">Rechercher des tenues</string>
     <string name="offline_hub_outfits_search_placeholder">Filtrer par nom de tenue</string>
+    <string name="offline_hub_outfits_wear_next_login">Porter à la prochaine connexion</string>
     <string name="offline_hub_read_only_badge">Données hors ligne en lecture seule</string>
+    <string name="offline_hub_status_offline_empty">Mode hors ligne · Mettez en file des réponses, notes et tenues pour la prochaine connexion</string>
+    <plurals name="offline_hub_status_offline_queued">
+        <item quantity="one">Mode hors ligne · %1$d élément en file pour la prochaine connexion</item>
+        <item quantity="many">Mode hors ligne · %1$d éléments en file pour la prochaine connexion</item>
+        <item quantity="other">Mode hors ligne · %1$d éléments en file pour la prochaine connexion</item>
+    </plurals>
     <string name="offline_hub_tab_chat_logs">Journaux de chat</string>
     <string name="offline_hub_tab_landmarks">Repères</string>
+    <string name="offline_hub_tab_outbox">Boîte d\'envoi</string>
+    <string name="offline_hub_tab_outbox_count">Boîte d\'envoi (%1$d)</string>
     <string name="offline_hub_tab_outfits">Tenues</string>
+    <string name="offline_outbox_action_cancel">Annuler</string>
+    <string name="offline_outbox_action_discard">Supprimer</string>
+    <string name="offline_outbox_action_edit">Modifier</string>
+    <string name="offline_outbox_action_queue">Mettre en file</string>
+    <string name="offline_outbox_action_retry">Réessayer</string>
+    <string name="offline_outbox_action_save">Enregistrer</string>
+    <string name="offline_outbox_banner_dismiss_cd">Fermer la bannière de la boîte d\'envoi</string>
+    <string name="offline_outbox_banner_review">Vérifier</string>
+    <plurals name="offline_outbox_banner_subtitle">
+        <item quantity="one">%1$d élément en file prêt à être vérifié</item>
+        <item quantity="many">%1$d éléments en file prêts à être vérifiés</item>
+        <item quantity="other">%1$d éléments en file prêts à être vérifiés</item>
+    </plurals>
+    <string name="offline_outbox_banner_title">Boîte d\'envoi prête</string>
+    <string name="offline_outbox_compose_notecard">Nouveau brouillon de note</string>
+    <string name="offline_outbox_empty">Aucune action en attente pour ce compte. Rédigez une note, mettez une réponse MI en file depuis l\'historique ou choisissez une tenue pour la prochaine connexion.</string>
+    <string name="offline_outbox_empty_content">Saisissez du contenu avant d\'enregistrer.</string>
+    <string name="offline_outbox_encryption_unavailable">Le chiffrement sécurisé Keystore est indisponible sur cet appareil. Les éléments hors ligne ne peuvent pas être enregistrés en clair.</string>
+    <string name="offline_outbox_im_dialog_body_label">Texte du message</string>
+    <string name="offline_outbox_im_dialog_body_placeholder">Rédigez votre réponse pour la prochaine connexion</string>
+    <string name="offline_outbox_im_dialog_edit_title">Modifier le MI en file</string>
+    <string name="offline_outbox_im_dialog_recipient">Destinataire : %1$s</string>
+    <string name="offline_outbox_im_dialog_title">Mettre la réponse MI en file</string>
+    <string name="offline_outbox_im_queued_status">Réponse MI à %1$s mise en file.</string>
+    <string name="offline_outbox_item_im_title">MI vers %1$s</string>
+    <string name="offline_outbox_item_notecard_title">Note · %1$s</string>
+    <string name="offline_outbox_item_outfit_add">Porter la tenue (ajouter)</string>
+    <string name="offline_outbox_item_outfit_replace">Porter la tenue (remplacer)</string>
+    <string name="offline_outbox_notecard_body_label">Contenu</string>
+    <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d octets UTF-8</string>
+    <string name="offline_outbox_notecard_desc_label">Description (facultatif)</string>
+    <string name="offline_outbox_notecard_dialog_edit_title">Modifier le brouillon de note</string>
+    <string name="offline_outbox_notecard_dialog_title">Brouillon de note hors ligne</string>
+    <string name="offline_outbox_notecard_title_label">Titre</string>
+    <string name="offline_outbox_notecard_too_large">La note dépasse la limite de %1$d octets UTF-8.</string>
+    <string name="offline_outbox_outfit_dialog_edit_title">Modifier la tenue en file</string>
+    <string name="offline_outbox_outfit_queued_status">« %1$s » mise en file pour la prochaine connexion.</string>
+    <string name="offline_outbox_outfit_replace_label">Remplacer la tenue actuelle</string>
+    <string name="offline_outbox_queue_full">Limite de la boîte d\'envoi atteinte (%1$d éléments). Supprimez ou synchronisez d\'abord des éléments.</string>
+    <string name="offline_outbox_review_later">Plus tard</string>
+    <string name="offline_outbox_review_sheet_subtitle">Confirmez les actions en file avant l\'envoi sur ce compte.</string>
+    <string name="offline_outbox_review_sheet_title">Vérifier la boîte d\'envoi hors ligne</string>
+    <string name="offline_outbox_review_sync_all">Tout synchroniser (%1$d)</string>
+    <string name="offline_outbox_review_sync_selected">Synchroniser la sélection (%1$d)</string>
+    <string name="offline_outbox_review_syncing">Synchronisation…</string>
+    <string name="offline_outbox_stale_badge">Plus de 24 h</string>
+    <string name="offline_outbox_status_failed">Échec</string>
+    <string name="offline_outbox_status_pending">En attente</string>
+    <string name="offline_outbox_status_syncing">Synchronisation…</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Autoriser l’audio de parcelle sur réseau facturé à l’usage</string>
     <string name="parcel_audio_bar_badge_buffering">CHARGEMENT</string>
@@ -468,6 +540,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Point de terminaison HTTPS du collecteur de bugs</string>
     <string name="shell_bug_report_capabilities">Capacités (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Rapports capturés (%1$d)</string>
+    <string name="shell_bug_report_captured_test">Rapport de bogue de test anonymisé capturé.</string>
     <string name="shell_bug_report_capturing_and_sending">Capture et envoi…</string>
     <string name="shell_bug_report_circuit">Circuit : %1$s</string>
     <string name="shell_bug_report_clear">Effacer</string>
@@ -483,9 +556,11 @@
     <string name="shell_bug_report_confirm_clear_shader_cache_action">Effacer le cache</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">Supprime tous les fichiers de cache shader mobile .filamat compilés. Ils seront recompilés lors de la prochaine charge de vue 3D.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">Cache d\'ombres claires ?</string>
+    <string name="shell_bug_report_copied_fingerprint">Rapport %1$s copié dans le presse-papiers.</string>
     <string name="shell_bug_report_copy_markdown">Copier le marquage</string>
     <string name="shell_bug_report_copy_report">Copier le rapport</string>
     <string name="shell_bug_report_copy_report_cd">Copier le rapport</string>
+    <string name="shell_bug_report_could_not_load_image">Impossible de charger l\'image sélectionnée.</string>
     <string name="shell_bug_report_crash_banner_title">Plantage détecté — Envoyer un rapport de bug</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Les shaders .mat personnalisés compilent nativement sur-appareil dans les binaires OpenGL ES .filamat mobiles et persistent dans le cache.</string>
     <string name="shell_bug_report_delete_report_cd">Supprimer le rapport</string>
@@ -494,6 +569,7 @@
 Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Fermer l’invite de rapport de plantage</string>
     <string name="shell_bug_report_downloads">Téléchargements: %1$s</string>
+    <string name="shell_bug_report_downloads_export_failed">Échec de l\'exportation vers Téléchargements : %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">Endpoint doit être une URL https:// valide (ou http://localhost pour les tests locaux).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Saisissez l\'onglet 3D World pour initialiser Filament et remplir des paramètres de matériaux vivants.</string>
     <plurals name="shell_bug_report_env_profile_matches">
@@ -558,10 +634,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_save_all_downloads_cd">Enregistrer tous les rapports capturés dans Téléchargements</string>
     <string name="shell_bug_report_save_crash_downloads_cd">Enregistrer le rapport de plantage dans le dossier Téléchargements</string>
     <string name="shell_bug_report_save_endpoint">Enregistrer le point d\'arrivée</string>
+    <string name="shell_bug_report_save_failed">Échec de l\'enregistrement : %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Enregistrer le rapport manuel dans le dossier Téléchargements</string>
     <string name="shell_bug_report_save_report_downloads_cd">Enregistrer le rapport dans Téléchargements</string>
     <string name="shell_bug_report_save_snapshot">Enregistrer Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Enregistrer dans les téléchargements</string>
+    <string name="shell_bug_report_saved_to">Enregistré dans %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scanner les maillages 3D chargés</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans chargés mailles 3D, cartes sculptantes, prims de procédure, et matrices de forme de ligature pour les normales inversées / ventilage, les coordonnées UV inversées, et l\'échelle négative.</string>
     <string name="shell_bug_report_send_bug_report">Envoyer un rapport de bogue</string>
@@ -575,6 +653,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_send_pending_now">Envoyer les rapports en attente (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Envoyer maintenant les rapports en attente vers le serveur configuré</string>
     <string name="shell_bug_report_send_to_endpoint">Envoyer au serveur de rapports</string>
+    <plurals name="shell_bug_report_sending_pending">
+        <item quantity="one">Envoi de %1$d rapport en attente au serveur de signalement…</item>
+        <item quantity="many">Envoi de %1$d rapports en attente au serveur de signalement…</item>
+        <item quantity="other">Envoi de %1$d rapports en attente au serveur de signalement…</item>
+    </plurals>
     <string name="shell_bug_report_sending_reports">Envoi des rapports…</string>
     <string name="shell_bug_report_sending_to_endpoint">Envoi au serveur…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostics de session · %1$s</string>
@@ -584,6 +667,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_share_report_cd">Partager le rapport</string>
     <string name="shell_bug_report_short_summary">Résumé succinct</string>
     <string name="shell_bug_report_snapshot_attached_cd">Capture jointe à %1$s</string>
+    <string name="shell_bug_report_snapshot_attached_dims">Capture (%1$dx%2$d) jointe au rapport de bogue.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Choisissez une image ci-dessous ou capturez depuis Monde 3D / Phototools.</string>
     <string name="shell_bug_report_status_error">Erreur</string>
@@ -609,6 +693,25 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_design_pack_link">LIENS</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_dest_account_create_failed">Impossible de créer le compte : %1$s</string>
+    <string name="shell_dest_account_saved">Compte local %1$s enregistré.</string>
+    <string name="shell_dest_invalid_input">entrée invalide</string>
+    <string name="shell_dest_oar_export_failed">Échec de l\'exportation OAR : %1$s</string>
+    <plurals name="shell_dest_oar_exported">
+        <item quantity="one">%1$d prim exporté (%2$s).</item>
+        <item quantity="many">%1$d prims exportés (%2$s).</item>
+        <item quantity="other">%1$d prims exportés (%2$s).</item>
+    </plurals>
+    <string name="shell_dest_oar_import_failed">Échec de l\'importation OAR : %1$s</string>
+    <plurals name="shell_dest_oar_imported">
+        <item quantity="one">%1$d prim importé (%2$d entrées d\'archive) depuis %3$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
+    </plurals>
+    <string name="shell_dest_oar_open_failed">Impossible d\'ouvrir le fichier OAR de destination</string>
+    <string name="shell_dest_password_reset_failed">Échec de la réinitialisation du mot de passe : %1$s</string>
+    <string name="shell_dest_password_updated">Mot de passe mis à jour pour %1$s.</string>
+    <string name="shell_dest_unknown_error">erreur inconnue</string>
     <string name="shell_dev_3d_hud_active_subtitle">Superposition flottante Inspecter 3D active sur la vue Monde</string>
     <string name="shell_dev_3d_hud_disabled_summary">Désactivé — masque l\'inspecteur 3D, les filtres d\'isolation de couches et le HUD d\'autodiagnostic de la vue Monde.</string>
     <string name="shell_dev_3d_hud_enabled_summary">Activé — affiche le bouton flottant Inspecter 3D pour toucher-inspecter, isoler les couches, vérifier les maillages et lancer le balayage d\'autodiagn.</string>
@@ -646,6 +749,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_grid_splash_endpoint_reset_password">Réinitialiser le mot de passe</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscription</string>
     <string name="shell_grid_splash_endpoints">Points de terminaison</string>
+    <string name="shell_grid_splash_http_error">La page a renvoyé HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">Statut en direct indisponible</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Aucune URL de guide de destination n\'est configurée pour %1$s.</string>
     <string name="shell_grid_splash_note">Note: %1$s</string>
@@ -656,6 +760,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_grid_splash_refresh_info_cd">Actualiser les infos de la grille</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Rafraîchir l\'info de la grille en direct</string>
     <string name="shell_grid_splash_reload">Recharger</string>
+    <string name="shell_grid_splash_renderer_closed">Le moteur d\'aperçu web s\'est fermé — appuyez sur Recharger ou Ouvrir dans le navigateur.</string>
     <string name="shell_grid_splash_start_destination_selected">Démarrer la destination sélectionnée</string>
     <string name="shell_grid_splash_status">État : %1$s</string>
     <string name="shell_grid_splash_subtitle">Accueil en direct de la grille et destinations</string>
@@ -768,6 +873,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_password_not_saved_disclosure">Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont pas enregistrés sur cet appareil.</string>
     <string name="shell_login_password_optional">Mot de passe (facultatif)</string>
     <string name="shell_login_password_saved_disclosure">Les mots de passe enregistrés et les empreintes MFA sont chiffrés au repos dans Android Keystore et envoyés uniquement à la grille sélectionnée.</string>
+    <string name="shell_login_qr_destination_set">Destination définie : %1$s</string>
+    <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
     <string name="shell_login_read_the_terms_of_service">Lire les termes de service %1$s</string>
     <string name="shell_login_region_region_x_y_z">Région, Région/x/y/z, ou SLurl</string>
     <string name="shell_login_remember_name">Mémoriser mon nom sur cet appareil</string>
@@ -801,6 +908,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_world_offline_planet_desc">Votre propre planète hors ligne, générée à partir de la graine %1$d. Faites-en le tour complet en passant par les deux pôles. Aucun compte requis.</string>
     <string name="shell_login_world_seed">Monde · graine %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">Médias croisés XMBTM · Accès au réseau</string>
+    <string name="shell_logs_cleared">Journaux enregistrés effacés.</string>
+    <string name="shell_logs_open_dest_failed">Impossible d\'ouvrir le fichier de destination.</string>
+    <string name="shell_logs_share_failed">Échec du partage : %1$s</string>
+    <string name="shell_logs_share_unavailable">Le partage n\'est pas disponible sur cet appareil.</string>
     <string name="shell_mcp_agent_safety_kill_switch">Sécurité des agents et arrêt d\'urgence</string>
     <string name="shell_mcp_allowlisted_host_active">Hôte autorisé actif : %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Arrêt d\'urgence enclenché</string>

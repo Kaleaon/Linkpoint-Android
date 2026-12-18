@@ -172,6 +172,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Il file non è un documento LLSD autoreplace.xml di Firestorm valido.</string>
     <string name="settings_auto_replace_import_list">Importa elenco</string>
     <string name="settings_auto_replace_import_malformed">Impossibile analizzare LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Il file di sostituzione automatica non è un XML valido.</string>
     <string name="settings_auto_replace_import_no_lists">Nessun elenco di sostituzione valido trovato nel file selezionato.</string>
     <string name="settings_auto_replace_import_read_error">Impossibile leggere il file: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -196,6 +197,7 @@
     <string name="settings_auto_replace_replacement_label">Sostituzione</string>
     <string name="settings_auto_replace_save">Salva</string>
     <string name="settings_auto_replace_screen_title">Impostazioni sostituzione automatica</string>
+    <string name="settings_auto_replace_xml_error">Errore XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Spento — il testo dettato resta nella barra chat per poterlo rivedere prima dell\'invio</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Attivo — la dettatura vocale nella barra chat 3D invia subito al termine del riconoscimento</string>
     <string name="settings_auto_send_dictated_chat_title">Invia automaticamente messaggi dettati</string>
@@ -311,6 +313,27 @@
     <string name="settings_cellular_data_saver_title">Risparmio dati mobili</string>
     <string name="settings_cellular_data_saver_usage_label">Uso a consumo nella sessione: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Azzera</string>
+    <string name="settings_chat_ai_capability_aicore">IA sul dispositivo (AICore) pronta</string>
+    <string name="settings_chat_ai_capability_downloadable">Modello IA disponibile (punti salienti attivi)</string>
+    <string name="settings_chat_ai_capability_downloading">Preparazione modello IA sul dispositivo</string>
+    <string name="settings_chat_ai_capability_extractive">Punti salienti universali sul dispositivo attivi</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">Riattiva IA in %1$d chat in pausa</item>
+        <item quantity="many">Riattiva IA in %1$d chat in pausa</item>
+        <item quantity="other">Riattiva IA in %1$d chat in pausa</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Riepiloga messaggi IM non letti, chat di gruppo e log post-disconnessione</string>
+    <string name="settings_chat_ai_digest_title">Riepiloghi rapidi</string>
+    <string name="settings_chat_ai_privacy_note">Riepiloghi e risposte rapide vengono eseguiti solo su questo dispositivo. Le chat non vengono mai inviate a server esterni.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Se disattivato inserisce prima il suggerimento nella bozza</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Tocca suggerimento per inviare subito</string>
+    <string name="settings_chat_ai_smart_reply_summary">Mostra fino a 3 suggerimenti rapidi nel compositore e nelle notifiche</string>
+    <string name="settings_chat_ai_smart_reply_title">Risposte rapide contestuali</string>
+    <string name="settings_chat_ai_threshold_label">Mostra riepilogo al raggiungimento di messaggi non letti</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">IA chat sul dispositivo</string>
+    <string name="settings_chat_ai_wifi_only_summary">Attendi una rete Wi-Fi senza consumo prima di scaricare modelli IA opzionali</string>
+    <string name="settings_chat_ai_wifi_only_title">Solo Wi-Fi per modelli IA</string>
     <string name="settings_chat_auto_replace_summary_off">Disattivato — abbreviazioni e correzioni della chat vengono inviate come digitate</string>
     <string name="settings_chat_auto_replace_summary_on">Attivo — espandi automaticamente le parole chiave in chat locale, IM e gruppi</string>
     <string name="settings_chat_auto_replace_title">Sostituzione automatica parole chiave chat</string>
@@ -411,6 +434,8 @@
     <string name="settings_dev_activate_perf_overlay">Attiva sovrapposizione monitor prestazioni</string>
     <string name="settings_dev_auto_crash_capture">Acquisizione automatica crash ed errori</string>
     <string name="settings_dev_export_bug_reports_cd">Esporta tutte le segnalazioni acquisite in Download</string>
+    <string name="settings_dev_export_failed">Esportazione non riuscita: %1$s</string>
+    <string name="settings_dev_export_saved">Salvato in %1$s</string>
     <string name="settings_dev_export_session_log_cd">Esporta il file di log della sessione e telemetria in Download</string>
     <string name="settings_dev_open_bug_reports_cd">Apri vista completa segnalazioni bug e diagnostica shader</string>
     <string name="settings_dev_open_mcp_cd">Apri centro di controllo server agente MCP</string>
@@ -729,6 +754,9 @@
     <string name="settings_large_type_title">Testo grande</string>
     <string name="settings_local_region_access_device_only">Solo questo dispositivo</string>
     <string name="settings_local_region_access_share_lan">Condividi su Wi-Fi/LAN</string>
+    <string name="settings_local_region_copied_invite_code">Codice invito regione locale copiato negli appunti</string>
+    <string name="settings_local_region_copied_login_url">URL di accesso regione locale copiato negli appunti</string>
+    <string name="settings_local_region_copied_pairing_uri">URI di associazione regione locale copiato negli appunti</string>
     <string name="settings_local_region_device_summary">Solo questa app su questo dispositivo può connettersi</string>
     <string name="settings_local_region_disabled_summary">Avvia o arresta il simulatore su questo dispositivo</string>
     <string name="settings_local_region_enabled_summary">Una notifica in primo piano mantiene disponibile la regione mentre Linkpoint è attivo</string>
@@ -749,6 +777,8 @@
     <string name="settings_lovense_disable_action">Disabilita Lovense</string>
     <string name="settings_lovense_discover_toys">Cerca dispositivi</string>
     <string name="settings_lovense_discovered_toys_header">Dispositivi trovati (%1$d)</string>
+    <string name="settings_lovense_discovering">Ricerca dispositivi…</string>
+    <string name="settings_lovense_discovery_error">Errore di ricerca: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Disattivato per impostazione predefinita — nessun traffico di rete locale né permessi Bluetooth richiesti</string>
     <string name="settings_lovense_enable_summary_on">Inoltra i comandi aptici OwnerSay autorizzati a Lovense Remote / Connect sul telefono o LAN</string>
     <string name="settings_lovense_enable_title">Abilita API standard Lovense</string>
@@ -768,9 +798,11 @@
     <string name="settings_lovense_panel_title">Aptica Lovense (API standard)</string>
     <string name="settings_lovense_panic_stop_action">ARRESTO DI EMERGENZA 1-tocco tutti i dispositivi</string>
     <string name="settings_lovense_panic_stop_engaged">ARRESTO DI EMERGENZA ATTIVO (Tocca per arrestare di nuovo)</string>
+    <string name="settings_lovense_pulse_error">Errore impulso di prova: %1$s</string>
     <string name="settings_lovense_resume_action">Riprendi output aptico</string>
     <string name="settings_lovense_revoke">Revoca</string>
     <string name="settings_lovense_save_endpoint">Salva endpoint</string>
+    <string name="settings_lovense_sending_pulse">Invio impulso di prova…</string>
     <string name="settings_lovense_sheet_disabled_body">L\'integrazione API standard Lovense è disabilitata per impostazione predefinita. Attivala in Impostazioni → Aptica Lovense per inoltrare comandi a Lovense Remote o Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="one">%1$d sessione attiva · Limite %2$d/20</item>
@@ -1226,6 +1258,7 @@
     <string name="settings_search_keywords_appearance">aspetto tema disposizione tavolozza colore scuro chiaro stile</string>
     <string name="settings_search_keywords_backup_restore_reset">backup ripristino reimposta esporta importa predefiniti</string>
     <string name="settings_search_keywords_brand_header">panoramica versione canale tavolozza disposizione applicazione informazioni</string>
+    <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>
     <string name="settings_search_keywords_chat_translation">chat traduzione traduci offline pacchetto lingua</string>
     <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete</string>
     <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura</string>

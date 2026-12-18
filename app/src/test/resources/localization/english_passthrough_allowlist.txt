@@ -6,6 +6,12 @@
 # genuine per-locale dictionary cognates/loanwords ([values-*]) belong in this file.
 
 [global]
+plurals:chat_ai_digest_slurls_badge[few]
+plurals:chat_ai_digest_slurls_badge[many]
+plurals:chat_ai_digest_slurls_badge[one]
+plurals:chat_ai_digest_slurls_badge[other]
+plurals:chat_ai_digest_slurls_badge[two]
+plurals:chat_ai_digest_slurls_badge[zero]
 string:appearance_grid_hover_max
 string:appearance_grid_hover_min
 string:appearance_grid_hover_step_minus
@@ -37,6 +43,7 @@ string:qr_summary_tls
 string:qs_tile_content_description
 string:service_title_connected_grid
 string:settings_cellular_data_saver_budget_mb
+string:settings_chat_ai_threshold_option
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
 string:settings_estate_top_objects_caption
@@ -61,9 +68,11 @@ string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
 string:social_chat_im_chip_pending_tp
+string:social_info_group_notice_suffix
 string:social_profile_classified_meta_base
 string:social_profile_group_stats
 string:social_profile_portrait_second_life
+string:social_radar_list_join
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
@@ -101,6 +110,7 @@ string:world_world_action_uuid
 [values-es]
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
 string:experiences_maturity_general
 string:frame_rate_cap_auto
 string:group_land_area_sqm
@@ -142,8 +152,10 @@ string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
 
 [values-pt-rBR]
+plurals:social_inventory_bulk_succeeded[one]
 string:chat_link_clipboard_link_label
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:inventory_properties_sale_original
@@ -169,6 +181,7 @@ string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:tab_inventory_rail
+string:world_build_studio_face_indexed
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
 string:world_build_studio_rot_y
@@ -190,6 +203,9 @@ string:world_world_performance_perf_fps
 
 [values-fr]
 plurals:blacklist_summary_permanent_count[one]
+plurals:chat_ai_digest_mentions_badge[many]
+plurals:chat_ai_digest_mentions_badge[one]
+plurals:chat_ai_digest_mentions_badge[other]
 plurals:chat_conference_participant_count[many]
 plurals:chat_conference_participant_count[one]
 plurals:chat_conference_participant_count[other]
@@ -200,6 +216,8 @@ string:blacklist_filter_permanent
 string:blacklist_scope_permanent
 string:chat_conference_roster
 string:commerce_grid_search_page_number
+string:dest_grid_console_info_count
+string:dest_grid_console_pause
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_post_notice_body
@@ -243,6 +261,7 @@ string:upload_kind_image_folder
 string:upload_kind_image_short
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
+string:world_build_studio_face_indexed
 string:world_build_studio_pbr_alpha_opaque
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rotation
@@ -270,6 +289,8 @@ string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
 
 [values-de]
+plurals:social_radar_meters[one]
+plurals:social_radar_meters[other]
 plurals:world_world_ao_animation_count[one]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
@@ -278,6 +299,8 @@ string:commerce_grid_search_region_chip
 string:commerce_grid_search_region_coords
 string:commerce_grid_search_teleport
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
+string:dest_grid_console_pause
 string:dest_guide_open_teleport
 string:dest_teleport_go
 string:frame_rate_cap_auto
@@ -367,6 +390,7 @@ plurals:world_world_ao_slot_count[many]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:commerce_buy_land_subtitle
+string:dest_grid_console_info_count
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_member_status_unknown

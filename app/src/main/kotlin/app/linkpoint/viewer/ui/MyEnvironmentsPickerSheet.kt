@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -311,6 +312,7 @@ fun MyEnvironmentsPickerSheet(
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .themedEnabledState(!envLockedByRlva && loadingItemId == null)
                                 .clickable(
                                     enabled = !envLockedByRlva && loadingItemId == null,
                                     role = Role.Button,

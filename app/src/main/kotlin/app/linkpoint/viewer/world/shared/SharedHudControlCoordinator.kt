@@ -206,6 +206,15 @@ class SharedHudControlCoordinator(
         setHudVisible(id, !wasVisible)
     }
 
+    fun bringHudToFront(id: Long): Boolean {
+        if (!canShowHudProvider()) return false
+        val changed = multiHudState.bringToFront(id)
+        if (changed) {
+            invalidateVirtualNodes()
+        }
+        return changed
+    }
+
     fun showAllHuds() {
         if (!canShowHudProvider()) return
         val beforeDurable = multiHudState.durableStateRevision
@@ -256,7 +265,7 @@ class SharedHudControlCoordinator(
             return
         }
         val beforeDurable = multiHudState.durableStateRevision
-        multiHudState.focusForEdit(id)
+        multiHudState.focusForEdit(id, promoteToFront = true)
         if (multiHudState.durableStateRevision != beforeDurable) {
             onHudStateMutated(true)
         }
@@ -425,11 +434,17 @@ class SharedHudControlCoordinator(
     ): Boolean? {
         if (!isDiagnosticPick && !isStereoPreviewEnabled() && canShowHudProvider() && effectiveVisibleHudIds.isNotEmpty()) {
             if (hudEditLayoutMode) return false
-            if (!canTouchHudProvider(null)) {
-                val hit = pickAt(tapX, tapY, viewWidth, viewHeight)
-                if (hit != null && !canTouchHudRoot(hit.hudRootId)) return false
+            val needsPrePick = !canTouchHudProvider(null) || effectiveVisibleHudIds.size > 1
+            val hit = if (needsPrePick && viewWidth > 0 && viewHeight > 0) {
+                pickAt(tapX, tapY, viewWidth, viewHeight)
+            } else {
+                null
             }
+            if (hit != null && !canTouchHudRoot(hit.hudRootId)) return false
             if (onTap(tapX, tapY, viewWidth, viewHeight)) {
+                if (hit != null) {
+                    val _ = bringHudToFront(hit.hudRootId)
+                }
                 performHaptic(hostView, HapticEffect.HUD_TAP)
                 return true
             }
@@ -498,6 +513,7 @@ class SharedHudControlCoordinator(
                             )
                         ) {
                             is SharedMediaLogic.SharedMediaTapDecision.OpenSheet -> {
+                                val _ = bringHudToFront(hit.hudRootId)
                                 cancelActiveHudGrab()
                                 performHaptic(view, HapticEffect.HUD_TAP)
                                 onMediaPick(
@@ -518,6 +534,7 @@ class SharedHudControlCoordinator(
                             is SharedMediaLogic.SharedMediaTapDecision.FocusFace -> {
                                 val fullId = liveObj.fullId
                                 if (fullId != null) {
+                                    val _ = bringHudToFront(hit.hudRootId)
                                     cancelActiveHudGrab()
                                     focusObjectMedia(fullId, decision.faceIndex)
                                     performHaptic(view, HapticEffect.HUD_TAP)
@@ -548,6 +565,7 @@ class SharedHudControlCoordinator(
                         HudClickActionDisposition.ROUTE_CALLBACK -> {
                             cancelActiveHudGrab()
                             val onClickAction = onHudClickActionProvider() ?: return false
+                            val _ = bringHudToFront(hit.hudRootId)
                             performHaptic(view, HapticEffect.HUD_TAP)
                             onClickAction(
                                 buildHudMediaPickHit(
@@ -587,6 +605,7 @@ class SharedHudControlCoordinator(
                 false
             }
             if (hit != null && started) {
+                val _ = bringHudToFront(hit.hudRootId)
                 activeHudGrab = hit
                 performHaptic(view, HapticEffect.HUD_TAP)
                 return true

@@ -69,6 +69,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.NotecardDraft
+import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -86,6 +88,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -134,6 +137,7 @@ internal enum class NotecardEditorDismissAction {
 }
 
 private const val MAX_SAVEABLE_NOTECARD_TEXT_CHARS = 131_072
+private const val NOTECARD_DRAFT_SAVE_DEBOUNCE_MS = 400L
 private const val MAX_SAVEABLE_RAW_ITEM_BLOCK_CHARS = 4_096
 private const val EMBEDDED_ITEM_SAVER_STRIDE = 8
 
@@ -903,6 +907,62 @@ fun NotecardEditorDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by rememberSaveable(editorKey) { mutableStateOf(false) }
 
+    // Persistent draft (account-scoped store; title/body only, embedded-item
+    // blocks are never persisted): restore once on open, debounce-save
+    // meaningful edits, flush on dispose, clear on save/discard below.
+    val draftKey = remember(mode) {
+        when (mode) {
+            is NotecardEditMode.Create -> NotecardDraftKey.Create(mode.folderId)
+            is NotecardEditMode.Edit -> NotecardDraftKey.Edit(mode.item.id)
+        }
+    }
+    val draftAccountKey = remember(editorKey) { host.activeAccountKey() }
+    val initialTitle = remember(editorKey) {
+        when (mode) {
+            is NotecardEditMode.Create -> defaultNewTitle
+            is NotecardEditMode.Edit -> mode.item.name
+        }
+    }
+    var draftRestored by remember(editorKey) { mutableStateOf(false) }
+    var draftCleared by remember(editorKey) { mutableStateOf(false) }
+    fun persistDraft(draftTitle: String, draftBody: String) {
+        val draft = NotecardDraft(draftKey, draftTitle, draftBody, System.currentTimeMillis())
+        if (draft.hasMeaningfulChanges(isCreate, defaultNewTitle, initialBody)) {
+            host.notecardDraftStore.save(draftAccountKey, draftKey, draft)
+        } else {
+            host.notecardDraftStore.clear(draftAccountKey, draftKey)
+        }
+    }
+    val latestTitle by rememberUpdatedState(title)
+    val latestBody by rememberUpdatedState(body)
+    val latestDraftRestored by rememberUpdatedState(draftRestored)
+    val latestDraftCleared by rememberUpdatedState(draftCleared)
+    LaunchedEffect(editorKey) {
+        val draft = withContext(Dispatchers.IO) {
+            host.notecardDraftStore.load(draftAccountKey, draftKey)
+        }
+        if (draft != null &&
+            draft.hasMeaningfulChanges(isCreate, defaultNewTitle, initialBody) &&
+            latestTitle == initialTitle && latestBody == initialBody
+        ) {
+            if (isCreate) title = draft.title
+            body = draft.bodyText
+        }
+        draftRestored = true
+    }
+    LaunchedEffect(editorKey, title, body, draftRestored, draftCleared) {
+        if (!draftRestored || draftCleared) return@LaunchedEffect
+        delay(NOTECARD_DRAFT_SAVE_DEBOUNCE_MS)
+        withContext(Dispatchers.IO) { persistDraft(title, body) }
+    }
+    DisposableEffect(editorKey) {
+        onDispose {
+            if (latestDraftRestored && !latestDraftCleared) {
+                persistDraft(latestTitle, latestBody)
+            }
+        }
+    }
+
     val attachmentsChanged = remember(attachments, initialAttachments, attachmentsModified) {
         attachmentsModified || attachments != initialAttachments
     }
@@ -1001,6 +1061,10 @@ fun NotecardEditorDialog(
                                         bodyText = wireBody,
                                         embeddedItemsBlock = serializedBlock,
                                     )
+                                    draftCleared = true
+                                    withContext(Dispatchers.IO) {
+                                        host.notecardDraftStore.clear(draftAccountKey, draftKey)
+                                    }
                                     onSaved(wireBody)
                                 }
 
@@ -1022,6 +1086,10 @@ fun NotecardEditorDialog(
                                         embeddedItemsBlock = blockToSave,
                                         preserveExistingEmbeddedItems = false,
                                     )
+                                    draftCleared = true
+                                    withContext(Dispatchers.IO) {
+                                        host.notecardDraftStore.clear(draftAccountKey, draftKey)
+                                    }
                                     onSaved(restoredBody)
                                 }
                             }
@@ -1304,6 +1372,8 @@ fun NotecardEditorDialog(
             dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
             onConfirm = {
                 showDiscardConfirm = false
+                draftCleared = true
+                host.notecardDraftStore.clear(draftAccountKey, draftKey)
                 onDismiss()
             },
             onDismiss = { showDiscardConfirm = false },
@@ -1359,7 +1429,7 @@ fun InventoryUnpackStatusBanner(
                 is UnpackProgressState.Working -> LinkpointLoadingState(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 20.dp,
-                    label = "Unpacking box…",
+                    label = stringResource(R.string.unpack_banner_working_label),
                 )
 
                 is UnpackProgressState.Done -> Icon(
@@ -1384,17 +1454,17 @@ fun InventoryUnpackStatusBanner(
             }
             Column(modifier = Modifier.weight(1f)) {
                 val title = when (val s = state) {
-                    is UnpackProgressState.Working -> "Unpacking ${s.itemName}"
-                    is UnpackProgressState.Done -> "Unpacked ${s.itemName}"
-                    is UnpackProgressState.Unconfirmed -> "Copy unconfirmed — box kept in-world"
-                    is UnpackProgressState.Error -> "Could not unpack ${s.itemName}"
+                    is UnpackProgressState.Working -> stringResource(R.string.unpack_banner_working_title, s.itemName)
+                    is UnpackProgressState.Done -> stringResource(R.string.unpack_banner_done_title, s.itemName)
+                    is UnpackProgressState.Unconfirmed -> stringResource(R.string.unpack_banner_unconfirmed_title)
+                    is UnpackProgressState.Error -> stringResource(R.string.unpack_banner_error_title, s.itemName)
                     UnpackProgressState.Idle -> ""
                 }
                 val detail = when (val s = state) {
-                    is UnpackProgressState.Working -> s.stepLabel
-                    is UnpackProgressState.Done -> s.summary
-                    is UnpackProgressState.Unconfirmed -> s.reason
-                    is UnpackProgressState.Error -> s.reason
+                    is UnpackProgressState.Working -> s.stepLabel.asString()
+                    is UnpackProgressState.Done -> s.summary.asString()
+                    is UnpackProgressState.Unconfirmed -> s.reason.asString()
+                    is UnpackProgressState.Error -> s.reason.asString()
                     UnpackProgressState.Idle -> ""
                 }
                 Text(

@@ -166,6 +166,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Die Datei ist kein gültiges Firestorm-autoreplace.xml-LLSD-Dokument.</string>
     <string name="settings_auto_replace_import_list">Liste importieren</string>
     <string name="settings_auto_replace_import_malformed">LLSD-XML konnte nicht gelesen werden: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Die Auto-Ersetzen-Datei enthält kein gültiges XML.</string>
     <string name="settings_auto_replace_import_no_lists">In der ausgewählten Datei wurden keine gültigen Ersetzungslisten gefunden.</string>
     <string name="settings_auto_replace_import_read_error">Datei konnte nicht gelesen werden: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -189,6 +190,7 @@
     <string name="settings_auto_replace_replacement_label">Ersetzung</string>
     <string name="settings_auto_replace_save">Speichern</string>
     <string name="settings_auto_replace_screen_title">Auto-Ersetzen-Einstellungen</string>
+    <string name="settings_auto_replace_xml_error">XML-Fehler</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt vor dem Senden zur Prüfung in der Chatleiste</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
     <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
@@ -299,6 +301,26 @@
     <string name="settings_cellular_data_saver_title">Mobiler Datensparmodus</string>
     <string name="settings_cellular_data_saver_usage_label">Getakteter Sitzungsverbrauch: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Zurücksetzen</string>
+    <string name="settings_chat_ai_capability_aicore">Geräte-KI (AICore) bereit</string>
+    <string name="settings_chat_ai_capability_downloadable">Geräte-KI-Modell verfügbar (Highlights aktiv)</string>
+    <string name="settings_chat_ai_capability_downloading">Geräte-KI-Modell wird vorbereitet</string>
+    <string name="settings_chat_ai_capability_extractive">Universelle Geräte-Highlights aktiv</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">KI in %1$d pausiertem Chat wieder aktivieren</item>
+        <item quantity="other">KI in %1$d pausierten Chats wieder aktivieren</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Ungelesene IMs, Gruppenchats und Protokolle nach Verbindungsabbruch zusammenfassen</string>
+    <string name="settings_chat_ai_digest_title">Kurz-Zusammenfassungen</string>
+    <string name="settings_chat_ai_privacy_note">Zusammenfassungen und Smart Replies laufen vollständig lokal auf diesem Gerät. Chatprotokolle werden niemals an externe Server gesendet.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Aus fügt den Vorschlag zuerst in den Entwurf ein</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Antwort-Chip sofort senden</string>
+    <string name="settings_chat_ai_smart_reply_summary">Bis zu 3 Schnellantworten im Eingabefeld und in Benachrichtigungen anzeigen</string>
+    <string name="settings_chat_ai_smart_reply_title">Kontextbezogene Smart Replies</string>
+    <string name="settings_chat_ai_threshold_label">Zusammenfassung anzeigen ab ungelesenen Nachrichten</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">Chat-KI auf dem Gerät</string>
+    <string name="settings_chat_ai_wifi_only_summary">Vor dem Herunterladen optionaler Geräte-KI-Modelle auf ungetaktetes WLAN warten</string>
+    <string name="settings_chat_ai_wifi_only_title">Nur WLAN für KI-Modelle</string>
     <string name="settings_chat_auto_replace_summary_off">Aus — Chat-Abkürzungen und Rechtschreibkorrekturen werden wie getippt gesendet</string>
     <string name="settings_chat_auto_replace_summary_on">Aktiv — konfigurierte Chat-Schlüsselwörter im lokalen Chat, in IMs und Gruppen automatisch erweitern</string>
     <string name="settings_chat_auto_replace_title">Chat-Schlüsselwörter automatisch ersetzen</string>
@@ -398,6 +420,8 @@
     <string name="settings_dev_activate_perf_overlay">Leistungsmonitor-Overlay aktivieren</string>
     <string name="settings_dev_auto_crash_capture">Automatische Absturz- &amp; Fehlererfassung</string>
     <string name="settings_dev_export_bug_reports_cd">Alle erfassten Fehlerberichte in Downloads exportieren</string>
+    <string name="settings_dev_export_failed">Export fehlgeschlagen: %1$s</string>
+    <string name="settings_dev_export_saved">Gespeichert unter %1$s</string>
     <string name="settings_dev_export_session_log_cd">Aktuelle Sitzungs- und Telemetrie-Logdatei in Downloads exportieren</string>
     <string name="settings_dev_open_bug_reports_cd">Vollständige Fehlerberichte- und Shader-Diagnoseansicht öffnen</string>
     <string name="settings_dev_open_mcp_cd">MCP-Agent-Server-Kontrollzentrum öffnen</string>
@@ -711,6 +735,9 @@
     <string name="settings_large_type_title">Große Schrift</string>
     <string name="settings_local_region_access_device_only">Nur dieses Gerät</string>
     <string name="settings_local_region_access_share_lan">Im WLAN/LAN freigeben</string>
+    <string name="settings_local_region_copied_invite_code">Einladungscode der lokalen Region in die Zwischenablage kopiert</string>
+    <string name="settings_local_region_copied_login_url">Anmelde-URL der lokalen Region in die Zwischenablage kopiert</string>
+    <string name="settings_local_region_copied_pairing_uri">Kopplungs-URI der lokalen Region in die Zwischenablage kopiert</string>
     <string name="settings_local_region_device_summary">Nur diese App auf diesem Gerät kann sich verbinden</string>
     <string name="settings_local_region_disabled_summary">Simulator auf diesem Gerät starten oder stoppen</string>
     <string name="settings_local_region_enabled_summary">Eine Vordergrundbenachrichtigung hält die Region verfügbar, solange Linkpoint läuft</string>
@@ -731,6 +758,8 @@
     <string name="settings_lovense_disable_action">Lovense deaktivieren</string>
     <string name="settings_lovense_discover_toys">Entdecken Sie Spielzeug</string>
     <string name="settings_lovense_discovered_toys_header">Entdecktes Spielzeug (%1$d)</string>
+    <string name="settings_lovense_discovering">Geräte werden gesucht…</string>
+    <string name="settings_lovense_discovery_error">Suchfehler: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Standardmäßig ausgeschaltet – kein lokaler Netzwerkverkehr und keine Bluetooth-Berechtigungen erforderlich</string>
     <string name="settings_lovense_enable_summary_on">Relais stimmten OwnerSay haptische Befehle zu Lovense Remote / Connect auf Ihrem Telefon oder LAN</string>
     <string name="settings_lovense_enable_title">Aktivieren Sie Lovense Standard API</string>
@@ -750,9 +779,11 @@
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard-API)</string>
     <string name="settings_lovense_panic_stop_action">1-Tipp NOT-AUS für alle Geräte</string>
     <string name="settings_lovense_panic_stop_engaged">PANIC STOP ENGAGED (Tap zum Re-Stop)</string>
+    <string name="settings_lovense_pulse_error">Testimpuls-Fehler: %1$s</string>
     <string name="settings_lovense_resume_action">Lebenslauf Haptische Ausgabe</string>
     <string name="settings_lovense_revoke">Widerruf</string>
     <string name="settings_lovense_save_endpoint">Endpunkt speichern</string>
+    <string name="settings_lovense_sending_pulse">Testimpuls wird gesendet…</string>
     <string name="settings_lovense_sheet_disabled_body">Die Integration der Standard-API von Lovense ist standardmäßig deaktiviert. Aktivieren Sie sie in Einstellungen → Lovense Haptics, um Skriptbefehle an Lovense Remote oder Lovense Connect weiterzuleiten.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="one">%1$d aktive Sitzung · Cap %2$d/20</item>
@@ -1196,6 +1227,7 @@
     <string name="settings_search_keywords_appearance">darstellung design thema layout palette farbe dunkel hell stil</string>
     <string name="settings_search_keywords_backup_restore_reset">sicherung wiederherstellen zurücksetzen exportieren importieren standardwerte</string>
     <string name="settings_search_keywords_brand_header">übersicht version kanal farbpalette layout anwendung info</string>
+    <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
     <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
     <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk</string>
     <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat</string>

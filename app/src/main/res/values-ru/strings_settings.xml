@@ -178,6 +178,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Файл не является корректным документом LLSD autoreplace.xml из Firestorm.</string>
     <string name="settings_auto_replace_import_list">Импорт списка</string>
     <string name="settings_auto_replace_import_malformed">Не удалось разобрать LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Файл автозамены не является корректным XML.</string>
     <string name="settings_auto_replace_import_no_lists">В выбранном файле не найдено корректных списков автозамены.</string>
     <string name="settings_auto_replace_import_read_error">Не удалось прочитать файл: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -203,6 +204,7 @@
     <string name="settings_auto_replace_replacement_label">Замена</string>
     <string name="settings_auto_replace_save">Сохранить</string>
     <string name="settings_auto_replace_screen_title">Настройки автозамены</string>
+    <string name="settings_auto_replace_xml_error">Ошибка XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Выкл. — надиктованный текст остаётся в поле ввода для проверки перед отправкой</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Вкл. — голосовой ввод в 3D-чате отправляется сразу после распознавания</string>
     <string name="settings_auto_send_dictated_chat_title">Автоотправка надиктованных сообщений</string>
@@ -323,6 +325,28 @@
     <string name="settings_cellular_data_saver_title">Экономия мобильного трафика</string>
     <string name="settings_cellular_data_saver_usage_label">Трафик за сессию: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Сбросить</string>
+    <string name="settings_chat_ai_capability_aicore">ИИ на устройстве (AICore) готов</string>
+    <string name="settings_chat_ai_capability_downloadable">Модель ИИ доступна (активен режим ключевых фраз)</string>
+    <string name="settings_chat_ai_capability_downloading">Подготовка модели ИИ на устройстве</string>
+    <string name="settings_chat_ai_capability_extractive">Активен универсальный режим ключевых фраз</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">Включить ИИ в %1$d чате</item>
+        <item quantity="few">Включить ИИ в %1$d чатах</item>
+        <item quantity="many">Включить ИИ в %1$d чатах</item>
+        <item quantity="other">Включить ИИ в %1$d чатах</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Обобщать непрочитанные ЛС, групповые чаты и логи после разрыва связи</string>
+    <string name="settings_chat_ai_digest_title">Краткие сводки</string>
+    <string name="settings_chat_ai_privacy_note">Сводки и быстрые ответы работают строго на этом устройстве. Переписка никогда не отправляется на внешние серверы.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Если выключено, вариант сначала вставляется в черновик</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Отправлять сразу по нажатию</string>
+    <string name="settings_chat_ai_smart_reply_summary">Показывать до 3 быстрых ответов в поле ввода и уведомлениях</string>
+    <string name="settings_chat_ai_smart_reply_title">Контекстные быстрые ответы</string>
+    <string name="settings_chat_ai_threshold_label">Показывать сводку при числе непрочитанных</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">ИИ чата на устройстве</string>
+    <string name="settings_chat_ai_wifi_only_summary">Ждать безлимитный Wi-Fi перед загрузкой дополнительных моделей ИИ</string>
+    <string name="settings_chat_ai_wifi_only_title">Только Wi-Fi для моделей ИИ</string>
     <string name="settings_chat_auto_replace_summary_off">Выкл — сокращения и исправления в чате отправляются как введены</string>
     <string name="settings_chat_auto_replace_summary_on">Вкл — автоматически раскрывать ключевые слова в локальном чате, ЛС и группах</string>
     <string name="settings_chat_auto_replace_title">Автозамена ключевых слов в чате</string>
@@ -424,6 +448,8 @@
     <string name="settings_dev_activate_perf_overlay">Включить оверлей монитора производительности</string>
     <string name="settings_dev_auto_crash_capture">Автосбор сбоев и ошибок</string>
     <string name="settings_dev_export_bug_reports_cd">Экспортировать все собранные отчёты об ошибках в «Загрузки»</string>
+    <string name="settings_dev_export_failed">Ошибка экспорта: %1$s</string>
+    <string name="settings_dev_export_saved">Сохранено в %1$s</string>
     <string name="settings_dev_export_session_log_cd">Экспортировать лог текущей сессии и телеметрии в «Загрузки»</string>
     <string name="settings_dev_open_bug_reports_cd">Открыть полный раздел отчётов об ошибках и диагностики шейдеров</string>
     <string name="settings_dev_open_mcp_cd">Открыть центр управления сервером MCP</string>
@@ -747,6 +773,9 @@
     <string name="settings_large_type_title">Крупный шрифт</string>
     <string name="settings_local_region_access_device_only">Только это устройство</string>
     <string name="settings_local_region_access_share_lan">Открыть в Wi-Fi и локальной сети</string>
+    <string name="settings_local_region_copied_invite_code">Код приглашения локального региона скопирован в буфер обмена</string>
+    <string name="settings_local_region_copied_login_url">URL входа локального региона скопирован в буфер обмена</string>
+    <string name="settings_local_region_copied_pairing_uri">URI сопряжения локального региона скопирован в буфер обмена</string>
     <string name="settings_local_region_device_summary">Подключиться может только это приложение на этом устройстве</string>
     <string name="settings_local_region_disabled_summary">Запустите или остановите симулятор на этом устройстве</string>
     <string name="settings_local_region_enabled_summary">Уведомление на переднем плане держит регион доступным во время работы Linkpoint</string>
@@ -767,6 +796,8 @@
     <string name="settings_lovense_disable_action">Отключить Lovense</string>
     <string name="settings_lovense_discover_toys">Найти устройства</string>
     <string name="settings_lovense_discovered_toys_header">Найденные устройства (%1$d)</string>
+    <string name="settings_lovense_discovering">Поиск устройств…</string>
+    <string name="settings_lovense_discovery_error">Ошибка поиска: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Отключено по умолчанию — нет локального сетевого трафика и не требуются разрешения Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Передаёт разрешённые команды OwnerSay в Lovense Remote / Connect на телефоне или в LAN</string>
     <string name="settings_lovense_enable_title">Включить Lovense Standard API</string>
@@ -786,9 +817,11 @@
     <string name="settings_lovense_panel_title">Тактильная отдача Lovense (Standard API)</string>
     <string name="settings_lovense_panic_stop_action">АВАРИЙНЫЙ СТОП всех устройств в 1 касание</string>
     <string name="settings_lovense_panic_stop_engaged">АВАРИЙНЫЙ СТОП АКТИВЕН (Нажмите для повторной остановки)</string>
+    <string name="settings_lovense_pulse_error">Ошибка тестового импульса: %1$s</string>
     <string name="settings_lovense_resume_action">Возобновить тактильный вывод</string>
     <string name="settings_lovense_revoke">Отозвать</string>
     <string name="settings_lovense_save_endpoint">Сохранить адрес</string>
+    <string name="settings_lovense_sending_pulse">Отправка тестового импульса…</string>
     <string name="settings_lovense_sheet_disabled_body">Интеграция Lovense Standard API отключена по умолчанию. Включите её в Настройки → Тактильная отдача Lovense для передачи команд в Lovense Remote или Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="one">%1$d активная сессия · Лимит %2$d/20</item>
@@ -1256,6 +1289,7 @@
     <string name="settings_search_keywords_appearance">внешний вид тема макет палитра цвет тёмная светлая стиль</string>
     <string name="settings_search_keywords_backup_restore_reset">резервная копия восстановить сбросить экспорт импорт по умолчанию</string>
     <string name="settings_search_keywords_brand_header">обзор версия канал палитра макет приложение информация</string>
+    <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
     <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть</string>
     <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка</string>

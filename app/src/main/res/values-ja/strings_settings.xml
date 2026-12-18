@@ -160,6 +160,7 @@
     <string name="settings_auto_replace_import_invalid_schema">有効な Firestorm autoreplace.xml LLSD ドキュメントではありません。</string>
     <string name="settings_auto_replace_import_list">リストを読み込む</string>
     <string name="settings_auto_replace_import_malformed">LLSD XML を解析できませんでした: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">自動置換ファイルは有効なXMLではありません。</string>
     <string name="settings_auto_replace_import_no_lists">選択されたファイルに有効な置換リストが見つかりませんでした。</string>
     <string name="settings_auto_replace_import_read_error">ファイルを読み込めませんでした: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -182,6 +183,7 @@
     <string name="settings_auto_replace_replacement_label">置換後</string>
     <string name="settings_auto_replace_save">保存</string>
     <string name="settings_auto_replace_screen_title">自動置換設定</string>
+    <string name="settings_auto_replace_xml_error">XMLエラー</string>
     <string name="settings_auto_send_dictated_chat_summary_off">オフ — 音声入力テキストは送信前に確認できるようチャットバーに残ります</string>
     <string name="settings_auto_send_dictated_chat_summary_on">オン — 3Dチャットバーでの音声入力は認識終了後すぐに送信されます</string>
     <string name="settings_auto_send_dictated_chat_title">音声入力メッセージを自動送信</string>
@@ -287,6 +289,25 @@
     <string name="settings_cellular_data_saver_title">モバイルデータ節約</string>
     <string name="settings_cellular_data_saver_usage_label">セッション従量使用量: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">リセット</string>
+    <string name="settings_chat_ai_capability_aicore">端末内AI (AICore) 利用可能</string>
+    <string name="settings_chat_ai_capability_downloadable">端末内AIモデル利用可能（ハイライト使用中）</string>
+    <string name="settings_chat_ai_capability_downloading">端末内AIモデルを準備中</string>
+    <string name="settings_chat_ai_capability_extractive">端末内ハイライト機能が有効</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="other">一時停止中の%1$d件のチャットでAIを再有効化</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">未読IM、グループチャット、切断後の保持ログを要約します</string>
+    <string name="settings_chat_ai_digest_title">キャッチアップ要約</string>
+    <string name="settings_chat_ai_privacy_note">要約とスマートリプライはすべてこの端末内で処理されます。チャット履歴が外部サーバーに送信されることはありません。</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">オフの場合は下書きに挿入します</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">タップしてすぐ送信</string>
+    <string name="settings_chat_ai_smart_reply_summary">入力欄と通知に最大3件のクイック返信候補を表示します</string>
+    <string name="settings_chat_ai_smart_reply_title">文脈スマートリプライ</string>
+    <string name="settings_chat_ai_threshold_label">要約を表示する未読メッセージ数</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">端末内チャットAI</string>
+    <string name="settings_chat_ai_wifi_only_summary">オプションの端末内AIモデルは従量制でないWi-Fi接続時のみダウンロードします</string>
+    <string name="settings_chat_ai_wifi_only_title">AIモデルはWi-Fiのみ</string>
     <string name="settings_chat_auto_replace_summary_off">オフ — チャットの略語や誤字修正は入力のまま送信されます</string>
     <string name="settings_chat_auto_replace_summary_on">オン — ローカルチャット、IM、グループでキーワードを自動的に展開します</string>
     <string name="settings_chat_auto_replace_title">チャットキーワードの自動置換</string>
@@ -385,6 +406,8 @@
     <string name="settings_dev_activate_perf_overlay">パフォーマンスモニターオーバーレイを有効化</string>
     <string name="settings_dev_auto_crash_capture">クラッシュとエラーの自動記録</string>
     <string name="settings_dev_export_bug_reports_cd">記録済みの全バグレポートをダウンロードに出力</string>
+    <string name="settings_dev_export_failed">エクスポートに失敗しました: %1$s</string>
+    <string name="settings_dev_export_saved">%1$sに保存しました</string>
     <string name="settings_dev_export_session_log_cd">現在のセッションとテレメトリのログをダウンロードに出力</string>
     <string name="settings_dev_open_bug_reports_cd">バグレポートとシェーダー診断の詳細画面を開く</string>
     <string name="settings_dev_open_mcp_cd">MCP エージェントサーバー管理画面を開く</string>
@@ -693,6 +716,9 @@
     <string name="settings_large_type_title">大きい文字</string>
     <string name="settings_local_region_access_device_only">この端末のみ</string>
     <string name="settings_local_region_access_share_lan">Wi-Fi・ローカルLANで共有</string>
+    <string name="settings_local_region_copied_invite_code">ローカルリージョンの招待コードをクリップボードにコピーしました</string>
+    <string name="settings_local_region_copied_login_url">ローカルリージョンのログインURLをクリップボードにコピーしました</string>
+    <string name="settings_local_region_copied_pairing_uri">ローカルリージョンのペアリングURIをクリップボードにコピーしました</string>
     <string name="settings_local_region_device_summary">この端末上のこのアプリからのみ接続できます</string>
     <string name="settings_local_region_disabled_summary">この端末でシミュレーターを開始または停止します</string>
     <string name="settings_local_region_enabled_summary">Linkpoint実行中はフォアグラウンド通知でリージョンを維持します</string>
@@ -713,6 +739,8 @@
     <string name="settings_lovense_disable_action">無効なLovense</string>
     <string name="settings_lovense_discover_toys">おもちゃを見る</string>
     <string name="settings_lovense_discovered_toys_header">発見されたおもちゃ(%1$d)</string>
+    <string name="settings_lovense_discovering">デバイスを検索中…</string>
+    <string name="settings_lovense_discovery_error">検索エラー: %1$s</string>
     <string name="settings_lovense_enable_summary_off">デフォルトでオフ — ローカルネットワークトラフィックとBluetooth権限は必要ありません。</string>
     <string name="settings_lovense_enable_summary_on">リレーは、所有者に同意したハプティックコマンドをLovenseにリモート/電話またはLANに接続します</string>
     <string name="settings_lovense_enable_title">Lovense標準APIを有効にする</string>
@@ -732,9 +760,11 @@
     <string name="settings_lovense_panel_title">Lovenseハプティックス(標準API)</string>
     <string name="settings_lovense_panic_stop_action">ワンタップ緊急停止（すべてのトイ）</string>
     <string name="settings_lovense_panic_stop_engaged">緊急停止が作動中（タップして再停止）</string>
+    <string name="settings_lovense_pulse_error">テストパルスエラー: %1$s</string>
     <string name="settings_lovense_resume_action">履歴書のハプティック出力</string>
     <string name="settings_lovense_revoke">リボケ</string>
     <string name="settings_lovense_save_endpoint">エンドポイントの保存</string>
+    <string name="settings_lovense_sending_pulse">テストパルスを送信中…</string>
     <string name="settings_lovense_sheet_disabled_body">Lovense 標準 API の統合はデフォルトで無効になっています。 設定 → Lovense のハプティックでスクリプトされたコマンドを Lovense リモートまたは Lovense Connect に中継することができます。</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="other">%1$d アクティブセッション・キャップ %2$d/20</item>
@@ -1166,6 +1196,7 @@
     <string name="settings_search_keywords_appearance">外観 テーマ レイアウト パレット 色 カラー ダーク ライト スタイル</string>
     <string name="settings_search_keywords_backup_restore_reset">バックアップ 復元 リセット 初期化 エクスポート インポート 既定</string>
     <string name="settings_search_keywords_brand_header">概要 バージョン チャネル パレット レイアウト アプリ情報</string>
+    <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
     <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力</string>

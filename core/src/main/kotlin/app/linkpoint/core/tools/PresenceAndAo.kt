@@ -629,6 +629,18 @@ class ClientAoController(
     }
 
     /**
+     * Clears local simulator playback tracking only when [assetId] matches the currently tracked
+     * animation (e.g. after a single-animation stop in Animation Explorer), without emitting a
+     * stop packet or disabling the AO profile. Returns `true` if matching state was cleared.
+     */
+    fun clearPlayingAsset(assetId: UUID): Boolean {
+        if (playingAssetId != assetId) return false
+        playingAssetId = null
+        playingName = null
+        return true
+    }
+
+    /**
      * Returns the remaining milliseconds until the next stand cycle for [set] at [nowMs],
      * bounded within `[0, cycleMs]`.
      */

@@ -144,6 +144,7 @@ import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
+import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
@@ -506,6 +507,7 @@ class GlesWorldRenderer(
             if (field != value) {
                 field = value
                 avatarTracker.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
+                avatarTracker.selfPoserPositionOverrides = AvatarPoser.toPositionOffsetMap(value)
             }
         }
 
@@ -697,7 +699,12 @@ class GlesWorldRenderer(
     private var lastAppliedMaxBonesSupported: Int = -1
     private var lastFrameNanos = 0L
     private var lastBackgroundWarmupNanos = 0L
-    private var elapsedSeconds = 0f
+
+    @Volatile
+    override var freezeFrameEnabled: Boolean = false
+    private val freezeFrameClock = FreezeFrameClock()
+    private val elapsedSeconds: Float
+        get() = freezeFrameClock.elapsedSeconds
     private var frames = 0
     private var fpsClock = 0L
 
@@ -906,6 +913,8 @@ class GlesWorldRenderer(
     override fun setHudVisible(id: Long, visible: Boolean) = hudControls.setHudVisible(id, visible)
 
     override fun toggleHudVisibility(id: Long) = hudControls.toggleHudVisibility(id)
+
+    override fun bringHudToFront(id: Long): Boolean = hudControls.bringHudToFront(id)
 
     override fun showAllHuds() = hudControls.showAllHuds()
 
@@ -1426,7 +1435,6 @@ class GlesWorldRenderer(
         framePacing.lastRenderedFrameNanos = frameTimeNanos
         val dt = if (lastFrameNanos == 0L) 0.016f else ((frameTimeNanos - lastFrameNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastFrameNanos = frameTimeNanos
-        elapsedSeconds += dt
 
         when (glContext.makeCurrentWindowStatus()) {
             GlesEglStatus.OK -> Unit
@@ -1546,9 +1554,16 @@ class GlesWorldRenderer(
             val previousRegion = lastRegionHandle
             lastRegionHandle = regionHandle
             if (previousRegion != 0L) {
+                freezeFrameEnabled = false
                 evictInactiveCachesOnRegionChange()
             }
         }
+        val frozen = freezeFrameEnabled
+        if (freezeFrameClock.consumeResumeEdge(frozen)) {
+            forceSync = true
+            retainedDrawCache.invalidate()
+        }
+        val simDt = freezeFrameClock.advance(dt, frozen)
         drainPendingDeviceTier()
         drainPendingTrim()
         drainPendingBudget()
@@ -1563,16 +1578,18 @@ class GlesWorldRenderer(
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
         val selfTransform = selfAv?.let { session.scene.interpolatedWorldTransform(it, nowNanos) }
-        if (selfTransform != null) {
-            val pos = selfTransform.first
-            targetX = pos.x
-            targetY = pos.y
-            targetZ = pos.z
-        } else if (selfAv == null) {
-            session.agentPosition.value?.let { rp ->
-                targetX = rp.x
-                targetY = rp.y
-                targetZ = rp.z
+        if (!frozen) {
+            if (selfTransform != null) {
+                val pos = selfTransform.first
+                targetX = pos.x
+                targetY = pos.y
+                targetZ = pos.z
+            } else if (selfAv == null) {
+                session.agentPosition.value?.let { rp ->
+                    targetX = rp.x
+                    targetY = rp.y
+                    targetZ = rp.z
+                }
             }
         }
         cameraRig.applyDistanceLimits(
@@ -1658,7 +1675,9 @@ class GlesWorldRenderer(
             envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
             lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
         }
-        evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
+        if (!frozen) {
+            evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
+        }
         latestAuroraFrame =
             AuroraAtmosphere.evaluate(
                 sample = latestEnvSample,
@@ -1670,43 +1689,47 @@ class GlesWorldRenderer(
                 glowEnabled = glowOn,
             )
         if (region != null) {
-            val terrainStep = TerrainLodPolicy.selectStep(
-                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
-                budgetTier = currentBudget.tier,
-                minStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
-            )
+            val minTerrainStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
             envPasses?.updateTerrain(
                 session.heightmap,
                 region.terrain,
                 region.gridX,
                 region.gridY,
                 nowNanos,
-                step = terrainStep,
+                step = minTerrainStep,
                 resolveMaterialBaseColor = if (pbrMaterialsEnabled) resolveTerrainMaterialBaseColor else null,
+                camX = camPos[0],
+                camY = camPos[1],
+                camZ = camPos[2],
+                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
+                budgetTier = currentBudget.tier,
+                minStep = minTerrainStep,
             )
         }
 
-        avatarTracker.updatePoses(
-            scene = session.scene,
-            dt = dt,
-            nowNanos = nowNanos,
-            ownAvatarId = selfId,
-            cameraPos = activePose.eye,
-            readyAttachmentIds = drawn.keys,
-            readyAttachmentsVersion = readyAttachmentsVersion,
-            materialVersion = materialFetcher?.completionVersion ?: 0L,
-            baseColorResolver = ::resolveBaseColorNoFetch,
-            triangleLookup = attachmentTriangleLookup,
-            meshDecodeVersion = meshes.decodeCompletionVersion,
-            frustumCuller = frustumCuller,
-            batterySaverEnabled = effectiveBatterySaver,
-            governorTier = currentBudget.tier,
-            maxSkinDistanceMeters = if (gpuSkinningEnabled && glContext.supportsHardwareSkinning) {
-                GlesDynamicGeometryStepper.AVATAR_GPU_SKIN_DISTANCE
-            } else {
-                GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE
-            },
-        )
+        if (!frozen) {
+            avatarTracker.updatePoses(
+                scene = session.scene,
+                dt = simDt,
+                nowNanos = nowNanos,
+                ownAvatarId = selfId,
+                cameraPos = activePose.eye,
+                readyAttachmentIds = drawn.keys,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialFetcher?.completionVersion ?: 0L,
+                baseColorResolver = ::resolveBaseColorNoFetch,
+                triangleLookup = attachmentTriangleLookup,
+                meshDecodeVersion = meshes.decodeCompletionVersion,
+                frustumCuller = frustumCuller,
+                batterySaverEnabled = effectiveBatterySaver,
+                governorTier = currentBudget.tier,
+                maxSkinDistanceMeters = if (gpuSkinningEnabled && glContext.supportsHardwareSkinning) {
+                    GlesDynamicGeometryStepper.AVATAR_GPU_SKIN_DISTANCE
+                } else {
+                    GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE
+                },
+            )
+        }
 
         val structuralVer = session.scene.structuralVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.GLES)
@@ -1737,20 +1760,22 @@ class GlesWorldRenderer(
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
-            if (patchActiveMovingTransforms(nowNanos)) {
+            if (!frozen && patchActiveMovingTransforms(nowNanos)) {
                 sunShadowSceneMotionDirty = true
             }
             updateWornHuds()
             syncLights(activePose.eye)
             syncWaterPrims(nowNanos / 1_000_000L)
         } else {
-            if (motionBatch.localIds.isNotEmpty()) {
-                if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
+            if (!frozen) {
+                if (motionBatch.localIds.isNotEmpty()) {
+                    if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
+                        sunShadowSceneMotionDirty = true
+                    }
+                }
+                if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
                     sunShadowSceneMotionDirty = true
                 }
-            }
-            if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
-                sunShadowSceneMotionDirty = true
             }
             if (!currentBudget.predictivePreloadsAllowed) {
                 predictivePreloadCoordinator.clearAll()
@@ -1759,8 +1784,10 @@ class GlesWorldRenderer(
             }
         }
 
-        stepDynamicGeometry(dt, nowNanos)
-        stepParticles(dt)
+        if (!frozen) {
+            stepDynamicGeometry(simDt, nowNanos)
+            stepParticles(simDt)
+        }
         projectedLabels.update(
             session = session,
             pose = pose,

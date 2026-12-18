@@ -3,6 +3,32 @@
     <string name="chat_action_back_cd">Назад</string>
     <string name="chat_action_block">Заблокировать</string>
     <string name="chat_action_unblock">Разблокировать</string>
+    <string name="chat_ai_digest_collapse_cd">Свернуть сводку</string>
+    <string name="chat_ai_digest_dismiss_cd">Закрыть сводку</string>
+    <string name="chat_ai_digest_expand_cd">Развернуть сводку</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Сводка (%1$d сообщение)</item>
+        <item quantity="few">Сводка (%1$d сообщения)</item>
+        <item quantity="many">Сводка (%1$d сообщений)</item>
+        <item quantity="other">Сводка (%1$d сообщений)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Создание сводки на устройстве…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d упоминание</item>
+        <item quantity="few">%1$d упоминания</item>
+        <item quantity="many">%1$d упоминаний</item>
+        <item quantity="other">%1$d упоминаний</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="few">%1$d SLURL</item>
+        <item quantity="many">%1$d SLURL</item>
+        <item quantity="other">%1$d SLURL</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">Приостановить ИИ-помощь в этом чате</string>
+    <string name="chat_ai_thread_resume">Возобновить ИИ-помощь в этом чате</string>
+    <string name="chat_ai_tier_aicore">ИИ-сводка на устройстве</string>
+    <string name="chat_ai_tier_extractive">Главное на устройстве</string>
     <string name="chat_conference_decline">Отклонить</string>
     <string name="chat_conference_empty_transcript">В этой конференции пока нет сообщений.</string>
     <string name="chat_conference_invite_from">Пригласил(а) %1$s</string>
@@ -145,6 +171,7 @@
     <string name="mic_permission_recovery_voice_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы говорить в голосовом чате и звонках.</string>
     <string name="mic_permission_recovery_voice_title">Доступ к микрофону для голоса</string>
     <string name="notif_action_reply">Ответить</string>
+    <string name="notif_catch_up_sender_label">Краткая сводка</string>
     <string name="notif_channel_group_chat_desc">Входящие сообщения группового чата и объявления, когда Linkpoint в фоне</string>
     <string name="notif_channel_group_chat_name">Чат и объявления групп</string>
     <string name="notif_channel_inventory_offers_desc">Входящие предметы, объекты и закладки, когда Linkpoint в фоне</string>
@@ -318,6 +345,7 @@
     <string name="social_alt_switch_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
     <string name="social_alt_switch_biometric_title">Разблокировать сохранённый аккаунт</string>
+    <string name="social_calendar_start_format_error">Используйте формат 2026-11-05 19:30.</string>
     <string name="social_chat_accept">Принять</string>
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
@@ -328,6 +356,8 @@
     <string name="social_chat_block_resident">Заблокировать жителя</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_decline">Отклонить</string>
+    <string name="social_chat_empty_nothing_yet">Пока ничего нет.</string>
+    <string name="social_chat_group_joined_empty">Вы подключились к групповому чату. Сообщения, отправленные пока вы в сети, появятся здесь.</string>
     <string name="social_chat_group_roster">Участники группы</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
     <string name="social_chat_group_roster_block_personally_cd">Заблокировать %1$s лично</string>
@@ -410,6 +440,7 @@
     <string name="social_chat_translate_action">Перевести</string>
     <string name="social_chat_translated_from">Переведено с: %1$s</string>
     <string name="social_chat_translating">Перевод…</string>
+    <string name="social_chat_translation_pack_required">Требуется языковой пакет</string>
     <string name="social_chat_translation_retry">Повторить</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
     <string name="social_conference_cancel">Отмена</string>
@@ -537,9 +568,20 @@
     <string name="social_info_folder_actions">Действия с папкой</string>
     <string name="social_info_folder_fallback">папка</string>
     <string name="social_info_folder_name">Название папки</string>
+    <string name="social_info_group_active_tag_prefix">Активный тег · </string>
     <string name="social_info_group_active_title_header">%1$s · Активный титул</string>
+    <string name="social_info_group_chat_active_suffix"> · Чат активен</string>
+    <plurals name="social_info_group_notice_count">
+        <item quantity="one">%1$d уведомление</item>
+        <item quantity="few">%1$d уведомления</item>
+        <item quantity="many">%1$d уведомлений</item>
+        <item quantity="other">%1$d уведомления</item>
+    </plurals>
     <string name="social_info_group_notice_fallback">Уведомление группы</string>
+    <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Объявления группы (%1$d)</string>
+    <string name="social_info_group_notices_off">Уведомления отключены</string>
+    <string name="social_info_group_receives_notices">Получает уведомления группы</string>
     <string name="social_info_group_roles_count">Роли группы (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Нажмите на группу для устава и объявлений, откройте групповой чат или включите титул</string>
     <string name="social_info_groups_panel_title">Группы (%1$d)</string>
@@ -568,7 +610,28 @@
     <string name="social_info_no_archived_notices_returned_by">Симулятор не вернул архивных объявлений.</string>
     <string name="social_info_no_group_notices_received_during">За эту сессию не получено объявлений групп.</string>
     <string name="social_info_no_matching_destination_folders">Подходящие целевые папки не найдены.</string>
+    <string name="social_info_notice_applied_settings_parcel">«%1$s» применено к %2$s.</string>
+    <string name="social_info_notice_copied_item">«%1$s» скопировано в %2$s.</string>
+    <string name="social_info_notice_created_link">Создана ссылка на «%1$s» в %2$s.</string>
+    <string name="social_info_notice_env_restricted_rlva">Изменения окружения ограничены RLVa.</string>
+    <string name="social_info_notice_invalid_settings_uuid">У этого элемента настроек нет корректного UUID ресурса.</string>
+    <string name="social_info_notice_no_active_parcel">Активный участок не найден.</string>
+    <string name="social_info_notice_restored_env">Восстановлено общее окружение региона/участка.</string>
+    <string name="social_info_notice_restored_item">«%1$s» восстановлено в %2$s.</string>
     <string name="social_info_open_theme_layout_studio">Открыть студию тем и макетов</string>
+    <plurals name="social_info_outfit_added_items">
+        <item quantity="one">Добавлен %1$d элемент образа из «%2$s».</item>
+        <item quantity="few">Добавлено %1$d элемента образа из «%2$s».</item>
+        <item quantity="many">Добавлено %1$d элементов образа из «%2$s».</item>
+        <item quantity="other">Добавлено %1$d элемента образа из «%2$s».</item>
+    </plurals>
+    <string name="social_info_outfit_no_wearables">В «%1$s» не найдено носимых или прикрепляемых предметов.</string>
+    <plurals name="social_info_outfit_wearing_items">
+        <item quantity="one">Надет %1$d элемент образа из «%2$s».</item>
+        <item quantity="few">Надето %1$d элемента образа из «%2$s».</item>
+        <item quantity="many">Надето %1$d элементов образа из «%2$s».</item>
+        <item quantity="other">Надето %1$d элемента образа из «%2$s».</item>
+    </plurals>
     <string name="social_info_permanently_delete_all_folders_and">Удалить навсегда все папки и предметы в корзине?</string>
     <string name="social_info_permanently_delete_all_lost_and_found">Удалить навсегда все папки и объекты в папке «Потерянное и найденное»?</string>
     <string name="social_info_permanently_delete_named">Удалить \"%1$s\" навсегда? Это действие нельзя отменить.</string>
@@ -616,6 +679,35 @@
     <string name="social_info_wear_replace_desc">Заменить существующее вложение в точке по умолчанию</string>
     <string name="social_info_wear_replace_slot">Надеть (заменить %1$s)</string>
     <string name="social_info_you_will_forfeit_your_group">Вы потеряете свою роль и титул в группе, пока вас не пригласят снова.</string>
+    <plurals name="social_inventory_bulk_failed">
+        <item quantity="one">Ошибка для %1$d объекта.</item>
+        <item quantity="few">Ошибка для %1$d объектов.</item>
+        <item quantity="many">Ошибка для %1$d объектов.</item>
+        <item quantity="other">Ошибка для %1$d объекта.</item>
+    </plurals>
+    <string name="social_inventory_bulk_none_changed">Ни один объект не был изменён.</string>
+    <plurals name="social_inventory_bulk_partial">
+        <item quantity="one">%1$s: %2$d объект (ошибок: %3$d).</item>
+        <item quantity="few">%1$s: %2$d объекта (ошибок: %3$d).</item>
+        <item quantity="many">%1$s: %2$d объектов (ошибок: %3$d).</item>
+        <item quantity="other">%1$s: %2$d объекта (ошибок: %3$d).</item>
+    </plurals>
+    <plurals name="social_inventory_bulk_succeeded">
+        <item quantity="one">%1$s: %2$d объект.</item>
+        <item quantity="few">%1$s: %2$d объекта.</item>
+        <item quantity="many">%1$s: %2$d объектов.</item>
+        <item quantity="other">%1$s: %2$d объекта.</item>
+    </plurals>
+    <string name="social_inventory_save_outfit_failed">Не удалось сохранить образ.</string>
+    <string name="social_inventory_save_outfit_not_connected">Нет подключения к Second Life. Сначала подключитесь, чтобы сохранить образ.</string>
+    <plurals name="social_inventory_saved_outfit">
+        <item quantity="one">Образ «%1$s» сохранён (%2$d объект)</item>
+        <item quantity="few">Образ «%1$s» сохранён (%2$d объекта)</item>
+        <item quantity="many">Образ «%1$s» сохранён (%2$d объектов)</item>
+        <item quantity="other">Образ «%1$s» сохранён (%2$d объекта)</item>
+    </plurals>
+    <string name="social_inventory_saved_outfit_partial">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</string>
+    <string name="social_inventory_saved_outfit_partial_detail">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён (%4$s)</string>
     <string name="social_logs_clear_cd">Очистить журналы чата</string>
     <string name="social_logs_clear_search_cd">Очистить поиск по журналам</string>
     <plurals name="social_logs_load_older_entries">
@@ -637,6 +729,14 @@
     <string name="social_lovense_trust_owner_cd">Доверять владельцу %1$s для управления Lovense</string>
     <string name="social_notifications_close_cd">Закрыть уведомления</string>
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
+    <string name="social_outfits_error_load_folders">Не удалось загрузить папки образов.</string>
+    <string name="social_outfits_error_refresh_folders">Не удалось обновить папки образов.</string>
+    <string name="social_outfits_error_save_wearable_copy">Не удалось сохранить копию элемента одежды</string>
+    <string name="social_outfits_status_discarded">Несохранённые изменения отменены</string>
+    <string name="social_outfits_status_reset_sliders">Локальные ползунки формы сброшены</string>
+    <string name="social_outfits_status_restored_sliders">Предыдущие ползунки формы восстановлены</string>
+    <string name="social_outfits_status_saved">Сохранено: %1$s</string>
+    <string name="social_outfits_status_saved_and_wearing">Сохранено и надето: «%1$s»</string>
     <string name="social_people_badge_blocked">Заблокирован</string>
     <string name="social_people_badge_friend">Друг</string>
     <string name="social_people_friends_search_clear">Очистить поиск друзей</string>
@@ -745,10 +845,17 @@
     <string name="social_presence_status_section">Статус присутствия</string>
     <string name="social_profile_add_pick_here">Добавить избранное место здесь</string>
     <string name="social_profile_born_on">Дата регистрации: %1$s</string>
+    <string name="social_profile_card_groups">Группы</string>
+    <string name="social_profile_card_rezzed">Создан</string>
+    <string name="social_profile_card_second_life">2-я жизнь</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Автопродление"</string>
     <string name="social_profile_classified_details">Подробности объявления</string>
     <string name="social_profile_classified_mature_suffix">" · Умеренный"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_copied_name">Имя жителя скопировано в буфер обмена.</string>
+    <string name="social_profile_copied_uri">Ссылка на профиль скопирована в буфер обмена.</string>
+    <string name="social_profile_copy_failed">Не удалось получить доступ к буферу обмена.</string>
+    <string name="social_profile_copy_name">Копировать имя</string>
     <string name="social_profile_create_classified_ad">Создать объявление</string>
     <string name="social_profile_current_region">Текущий регион: %1$s</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life позволяет менять отображаемое имя раз в 7 дней.</string>
@@ -765,6 +872,9 @@
     <string name="social_profile_edit_classified_listing">Редактировать объявление</string>
     <string name="social_profile_edit_display_name">Изменить отображаемое имя</string>
     <string name="social_profile_edit_pick">Редактировать место</string>
+    <string name="social_profile_error_ad_fee">Введите корректную неотрицательную плату в L$.</string>
+    <string name="social_profile_error_fl_uuid">UUID фото реальной жизни некорректен.</string>
+    <string name="social_profile_error_sl_uuid">UUID портрета Second Life некорректен.</string>
     <string name="social_profile_extras_about_bio_second_life_511">О себе (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Добавить в друзья</string>
     <string name="social_profile_extras_auto_renew_weekly">Автопродление еженедельно</string>
@@ -841,13 +951,17 @@
     <string name="social_profile_hide_pick_form">Скрыть форму места</string>
     <string name="social_profile_invite_to_group">Пригласить в группу</string>
     <string name="social_profile_listed_in_search">Отображается в поиске по сети</string>
+    <string name="social_profile_more_actions_cd">Другие действия профиля</string>
     <string name="social_profile_new_classified_listing">Новое объявление</string>
     <string name="social_profile_new_pick">Новое избранное место</string>
     <string name="social_profile_no_biography">Биография профиля отсутствует.</string>
     <string name="social_profile_no_description">(Нет описания)</string>
     <string name="social_profile_notes_private_hint">Личные заметки в сети (видны только вам)</string>
     <string name="social_profile_notes_unsaved">Несохранённые изменения · видны только вам</string>
+    <string name="social_profile_pick_detail_failed">Не удалось загрузить сведения о %1$s.</string>
     <string name="social_profile_pick_details">Подробности места</string>
+    <string name="social_profile_pick_loading_details">Загрузка сведений об избранном…</string>
+    <string name="social_profile_pick_tap_to_inspect">Нажмите, чтобы просмотреть место</string>
     <string name="social_profile_portrait_advanced_uuid_hide">Скрыть ручной UUID</string>
     <string name="social_profile_portrait_advanced_uuid_show">Дополнительно: ручной UUID</string>
     <string name="social_profile_portrait_change">Изменить портрет</string>
@@ -863,6 +977,16 @@
     <string name="social_profile_request_tp_sent">Запрос на телепорт отправлен %1$s.</string>
     <string name="social_profile_resident_profile">Профиль жителя</string>
     <string name="social_profile_save_pick">Сохранить место</string>
+    <string name="social_profile_share_profile">Поделиться профилем</string>
+    <string name="social_profile_status_clipboard_unavailable">Не удалось получить доступ к буферу обмена.</string>
+    <string name="social_profile_status_copied_uuid">UUID жителя скопирован в буфер обмена.</string>
+    <string name="social_profile_status_deleted_classified">Объявление удалено.</string>
+    <string name="social_profile_status_deleted_pick">Избранное место удалено.</string>
+    <string name="social_profile_status_load_item_failed">Не удалось загрузить сведения для «%1$s».</string>
+    <string name="social_profile_status_saved">Профиль сохранён в гриде.</string>
+    <string name="social_profile_status_saved_notes">Заметки сохранены в гриде.</string>
+    <string name="social_profile_status_sent_friend_request">Запрос в друзья отправлен %1$s.</string>
+    <string name="social_profile_status_sent_tp_offer">Приглашение на телепорт отправлено %1$s.</string>
     <string name="social_profile_tab_about">О себе</string>
     <string name="social_profile_tab_classifieds">Объявления</string>
     <string name="social_profile_tab_groups">Группы</string>
@@ -873,8 +997,44 @@
     <string name="social_profile_update_classified">Обновить объявление</string>
     <string name="social_profile_update_pick">Обновить место</string>
     <string name="social_profile_your_resident_profile">Ваш профиль жителя</string>
+    <plurals name="social_radar_avatars_nearby">
+        <item quantity="one">%1$d аватар рядом</item>
+        <item quantity="few">%1$d аватара рядом</item>
+        <item quantity="many">%1$d аватаров рядом</item>
+        <item quantity="other">%1$d аватара рядом</item>
+    </plurals>
+    <string name="social_radar_blocked_count">заблокировано: %1$d</string>
+    <string name="social_radar_empty_avatars">Радар региона: рядом нет аватаров</string>
+    <string name="social_radar_empty_objects">Радар региона: рядом нет объектов</string>
     <string name="social_radar_freeze_order">Зафиксировать порядок</string>
+    <plurals name="social_radar_friends_count">
+        <item quantity="one">%1$d друг</item>
+        <item quantity="few">%1$d друга</item>
+        <item quantity="many">%1$d друзей</item>
+        <item quantity="other">%1$d друга</item>
+    </plurals>
     <string name="social_radar_legend_cd">Легенда радара: ромб — друг, круг — житель, перечёркнутый квадрат — заблокирован, прицел — вы</string>
+    <string name="social_radar_list_join">%1$s, %2$s</string>
+    <plurals name="social_radar_meters">
+        <item quantity="one">%1$d метр</item>
+        <item quantity="few">%1$d метра</item>
+        <item quantity="many">%1$d метров</item>
+        <item quantity="other">%1$d метра</item>
+    </plurals>
+    <plurals name="social_radar_objects_nearby">
+        <item quantity="one">%1$d объект рядом</item>
+        <item quantity="few">%1$d объекта рядом</item>
+        <item quantity="many">%1$d объектов рядом</item>
+        <item quantity="other">%1$d объекта рядом</item>
+    </plurals>
+    <string name="social_radar_summary_base">Радар региона: %1$s</string>
+    <string name="social_radar_summary_nearest">Радар региона: %1$s, ближайший %2$s</string>
+    <string name="social_radar_summary_nearest_bearing">Радар региона: %1$s, ближайший %2$s %3$s</string>
+    <string name="social_radar_summary_nearest_bearing_roles">Радар региона: %1$s, ближайший %2$s %3$s, %4$s</string>
+    <string name="social_radar_summary_nearest_here">Радар региона: %1$s, ближайший %2$s в текущей позиции</string>
+    <string name="social_radar_summary_nearest_here_roles">Радар региона: %1$s, ближайший %2$s в текущей позиции, %3$s</string>
+    <string name="social_radar_summary_nearest_roles">Радар региона: %1$s, ближайший %2$s, %3$s</string>
+    <string name="social_radar_summary_with_roles">Радар региона: %1$s, %2$s</string>
     <string name="social_recent_clear">Очистить</string>
     <string name="social_recent_clear_confirm_action">Очистить недавние</string>
     <string name="social_recent_clear_confirm_message">Это удалит всех недавно встреченных жителей для этой учетной записи на этом устройстве.</string>

@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">回来</string>
     <string name="chat_action_block">块</string>
     <string name="chat_action_unblock">解锁</string>
+    <string name="chat_ai_digest_collapse_cd">收起摘要</string>
+    <string name="chat_ai_digest_dismiss_cd">关闭摘要</string>
+    <string name="chat_ai_digest_expand_cd">展开摘要</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">摘要（%1$d 条消息）</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">正在设备端生成摘要…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">%1$d 次提及</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">%1$d 个 SLURL</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
+    <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
+    <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>
+    <string name="chat_ai_tier_extractive">设备端要点</string>
     <string name="chat_conference_decline">拒绝</string>
     <string name="chat_conference_empty_transcript">此会议中尚无消息。</string>
     <string name="chat_conference_invite_from">来自 %1$s 的邀请</string>
@@ -127,6 +144,7 @@
     <string name="mic_permission_recovery_voice_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而在语音聊天和通话中发言。</string>
     <string name="mic_permission_recovery_voice_title">语音麦克风权限</string>
     <string name="notif_action_reply">答复</string>
+    <string name="notif_catch_up_sender_label">快速摘要</string>
     <string name="notif_channel_group_chat_desc">Linkpoint 在后台运行时收到的群组聊天消息和群组公告</string>
     <string name="notif_channel_group_chat_name">群组聊天与公告</string>
     <string name="notif_channel_inventory_offers_desc">Linkpoint 在后台运行时收到的物品、物体和地标赠送</string>
@@ -273,6 +291,7 @@
     <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
     <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
     <string name="social_alt_switch_biometric_title">解锁已保存的账号</string>
+    <string name="social_calendar_start_format_error">请使用 2026-11-05 19:30 格式。</string>
     <string name="social_chat_accept">接受</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
@@ -283,6 +302,8 @@
     <string name="social_chat_block_resident">区块居民</string>
     <string name="social_chat_copy_message">复制信件</string>
     <string name="social_chat_decline">递减</string>
+    <string name="social_chat_empty_nothing_yet">暂无内容。</string>
+    <string name="social_chat_group_joined_empty">已加入群组会话。您在线期间发送的消息将显示在此处。</string>
     <string name="social_chat_group_roster">组 类 名册</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
     <string name="social_chat_group_roster_block_personally_cd">个人屏蔽 %1$s</string>
@@ -362,6 +383,7 @@
     <string name="social_chat_translate_action">翻译</string>
     <string name="social_chat_translated_from">译自 %1$s</string>
     <string name="social_chat_translating">正在翻译…</string>
+    <string name="social_chat_translation_pack_required">需要语言包</string>
     <string name="social_chat_translation_retry">重试</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
     <string name="social_conference_cancel">取消</string>
@@ -477,9 +499,17 @@
     <string name="social_info_folder_actions">文件夹操作</string>
     <string name="social_info_folder_fallback">文件夹</string>
     <string name="social_info_folder_name">文件夹名称</string>
+    <string name="social_info_group_active_tag_prefix">当前头衔 · </string>
     <string name="social_info_group_active_title_header">%1$s · 当前头衔</string>
+    <string name="social_info_group_chat_active_suffix"> · 聊天活跃</string>
+    <plurals name="social_info_group_notice_count">
+        <item quantity="other">%1$d 条通知</item>
+    </plurals>
     <string name="social_info_group_notice_fallback">群组公告</string>
+    <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">集体通知(%1$d)</string>
+    <string name="social_info_group_notices_off">通知已关闭</string>
+    <string name="social_info_group_receives_notices">接收群组通知</string>
     <string name="social_info_group_roles_count">群组角色 (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">点按群组查看章程与公告、打开群聊或启用头衔标签</string>
     <string name="social_info_groups_panel_title">群组 (%1$d)</string>
@@ -505,7 +535,22 @@
     <string name="social_info_no_archived_notices_returned_by">没有模拟器返回的存档通知 。</string>
     <string name="social_info_no_group_notices_received_during">本届会议期间没有收到集团通知。</string>
     <string name="social_info_no_matching_destination_folders">没有匹配的目标文件夹 。</string>
+    <string name="social_info_notice_applied_settings_parcel">已将“%1$s”应用于 %2$s。</string>
+    <string name="social_info_notice_copied_item">已将“%1$s”复制到 %2$s。</string>
+    <string name="social_info_notice_created_link">已在 %2$s 中创建指向“%1$s”的链接。</string>
+    <string name="social_info_notice_env_restricted_rlva">环境更改受 RLVa 限制。</string>
+    <string name="social_info_notice_invalid_settings_uuid">此设置项没有有效的资产 UUID。</string>
+    <string name="social_info_notice_no_active_parcel">未找到当前地块。</string>
+    <string name="social_info_notice_restored_env">已恢复共享区域/地块环境。</string>
+    <string name="social_info_notice_restored_item">已将“%1$s”恢复到 %2$s。</string>
     <string name="social_info_open_theme_layout_studio">打开主题布局工作室( B)</string>
+    <plurals name="social_info_outfit_added_items">
+        <item quantity="other">已从“%2$s”添加 %1$d 件装扮。</item>
+    </plurals>
+    <string name="social_info_outfit_no_wearables">在“%1$s”中未找到可穿戴或可附加的项目。</string>
+    <plurals name="social_info_outfit_wearing_items">
+        <item quantity="other">正在穿戴“%2$s”中的 %1$d 件装扮。</item>
+    </plurals>
     <string name="social_info_permanently_delete_all_folders_and">永久删除回收站文件夹中的所有文件夹和项目 ?</string>
     <string name="social_info_permanently_delete_all_lost_and_found">永久删除失物招领文件夹中的所有文件夹和项目？</string>
     <string name="social_info_permanently_delete_named">永久删除\"%1$s\" ? 这不能撤销 。</string>
@@ -550,6 +595,23 @@
     <string name="social_info_wear_replace_desc">替换默认点上的现有附件</string>
     <string name="social_info_wear_replace_slot">穿戴（替换 %1$s）</string>
     <string name="social_info_you_will_forfeit_your_group">除非再次邀请,否则你将失去你的团体角色和头衔。</string>
+    <plurals name="social_inventory_bulk_failed">
+        <item quantity="other">%1$d 个项目操作失败。</item>
+    </plurals>
+    <string name="social_inventory_bulk_none_changed">未更改任何项目。</string>
+    <plurals name="social_inventory_bulk_partial">
+        <item quantity="other">%1$s %2$d 个项目（%3$d 个失败）。</item>
+    </plurals>
+    <plurals name="social_inventory_bulk_succeeded">
+        <item quantity="other">%1$s %2$d 个项目。</item>
+    </plurals>
+    <string name="social_inventory_save_outfit_failed">无法保存装扮。</string>
+    <string name="social_inventory_save_outfit_not_connected">未连接到 Second Life。请先连接后再保存装扮。</string>
+    <plurals name="social_inventory_saved_outfit">
+        <item quantity="other">已保存装扮“%1$s”（%2$d 个项目）</item>
+    </plurals>
+    <string name="social_inventory_saved_outfit_partial">警告：已保存“%1$s”（成功链接 %2$d 项，失败 %3$d 项）；当前装扮未更改</string>
+    <string name="social_inventory_saved_outfit_partial_detail">警告：已保存“%1$s”（成功链接 %2$d 项，失败 %3$d 项）；当前装扮未更改（%4$s）</string>
     <string name="social_logs_clear_cd">清空聊天日志</string>
     <string name="social_logs_clear_search_cd">清除日志搜索</string>
     <plurals name="social_logs_load_older_entries">
@@ -568,6 +630,14 @@
     <string name="social_lovense_trust_owner_cd">信任所有者 %1$s 进行 Lovense 控制</string>
     <string name="social_notifications_close_cd">关闭通知</string>
     <string name="social_outfit_attach_item_title">随附 %1$s</string>
+    <string name="social_outfits_error_load_folders">无法加载装扮文件夹。</string>
+    <string name="social_outfits_error_refresh_folders">无法刷新装扮文件夹。</string>
+    <string name="social_outfits_error_save_wearable_copy">无法保存穿戴物副本</string>
+    <string name="social_outfits_status_discarded">已放弃未保存的更改</string>
+    <string name="social_outfits_status_reset_sliders">已重置本地体型滑块</string>
+    <string name="social_outfits_status_restored_sliders">已恢复之前的体型滑块</string>
+    <string name="social_outfits_status_saved">已保存 %1$s</string>
+    <string name="social_outfits_status_saved_and_wearing">已保存并穿戴“%1$s”</string>
     <string name="social_people_badge_blocked">已屏蔽</string>
     <string name="social_people_badge_friend">好友</string>
     <string name="social_people_friends_search_clear">清除好友搜索</string>
@@ -676,10 +746,17 @@
     <string name="social_presence_status_section">在线状态</string>
     <string name="social_profile_add_pick_here">将当前位置添加到精选</string>
     <string name="social_profile_born_on">注册日期：%1$s</string>
+    <string name="social_profile_card_groups">群组</string>
+    <string name="social_profile_card_rezzed">注册日期</string>
+    <string name="social_profile_card_second_life">第二人生</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
     <string name="social_profile_classified_mature_suffix">" · 中等分级"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_copied_name">已将居民名称复制到剪贴板。</string>
+    <string name="social_profile_copied_uri">已将资料链接复制到剪贴板。</string>
+    <string name="social_profile_copy_failed">无法访问剪贴板。</string>
+    <string name="social_profile_copy_name">复制名称</string>
     <string name="social_profile_create_classified_ad">创建分类广告</string>
     <string name="social_profile_current_region">当前区域：%1$s</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life允许每7天更改一次显示名.</string>
@@ -696,6 +773,9 @@
     <string name="social_profile_edit_classified_listing">编辑分类广告</string>
     <string name="social_profile_edit_display_name">编辑显示名称</string>
     <string name="social_profile_edit_pick">编辑精选地点</string>
+    <string name="social_profile_error_ad_fee">请输入有效的非负 L$ 刊登费用。</string>
+    <string name="social_profile_error_fl_uuid">现实照片 UUID 无效。</string>
+    <string name="social_profile_error_sl_uuid">Second Life 头像 UUID 无效。</string>
     <string name="social_profile_extras_about_bio_second_life_511">关于生物(Second Life → %1$s/511)</string>
     <string name="social_profile_extras_add_friend">添加朋友</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
@@ -766,13 +846,17 @@
     <string name="social_profile_hide_pick_form">隐藏精选表单</string>
     <string name="social_profile_invite_to_group">邀请加入群组</string>
     <string name="social_profile_listed_in_search">已在网格搜索中列出</string>
+    <string name="social_profile_more_actions_cd">更多资料操作</string>
     <string name="social_profile_new_classified_listing">新建分类广告</string>
     <string name="social_profile_new_pick">新建精选地点</string>
     <string name="social_profile_no_biography">暂无个人简介。</string>
     <string name="social_profile_no_description">（无描述）</string>
     <string name="social_profile_notes_private_hint">保存在网格上的私人备注（仅自己可见）</string>
     <string name="social_profile_notes_unsaved">有未保存的更改 · 仅自己可见</string>
+    <string name="social_profile_pick_detail_failed">无法加载 %1$s 的详情。</string>
     <string name="social_profile_pick_details">精选地点详情</string>
+    <string name="social_profile_pick_loading_details">正在加载精选详情…</string>
+    <string name="social_profile_pick_tap_to_inspect">轻触查看位置</string>
     <string name="social_profile_portrait_advanced_uuid_hide">隐藏手动 UUID</string>
     <string name="social_profile_portrait_advanced_uuid_show">高级:手动 UUID</string>
     <string name="social_profile_portrait_change">更改相向图</string>
@@ -788,6 +872,16 @@
     <string name="social_profile_request_tp_sent">已向 %1$s 发送传送请求。</string>
     <string name="social_profile_resident_profile">驻地简介</string>
     <string name="social_profile_save_pick">保存精选地点</string>
+    <string name="social_profile_share_profile">分享资料</string>
+    <string name="social_profile_status_clipboard_unavailable">无法访问剪贴板。</string>
+    <string name="social_profile_status_copied_uuid">已将居民 UUID 复制到剪贴板。</string>
+    <string name="social_profile_status_deleted_classified">已删除分类广告。</string>
+    <string name="social_profile_status_deleted_pick">已删除精选地点。</string>
+    <string name="social_profile_status_load_item_failed">无法加载“%1$s”的详细信息。</string>
+    <string name="social_profile_status_saved">个人资料已保存到网格。</string>
+    <string name="social_profile_status_saved_notes">备注已保存到网格。</string>
+    <string name="social_profile_status_sent_friend_request">已向 %1$s 发送好友请求。</string>
+    <string name="social_profile_status_sent_tp_offer">已向 %1$s 发送传送邀请。</string>
     <string name="social_profile_tab_about">关于</string>
     <string name="social_profile_tab_classifieds">分类</string>
     <string name="social_profile_tab_groups">组</string>
@@ -798,8 +892,32 @@
     <string name="social_profile_update_classified">更新分类广告</string>
     <string name="social_profile_update_pick">更新精选地点</string>
     <string name="social_profile_your_resident_profile">您的居民简介</string>
+    <plurals name="social_radar_avatars_nearby">
+        <item quantity="other">附近 %1$d 个化身</item>
+    </plurals>
+    <string name="social_radar_blocked_count">已屏蔽 %1$d 人</string>
+    <string name="social_radar_empty_avatars">区域雷达：附近没有化身</string>
+    <string name="social_radar_empty_objects">区域雷达：附近没有物体</string>
     <string name="social_radar_freeze_order">冻结命令</string>
+    <plurals name="social_radar_friends_count">
+        <item quantity="other">%1$d 位好友</item>
+    </plurals>
     <string name="social_radar_legend_cd">雷达图例：菱形为好友，圆形为居民，斜线方块为已屏蔽，准星为你</string>
+    <string name="social_radar_list_join">%1$s，%2$s</string>
+    <plurals name="social_radar_meters">
+        <item quantity="other">%1$d 米</item>
+    </plurals>
+    <plurals name="social_radar_objects_nearby">
+        <item quantity="other">附近 %1$d 个物体</item>
+    </plurals>
+    <string name="social_radar_summary_base">区域雷达：%1$s</string>
+    <string name="social_radar_summary_nearest">区域雷达：%1$s，最近 %2$s</string>
+    <string name="social_radar_summary_nearest_bearing">区域雷达：%1$s，最近 %2$s %3$s</string>
+    <string name="social_radar_summary_nearest_bearing_roles">区域雷达：%1$s，最近 %2$s %3$s，%4$s</string>
+    <string name="social_radar_summary_nearest_here">区域雷达：%1$s，当前位置最近 %2$s</string>
+    <string name="social_radar_summary_nearest_here_roles">区域雷达：%1$s，当前位置最近 %2$s，%3$s</string>
+    <string name="social_radar_summary_nearest_roles">区域雷达：%1$s，最近 %2$s，%3$s</string>
+    <string name="social_radar_summary_with_roles">区域雷达：%1$s，%2$s</string>
     <string name="social_recent_clear">清除</string>
     <string name="social_recent_clear_confirm_action">清除最近</string>
     <string name="social_recent_clear_confirm_message">这将从此设备上的当前账号中移除所有最近遇到的居民。</string>

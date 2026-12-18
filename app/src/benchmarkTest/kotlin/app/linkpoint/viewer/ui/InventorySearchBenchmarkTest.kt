@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
@@ -67,7 +68,7 @@ class InventorySearchBenchmarkTest {
         return rootId to state
     }
 
-    private fun measureMedianMs(warmup: Int = 5, runs: Int = 9, block: () -> Int): Pair<Double, Int> {
+    private fun measureTimingsNs(warmup: Int = 5, runs: Int = 9, block: () -> Int): Pair<LongArray, Int> {
         var lastCount = 0
         repeat(warmup) {
             lastCount = block()
@@ -78,9 +79,7 @@ class InventorySearchBenchmarkTest {
             lastCount = block()
             timingsNs[i] = System.nanoTime() - startNs
         }
-        timingsNs.sort()
-        val medianMs = timingsNs[timingsNs.size / 2] / 1_000_000.0
-        return medianMs to lastCount
+        return timingsNs to lastCount
     }
 
     @Test
@@ -94,13 +93,13 @@ class InventorySearchBenchmarkTest {
             permissionFilters = setOf(InventoryPermissionFilter.COPYABLE),
         )
 
-        val (wordMedianMs, wordCount) = measureMedianMs {
+        val (wordTimingsNs, wordCount) = measureTimingsNs {
             state.searchItems(query = "nonexistent-word-xyz").size
         }
-        val (hexMedianMs, hexCount) = measureMedianMs {
+        val (hexTimingsNs, hexCount) = measureTimingsNs {
             state.searchItems(query = hexQuery).size
         }
-        val (allTabMedianMs, allTabCount) = measureMedianMs {
+        val (allTabTimingsNs, allTabCount) = measureTimingsNs {
             InventoryActionLogic.resolveVisibleEntries(
                 state = state,
                 currentFolderId = rootId,
@@ -110,11 +109,23 @@ class InventorySearchBenchmarkTest {
             ).items.size
         }
 
-        println(
-            "BENCHMARK 50k inventory search: " +
-                "wordQuery=${"%.2f".format(wordMedianMs)}ms (hits=$wordCount), " +
-                "hexQuery=${"%.2f".format(hexMedianMs)}ms (hits=$hexCount), " +
-                "allTabFilter=${"%.2f".format(allTabMedianMs)}ms (hits=$allTabCount)",
+        BenchmarkReporter.recordNanos(
+            suite = "InventorySearchBenchmarkTest",
+            metric = "word_query_50k",
+            samplesNanos = wordTimingsNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "InventorySearchBenchmarkTest",
+            metric = "hex_query_50k",
+            samplesNanos = hexTimingsNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "InventorySearchBenchmarkTest",
+            metric = "all_tab_filter_50k",
+            samplesNanos = allTabTimingsNs,
+            unit = "ms",
         )
         assertTrue("Expected zero hits for nonexistent word query", wordCount == 0)
         assertTrue("Expected at least one hit for hex query", hexCount >= 1)

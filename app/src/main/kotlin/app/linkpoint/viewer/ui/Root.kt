@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -179,6 +178,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -304,6 +304,37 @@ fun LinkpointApp(
                             onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
                             onExtend = { id -> host.extendMcpApproval(id) },
                             modifier = Modifier.widthIn(max = 460.dp),
+                        )
+                    }
+                }
+                if (worldSession == null && state == ConnectionState.CONNECTED && !isInPip) {
+                    val pendingOutbox by host.pendingOutboxItems.collectAsState()
+                    val bannerVisible by host.outboxReviewBannerVisible.collectAsState()
+                    val sheetOpen by host.outboxReviewSheetOpen.collectAsState()
+                    val outboxSyncing by host.outboxSyncing.collectAsState()
+                    val outboxSyncNotice by host.outboxSyncNotice.collectAsState()
+                    if (bannerVisible && pendingOutbox.isNotEmpty() && !sheetOpen) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .safeAreaChromePadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            OfflineOutboxReadyBanner(
+                                pendingCount = pendingOutbox.size,
+                                onReview = { host.openOutboxReviewSheet() },
+                                onDismiss = { host.dismissOutboxReviewBanner() },
+                            )
+                        }
+                    }
+                    if (sheetOpen && pendingOutbox.isNotEmpty()) {
+                        OfflineOutboxReviewSheet(
+                            host = host,
+                            items = pendingOutbox,
+                            syncing = outboxSyncing,
+                            syncNotice = outboxSyncNotice,
+                            onDismiss = { host.dismissOutboxReviewSheet() },
                         )
                     }
                 }
@@ -543,7 +574,7 @@ private fun Main(
                 is ViewerNotice.Teleport -> Unit
 
                 is ViewerNotice.Info -> {
-                    val _ = snack.showSnackbar(n.text)
+                    val _ = snack.showSnackbar(n.typedReason.formatLocalized(context))
                 }
 
                 // Presented in branded TeleportModalSheet
@@ -1321,7 +1352,7 @@ private fun RootSplitCockpitContent(
 }
 
 @Composable
-private fun RootDestinationBody(
+internal fun RootDestinationBody(
     host: ViewerHost,
     currentDestination: NavDestination,
     isZen: Boolean,
@@ -1362,6 +1393,7 @@ private fun RootDestinationBody(
                     worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
                 }
                 if (!isZen && canSplit && !splitCockpitEnabled) {
+                    val performUiAudio = rememberUiAudioPerformer()
                     val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
                     ThemedHudChip(
                         label = stringResource(R.string.shell_root_split_cockpit_label),
@@ -1371,7 +1403,11 @@ private fun RootDestinationBody(
                         } else {
                             Icons.AutoMirrored.Filled.ViewSidebar
                         },
-                        onClick = onExpandSplitCockpit,
+                        onClick = {
+                            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                            onExpandSplitCockpit()
+                        },
+                        playInteractionSound = false,
                         accessibilityLabel =
                         stringResource(
                             if (isTabletopSplit) {
@@ -2202,7 +2238,7 @@ internal fun HeaderActionIcons(
                     .clip(voiceShape)
                     .background(voiceContainerColor, voiceShape)
                     .border(BorderStroke(1.dp, voiceBorderColor), voiceShape)
-                    .clickable(
+                    .audioClickable(
                         role = Role.Button,
                         onClick = { showVoiceControls = true },
                     ).semantics(mergeDescendants = true) {
@@ -2231,13 +2267,10 @@ internal fun HeaderActionIcons(
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                onClick = {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                    onOpenBalance()
-                },
+                onClick = onOpenBalance,
             ).testTag("topbar_balance_pill"),
     ) {
         Row(
@@ -2601,7 +2634,7 @@ internal fun HeaderActionIcons(
                                 },
                                 modifier =
                                 Modifier
-                                    .clickable(role = Role.Button) {
+                                    .audioClickable(role = Role.Button) {
                                         showAccountHub = false
                                         showAltSwitcher = true
                                     }.testTag("topbar_alt_switcher_button"),

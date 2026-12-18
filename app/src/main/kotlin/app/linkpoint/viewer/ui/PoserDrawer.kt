@@ -45,6 +45,8 @@ import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.FaceCaptureFrame
+import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PosePreset
@@ -95,6 +97,9 @@ fun PoserDrawer(
     hasCameraHardwareOverride: Boolean? = null,
     cameraPermissionGrantedOverride: Boolean? = null,
     photoPoseDetectorOverride: (suspend (Uri) -> Result<Map<BodyLandmarkType, BodyLandmark3D>>)? = null,
+    photoFaceDetectorOverride: (suspend (Uri) -> Result<FaceCaptureFrame?>)? = null,
+    liveFaceFrameOverride: FaceCaptureFrame? = null,
+    liveCameraPreviewOverride: (@Composable (app.linkpoint.viewer.ui.poser.PoseCaptureMode, Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -190,6 +195,9 @@ fun PoserDrawer(
                 hasCameraHardwareOverride = hasCameraHardwareOverride,
                 cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
                 photoPoseDetectorOverride = photoPoseDetectorOverride,
+                photoFaceDetectorOverride = photoFaceDetectorOverride,
+                liveFaceFrameOverride = liveFaceFrameOverride,
+                liveCameraPreviewOverride = liveCameraPreviewOverride,
             )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -335,7 +343,7 @@ fun PoserDrawer(
                     onClick = {
                         val previousPose = poseState
                         host.resetAvatarPose()
-                        if (snack != null && previousPose.rotations.isNotEmpty()) {
+                        if (snack != null && previousPose.activeBoneCount > 0) {
                             val msg = ctx.getString(R.string.world_poser_reset_all_undo)
                             val undoLabel = ctx.getString(R.string.shell_undo_action)
                             scope.launch {
@@ -371,7 +379,7 @@ fun PoserDrawer(
                         host.saveCurrentPosePreset(saveName)
                         saveName = ""
                     },
-                    enabled = saveName.isNotBlank() && poseState.rotations.isNotEmpty(),
+                    enabled = saveName.isNotBlank() && poseState.activeBoneCount > 0,
                     modifier =
                     Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -411,6 +419,9 @@ private fun PoserPublishAndCaptureSection(
     hasCameraHardwareOverride: Boolean?,
     cameraPermissionGrantedOverride: Boolean?,
     photoPoseDetectorOverride: (suspend (Uri) -> Result<Map<BodyLandmarkType, BodyLandmark3D>>)?,
+    photoFaceDetectorOverride: (suspend (Uri) -> Result<FaceCaptureFrame?>)?,
+    liveFaceFrameOverride: FaceCaptureFrame?,
+    liveCameraPreviewOverride: (@Composable (app.linkpoint.viewer.ui.poser.PoseCaptureMode, Boolean) -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -576,10 +587,28 @@ private fun PoserPublishAndCaptureSection(
                     scope.launch { val _ = snack.showSnackbar(msg) }
                 }
             },
+            onFaceCaptured = { frame, mirrorCamera ->
+                val result = host.applyCapturedFaceFrame(
+                    frame = frame,
+                    options = FaceRetargetOptions(mirrorCamera = mirrorCamera),
+                )
+                showCaptureDialog.value = false
+                if (snack != null) {
+                    val msg = if (result.updatedBones.isNotEmpty()) {
+                        ctx.resources.getQuantityString(R.plurals.world_poser_capture_success, result.updatedBones.size, result.updatedBones.size)
+                    } else {
+                        ctx.getString(R.string.world_poser_capture_no_face)
+                    }
+                    scope.launch { val _ = snack.showSnackbar(msg) }
+                }
+            },
             onDismiss = { showCaptureDialog.value = false },
             hasCameraHardwareOverride = hasCameraHardwareOverride,
             cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
             photoPoseDetector = photoPoseDetectorOverride,
+            photoFaceDetector = photoFaceDetectorOverride,
+            liveFaceFrameOverride = liveFaceFrameOverride,
+            liveCameraPreviewOverride = liveCameraPreviewOverride,
         )
     }
 }

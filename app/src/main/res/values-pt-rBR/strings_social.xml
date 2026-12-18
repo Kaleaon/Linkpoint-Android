@@ -3,6 +3,29 @@
     <string name="chat_action_back_cd">Para trás</string>
     <string name="chat_action_block">Bloquear</string>
     <string name="chat_action_unblock">Destranque.</string>
+    <string name="chat_ai_digest_collapse_cd">Recolher resumo</string>
+    <string name="chat_ai_digest_dismiss_cd">Dispensar resumo</string>
+    <string name="chat_ai_digest_expand_cd">Expandir resumo</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Resumo (%1$d mensagem)</item>
+        <item quantity="many">Resumo (%1$d mensagens)</item>
+        <item quantity="other">Resumo (%1$d mensagens)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Resumindo no dispositivo…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d menção</item>
+        <item quantity="many">%1$d menções</item>
+        <item quantity="other">%1$d menções</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="many">%1$d SLURLs</item>
+        <item quantity="other">%1$d SLURLs</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">Pausar ajuda de IA neste chat</string>
+    <string name="chat_ai_thread_resume">Retomar ajuda de IA neste chat</string>
+    <string name="chat_ai_tier_aicore">Resumo de IA no dispositivo</string>
+    <string name="chat_ai_tier_extractive">Destaques no dispositivo</string>
     <string name="chat_conference_decline">Recusar</string>
     <string name="chat_conference_empty_transcript">Nenhuma mensagem nesta conferência ainda.</string>
     <string name="chat_conference_invite_from">Convidado por %1$s</string>
@@ -139,6 +162,7 @@
     <string name="mic_permission_recovery_voice_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e falar no chat de voz e nas chamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acesso ao microfone para voz</string>
     <string name="notif_action_reply">Responda.</string>
+    <string name="notif_catch_up_sender_label">Resumo rápido</string>
     <string name="notif_channel_group_chat_desc">Mensagens recebidas de chat em grupo e avisos de grupo enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_group_chat_name">Chat em grupo e avisos</string>
     <string name="notif_channel_inventory_offers_desc">Itens de inventário, objetos e ofertas de marcos recebidos enquanto o Linkpoint está em segundo plano</string>
@@ -303,6 +327,7 @@
     <string name="social_alt_switch_biometric_failed">Falha no desbloqueio biométrico: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verifique sua identidade para entrar como %1$s</string>
     <string name="social_alt_switch_biometric_title">Desbloquear conta salva</string>
+    <string name="social_calendar_start_format_error">Use o formato 2026-11-05 19:30.</string>
     <string name="social_chat_accept">Aceitar</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Desfazer</string>
@@ -313,6 +338,8 @@
     <string name="social_chat_block_resident">Residente Block.</string>
     <string name="social_chat_copy_message">Entendido.</string>
     <string name="social_chat_decline">Declínio</string>
+    <string name="social_chat_empty_nothing_yet">Nada ainda.</string>
+    <string name="social_chat_group_joined_empty">Sessão de grupo iniciada. Mensagens enviadas enquanto você estiver conectado aparecerão aqui.</string>
     <string name="social_chat_group_roster">Grupo Roster</string>
     <string name="social_chat_group_roster_block_personally">Bloquear pessoalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquear %1$s pessoalmente</string>
@@ -394,6 +421,7 @@
     <string name="social_chat_translate_action">Traduzir</string>
     <string name="social_chat_translated_from">Traduzido de %1$s</string>
     <string name="social_chat_translating">Traduzindo…</string>
+    <string name="social_chat_translation_pack_required">Pacote de idioma necessário</string>
     <string name="social_chat_translation_retry">Tentar novamente</string>
     <string name="social_chat_unblock_resident">Desbloquear o residente.</string>
     <string name="social_conference_cancel">Cancelar</string>
@@ -517,9 +545,19 @@
     <string name="social_info_folder_actions">Ações da pasta</string>
     <string name="social_info_folder_fallback">pasta</string>
     <string name="social_info_folder_name">Nome da pasta</string>
+    <string name="social_info_group_active_tag_prefix">Tag ativa · </string>
     <string name="social_info_group_active_title_header">%1$s · Título ativo</string>
+    <string name="social_info_group_chat_active_suffix"> · Chat ativo</string>
+    <plurals name="social_info_group_notice_count">
+        <item quantity="one">%1$d aviso</item>
+        <item quantity="many">%1$d avisos</item>
+        <item quantity="other">%1$d avisos</item>
+    </plurals>
     <string name="social_info_group_notice_fallback">Aviso do grupo</string>
+    <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avisos de Grupo (%1$d)</string>
+    <string name="social_info_group_notices_off">Avisos desativados</string>
+    <string name="social_info_group_receives_notices">Recebe avisos do grupo</string>
     <string name="social_info_group_roles_count">Funções do grupo (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Toque em um grupo para ver carta e avisos, abrir o chat do grupo ou ativar sua tag de título</string>
     <string name="social_info_groups_panel_title">Grupos (%1$d)</string>
@@ -547,7 +585,26 @@
     <string name="social_info_no_archived_notices_returned_by">Nenhum aviso arquivado retornado pelo simulador.</string>
     <string name="social_info_no_group_notices_received_during">Nenhum aviso de grupo recebido durante esta sessão.</string>
     <string name="social_info_no_matching_destination_folders">Não há pastas de destino correspondentes.</string>
+    <string name="social_info_notice_applied_settings_parcel">\"%1$s\" aplicado a %2$s.</string>
+    <string name="social_info_notice_copied_item">\"%1$s\" copiado para %2$s.</string>
+    <string name="social_info_notice_created_link">Link para \"%1$s\" criado em %2$s.</string>
+    <string name="social_info_notice_env_restricted_rlva">Alterações de ambiente são restritas pelo RLVa.</string>
+    <string name="social_info_notice_invalid_settings_uuid">Este item de configurações não tem um UUID de recurso válido.</string>
+    <string name="social_info_notice_no_active_parcel">Nenhum terreno ativo encontrado.</string>
+    <string name="social_info_notice_restored_env">Ambiente compartilhado da região/terreno restaurado.</string>
+    <string name="social_info_notice_restored_item">\"%1$s\" restaurado para %2$s.</string>
     <string name="social_info_open_theme_layout_studio">Abra o estúdio de tema e layout</string>
+    <plurals name="social_info_outfit_added_items">
+        <item quantity="one">%1$d item de traje adicionado de \"%2$s\".</item>
+        <item quantity="many">%1$d itens de traje adicionados de \"%2$s\".</item>
+        <item quantity="other">%1$d itens de traje adicionados de \"%2$s\".</item>
+    </plurals>
+    <string name="social_info_outfit_no_wearables">Nenhum item vestível ou anexável encontrado em \"%1$s\".</string>
+    <plurals name="social_info_outfit_wearing_items">
+        <item quantity="one">Vestindo %1$d item de traje de \"%2$s\".</item>
+        <item quantity="many">Vestindo %1$d itens de traje de \"%2$s\".</item>
+        <item quantity="other">Vestindo %1$d itens de traje de \"%2$s\".</item>
+    </plurals>
     <string name="social_info_permanently_delete_all_folders_and">Apagar permanentemente todas as pastas e itens dentro de sua pasta Lixo?</string>
     <string name="social_info_permanently_delete_all_lost_and_found">Excluir permanentemente todas as pastas e itens dentro da pasta Achados e Perdidos?</string>
     <string name="social_info_permanently_delete_named">Excluir \"%1$s\" permanentemente? Essa ação não pode ser desfeita.</string>
@@ -594,6 +651,31 @@
     <string name="social_info_wear_replace_desc">Substituir o anexo existente no ponto padrão</string>
     <string name="social_info_wear_replace_slot">Vestir (Substituir %1$s)</string>
     <string name="social_info_you_will_forfeit_your_group">Você perderá seu papel e título de grupo a menos que seja novamente convidado.</string>
+    <plurals name="social_inventory_bulk_failed">
+        <item quantity="one">Falha em %1$d item.</item>
+        <item quantity="many">Falha em %1$d itens.</item>
+        <item quantity="other">Falha em %1$d itens.</item>
+    </plurals>
+    <string name="social_inventory_bulk_none_changed">Nenhum item foi alterado.</string>
+    <plurals name="social_inventory_bulk_partial">
+        <item quantity="one">%1$s: %2$d item (%3$d com falha).</item>
+        <item quantity="many">%1$s: %2$d itens (%3$d com falha).</item>
+        <item quantity="other">%1$s: %2$d itens (%3$d com falha).</item>
+    </plurals>
+    <plurals name="social_inventory_bulk_succeeded">
+        <item quantity="one">%1$s: %2$d item.</item>
+        <item quantity="many">%1$s: %2$d itens.</item>
+        <item quantity="other">%1$s: %2$d itens.</item>
+    </plurals>
+    <string name="social_inventory_save_outfit_failed">Não foi possível salvar o traje.</string>
+    <string name="social_inventory_save_outfit_not_connected">Não conectado ao Second Life. Conecte-se primeiro para salvar um traje.</string>
+    <plurals name="social_inventory_saved_outfit">
+        <item quantity="one">Traje \"%1$s\" salvo (%2$d item)</item>
+        <item quantity="many">Traje \"%1$s\" salvo (%2$d itens)</item>
+        <item quantity="other">Traje \"%1$s\" salvo (%2$d itens)</item>
+    </plurals>
+    <string name="social_inventory_saved_outfit_partial">Aviso: \"%1$s\" salvo com %2$d vinculados e %3$d com falha; traje ativo inalterado</string>
+    <string name="social_inventory_saved_outfit_partial_detail">Aviso: \"%1$s\" salvo com %2$d vinculados e %3$d com falha; traje ativo inalterado (%4$s)</string>
     <string name="social_logs_clear_cd">Limpar registros de chat</string>
     <string name="social_logs_clear_search_cd">Limpar busca nos registros</string>
     <plurals name="social_logs_load_older_entries">
@@ -614,6 +696,14 @@
     <string name="social_lovense_trust_owner_cd">Confiar no proprietário %1$s para controle Lovense</string>
     <string name="social_notifications_close_cd">Fechar notificações</string>
     <string name="social_outfit_attach_item_title">Anexar %1$s</string>
+    <string name="social_outfits_error_load_folders">Não foi possível carregar as pastas de trajes.</string>
+    <string name="social_outfits_error_refresh_folders">Não foi possível atualizar as pastas de trajes.</string>
+    <string name="social_outfits_error_save_wearable_copy">Não foi possível salvar a cópia da peça</string>
+    <string name="social_outfits_status_discarded">Alterações não salvas descartadas</string>
+    <string name="social_outfits_status_reset_sliders">Controles locais de forma redefinidos</string>
+    <string name="social_outfits_status_restored_sliders">Controles de forma anteriores restaurados</string>
+    <string name="social_outfits_status_saved">%1$s salvo</string>
+    <string name="social_outfits_status_saved_and_wearing">Salvo e vestindo \"%1$s\"</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
     <string name="social_people_friends_search_clear">Limpar busca de amigos</string>
@@ -722,10 +812,17 @@
     <string name="social_presence_status_section">Status de presença</string>
     <string name="social_profile_add_pick_here">Adicionar destaque na posição atual</string>
     <string name="social_profile_born_on">Nascido em: %1$s</string>
+    <string name="social_profile_card_groups">Grupos</string>
+    <string name="social_profile_card_rezzed">Criado em</string>
+    <string name="social_profile_card_second_life">2ª vida</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renovação automática"</string>
     <string name="social_profile_classified_details">Detalhes do classificado</string>
     <string name="social_profile_classified_mature_suffix">" · Moderado"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_copied_name">Nome do residente copiado para a área de transferência.</string>
+    <string name="social_profile_copied_uri">Link do perfil copiado para a área de transferência.</string>
+    <string name="social_profile_copy_failed">Não foi possível acessar a área de transferência.</string>
+    <string name="social_profile_copy_name">Copiar nome</string>
     <string name="social_profile_create_classified_ad">Criar anúncio classificado</string>
     <string name="social_profile_current_region">Região atual: %1$s</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permite mudar seu nome de exibição a cada 7 dias.</string>
@@ -742,6 +839,9 @@
     <string name="social_profile_edit_classified_listing">Editar anúncio classificado</string>
     <string name="social_profile_edit_display_name">Editar o Nome do Exibidor</string>
     <string name="social_profile_edit_pick">Editar destaque</string>
+    <string name="social_profile_error_ad_fee">Insira uma taxa de anúncio em L$ válida e não negativa.</string>
+    <string name="social_profile_error_fl_uuid">O UUID da foto de First Life não é válido.</string>
+    <string name="social_profile_error_sl_uuid">O UUID do retrato do Second Life não é válido.</string>
     <string name="social_profile_extras_about_bio_second_life_511">Sobre Bio (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Adicionar Amigo</string>
     <string name="social_profile_extras_auto_renew_weekly">Renovar automaticamente semanalmente</string>
@@ -816,13 +916,17 @@
     <string name="social_profile_hide_pick_form">Ocultar formulário de destaque</string>
     <string name="social_profile_invite_to_group">Convidar para grupo</string>
     <string name="social_profile_listed_in_search">Listado na busca da grade</string>
+    <string name="social_profile_more_actions_cd">Mais ações do perfil</string>
     <string name="social_profile_new_classified_listing">Novo anúncio classificado</string>
     <string name="social_profile_new_pick">Novo destaque</string>
     <string name="social_profile_no_biography">Sem biografia de perfil.</string>
     <string name="social_profile_no_description">(Sem descrição)</string>
     <string name="social_profile_notes_private_hint">Notas privadas salvas na grade (visíveis apenas para você)</string>
     <string name="social_profile_notes_unsaved">Alterações não salvas · visíveis apenas para você</string>
+    <string name="social_profile_pick_detail_failed">Não foi possível carregar os detalhes de %1$s.</string>
     <string name="social_profile_pick_details">Detalhes do destaque</string>
+    <string name="social_profile_pick_loading_details">Carregando detalhes do destaque…</string>
+    <string name="social_profile_pick_tap_to_inspect">Toque para inspecionar o local</string>
     <string name="social_profile_portrait_advanced_uuid_hide">Esconda o Manual UUID.</string>
     <string name="social_profile_portrait_advanced_uuid_show">Avançado: Manual UUID</string>
     <string name="social_profile_portrait_change">Mudar o Retrato</string>
@@ -838,6 +942,16 @@
     <string name="social_profile_request_tp_sent">Pedido de teleporte enviado para %1$s.</string>
     <string name="social_profile_resident_profile">Perfil Residente</string>
     <string name="social_profile_save_pick">Salvar destaque</string>
+    <string name="social_profile_share_profile">Compartilhar perfil</string>
+    <string name="social_profile_status_clipboard_unavailable">Não foi possível acessar a área de transferência.</string>
+    <string name="social_profile_status_copied_uuid">UUID do residente copiado para a área de transferência.</string>
+    <string name="social_profile_status_deleted_classified">Classificado excluído.</string>
+    <string name="social_profile_status_deleted_pick">Favorito excluído.</string>
+    <string name="social_profile_status_load_item_failed">Não foi possível carregar os detalhes de \"%1$s\".</string>
+    <string name="social_profile_status_saved">Perfil salvo na rede.</string>
+    <string name="social_profile_status_saved_notes">Notas salvas na rede.</string>
+    <string name="social_profile_status_sent_friend_request">Solicitação de amizade enviada para %1$s.</string>
+    <string name="social_profile_status_sent_tp_offer">Oferta de teleporte enviada para %1$s.</string>
     <string name="social_profile_tab_about">Sobre</string>
     <string name="social_profile_tab_classifieds">Confidencial.</string>
     <string name="social_profile_tab_groups">Grupos</string>
@@ -848,8 +962,40 @@
     <string name="social_profile_update_classified">Atualizar classificado</string>
     <string name="social_profile_update_pick">Atualizar destaque</string>
     <string name="social_profile_your_resident_profile">Seu perfil de residente.</string>
+    <plurals name="social_radar_avatars_nearby">
+        <item quantity="one">%1$d avatar próximo</item>
+        <item quantity="many">%1$d avatares próximos</item>
+        <item quantity="other">%1$d avatares próximos</item>
+    </plurals>
+    <string name="social_radar_blocked_count">%1$d bloqueados</string>
+    <string name="social_radar_empty_avatars">Radar da região: nenhum avatar próximo</string>
+    <string name="social_radar_empty_objects">Radar da região: nenhum objeto próximo</string>
     <string name="social_radar_freeze_order">Ordem de parada.</string>
+    <plurals name="social_radar_friends_count">
+        <item quantity="one">%1$d amigo</item>
+        <item quantity="many">%1$d amigos</item>
+        <item quantity="other">%1$d amigos</item>
+    </plurals>
     <string name="social_radar_legend_cd">Legenda do radar: losango é amigo, círculo é residente, quadrado cortado é bloqueado, mira é você</string>
+    <string name="social_radar_list_join">%1$s, %2$s</string>
+    <plurals name="social_radar_meters">
+        <item quantity="one">%1$d metro</item>
+        <item quantity="many">%1$d metros</item>
+        <item quantity="other">%1$d metros</item>
+    </plurals>
+    <plurals name="social_radar_objects_nearby">
+        <item quantity="one">%1$d objeto próximo</item>
+        <item quantity="many">%1$d objetos próximos</item>
+        <item quantity="other">%1$d objetos próximos</item>
+    </plurals>
+    <string name="social_radar_summary_base">Radar da região: %1$s</string>
+    <string name="social_radar_summary_nearest">Radar da região: %1$s, mais próximo a %2$s</string>
+    <string name="social_radar_summary_nearest_bearing">Radar da região: %1$s, mais próximo a %2$s %3$s</string>
+    <string name="social_radar_summary_nearest_bearing_roles">Radar da região: %1$s, mais próximo a %2$s %3$s, %4$s</string>
+    <string name="social_radar_summary_nearest_here">Radar da região: %1$s, mais próximo a %2$s na posição atual</string>
+    <string name="social_radar_summary_nearest_here_roles">Radar da região: %1$s, mais próximo a %2$s na posição atual, %3$s</string>
+    <string name="social_radar_summary_nearest_roles">Radar da região: %1$s, mais próximo a %2$s, %3$s</string>
+    <string name="social_radar_summary_with_roles">Radar da região: %1$s, %2$s</string>
     <string name="social_recent_clear">Limpar</string>
     <string name="social_recent_clear_confirm_action">Limpar recentes</string>
     <string name="social_recent_clear_confirm_message">Isso remove todos os residentes encontrados recentemente desta conta neste dispositivo.</string>

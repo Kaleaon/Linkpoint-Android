@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">기타 제품</string>
     <string name="chat_action_block">팟캐스트</string>
     <string name="chat_action_unblock">차단을 해제</string>
+    <string name="chat_ai_digest_collapse_cd">요약 접기</string>
+    <string name="chat_ai_digest_dismiss_cd">요약 닫기</string>
+    <string name="chat_ai_digest_expand_cd">요약 펼치기</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">요약 (메시지 %1$d개)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">기기에서 요약 중…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">멘션 %1$d개</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">SLURL %1$d개</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">이 채팅에서 AI 지원 일시중지</string>
+    <string name="chat_ai_thread_resume">이 채팅에서 AI 지원 재개</string>
+    <string name="chat_ai_tier_aicore">기기 내 AI 요약</string>
+    <string name="chat_ai_tier_extractive">기기 내 하이라이트</string>
     <string name="chat_conference_decline">거절</string>
     <string name="chat_conference_empty_transcript">이 회의에 아직 메시지가 없습니다.</string>
     <string name="chat_conference_invite_from">%1$s님의 초대</string>
@@ -127,6 +144,7 @@
     <string name="mic_permission_recovery_voice_body">마이크 권한이 꺼져 있습니다. 음성 채팅과 통화에서 말하려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
     <string name="mic_permission_recovery_voice_title">음성용 마이크 접근</string>
     <string name="notif_action_reply">이름 *</string>
+    <string name="notif_catch_up_sender_label">요약 보기</string>
     <string name="notif_channel_group_chat_desc">Linkpoint가 백그라운드에 있을 때 수신되는 그룹 채팅 메시지 및 그룹 공지</string>
     <string name="notif_channel_group_chat_name">그룹 채팅 및 공지</string>
     <string name="notif_channel_inventory_offers_desc">Linkpoint가 백그라운드에 있을 때 수신되는 인벤토리 항목, 오브젝트 및 랜드마크 제안</string>
@@ -273,6 +291,7 @@
     <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">%1$s(으)로 로그인하려면 본인 확인을 완료하세요</string>
     <string name="social_alt_switch_biometric_title">저장된 계정 잠금 해제</string>
+    <string name="social_calendar_start_format_error">2026-11-05 19:30 형식을 사용하세요.</string>
     <string name="social_chat_accept">수락</string>
     <string name="social_chat_auto_replace_banner_summary">“%1$s” → “%2$s” 확장됨</string>
     <string name="social_chat_auto_replace_undo">실행 취소</string>
@@ -283,6 +302,8 @@
     <string name="social_chat_block_resident">블록 주거</string>
     <string name="social_chat_copy_message">본문 바로가기</string>
     <string name="social_chat_decline">팟캐스트</string>
+    <string name="social_chat_empty_nothing_yet">아직 항목이 없습니다.</string>
+    <string name="social_chat_group_joined_empty">그룹 세션에 참여했습니다. 연결되어 있는 동안 전송된 메시지가 여기에 표시됩니다.</string>
     <string name="social_chat_group_roster">그룹 로스터</string>
     <string name="social_chat_group_roster_block_personally">개인 차단</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$s 개인 차단</string>
@@ -362,6 +383,7 @@
     <string name="social_chat_translate_action">번역</string>
     <string name="social_chat_translated_from">%1$s에서 번역됨</string>
     <string name="social_chat_translating">번역 중…</string>
+    <string name="social_chat_translation_pack_required">언어 팩 필요</string>
     <string name="social_chat_translation_retry">다시 시도</string>
     <string name="social_chat_unblock_resident">자주 묻는 질문</string>
     <string name="social_conference_cancel">취소</string>
@@ -477,9 +499,17 @@
     <string name="social_info_folder_actions">폴더 작업</string>
     <string name="social_info_folder_fallback">폴더</string>
     <string name="social_info_folder_name">Folder 이름</string>
+    <string name="social_info_group_active_tag_prefix">활성 태그 · </string>
     <string name="social_info_group_active_title_header">%1$s · 활성 칭호</string>
+    <string name="social_info_group_chat_active_suffix"> · 채팅 활성</string>
+    <plurals name="social_info_group_notice_count">
+        <item quantity="other">공지 %1$d개</item>
+    </plurals>
     <string name="social_info_group_notice_fallback">그룹 공지</string>
+    <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">그룹 공지 (%1$d)</string>
+    <string name="social_info_group_notices_off">공지 꺼짐</string>
+    <string name="social_info_group_receives_notices">그룹 공지 수신</string>
     <string name="social_info_group_roles_count">그룹 역할 (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">그룹을 탭해 헌장과 공지를 보고 그룹 채팅을 열거나 칭호 태그를 활성화하세요</string>
     <string name="social_info_groups_panel_title">그룹 (%1$d)</string>
@@ -505,7 +535,22 @@
     <string name="social_info_no_archived_notices_returned_by">시뮬레이터에 의해 반환 된 아카이브 통지 없음.</string>
     <string name="social_info_no_group_notices_received_during">이 세션 중에는 그룹 공지가 없습니다.</string>
     <string name="social_info_no_matching_destination_folders">일치 대상 폴더 없음.</string>
+    <string name="social_info_notice_applied_settings_parcel">\"%1$s\"을(를) %2$s에 적용했습니다.</string>
+    <string name="social_info_notice_copied_item">\"%1$s\"을(를) %2$s(으)로 복사했습니다.</string>
+    <string name="social_info_notice_created_link">%2$s에 \"%1$s\" 링크를 생성했습니다.</string>
+    <string name="social_info_notice_env_restricted_rlva">환경 변경이 RLVa에 의해 제한됩니다.</string>
+    <string name="social_info_notice_invalid_settings_uuid">이 설정 항목에 유효한 에셋 UUID가 없습니다.</string>
+    <string name="social_info_notice_no_active_parcel">활성 토지를 찾을 수 없습니다.</string>
+    <string name="social_info_notice_restored_env">공유 지역/토지 환경으로 복원했습니다.</string>
+    <string name="social_info_notice_restored_item">\"%1$s\"을(를) %2$s(으)로 복원했습니다.</string>
     <string name="social_info_open_theme_layout_studio">열린 테마 및 레이아웃 스튜디오</string>
+    <plurals name="social_info_outfit_added_items">
+        <item quantity="other">\"%2$s\"에서 의상 항목 %1$d개를 추가했습니다.</item>
+    </plurals>
+    <string name="social_info_outfit_no_wearables">\"%1$s\"에서 착용하거나 부착할 수 있는 항목을 찾지 못했습니다.</string>
+    <plurals name="social_info_outfit_wearing_items">
+        <item quantity="other">\"%2$s\"에서 의상 항목 %1$d개를 착용 중입니다.</item>
+    </plurals>
     <string name="social_info_permanently_delete_all_folders_and">영구적으로 모든 폴더 및 항목을 삭제 Trash 폴더 내부?</string>
     <string name="social_info_permanently_delete_all_lost_and_found">분실물 보관함 폴더 안의 모든 폴더와 항목을 영구적으로 삭제하시겠습니까?</string>
     <string name="social_info_permanently_delete_named">영구적으로 \"%1$s\"를 삭제합니까? 이것은 undone 일 수 없습니다.</string>
@@ -550,6 +595,23 @@
     <string name="social_info_wear_replace_desc">default point에 기존 첨부 파일을 대체하십시오.</string>
     <string name="social_info_wear_replace_slot">착용 (%1$s 교체)</string>
     <string name="social_info_you_will_forfeit_your_group">다시 초대하지 않는 한 그룹 역할과 제목을 금지합니다.</string>
+    <plurals name="social_inventory_bulk_failed">
+        <item quantity="other">항목 %1$d개에 대해 실패했습니다.</item>
+    </plurals>
+    <string name="social_inventory_bulk_none_changed">변경된 항목이 없습니다.</string>
+    <plurals name="social_inventory_bulk_partial">
+        <item quantity="other">%1$s: 항목 %2$d개(%3$d개 실패).</item>
+    </plurals>
+    <plurals name="social_inventory_bulk_succeeded">
+        <item quantity="other">%1$s: 항목 %2$d개.</item>
+    </plurals>
+    <string name="social_inventory_save_outfit_failed">의상을 저장할 수 없습니다.</string>
+    <string name="social_inventory_save_outfit_not_connected">Second Life에 연결되어 있지 않습니다. 의상을 저장하려면 먼저 연결하세요.</string>
+    <plurals name="social_inventory_saved_outfit">
+        <item quantity="other">의상 \"%1$s\" 저장됨(항목 %2$d개)</item>
+    </plurals>
+    <string name="social_inventory_saved_outfit_partial">경고: \"%1$s\" 저장됨(연결 %2$d개, 실패 %3$d개); 활성 의상은 변경되지 않음</string>
+    <string name="social_inventory_saved_outfit_partial_detail">경고: \"%1$s\" 저장됨(연결 %2$d개, 실패 %3$d개); 활성 의상은 변경되지 않음(%4$s)</string>
     <string name="social_logs_clear_cd">채팅 로그 지우기</string>
     <string name="social_logs_clear_search_cd">로그 검색 지우기</string>
     <plurals name="social_logs_load_older_entries">
@@ -568,6 +630,14 @@
     <string name="social_lovense_trust_owner_cd">Lovense 제어에 대해 소유자 %1$s 신뢰</string>
     <string name="social_notifications_close_cd">알림 닫기</string>
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
+    <string name="social_outfits_error_load_folders">의상 폴더를 불러올 수 없습니다.</string>
+    <string name="social_outfits_error_refresh_folders">의상 폴더를 새로고침할 수 없습니다.</string>
+    <string name="social_outfits_error_save_wearable_copy">의상 복사본을 저장할 수 없습니다</string>
+    <string name="social_outfits_status_discarded">저장되지 않은 변경 사항 취소됨</string>
+    <string name="social_outfits_status_reset_sliders">로컬 체형 슬라이더 초기화됨</string>
+    <string name="social_outfits_status_restored_sliders">이전 체형 슬라이더 복원됨</string>
+    <string name="social_outfits_status_saved">%1$s 저장됨</string>
+    <string name="social_outfits_status_saved_and_wearing">\"%1$s\" 저장 및 착용 완료</string>
     <string name="social_people_badge_blocked">차단됨</string>
     <string name="social_people_badge_friend">친구</string>
     <string name="social_people_friends_search_clear">친구 검색 지우기</string>
@@ -676,10 +746,17 @@
     <string name="social_presence_status_section">접속 상태</string>
     <string name="social_profile_add_pick_here">현재 위치에 추천 장소 추가</string>
     <string name="social_profile_born_on">가입일: %1$s</string>
+    <string name="social_profile_card_groups">그룹</string>
+    <string name="social_profile_card_rezzed">가입일</string>
+    <string name="social_profile_card_second_life">세컨드 라이프</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 자동 갱신"</string>
     <string name="social_profile_classified_details">분류 광고 세부 정보</string>
     <string name="social_profile_classified_mature_suffix">" · 보통(M)"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_copied_name">거주자 이름을 클립보드에 복사했습니다.</string>
+    <string name="social_profile_copied_uri">프로필 링크를 클립보드에 복사했습니다.</string>
+    <string name="social_profile_copy_failed">클립보드에 접근할 수 없습니다.</string>
+    <string name="social_profile_copy_name">이름 복사</string>
     <string name="social_profile_create_classified_ad">분류 광고 만들기</string>
     <string name="social_profile_current_region">현재 지역: %1$s</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life는 당신의 표시 이름을 매 7 일 한 번 바꾸는 것을 허용합니다.</string>
@@ -696,6 +773,9 @@
     <string name="social_profile_edit_classified_listing">분류 광고 편집</string>
     <string name="social_profile_edit_display_name">편집 표시 이름</string>
     <string name="social_profile_edit_pick">추천 장소 편집</string>
+    <string name="social_profile_error_ad_fee">유효한 0 이상의 L$ 등록 수수료를 입력하세요.</string>
+    <string name="social_profile_error_fl_uuid">First Life 사진 UUID가 유효하지 않습니다.</string>
+    <string name="social_profile_error_sl_uuid">Second Life 프로필 사진 UUID가 유효하지 않습니다.</string>
     <string name="social_profile_extras_about_bio_second_life_511">생물 (Second Life · %1$s/511)에 관하여</string>
     <string name="social_profile_extras_add_friend">친구 추가</string>
     <string name="social_profile_extras_auto_renew_weekly">매주 자동 갱신</string>
@@ -766,13 +846,17 @@
     <string name="social_profile_hide_pick_form">추천 장소 양식 숨기기</string>
     <string name="social_profile_invite_to_group">그룹 초대</string>
     <string name="social_profile_listed_in_search">그리드 검색에 표시됨</string>
+    <string name="social_profile_more_actions_cd">추가 프로필 작업</string>
     <string name="social_profile_new_classified_listing">새 분류 광고</string>
     <string name="social_profile_new_pick">새 추천 장소</string>
     <string name="social_profile_no_biography">프로필 소개가 없습니다.</string>
     <string name="social_profile_no_description">(설명 없음)</string>
     <string name="social_profile_notes_private_hint">그리드에 저장되는 개인 메모 (본인에게만 표시)</string>
     <string name="social_profile_notes_unsaved">저장되지 않은 변경 · 본인에게만 표시</string>
+    <string name="social_profile_pick_detail_failed">%1$s의 세부 정보를 불러올 수 없습니다.</string>
     <string name="social_profile_pick_details">추천 장소 세부 정보</string>
+    <string name="social_profile_pick_loading_details">추천 장소 세부 정보 불러오는 중…</string>
+    <string name="social_profile_pick_tap_to_inspect">탭하여 위치 확인</string>
     <string name="social_profile_portrait_advanced_uuid_hide">수동 UUID 숨기기</string>
     <string name="social_profile_portrait_advanced_uuid_show">진보된: 수동 UUID</string>
     <string name="social_profile_portrait_change">Portrait 변경</string>
@@ -788,6 +872,16 @@
     <string name="social_profile_request_tp_sent">%1$s님에게 텔레포트를 요청했습니다.</string>
     <string name="social_profile_resident_profile">주거 단면도</string>
     <string name="social_profile_save_pick">추천 장소 저장</string>
+    <string name="social_profile_share_profile">프로필 공유</string>
+    <string name="social_profile_status_clipboard_unavailable">클립보드에 접근할 수 없습니다.</string>
+    <string name="social_profile_status_copied_uuid">주민 UUID를 클립보드에 복사했습니다.</string>
+    <string name="social_profile_status_deleted_classified">광고를 삭제했습니다.</string>
+    <string name="social_profile_status_deleted_pick">추천 장소를 삭제했습니다.</string>
+    <string name="social_profile_status_load_item_failed">\"%1$s\" 세부 정보를 불러올 수 없습니다.</string>
+    <string name="social_profile_status_saved">프로필이 그리드에 저장되었습니다.</string>
+    <string name="social_profile_status_saved_notes">메모가 그리드에 저장되었습니다.</string>
+    <string name="social_profile_status_sent_friend_request">%1$s에게 친구 요청을 보냈습니다.</string>
+    <string name="social_profile_status_sent_tp_offer">%1$s에게 텔레포트 제안을 보냈습니다.</string>
     <string name="social_profile_tab_about">이란?</string>
     <string name="social_profile_tab_classifieds">분류 된</string>
     <string name="social_profile_tab_groups">그룹:</string>
@@ -798,8 +892,32 @@
     <string name="social_profile_update_classified">분류 광고 업데이트</string>
     <string name="social_profile_update_pick">추천 장소 업데이트</string>
     <string name="social_profile_your_resident_profile">당신의 주거 단면도</string>
+    <plurals name="social_radar_avatars_nearby">
+        <item quantity="other">주변 아바타 %1$d명</item>
+    </plurals>
+    <string name="social_radar_blocked_count">차단됨 %1$d명</string>
+    <string name="social_radar_empty_avatars">지역 레이더: 주변 아바타 없음</string>
+    <string name="social_radar_empty_objects">지역 레이더: 주변 오브젝트 없음</string>
     <string name="social_radar_freeze_order">Freeze 순서</string>
+    <plurals name="social_radar_friends_count">
+        <item quantity="other">친구 %1$d명</item>
+    </plurals>
     <string name="social_radar_legend_cd">레이더 범례: 마름모는 친구, 원은 주민, X 표시 사각형은 차단됨, 십자선은 본인</string>
+    <string name="social_radar_list_join">%1$s, %2$s</string>
+    <plurals name="social_radar_meters">
+        <item quantity="other">%1$d미터</item>
+    </plurals>
+    <plurals name="social_radar_objects_nearby">
+        <item quantity="other">주변 오브젝트 %1$d개</item>
+    </plurals>
+    <string name="social_radar_summary_base">지역 레이더: %1$s</string>
+    <string name="social_radar_summary_nearest">지역 레이더: %1$s, 가장 가까움 %2$s</string>
+    <string name="social_radar_summary_nearest_bearing">지역 레이더: %1$s, 가장 가까움 %2$s %3$s</string>
+    <string name="social_radar_summary_nearest_bearing_roles">지역 레이더: %1$s, 가장 가까움 %2$s %3$s, %4$s</string>
+    <string name="social_radar_summary_nearest_here">지역 레이더: %1$s, 현재 위치에서 가장 가까움 %2$s</string>
+    <string name="social_radar_summary_nearest_here_roles">지역 레이더: %1$s, 현재 위치에서 가장 가까움 %2$s, %3$s</string>
+    <string name="social_radar_summary_nearest_roles">지역 레이더: %1$s, 가장 가까움 %2$s, %3$s</string>
+    <string name="social_radar_summary_with_roles">지역 레이더: %1$s, %2$s</string>
     <string name="social_recent_clear">지우기</string>
     <string name="social_recent_clear_confirm_action">최근 지우기</string>
     <string name="social_recent_clear_confirm_message">이 기기의 현재 계정에서 최근에 만난 모든 주민이 삭제됩니다.</string>

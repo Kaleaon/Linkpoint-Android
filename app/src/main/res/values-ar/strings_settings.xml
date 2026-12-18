@@ -190,6 +190,7 @@
     <string name="settings_auto_replace_import_invalid_schema">الملف ليس مستند LLSD صالحًا لملف autoreplace.xml من Firestorm.</string>
     <string name="settings_auto_replace_import_list">استيراد القائمة</string>
     <string name="settings_auto_replace_import_malformed">تعذر تحليل LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">ملف الاستبدال التلقائي ليس بتنسيق XML صالح.</string>
     <string name="settings_auto_replace_import_no_lists">لم يتم العثور على قوائم استبدال صالحة في الملف المحدد.</string>
     <string name="settings_auto_replace_import_read_error">تعذرت قراءة الملف: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -217,6 +218,7 @@
     <string name="settings_auto_replace_replacement_label">الاستبدال</string>
     <string name="settings_auto_replace_save">حفظ</string>
     <string name="settings_auto_replace_screen_title">إعدادات الاستبدال التلقائي</string>
+    <string name="settings_auto_replace_xml_error">خطأ XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملى في شريط الدردشة لمراجعته قبل الإرسال</string>
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>
@@ -347,6 +349,30 @@
     <string name="settings_cellular_data_saver_title">موفر بيانات الجوال</string>
     <string name="settings_cellular_data_saver_usage_label">استخدام الجلسة المحدود: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">إعادة تعيين</string>
+    <string name="settings_chat_ai_capability_aicore">الذكاء الاصطناعي على الجهاز (AICore) جاهز</string>
+    <string name="settings_chat_ai_capability_downloadable">نموذج الذكاء الاصطناعي متاح (استخدام أبرز النقاط)</string>
+    <string name="settings_chat_ai_capability_downloading">جارٍ تجهيز نموذج الذكاء الاصطناعي</string>
+    <string name="settings_chat_ai_capability_extractive">أبرز النقاط على الجهاز نشطة</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="zero">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
+        <item quantity="one">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
+        <item quantity="two">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
+        <item quantity="few">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثات</item>
+        <item quantity="many">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
+        <item quantity="other">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">تلخيص الرسائل غير المقروءة ومحادثات المجموعات وسجلات ما بعد الانقطاع</string>
+    <string name="settings_chat_ai_digest_title">ملخصات الرسائل غير المقروءة</string>
+    <string name="settings_chat_ai_privacy_note">تعمل الملخصات والردود الذكية محليًا على هذا الجهاز فقط ولا تُرسل المحادثات إلى أي خوادم خارجية.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">عند الإيقاف يتم إدراج الاقتراح في المسودة أولًا</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">إرسال فوري عند النقر</string>
+    <string name="settings_chat_ai_smart_reply_summary">إظهار ما يصل إلى 3 اقتراحات رد سريع في المحرر والإشعارات</string>
+    <string name="settings_chat_ai_smart_reply_title">ردود ذكية سياقية</string>
+    <string name="settings_chat_ai_threshold_label">إظهار الملخص عند بلوغ الرسائل غير المقروءة</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">ذكاء الدردشة على الجهاز</string>
+    <string name="settings_chat_ai_wifi_only_summary">انتظار شبكة Wi-Fi غير محدودة قبل تنزيل النماذج الاختيارية</string>
+    <string name="settings_chat_ai_wifi_only_title">Wi-Fi فقط لنماذج الذكاء الاصطناعي</string>
     <string name="settings_chat_auto_replace_summary_off">متوقف — يتم إرسال اختصارات الدردشة والتصحيحات الإملائية كما كُتبت</string>
     <string name="settings_chat_auto_replace_summary_on">مفعّل — توسيع كلمات الدردشة المكونة تلقائيًا في الدردشة المحلية والرسائل والمجموعات</string>
     <string name="settings_chat_auto_replace_title">استبدال كلمات الدردشة تلقائيًا</string>
@@ -450,6 +476,8 @@
     <string name="settings_dev_activate_perf_overlay">تفعيل طبقة مراقب الأداء</string>
     <string name="settings_dev_auto_crash_capture">التقاط تلقائي للأعطال والأخطاء</string>
     <string name="settings_dev_export_bug_reports_cd">تصدير جميع تقارير الأخطاء الملتقطة إلى التنزيلات</string>
+    <string name="settings_dev_export_failed">فشل التصدير: %1$s</string>
+    <string name="settings_dev_export_saved">تم الحفظ في %1$s</string>
     <string name="settings_dev_export_session_log_cd">تصدير ملف سجل الجلسة الحالية والقياس إلى التنزيلات</string>
     <string name="settings_dev_open_bug_reports_cd">فتح عرض تقارير الأخطاء الكامل وتشخيص المظلّلات</string>
     <string name="settings_dev_open_mcp_cd">فتح مركز تحكم خادم وكيل MCP</string>
@@ -783,6 +811,9 @@
     <string name="settings_large_type_title">خط كبير</string>
     <string name="settings_local_region_access_device_only">هذا الجهاز فقط</string>
     <string name="settings_local_region_access_share_lan">مشاركة عبر Wi-Fi والشبكة المحلية</string>
+    <string name="settings_local_region_copied_invite_code">تم نسخ رمز دعوة المنطقة المحلية إلى الحافظة</string>
+    <string name="settings_local_region_copied_login_url">تم نسخ رابط تسجيل دخول المنطقة المحلية إلى الحافظة</string>
+    <string name="settings_local_region_copied_pairing_uri">تم نسخ رابط إقران المنطقة المحلية إلى الحافظة</string>
     <string name="settings_local_region_device_summary">يمكن لهذا التطبيق على هذا الجهاز فقط الاتصال</string>
     <string name="settings_local_region_disabled_summary">تشغيل المحاكي أو إيقافه على هذا الجهاز</string>
     <string name="settings_local_region_enabled_summary">يبقي إشعار الواجهة المنطقة متاحة أثناء تشغيل Linkpoint</string>
@@ -803,6 +834,8 @@
     <string name="settings_lovense_disable_action">تعطيل Lovense</string>
     <string name="settings_lovense_discover_toys">ألعاب سرية</string>
     <string name="settings_lovense_discovered_toys_header">ألعاب مكتشفة (%1$d)</string>
+    <string name="settings_lovense_discovering">جارٍ البحث عن الأجهزة…</string>
+    <string name="settings_lovense_discovery_error">خطأ في البحث: %1$s</string>
     <string name="settings_lovense_enable_summary_off">غير متوقفة - لا توجد شبكة محلية ولا حاجة إلى إذن بلو توث</string>
     <string name="settings_lovense_enable_summary_on">\"أرسلوا أوامر مُتبرّعة من \"المالك سي\" لـ \"لوفنسي ريموت</string>
     <string name="settings_lovense_enable_title">تفعيل Lovense Standard API</string>
@@ -822,9 +855,11 @@
     <string name="settings_lovense_panel_title">أجهزة Lovense اللمسية (API القياسية)</string>
     <string name="settings_lovense_panic_stop_action">1-Tap PANIC توقف جميع الألعاب</string>
     <string name="settings_lovense_panic_stop_engaged">توقف عن العمل (التخطيط إلى التوقّف)</string>
+    <string name="settings_lovense_pulse_error">خطأ نبضة الاختبار: %1$s</string>
     <string name="settings_lovense_resume_action">Resume Haptic الناتج</string>
     <string name="settings_lovense_revoke">إلغاء الإذن</string>
     <string name="settings_lovense_save_endpoint">إنقاذ نقطة النهاية</string>
+    <string name="settings_lovense_sending_pulse">جارٍ إرسال نبضة اختبار…</string>
     <string name="settings_lovense_sheet_disabled_body">دمج \"اللوفينز\" الموحد معوق بالفشل، وتمكن من إرسال الأوامر المكتوبة إلى \"لوفينس ريموت\" أو \"لوفنسي\"</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="zero">لا توجد جلسات نشطة (%1$d) · الحد الأقصى %2$d/20</item>
@@ -1316,6 +1351,7 @@
     <string name="settings_search_keywords_appearance">المظهر السمة التخطيط الألوان داكن فاتح النمط</string>
     <string name="settings_search_keywords_backup_restore_reset">نسخ احتياطي استعادة إعادة تعيين تصدير استيراد الافتراضي</string>
     <string name="settings_search_keywords_brand_header">نظرة عامة إصدار قناة لوحة ألوان تخطيط معلومات التطبيق</string>
+    <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
     <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة</string>
     <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء</string>
