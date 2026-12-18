@@ -506,6 +506,7 @@ class GlesWorldRenderer(
             if (field != value) {
                 field = value
                 avatarTracker.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
+                avatarTracker.selfPoserPositionOverrides = AvatarPoser.toPositionOffsetMap(value)
             }
         }
 

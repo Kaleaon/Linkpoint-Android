@@ -8806,7 +8806,7 @@ private fun WorldWornHudSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.world_hud_panel_title),
         sheetState = hudSheetState,
-        playTransitionSound = false,
+        playTransitionSound = true,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
     ) {

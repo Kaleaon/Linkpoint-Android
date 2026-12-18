@@ -337,6 +337,7 @@ object ChatDirectReply {
         groupKey: String,
         gridKey: String? = null,
         accountId: UUID? = null,
+        smartReplyChoices: List<String> = emptyList(),
     ): NotificationCompat.Action? {
         val pendingIntent = createReplyPendingIntent(
             context = context,
@@ -349,9 +350,17 @@ object ChatDirectReply {
         ) ?: return null
         val localized = LocalizedContextProvider.wrap(context)
         val replyLabel = localized.getString(R.string.notif_action_reply)
-        val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
+        val sanitizedChoices = smartReplyChoices
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_REMOTE_INPUT_CHOICES)
+        val remoteInputBuilder = RemoteInput.Builder(KEY_TEXT_REPLY)
             .setLabel(replyLabel)
-            .build()
+        if (sanitizedChoices.isNotEmpty()) {
+            val _ = remoteInputBuilder.setChoices(sanitizedChoices.toTypedArray())
+        }
+        val remoteInput = remoteInputBuilder.build()
         return NotificationCompat.Action.Builder(
             android.R.drawable.ic_menu_send,
             replyLabel,
@@ -363,6 +372,8 @@ object ChatDirectReply {
             .setAllowGeneratedReplies(true)
             .build()
     }
+
+    const val MAX_REMOTE_INPUT_CHOICES: Int = 3
 
     fun sanitizeReplyText(raw: CharSequence?): String? = raw?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 

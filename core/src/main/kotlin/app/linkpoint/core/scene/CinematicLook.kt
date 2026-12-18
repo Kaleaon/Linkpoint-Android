@@ -75,6 +75,10 @@ data class CinematicLookSettings(
     val dofFocusMode: DofFocusMode = DofFocusMode.AUTO,
     val dofFocusDistanceMeters: Float = CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS,
     val dofApertureFStop: Float = 2.8f,
+    val vignetteEnabled: Boolean = false,
+    val vignetteMidPoint: Float = 0.5f,
+    val vignetteRoundness: Float = 0.5f,
+    val vignetteFeather: Float = 0.5f,
     val isolateSelfOnly: Boolean = false,
     val studioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
     val studioLight: StudioLightState = StudioLightState.DEFAULT,
@@ -97,6 +101,10 @@ data class CinematicLookSettings(
             .finiteOr(CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS)
             .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS),
         dofApertureFStop = dofApertureFStop.finiteOr(2.8f).coerceIn(1.4f, 16f),
+        vignetteEnabled = vignetteEnabled,
+        vignetteMidPoint = vignetteMidPoint.finiteOr(0.5f).coerceIn(0.0f, 1.0f),
+        vignetteRoundness = vignetteRoundness.finiteOr(0.5f).coerceIn(0.0f, 1.0f),
+        vignetteFeather = vignetteFeather.finiteOr(0.5f).coerceIn(0.05f, 1.0f),
         isolateSelfOnly = isolateSelfOnly,
         studioBackdrop = studioBackdrop,
         studioLight = studioLight.sanitized(),
@@ -131,7 +139,7 @@ data class SavedLookPreset(
     }
 }
 
-/** Resolved clamped parameters ready for Filament `ColorGrading` and `View.DepthOfFieldOptions`. */
+/** Resolved clamped parameters ready for Filament `ColorGrading`, `View.DepthOfFieldOptions`, and `View.VignetteOptions`. */
 data class ResolvedCinematicGrade(
     val active: Boolean,
     val toneMapper: ToneMapperCurve,
@@ -149,6 +157,10 @@ data class ResolvedCinematicGrade(
     val dofApertureFStop: Float = 2.8f,
     val colorGradingActive: Boolean = active,
     val dofFocusMode: DofFocusMode = DofFocusMode.AUTO,
+    val vignetteEnabled: Boolean = false,
+    val vignetteMidPoint: Float = 0.5f,
+    val vignetteRoundness: Float = 0.5f,
+    val vignetteFeather: Float = 0.5f,
 )
 
 /** Filament `ColorGrading.Builder.shadowsMidtonesHighlights` 4-float parameters. */
@@ -188,6 +200,7 @@ object CinematicLook {
         val colorGradingActive =
             safe.lookFilter != PhotoLookFilter.NEUTRAL ||
                 safe.toneMapper != ToneMapperCurve.NEUTRAL ||
+                safe.vignetteEnabled ||
                 abs(exposure) > 0.02f ||
                 abs(contrast - 1f) > 0.02f ||
                 abs(saturation - 1f) > 0.02f ||
@@ -215,6 +228,10 @@ object CinematicLook {
             dofApertureFStop = fStop,
             colorGradingActive = colorGradingActive,
             dofFocusMode = safe.dofFocusMode,
+            vignetteEnabled = safe.vignetteEnabled,
+            vignetteMidPoint = safe.vignetteMidPoint,
+            vignetteRoundness = safe.vignetteRoundness,
+            vignetteFeather = safe.vignetteFeather,
         )
     }
 
@@ -365,6 +382,10 @@ object CinematicLookCodec {
         put("dofFocusMode", s.dofFocusMode.name)
         put("dofFocusDistanceMeters", s.dofFocusDistanceMeters)
         put("dofApertureFStop", s.dofApertureFStop)
+        put("vignetteEnabled", s.vignetteEnabled)
+        put("vignetteMidPoint", s.vignetteMidPoint)
+        put("vignetteRoundness", s.vignetteRoundness)
+        put("vignetteFeather", s.vignetteFeather)
         put("isolateSelfOnly", s.isolateSelfOnly)
         put("studioBackdrop", s.studioBackdrop.name)
         putJsonObject("studioLight") {
@@ -396,6 +417,10 @@ object CinematicLookCodec {
             dofFocusDistanceMeters = obj.floatOrNull("dofFocusDistanceMeters")
                 ?: CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS,
             dofApertureFStop = obj.floatOrNull("dofApertureFStop") ?: 2.8f,
+            vignetteEnabled = obj.booleanOrNull("vignetteEnabled") ?: false,
+            vignetteMidPoint = obj.floatOrNull("vignetteMidPoint") ?: 0.5f,
+            vignetteRoundness = obj.floatOrNull("vignetteRoundness") ?: 0.5f,
+            vignetteFeather = obj.floatOrNull("vignetteFeather") ?: 0.5f,
             isolateSelfOnly = obj.booleanOrNull("isolateSelfOnly") ?: false,
             studioBackdrop = StudioBackdropMode.entries.firstOrNull { it.name == backdropName } ?: StudioBackdropMode.WORLD,
             studioLight = jsonObjectToStudioLight(obj["studioLight"] as? JsonObject),

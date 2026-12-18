@@ -1032,6 +1032,58 @@ fun ThemedTab(
     }
 }
 
+internal data class ThemedCardSurfacePolicy(
+    val useShaderBackdrop: Boolean,
+    val surfaceColor: Color,
+    val surfaceBorder: BorderStroke?,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+    val frostedRimBorderColor: Color,
+)
+
+internal fun resolveThemedCardSurfacePolicy(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    glassEnabled: Boolean,
+    containerColor: Color? = null,
+    border: BorderStroke? = null,
+    useDefaultBorder: Boolean = true,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
+): ThemedCardSurfacePolicy {
+    val resolvedContainer = containerColor ?: look.cardSurface
+    val resolvedBorder = border ?: if (useDefaultBorder) look.cardBorder else null
+    val resolvedTonalElevation = tonalElevation ?: look.cardElevation
+    val resolvedShadowElevation = shadowElevation ?: look.cardElevation
+    val useShaderBackdrop = resolvedContainer != Color.Transparent &&
+        glassEnabled &&
+        look.surfaceTreatment.usesShaderBackdrop()
+    val surfaceColor = when {
+        useShaderBackdrop -> Color.Transparent
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> resolvedContainer.copy(alpha = 1f)
+        else -> resolvedContainer
+    }
+    val surfaceBorder = if (useShaderBackdrop) border else resolvedBorder
+    val contrastRef = if (resolvedContainer == Color.Transparent) {
+        colorScheme.surface
+    } else {
+        resolvedContainer.copy(alpha = 1f)
+    }
+    val frostedRimBorderColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = contrastRef,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return ThemedCardSurfacePolicy(
+        useShaderBackdrop = useShaderBackdrop,
+        surfaceColor = surfaceColor,
+        surfaceBorder = surfaceBorder,
+        tonalElevation = if (useShaderBackdrop) 0.dp else resolvedTonalElevation,
+        shadowElevation = if (useShaderBackdrop) 0.dp else resolvedShadowElevation,
+        frostedRimBorderColor = frostedRimBorderColor,
+    )
+}
+
 /**
  * Semantic container role for [ThemedSurface], mapping to [ResolvedLook] shape, surface color,
  * border, and elevation tokens without imposing `ColumnScope` or card accent bars.
@@ -1126,6 +1178,7 @@ private fun themedSurfaceTreatmentModifier(
     bevelThickness: Dp,
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
+    frostedRimBorderColor: Color = colorScheme.outlineVariant,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     val shadowColor = colorScheme.scrim
@@ -1189,7 +1242,7 @@ private fun themedSurfaceTreatmentModifier(
             isLight = isLight,
             refractionStrength = 0.85f,
             glassEnabled = true,
-            borderColor = colorScheme.outlineVariant,
+            borderColor = frostedRimBorderColor,
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
@@ -1330,18 +1383,21 @@ fun ThemedCard(
     val resolvedShape = shape ?: look.cardShape
     val resolvedContainer = containerColor ?: look.cardSurface
     val resolvedContent = contentColor ?: look.cardContentColor
-    val resolvedBorder = border ?: if (useDefaultBorder) look.cardBorder else null
-    val resolvedTonalElevation = tonalElevation ?: look.cardElevation
-    val resolvedShadowElevation = shadowElevation ?: look.cardElevation
+    val surfacePolicy = resolveThemedCardSurfacePolicy(
+        look = look,
+        colorScheme = cs,
+        glassEnabled = glassEnabled,
+        containerColor = containerColor,
+        border = border,
+        useDefaultBorder = useDefaultBorder,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+    )
     val accentWidth = look.cardAccentBarWidth
     val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
     val topRuleWidth = look.cardTopRuleWidth
     val bottomRuleWidth = look.cardBottomRuleWidth
     val ruleColor = look.headerDividerColor
-    val useShaderBackdrop = resolvedContainer != Color.Transparent &&
-        glassEnabled &&
-        (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
-
     val bevelThickness = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
         2.dp
     } else {
@@ -1355,7 +1411,8 @@ fun ThemedCard(
         cornerRadius = layout.cornerMedium,
         bevelThickness = bevelThickness,
         glassEnabled = glassEnabled,
-        useShaderBackdrop = useShaderBackdrop,
+        useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+        frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
     )
 
     val decorationModifier = Modifier.drawWithContent {
@@ -1387,13 +1444,6 @@ fun ThemedCard(
         }
     }
 
-    val surfaceColor = when {
-        useShaderBackdrop -> Color.Transparent
-        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> resolvedContainer.copy(alpha = 1f)
-        else -> resolvedContainer
-    }
-    val surfaceBorder = if (useShaderBackdrop) null else resolvedBorder
-
     val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -1422,11 +1472,11 @@ fun ThemedCard(
                     .linkpointFocusRingIndicator(interactionSource)
                     .semantics { role = Role.Button },
                 shape = resolvedShape,
-                color = surfaceColor,
+                color = surfacePolicy.surfaceColor,
                 contentColor = resolvedContent,
-                tonalElevation = if (useShaderBackdrop) 0.dp else resolvedTonalElevation,
-                shadowElevation = resolvedShadowElevation,
-                border = surfaceBorder,
+                tonalElevation = surfacePolicy.tonalElevation,
+                shadowElevation = surfacePolicy.shadowElevation,
+                border = surfacePolicy.surfaceBorder,
                 interactionSource = interactionSource,
                 content = {
                     CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
@@ -1439,11 +1489,11 @@ fun ThemedCard(
         Surface(
             modifier = modifier,
             shape = resolvedShape,
-            color = surfaceColor,
+            color = surfacePolicy.surfaceColor,
             contentColor = resolvedContent,
-            tonalElevation = if (useShaderBackdrop) 0.dp else resolvedTonalElevation,
-            shadowElevation = resolvedShadowElevation,
-            border = surfaceBorder,
+            tonalElevation = surfacePolicy.tonalElevation,
+            shadowElevation = surfacePolicy.shadowElevation,
+            border = surfacePolicy.surfaceBorder,
             content = body,
         )
     }
