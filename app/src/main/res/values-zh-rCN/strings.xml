@@ -946,6 +946,8 @@
     <string name="phototools_video_stop">停止录制</string>
     <string name="phototools_video_stopping">正在保存片段…</string>
     <string name="phototools_video_unsupported">无 HUD 视频录制需要 Filament PBR 渲染器。</string>
+    <string name="picker_file_unavailable">此设备上没有可用的文件选择器应用。</string>
+    <string name="picker_photo_unavailable">此设备上没有可用的照片选择器应用。</string>
     <string name="pip_action_fullscreen">全屏幕</string>
     <string name="pip_action_fullscreen_desc">返回 Linkpoint 到全屏</string>
     <string name="pip_action_mute">静音</string>

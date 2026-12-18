@@ -946,6 +946,8 @@
     <string name="phototools_video_stop">녹화 중지</string>
     <string name="phototools_video_stopping">클립 저장 중…</string>
     <string name="phototools_video_unsupported">HUD 없는 동영상 녹화에는 Filament PBR 렌더러가 필요합니다.</string>
+    <string name="picker_file_unavailable">이 기기에 파일 선택 앱이 없습니다.</string>
+    <string name="picker_photo_unavailable">이 기기에 사진 선택 앱이 없습니다.</string>
     <string name="pip_action_fullscreen">전체 화면</string>
     <string name="pip_action_fullscreen_desc">가득 차있는 스크린에 Linkpoint를 돌려보냅니다</string>
     <string name="pip_action_mute">Mute 음성</string>
