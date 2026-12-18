@@ -128,4 +128,30 @@ class AvatarPoseAnimCompilerTest {
             PoseAnimExportOptions(handPose = AvatarExpressionPoses.NUM_HAND_POSES)
         }
     }
+
+    @Test
+    fun rejectsUnanimatableJointsNonFiniteRotationsAndNulEmote() {
+        fun stateWith(bone: String, rot: BoneRotationDeg) = AvatarPoseState(
+            enabled = true,
+            rotations = mapOf("mHead" to BoneRotationDeg(pitchDeg = 10f), bone to rot),
+        )
+        // Unknown joint name would upload as a track the grid cannot play.
+        assertThrows(IllegalArgumentException::class.java) {
+            AvatarPoseAnimCompiler.compile(stateWith("mNoSuchJoint", BoneRotationDeg(pitchDeg = 10f)))
+        }
+        // Attachment points are in the rig table but are not animatable joints.
+        assertThrows(IllegalArgumentException::class.java) {
+            AvatarPoseAnimCompiler.compile(stateWith("HEAD", BoneRotationDeg(pitchDeg = 10f)))
+        }
+        // NaN used to clamp/convert silently to an identity track.
+        assertThrows(IllegalArgumentException::class.java) {
+            AvatarPoseAnimCompiler.compile(stateWith("mNeck", BoneRotationDeg(pitchDeg = Float.NaN)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PoseAnimExportOptions(emoteName = "wave\u0000junk")
+        }
+        // A zeroed leftover entry for an unknown name stays harmless.
+        val compiled = AvatarPoseAnimCompiler.compile(stateWith("mNoSuchJoint", BoneRotationDeg.ZERO))
+        assertEquals(1, compiled.jointCount)
+    }
 }

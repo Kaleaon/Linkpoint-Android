@@ -3,6 +3,7 @@ package app.linkpoint.viewer.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Log
 import app.linkpoint.core.BackgroundPowerProfile
@@ -43,6 +44,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -66,6 +68,10 @@ class SoundController(
     private val headTrackingHub: HeadTrackingHub? = null,
     private val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>? = null,
     private val blacklistedSoundIds: () -> Set<UUID> = { emptySet() },
+    private val policyGate: SystemAudioPolicyGate? = null,
+    private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+    private val isAppInForeground: () -> Boolean = { true },
+    private val isVoiceOrRingingActive: () -> Boolean = { false },
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -119,6 +125,7 @@ class SoundController(
     @Volatile private var headDeltaQw: Float = 1f
 
     private val stereoPanTestJob = AtomicReference<Job?>(null)
+    private val stereoPanTestFocusCleanup = AtomicReference<(() -> Unit)?>(null)
 
     private val headTrackingListener: (Float, Float, Float, Float) -> Unit = { qx, qy, qz, qw ->
         headDeltaQx = qx
@@ -349,20 +356,28 @@ class SoundController(
 
     /**
      * Plays a warm 440 -> 660 Hz stereo sweep panning Left -> Center -> Right on the 3D spatial
-     * audio bus ([AudioAttributes.USAGE_MEDIA]), gated on [AudioSettings.effectiveSoundOn] and
-     * scaled by [AudioSettings.effectiveSoundVolume].
+     * audio bus ([AudioAttributes.USAGE_MEDIA]), gated on [AudioSettings.effectiveSoundOn],
+     * foreground state, active voice/ringing suppression, [SystemAudioPolicyGate.allowsTonePreview],
+     * and transient tone preview focus via [AppAudioFocusCoordinator], scaled by
+     * [AudioSettings.effectiveSoundVolume].
      */
     fun playStereoPanTest() {
         val _ = playStereoPanTest(
             cfg = settings.value,
             scope = scope,
             activeJob = stereoPanTestJob,
+            policyGate = policyGate,
+            audioFocusCoordinator = audioFocusCoordinator,
+            isAppInForeground = isAppInForeground,
+            isVoiceOrRingingActive = isVoiceOrRingingActive,
+            activeFocusCleanup = stereoPanTestFocusCleanup,
             playPcm = ::playStereoPcmMedia,
         )
     }
 
-    private fun cancelStereoPanTest() {
-        cancelStereoPanTest(stereoPanTestJob)
+    /** Stops any active stereo pan test playback and releases its transient tone preview focus. */
+    fun cancelStereoPanTest() {
+        cancelStereoPanTest(stereoPanTestJob, stereoPanTestFocusCleanup)
     }
 
     private suspend fun playStereoPcmMedia(pcm: ShortArray) = withContext(Dispatchers.IO) {
@@ -569,8 +584,12 @@ class SoundController(
             }
         }
 
-        internal fun cancelStereoPanTest(activeJob: AtomicReference<Job?>) {
+        internal fun cancelStereoPanTest(
+            activeJob: AtomicReference<Job?>,
+            activeFocusCleanup: AtomicReference<(() -> Unit)?>? = null,
+        ) {
             activeJob.getAndSet(null)?.cancel()
+            activeFocusCleanup?.getAndSet(null)?.invoke()
         }
 
         internal fun playStereoPanTest(
@@ -578,13 +597,94 @@ class SoundController(
             scope: CoroutineScope,
             activeJob: AtomicReference<Job?>? = null,
             dispatcher: CoroutineDispatcher = Dispatchers.Default,
+            policyGate: SystemAudioPolicyGate? = null,
+            audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+            isAppInForeground: () -> Boolean = { true },
+            isVoiceOrRingingActive: () -> Boolean = { false },
+            activeFocusCleanup: AtomicReference<(() -> Unit)?>? = null,
             playPcm: suspend (ShortArray) -> Unit,
         ): Job? {
+            if (activeJob != null) {
+                cancelStereoPanTest(activeJob, activeFocusCleanup)
+            } else {
+                activeFocusCleanup?.getAndSet(null)?.invoke()
+            }
             val vol = cfg.effectiveSoundVolume
             if (!cfg.effectiveSoundOn || vol <= 0.001f) {
-                activeJob?.getAndSet(null)?.cancel()
                 return null
             }
+            if (!isAppInForeground()) {
+                return null
+            }
+            if (isVoiceOrRingingActive()) {
+                return null
+            }
+            if (policyGate != null && !policyGate.allowsTonePreview()) {
+                return null
+            }
+
+            val focusReleased = AtomicBoolean(false)
+            val cancelledByFocusOrStop = AtomicBoolean(false)
+            val currentJob = AtomicReference<Job?>(null)
+            var cleanupCallback: (() -> Unit)? = null
+            var focusOwner: Any? = null
+
+            fun abandonFocus(
+                externalLoss: Boolean = false,
+                transientExternalLoss: Boolean = false,
+            ) {
+                val owner = focusOwner ?: return
+                val coordinator = audioFocusCoordinator ?: return
+                if (!focusReleased.compareAndSet(false, true)) return
+                cleanupCallback?.let { cb ->
+                    val _ = activeFocusCleanup?.compareAndSet(cb, null)
+                }
+                coordinator.abandonTonePreviewFocus(
+                    owner = owner,
+                    externalLoss = externalLoss,
+                    transientExternalLoss = transientExternalLoss,
+                )
+            }
+
+            if (audioFocusCoordinator != null) {
+                val owner = Any()
+                focusOwner = owner
+                val focusResult = audioFocusCoordinator.requestTonePreviewFocus(owner) { change ->
+                    when (change) {
+                        AudioManager.AUDIOFOCUS_LOSS -> {
+                            cancelledByFocusOrStop.set(true)
+                            currentJob.get()?.let { j ->
+                                val _ = activeJob?.compareAndSet(j, null)
+                                j.cancel()
+                            }
+                            abandonFocus(externalLoss = true)
+                        }
+
+                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                            cancelledByFocusOrStop.set(true)
+                            currentJob.get()?.let { j ->
+                                val _ = activeJob?.compareAndSet(j, null)
+                                j.cancel()
+                            }
+                            abandonFocus(externalLoss = false, transientExternalLoss = true)
+                        }
+                    }
+                }
+                if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    return null
+                }
+                if (cancelledByFocusOrStop.get()) {
+                    abandonFocus()
+                    return null
+                }
+                val cb: () -> Unit = {
+                    cancelledByFocusOrStop.set(true)
+                    abandonFocus()
+                }
+                cleanupCallback = cb
+                activeFocusCleanup?.getAndSet(cb)?.invoke()
+            }
+
             val job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
                 try {
                     val pcm = synthesizeStereoPanTest(vol)
@@ -595,11 +695,24 @@ class SoundController(
                     val _ = Log.w(TAG, "Stereo pan test failed: ${err.message}")
                 }
             }
+            currentJob.set(job)
+            val _ = job.invokeOnCompletion {
+                val _ = activeJob?.compareAndSet(job, null)
+                abandonFocus()
+            }
+            if (cancelledByFocusOrStop.get()) {
+                job.cancel()
+                abandonFocus()
+                return null
+            }
             if (activeJob != null) {
-                val _ = job.invokeOnCompletion {
-                    val _ = activeJob.compareAndSet(job, null)
-                }
                 activeJob.getAndSet(job)?.cancel()
+            }
+            if (cancelledByFocusOrStop.get()) {
+                val _ = activeJob?.compareAndSet(job, null)
+                job.cancel()
+                abandonFocus()
+                return null
             }
             val _ = job.start()
             return job
