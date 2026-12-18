@@ -33,9 +33,11 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -570,10 +572,21 @@ class DeviceTierPrefsAndProbeTest {
             prefs.glowOn = true
 
             RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { weakGpu }
-            val host = ViewerHost(app, prefs)
-            runBlocking {
-                host.renderBackendProbeJob?.join()
-            }
+            val probeDispatcher = StandardTestDispatcher()
+            val host = ViewerHost(app, prefs, renderBackendProbeDispatcher = probeDispatcher)
+            probeDispatcher.scheduler.advanceUntilIdle()
+            assertNull(
+                "async probe/reclassification must not fail for weakGpu=$weakGpu: " +
+                    "${host.renderBackendProbeFailure}",
+                host.renderBackendProbeFailure,
+            )
+            assertTrue(
+                "probe job must complete for weakGpu=$weakGpu " +
+                    "completed=${host.renderBackendProbeJob?.isCompleted} " +
+                    "cancelled=${host.renderBackendProbeJob?.isCancelled}",
+                host.renderBackendProbeJob?.isCompleted == true &&
+                    host.renderBackendProbeJob?.isCancelled == false,
+            )
 
             // Cached GL_RENDERER in Prefs and reclassified runtime tier to CONSTRAINED.
             assertEquals(weakGpu, prefs.cachedGpuRenderer)
@@ -611,21 +624,58 @@ class DeviceTierPrefsAndProbeTest {
                     "persistedSkyKey=${sp.contains("aurora_sky_enabled")} spKeys=${sp.all.keys}",
                 host.auroraSettings.value.skyAuroraEnabled,
             )
-            assertFalse(host.predictiveTexturePreloading.value)
-            assertFalse(host.keepWorldSceneInBackground.value)
+            assertFalse(
+                "predictiveTexturePreloading must turn off for weakGpu=$weakGpu " +
+                    "tier=${host.deviceTier} spKeys=${sp.all.keys}",
+                host.predictiveTexturePreloading.value,
+            )
+            assertFalse(
+                "keepWorldSceneInBackground must turn off for weakGpu=$weakGpu " +
+                    "tier=${host.deviceTier} spKeys=${sp.all.keys}",
+                host.keepWorldSceneInBackground.value,
+            )
 
             // User-persisted keys remain untouched.
-            assertEquals(192f, host.drawDistanceMeters.value, 0.001f)
-            assertTrue(host.glowOn.value)
+            assertEquals(
+                "user-persisted draw distance must survive weakGpu=$weakGpu reclassification",
+                192f,
+                host.drawDistanceMeters.value,
+                0.001f,
+            )
+            assertTrue(
+                "user-persisted glow must survive weakGpu=$weakGpu reclassification",
+                host.glowOn.value,
+            )
 
             // Unset graphics keys were never written into SharedPreferences.
-            assertFalse(sp.contains("max_texture_dimension"))
-            assertFalse(sp.contains("vram_budget_mb"))
-            assertFalse(sp.contains("max_drawn_objects"))
-            assertFalse(sp.contains("max_avatar_complexity"))
-            assertFalse(sp.contains("anti_aliasing_mode"))
-            assertFalse(sp.contains("aurora_god_rays_enabled"))
-            assertFalse(sp.contains("aurora_sky_enabled"))
+            assertFalse(
+                "unset key max_texture_dimension must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains("max_texture_dimension"),
+            )
+            assertFalse(
+                "unset key vram_budget_mb must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains("vram_budget_mb"),
+            )
+            assertFalse(
+                "unset key max_drawn_objects must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains("max_drawn_objects"),
+            )
+            assertFalse(
+                "unset key max_avatar_complexity must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains("max_avatar_complexity"),
+            )
+            assertFalse(
+                "unset key anti_aliasing_mode must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains("anti_aliasing_mode"),
+            )
+            assertFalse(
+                "unset key aurora_god_rays_enabled must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains("aurora_god_rays_enabled"),
+            )
+            assertFalse(
+                "unset key aurora_sky_enabled must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains("aurora_sky_enabled"),
+            )
 
             // Isolate iterations: stop this host's collectors/probe scope before the next GPU.
             host.scope.cancel()
