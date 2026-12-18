@@ -4953,9 +4953,9 @@ internal fun InventoryLandmarkInspectorSheet(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
+                            CrystalLoader(
+                                size = 16.dp,
+                                variant = CrystalLoaderVariant.Inline,
                             )
                             Text(
                                 text = stringResource(R.string.world_map_landmarks_resolving),
