@@ -3983,20 +3983,29 @@ class ViewerHost(
                         groupChatHydratedForSession.set(false)
                         session.clearHistoricalChat()
                         errorRecoveryManager.clearActiveError()
+                        // This collector can lag a fast disconnect/reconnect: if a
+                        // new session is already connecting/connected, this
+                        // DISCONNECTED emission is superseded and must not drain
+                        // the queue the new session is about to flush, nor start
+                        // a competing auto-reconnect.
+                        val supersededByReconnect = session.state.value != ConnectionState.DISCONNECTED
                         val reconnectAlreadyScheduled =
-                            isAutoReconnectActive() &&
+                            !supersededByReconnect &&
+                                isAutoReconnectActive() &&
                                 userWantsConnected &&
                                 autoReconnect.value &&
                                 !userInitiatedLogout &&
                                 !lastDisconnectWasKick
                         val canStartAutoReconnect =
-                            wasConnected &&
+                            !supersededByReconnect &&
+                                wasConnected &&
                                 userWantsConnected &&
                                 autoReconnect.value &&
                                 !userInitiatedLogout &&
                                 !lastDisconnectWasKick &&
                                 canAutoReconnect()
-                        val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
+                        val willAutoReconnect =
+                            supersededByReconnect || reconnectAlreadyScheduled || canStartAutoReconnect
                         syncPowerWifiLock(
                             state = st,
                             autoReconnectActive = willAutoReconnect,
@@ -7408,6 +7417,18 @@ class ViewerHost(
 
     /** Flushes queued outbound chat and IM messages once in strict FIFO order on reconnect. */
     internal fun flushOutboundChatQueueOnConnect(): OutboundChatFlushReport {
+        // Callers trigger from flow collectors, whose emissions can be stale by
+        // the time they run (a disconnect/reconnect raced ahead of them). A
+        // flush that is no longer on a connected session must defer, never
+        // discard: teardown has already cleared the session identity the
+        // queue scope check needs, and the next CONNECTED flush re-triggers.
+        if (session.state.value != ConnectionState.CONNECTED) {
+            return OutboundChatFlushReport(
+                deferredCount = outboundChatQueue.pendingMessages.value.count {
+                    it.status == QueuedChatStatus.PENDING
+                },
+            )
+        }
         val currentRegionName = session.region.value?.name?.takeIf { it.isNotBlank() }
         val currentGridKey = activeChatSessionGridKey()
         val currentAccountId = session.selfId
