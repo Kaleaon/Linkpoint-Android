@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">バックナンバー</string>
     <string name="chat_action_block">ブロック</string>
     <string name="chat_action_unblock">ブロック解除</string>
+    <string name="chat_ai_digest_collapse_cd">要約を折りたたむ</string>
+    <string name="chat_ai_digest_dismiss_cd">要約を閉じる</string>
+    <string name="chat_ai_digest_expand_cd">要約を展開する</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">要約 (%1$d件のメッセージ)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">端末内で要約中…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">メンション %1$d件</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">SLURL %1$d件</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">このチャットでAI支援を一時停止</string>
+    <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
+    <string name="chat_ai_tier_aicore">端末内AI要約</string>
+    <string name="chat_ai_tier_extractive">端末内ハイライト</string>
     <string name="chat_conference_decline">辞退</string>
     <string name="chat_conference_empty_transcript">このカンファレンスにはまだメッセージがありません。</string>
     <string name="chat_conference_invite_from">%1$sからの招待</string>
@@ -127,6 +144,7 @@
     <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
     <string name="notif_action_reply">返信</string>
+    <string name="notif_catch_up_sender_label">キャッチアップ要約</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
     <string name="notif_channel_group_chat_name">グループチャットと通知</string>
     <string name="notif_channel_inventory_offers_desc">Linkpointがバックグラウンドにある間に届くアイテム、オブジェクト、ランドマークの提供</string>

@@ -3,6 +3,29 @@
     <string name="chat_action_back_cd">Atrás</string>
     <string name="chat_action_block">Bloque</string>
     <string name="chat_action_unblock">Desbloqueo</string>
+    <string name="chat_ai_digest_collapse_cd">Contraer resumen</string>
+    <string name="chat_ai_digest_dismiss_cd">Descartar resumen</string>
+    <string name="chat_ai_digest_expand_cd">Expandir resumen</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Resumen (%1$d mensaje)</item>
+        <item quantity="many">Resumen (%1$d mensajes)</item>
+        <item quantity="other">Resumen (%1$d mensajes)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Resumiendo en el dispositivo…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d mención</item>
+        <item quantity="many">%1$d menciones</item>
+        <item quantity="other">%1$d menciones</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="many">%1$d SLURLs</item>
+        <item quantity="other">%1$d SLURLs</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">Pausar ayuda de IA en este chat</string>
+    <string name="chat_ai_thread_resume">Reanudar ayuda de IA en este chat</string>
+    <string name="chat_ai_tier_aicore">Resumen de IA en el dispositivo</string>
+    <string name="chat_ai_tier_extractive">Destacados en el dispositivo</string>
     <string name="chat_conference_decline">Rechazar</string>
     <string name="chat_conference_empty_transcript">Aún no hay mensajes en esta conferencia.</string>
     <string name="chat_conference_invite_from">Invitado por %1$s</string>
@@ -139,6 +162,7 @@
     <string name="mic_permission_recovery_voice_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y hablar en el chat de voz y las llamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acceso al micrófono para voz</string>
     <string name="notif_action_reply">Responder</string>
+    <string name="notif_catch_up_sender_label">Resumen rápido</string>
     <string name="notif_channel_group_chat_desc">Mensajes entrantes de chat grupal y avisos de grupo mientras Linkpoint está en segundo plano</string>
     <string name="notif_channel_group_chat_name">Chat grupal y avisos</string>
     <string name="notif_channel_inventory_offers_desc">Elementos de inventario, objetos y ofertas de hitos entrantes mientras Linkpoint está en segundo plano</string>

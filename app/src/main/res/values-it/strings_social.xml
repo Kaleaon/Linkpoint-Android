@@ -3,6 +3,29 @@
     <string name="chat_action_back_cd">Indietro</string>
     <string name="chat_action_block">Blocca</string>
     <string name="chat_action_unblock">Sblocca</string>
+    <string name="chat_ai_digest_collapse_cd">Comprimi riepilogo</string>
+    <string name="chat_ai_digest_dismiss_cd">Chiudi riepilogo</string>
+    <string name="chat_ai_digest_expand_cd">Espandi riepilogo</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Riepilogo (%1$d messaggio)</item>
+        <item quantity="many">Riepilogo (%1$d messaggi)</item>
+        <item quantity="other">Riepilogo (%1$d messaggi)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Riepilogo sul dispositivo…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d menzione</item>
+        <item quantity="many">%1$d menzioni</item>
+        <item quantity="other">%1$d menzioni</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="many">%1$d SLURL</item>
+        <item quantity="other">%1$d SLURL</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">Sospendi assistenza IA in questa chat</string>
+    <string name="chat_ai_thread_resume">Riprendi assistenza IA in questa chat</string>
+    <string name="chat_ai_tier_aicore">Riepilogo IA sul dispositivo</string>
+    <string name="chat_ai_tier_extractive">Punti salienti sul dispositivo</string>
     <string name="chat_conference_decline">Rifiuta</string>
     <string name="chat_conference_empty_transcript">Nessun messaggio in questa conferenza ancora.</string>
     <string name="chat_conference_invite_from">Invitato da %1$s</string>
@@ -139,6 +162,7 @@
     <string name="mic_permission_recovery_voice_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e parlare nella chat vocale e nelle chiamate.</string>
     <string name="mic_permission_recovery_voice_title">Accesso al microfono per la voce</string>
     <string name="notif_action_reply">Rispondi</string>
+    <string name="notif_catch_up_sender_label">Riepilogo rapido</string>
     <string name="notif_channel_group_chat_desc">Messaggi di chat di gruppo e avvisi in arrivo quando Linkpoint è in background</string>
     <string name="notif_channel_group_chat_name">Chat di gruppo e avvisi</string>
     <string name="notif_channel_inventory_offers_desc">Elementi di inventario, oggetti e segnaposto in arrivo quando Linkpoint è in background</string>

@@ -3,6 +3,32 @@
     <string name="chat_action_back_cd">Назад</string>
     <string name="chat_action_block">Заблокировать</string>
     <string name="chat_action_unblock">Разблокировать</string>
+    <string name="chat_ai_digest_collapse_cd">Свернуть сводку</string>
+    <string name="chat_ai_digest_dismiss_cd">Закрыть сводку</string>
+    <string name="chat_ai_digest_expand_cd">Развернуть сводку</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Сводка (%1$d сообщение)</item>
+        <item quantity="few">Сводка (%1$d сообщения)</item>
+        <item quantity="many">Сводка (%1$d сообщений)</item>
+        <item quantity="other">Сводка (%1$d сообщений)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Создание сводки на устройстве…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d упоминание</item>
+        <item quantity="few">%1$d упоминания</item>
+        <item quantity="many">%1$d упоминаний</item>
+        <item quantity="other">%1$d упоминаний</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="few">%1$d SLURL</item>
+        <item quantity="many">%1$d SLURL</item>
+        <item quantity="other">%1$d SLURL</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">Приостановить ИИ-помощь в этом чате</string>
+    <string name="chat_ai_thread_resume">Возобновить ИИ-помощь в этом чате</string>
+    <string name="chat_ai_tier_aicore">ИИ-сводка на устройстве</string>
+    <string name="chat_ai_tier_extractive">Главное на устройстве</string>
     <string name="chat_conference_decline">Отклонить</string>
     <string name="chat_conference_empty_transcript">В этой конференции пока нет сообщений.</string>
     <string name="chat_conference_invite_from">Пригласил(а) %1$s</string>
@@ -145,6 +171,7 @@
     <string name="mic_permission_recovery_voice_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы говорить в голосовом чате и звонках.</string>
     <string name="mic_permission_recovery_voice_title">Доступ к микрофону для голоса</string>
     <string name="notif_action_reply">Ответить</string>
+    <string name="notif_catch_up_sender_label">Краткая сводка</string>
     <string name="notif_channel_group_chat_desc">Входящие сообщения группового чата и объявления, когда Linkpoint в фоне</string>
     <string name="notif_channel_group_chat_name">Чат и объявления групп</string>
     <string name="notif_channel_inventory_offers_desc">Входящие предметы, объекты и закладки, когда Linkpoint в фоне</string>

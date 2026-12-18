@@ -169,6 +169,7 @@
     <string name="settings_auto_replace_import_invalid_schema">File is not a valid Firestorm autoreplace.xml LLSD document.</string>
     <string name="settings_auto_replace_import_list">Import List</string>
     <string name="settings_auto_replace_import_malformed">Could not parse LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">The auto-replace file is not valid XML.</string>
     <string name="settings_auto_replace_import_no_lists">No valid replacement lists were found in the selected file.</string>
     <string name="settings_auto_replace_import_read_error">Could not read file: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -302,6 +303,26 @@
     <string name="settings_cellular_data_saver_title">Cellular Data Saver</string>
     <string name="settings_cellular_data_saver_usage_label">Session metered usage: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Reset</string>
+    <string name="settings_chat_ai_capability_aicore">On-device AI (AICore) ready</string>
+    <string name="settings_chat_ai_capability_downloadable">On-device AI model available (using highlights)</string>
+    <string name="settings_chat_ai_capability_downloading">Preparing on-device AI model (using highlights)</string>
+    <string name="settings_chat_ai_capability_extractive">Universal on-device highlights active</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">Re-enable AI in %1$d paused chat</item>
+        <item quantity="other">Re-enable AI in %1$d paused chats</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Summarize unread IM bursts, group chats, and retained disconnect logs</string>
+    <string name="settings_chat_ai_digest_title">Catch-up digests</string>
+    <string name="settings_chat_ai_privacy_note">Summaries and smart replies run strictly on this device. Chat logs are never sent to external servers.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Off inserts the suggestion into your draft first</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Tap chip to send immediately</string>
+    <string name="settings_chat_ai_smart_reply_summary">Show up to 3 quick-reply chips in the composer and notifications</string>
+    <string name="settings_chat_ai_smart_reply_title">Contextual smart replies</string>
+    <string name="settings_chat_ai_threshold_label">Show digest when unread messages reach</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">On-Device Chat AI</string>
+    <string name="settings_chat_ai_wifi_only_summary">Wait for unmetered Wi-Fi before downloading optional on-device AI models</string>
+    <string name="settings_chat_ai_wifi_only_title">Wi-Fi only for AI models</string>
     <string name="settings_chat_auto_replace_summary_off">Off — chat abbreviations and spelling corrections are sent as typed</string>
     <string name="settings_chat_auto_replace_summary_on">Enabled — expand configured chat keywords automatically across local chat, IMs, and groups</string>
     <string name="settings_chat_auto_replace_title">Auto-Replace chat keywords</string>
@@ -1203,6 +1224,7 @@
     <string name="settings_search_keywords_appearance">appearance theme layout palette color colour crt dark light style</string>
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
+    <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
     <string name="settings_search_keywords_connection">connection reconnect wifi battery background network</string>
     <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration reduce motion large type dictation</string>

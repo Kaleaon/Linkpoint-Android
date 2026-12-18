@@ -1695,6 +1695,8 @@ class UiLocalizationCoverageTest {
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
             "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
+            "viewer/ui/ProfileScreen.kt" to setOf("locale_us"),
+            "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
             "viewer/ui/WorldScreen.kt" to setOf("locale_root"),

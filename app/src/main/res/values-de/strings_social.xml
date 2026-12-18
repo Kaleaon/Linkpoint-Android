@@ -3,6 +3,26 @@
     <string name="chat_action_back_cd">Rücken</string>
     <string name="chat_action_block">Blockieren</string>
     <string name="chat_action_unblock">Entsperrung</string>
+    <string name="chat_ai_digest_collapse_cd">Zusammenfassung einklappen</string>
+    <string name="chat_ai_digest_dismiss_cd">Zusammenfassung schließen</string>
+    <string name="chat_ai_digest_expand_cd">Zusammenfassung ausklappen</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Zusammenfassung (%1$d Nachricht)</item>
+        <item quantity="other">Zusammenfassung (%1$d Nachrichten)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Wird lokal zusammengefasst…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d Erwähnung</item>
+        <item quantity="other">%1$d Erwähnungen</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="other">%1$d SLURLs</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">KI-Hilfe in diesem Chat pausieren</string>
+    <string name="chat_ai_thread_resume">KI-Hilfe in diesem Chat fortsetzen</string>
+    <string name="chat_ai_tier_aicore">KI-Zusammenfassung auf dem Gerät</string>
+    <string name="chat_ai_tier_extractive">Highlights auf dem Gerät</string>
     <string name="chat_conference_decline">Ablehnen</string>
     <string name="chat_conference_empty_transcript">Noch keine Nachrichten in dieser Konferenz.</string>
     <string name="chat_conference_invite_from">Eingeladen von %1$s</string>
@@ -133,6 +153,7 @@
     <string name="mic_permission_recovery_voice_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff für Sprachchat und Anrufe zuzulassen.</string>
     <string name="mic_permission_recovery_voice_title">Mikrofonzugriff für Sprache</string>
     <string name="notif_action_reply">Antwort</string>
+    <string name="notif_catch_up_sender_label">Kurz-Zusammenfassung</string>
     <string name="notif_channel_group_chat_desc">Eingehende Gruppenchat-Nachrichten und Gruppenhinweise, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_group_chat_name">Gruppenchat &amp; Hinweise</string>
     <string name="notif_channel_inventory_offers_desc">Eingehende Inventargegenstände, Objekte und Landmarken, während Linkpoint im Hintergrund läuft</string>
