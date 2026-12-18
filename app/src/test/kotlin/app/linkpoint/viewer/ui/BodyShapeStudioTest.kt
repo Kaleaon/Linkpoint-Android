@@ -529,6 +529,30 @@ class BodyShapeStudioTest {
         )
         assertEquals(0.25f, scene.avatarAppearance(selfId)!!.hoverHeight.z, 1e-4f)
 
+        // User drags wearable Shape Hover slider while +0.25m Grid Hover Offset is active:
+        // SceneStore.hoverHeight must remain pure Grid Hover (+0.25m) while visualParams[IDX_HOVER] carries Shape Hover.
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val hoverEditedParams = VisualParams.writeSlider(editedParams, hoverSpec, 0.75f)
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = hoverEditedParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = hoverSpec,
+        )
+        val afterHoverSlider = scene.avatarAppearance(selfId)!!
+        assertEquals(
+            "Dragging Shape Hover slider must not overwrite SceneStore.hoverHeight",
+            0.25f,
+            afterHoverSlider.hoverHeight.z,
+            1e-4f,
+        )
+        assertEquals(
+            VisualParams.hoverHeightZ(hoverEditedParams),
+            VisualParams.decode(afterHoverSlider.visualParams).shapeHoverZ,
+            1e-4f,
+        )
+
         // Reset Neutral (editedSpec = null, neutral params) must preserve active +0.25m Grid Hover Offset.
         applyShapePreviewToSceneStore(
             scene = scene,
