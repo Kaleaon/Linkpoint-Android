@@ -119,6 +119,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -756,77 +757,11 @@ fun DiagnosticsAndBugReportsContent(
             }
 
             item(key = "mobile_filamat_status") {
-                ThemedToolPanel(
-                    title = stringResource(R.string.shell_bug_report_mobile_shaders_title),
-                    subtitle = stringResource(R.string.shell_bug_report_mobile_shaders_subtitle, MobileMaterialCompiler.FILAMENT_VERSION, cacheBytes / 1024),
-                    accentColor = cs.secondary,
-                ) {
-                    Text(
-                        stringResource(R.string.shell_bug_report_custom_mat_shaders_compile_natively),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    if (materialRecords.isEmpty()) {
-                        Text(
-                            stringResource(R.string.shell_bug_report_enter_the_3d_world_tab),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (rec in materialRecords) {
-                                val hasError = rec.error != null
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .semantics(
-                                            mergeDescendants = true,
-                                            properties = AccessibleControlsDefaults.buildStatusSemantics(
-                                                label = rec.name,
-                                                state = if (hasError) "Error: ${rec.error}" else "Compiled OK",
-                                            ),
-                                        ),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ThemedStatusBadge(
-                                        label = stringResource(if (hasError) R.string.shell_bug_report_status_error else R.string.shell_notification_center_ok),
-                                        icon = if (hasError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
-                                        tone = if (hasError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
-                                        stateDescriptionText = stringResource(
-                                            if (hasError) R.string.shell_bug_report_shader_error_state else R.string.shell_bug_report_compiled_ok_state,
-                                        ),
-                                    )
-                                    Text(
-                                        text = rec.name,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                                        color = if (hasError) cs.error else cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = "${rec.source} · ${rec.sizeBytes / 1024} KB · ${rec.compileMs}ms",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (hasError) cs.error else cs.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    ThemedButton(
-                        onClick = { showClearShaderCacheConfirm = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("filamat_clear_cache_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.shell_bug_report_clear_mobile_filamat_shader_cache))
-                    }
-                }
+                MobileFilamatStatusPanel(
+                    cacheBytes = cacheBytes,
+                    materialRecords = materialRecords,
+                    onClearCache = { showClearShaderCacheConfirm = true },
+                )
             }
 
             item(key = "mesh_asset_integrity_scanner") {
@@ -1545,6 +1480,86 @@ fun DiagnosticsAndBugReportsContent(
             onDismiss = { showClearShaderCacheConfirm = false },
             confirmTestTag = "filamat_clear_cache_confirm",
         )
+    }
+}
+
+@Composable
+private fun MobileFilamatStatusPanel(
+    cacheBytes: Long,
+    materialRecords: List<MaterialCompileRecord>,
+    onClearCache: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedToolPanel(
+        title = stringResource(R.string.shell_bug_report_mobile_shaders_title),
+        subtitle = stringResource(R.string.shell_bug_report_mobile_shaders_subtitle, MobileMaterialCompiler.FILAMENT_VERSION, cacheBytes / 1024),
+        accentColor = cs.secondary,
+    ) {
+        Text(
+            stringResource(R.string.shell_bug_report_custom_mat_shaders_compile_natively),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        if (materialRecords.isEmpty()) {
+            Text(
+                stringResource(R.string.shell_bug_report_enter_the_3d_world_tab),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (rec in materialRecords) {
+                    val hasError = rec.error != null
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(
+                                mergeDescendants = true,
+                                properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                    label = rec.name,
+                                    state = if (hasError) "Error: ${rec.error}" else "Compiled OK",
+                                ),
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedStatusBadge(
+                            label = stringResource(if (hasError) R.string.shell_bug_report_status_error else R.string.shell_notification_center_ok),
+                            icon = if (hasError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                            tone = if (hasError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                            stateDescriptionText = stringResource(
+                                if (hasError) R.string.shell_bug_report_shader_error_state else R.string.shell_bug_report_compiled_ok_state,
+                            ),
+                        )
+                        Text(
+                            text = rec.name,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = if (hasError) cs.error else cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${rec.source} · ${rec.sizeBytes / 1024} KB · ${rec.compileMs}ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hasError) cs.error else cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        ThemedButton(
+            onClick = onClearCache,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("filamat_clear_cache_button"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(Icons.Filled.Refresh, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.shell_bug_report_clear_mobile_filamat_shader_cache))
+        }
     }
 }
 
