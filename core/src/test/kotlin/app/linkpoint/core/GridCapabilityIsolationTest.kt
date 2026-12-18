@@ -22,8 +22,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -364,7 +364,14 @@ class GridCapabilityIsolationTest {
             releaseAgni.complete(Unit)
             releaseSoundAgni.complete(Unit)
             releaseLegacyAgni.complete(Unit)
-            delay(50)
+            // Join every job on the fetchers' dedicated scope instead of a delay(50)
+            // negative window: the leak assertions below then see settled state,
+            // whether each stale Agni job was cancelled by clear() or discarded
+            // its late response on the generation check.
+            scope.awaitIdle(
+                timeoutMs = 5_000L,
+                what = "stale Agni material/sound/legacy jobs to settle after grid switch",
+            )
 
             // Verify zero Agni data leaked into OSgrid's memory or disk caches.
             assertNull("Agni material must not leak into OSgrid memory", materials.peek(sharedAssetId))
@@ -378,17 +385,27 @@ class GridCapabilityIsolationTest {
             assertEquals(0.15f, osMat.metallicFactor, 0.001f)
 
             sounds.request(sharedAssetId)
-            val osSound = withTimeout(5_000) {
-                while (sounds.peek(sharedAssetId) == null) delay(10)
-                sounds.peek(sharedAssetId)!!
+            // fetch() joins the in-flight OSgrid download and suspends on its
+            // result Deferred instead of polling peek(). Same 5_000ms guard,
+            // now labelled with sounds.failure(id).
+            val osSound = try {
+                withTimeout(5_000L) { sounds.fetch(sharedAssetId).getOrThrow() }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError(
+                    "OSgrid sound fetch did not complete for $sharedAssetId (failure=${sounds.failure(sharedAssetId)})",
+                    e,
+                )
             }
             assertEquals(22050, osSound.info.sampleRate)
 
             legacyMaterials.request(sharedAssetId)
-            val osLegacy = withTimeout(5_000) {
-                while (legacyMaterials.peek(sharedAssetId) == null) delay(10)
-                legacyMaterials.peek(sharedAssetId)!!
-            }
+            // completionVersionFlow increments when a batch is stored (and on
+            // clear); awaitStateValue re-checks peek() on each increment instead
+            // of polling it. Same 5_000ms guard, labelled with the last version.
+            val osLegacy = legacyMaterials.completionVersionFlow.awaitStateValue(
+                timeoutMs = 5_000L,
+                what = "OSgrid legacy material for $sharedAssetId",
+            ) { legacyMaterials.peek(sharedAssetId) }
             assertEquals(LegacyAlphaMode.BLEND, osLegacy.diffuseAlphaMode)
             assertEquals(220, osLegacy.alphaMaskCutoff)
             assertTrue(requestedUrls.any { it.startsWith("http://osgrid.example/cap/viewer-asset") })
@@ -433,7 +450,12 @@ class GridCapabilityIsolationTest {
             activeCap.set("http://osgrid.example/cap/get-texture")
 
             releaseAgni.complete(Unit)
-            delay(50)
+            // Join the texture fetcher's dedicated scope instead of a delay(50)
+            // negative window, so the leak assertions see the settled state.
+            scope.awaitIdle(
+                timeoutMs = 5_000L,
+                what = "stale Agni texture job to settle after grid switch",
+            )
 
             assertNull("Agni texture bytes must not leak into OSgrid disk cache", caches.textures.get("tex_$texId"))
             assertNull("Agni texture must not leak into OSgrid memory", textures.peekBest(texId))
