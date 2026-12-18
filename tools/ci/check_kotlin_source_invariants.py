@@ -18,6 +18,9 @@ source-scraping unit tests under app/src/test/kotlin/:
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
      app/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29 baseline).
+  6. Hardcoded fixed-dp RoundedCornerShape(<n>.dp) literals in UI screen files
+     under app/src/main/kotlin/app/linkpoint/viewer/ui/ (excluding components/
+     wrappers and SettingsThemeStyle.kt NavChrome preview branches).
 """
 
 from __future__ import annotations
@@ -66,6 +69,10 @@ _MAX_ARG_RE = re.compile(r"\bmax\s*=")
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
+)
+
+_FIXED_DP_ROUNDED_CORNER_SHAPE_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])RoundedCornerShape\s*\([^)]*\b\d+(?:\.\d+)?\.dp\b[^)]*\)"
 )
 
 
@@ -224,8 +231,24 @@ def find_android10_version_code_violations(source: str, repo_rel_path: str) -> l
     return violations
 
 
+def find_fixed_dp_rounded_corner_shape_violations(source: str, rel_path: str) -> list[str]:
+    """Find hardcoded fixed-dp RoundedCornerShape(<n>.dp) literals in UI screen files."""
+    if rel_path.startswith("components/") or rel_path == "SettingsThemeStyle.kt":
+        return []
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    for match in _FIXED_DP_ROUNDED_CORNER_SHAPE_RE.finditer(masked):
+        line = source.count("\n", 0, match.start()) + 1
+        snippet = re.sub(r"\s+", " ", source[match.start() : match.end()])
+        violations.append(
+            f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_path}:{line}: "
+            f"screen files must use look/layout shape tokens instead of hardcoded fixed-dp shape '{snippet}'"
+        )
+    return violations
+
+
 def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
-    """Run all five static Kotlin source invariants.
+    """Run all six static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -249,6 +272,7 @@ def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
+        violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
                 f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui}:{line}: "
@@ -288,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 5 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 6 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
