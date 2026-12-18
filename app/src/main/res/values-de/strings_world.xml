@@ -1601,6 +1601,7 @@
     <string name="world_shared_media_error_page_load_failed">Diese Seite konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="world_shared_media_error_playback_denied">Die Wiedergabesteuerung ist durch die Berechtigungen dieses Objekts eingeschränkt.</string>
     <string name="world_shared_media_error_touch_rlva">Berühren ist durch RLVa über %1$.1f m hinaus gesperrt.</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">Berühren ist in dieser Entfernung durch RLVa gesperrt.</string>
     <string name="world_shared_media_error_unsupported_scheme">Dieser Link verwendet einen nicht unterstützten Adresstyp und wurde blockiert.</string>
     <string name="world_shared_media_error_video_generic">Dieser Medienstream konnte nicht abgespielt werden. Tippe auf „Erneut versuchen“.</string>
     <string name="world_shared_media_error_video_http_auth">Für diesen Medienstream ist eine Berechtigung erforderlich oder der Zugriff wurde verweigert (HTTP %1$d).</string>
