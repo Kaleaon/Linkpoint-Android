@@ -25,6 +25,7 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class SharedTextureCacheCoordinatorTest {
@@ -555,6 +556,143 @@ class SharedTextureCacheCoordinatorTest {
             assertTrue(coordinator.isResidentFull(id))
             coordinator.markResidentFullForTest(id, false)
             assertFalse(coordinator.isResidentFull(id))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `concurrent isResidentFull with colorSpace and media texture mutations are thread-safe`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            var nowMs = 1_000L
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend =
+                object : FakeBackend() {
+                    override fun supportsSrgbMedia(): Boolean = true
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                )
+
+            val ids = List(64) { UUID.randomUUID() }
+            val smallFrame = mediaFrame(8, 8)
+            val largeFrame = mediaFrame(16, 16)
+            val errors = CopyOnWriteArrayList<Throwable>()
+            val startLatch = CountDownLatch(1)
+            val writerDone = AtomicBoolean(false)
+
+            val writer =
+                Thread {
+                    try {
+                        startLatch.await()
+                        repeat(20) { round ->
+                            val frame = if (round % 2 == 0) smallFrame else largeFrame
+                            for (id in ids) {
+                                val _ = coordinator.updateMediaFrame(id, frame, 0xFF112233.toInt(), clearFirst = false)
+                            }
+                            when (round % 3) {
+                                0 -> {
+                                    nowMs += ObjectMediaPlayback.MAX_INACTIVE_MS + 1L
+                                    coordinator.pruneMediaTextures(nowMs)
+                                }
+
+                                1 -> {
+                                    coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+                                }
+
+                                else -> {
+                                    coordinator.destroy()
+                                }
+                            }
+                        }
+                        coordinator.destroy()
+                    } catch (t: Throwable) {
+                        errors.add(t)
+                    } finally {
+                        writerDone.set(true)
+                    }
+                }
+            val readers =
+                (0 until 4).map {
+                    Thread {
+                        try {
+                            startLatch.await()
+                            while (!writerDone.get()) {
+                                for (id in ids) {
+                                    val _ = coordinator.isResidentFull(id, TextureColorSpace.SRGB)
+                                    val _ = coordinator.isResidentFull(id, TextureColorSpace.LINEAR)
+                                    val _ = coordinator.isResidentFull(id)
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            errors.add(t)
+                        }
+                    }
+                }
+
+            writer.start()
+            readers.forEach { it.start() }
+            startLatch.countDown()
+            writer.join(10_000L)
+            readers.forEach { it.join(10_000L) }
+
+            assertFalse("Writer thread did not finish in time", writer.isAlive)
+            assertTrue("Reader threads did not finish in time", readers.none { it.isAlive })
+            assertTrue("Expected zero thread races on media isResidentFull, got: $errors", errors.isEmpty())
+
+            // After destroy(), no media texture should report residency.
+            for (id in ids) {
+                assertFalse(coordinator.isResidentFull(id, TextureColorSpace.SRGB))
+                assertFalse(coordinator.isResidentFull(id, TextureColorSpace.LINEAR))
+                assertFalse(coordinator.isResidentFull(id))
+            }
+
+            val probeId = ids.first()
+            // Failed allocation must not mark media residency.
+            backend.failNextMediaCreate = true
+            assertFalse(coordinator.updateMediaFrame(probeId, smallFrame, 0, clearFirst = false))
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.SRGB))
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(probeId))
+
+            // Successful upload marks residency for both active media color spaces.
+            assertTrue(coordinator.updateMediaFrame(probeId, smallFrame, 0, clearFirst = false))
+            assertTrue(coordinator.isResidentFull(probeId, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(probeId, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(probeId))
+
+            // flushCachedTextures retains resident media textures.
+            coordinator.flushCachedTextures()
+            assertTrue(coordinator.isResidentFull(probeId, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(probeId, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(probeId))
+
+            // Stale pruning clears media residency.
+            nowMs += ObjectMediaPlayback.MAX_INACTIVE_MS + 1L
+            coordinator.pruneMediaTextures(nowMs)
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.SRGB))
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(probeId))
+
+            // Aggressive trimMemory clears media residency.
+            assertTrue(coordinator.updateMediaFrame(probeId, smallFrame, 0, clearFirst = false))
+            assertTrue(coordinator.isResidentFull(probeId, TextureColorSpace.SRGB))
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.SRGB))
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.LINEAR))
+
+            // Teardown destroy() clears media residency.
+            assertTrue(coordinator.updateMediaFrame(probeId, smallFrame, 0, clearFirst = false))
+            assertTrue(coordinator.isResidentFull(probeId, TextureColorSpace.LINEAR))
+            coordinator.destroy()
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.SRGB))
+            assertFalse(coordinator.isResidentFull(probeId, TextureColorSpace.LINEAR))
         } finally {
             scope.cancel()
         }

@@ -115,6 +115,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -784,8 +785,8 @@ fun SharedMediaSheet(
             }
             refreshImpl()
         }
-        if (probe.plugin == MediaPlugin.WEB) {
-            webViewRef?.loadUrl(activeUrl)
+        if (probe.plugin == MediaPlugin.WEB && SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl)) {
+            webViewRef?.loadUrlWithAppLocale(activeUrl, host)
         }
     }
 
@@ -848,7 +849,7 @@ fun SharedMediaSheet(
                 activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce)
                 activeUrl = bounceUrl
                 urlInput = bounceUrl
-                webViewRef?.loadUrl(bounceUrl)
+                webViewRef?.loadUrlWithAppLocale(bounceUrl, host)
                 refreshImpl()
             }
         }
@@ -1111,15 +1112,12 @@ fun SharedMediaSheet(
                         gridCacheKey = activeGridCacheKey,
                         generation = webViewGeneration,
                         webViewStorage = host.webViewStorage,
+                        appLanguageTag = host.appLanguageTag.collectAsState().value,
                         onWebViewReady = { wv ->
                             webViewRef = wv
                             applySharedMediaWebViewMute(wv, isMuted)
                         },
-                        onWebViewDisposed = { disposed ->
-                            if (webViewRef === disposed) {
-                                webViewRef = null
-                            }
-                        },
+                        onWebViewDisposed = { disposed -> if (webViewRef === disposed) webViewRef = null },
                         onPageTitleChanged = { title -> pageTitle = title },
                         onNavStateChanged = { back, fwd, current ->
                             webCanGoBack = back
@@ -1395,7 +1393,7 @@ fun SharedMediaSheet(
                                 if ((wv.url.isNullOrBlank() || wv.url == "about:blank") &&
                                     SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl)
                                 ) {
-                                    wv.loadUrl(activeUrl)
+                                    wv.loadUrlWithAppLocale(activeUrl, host)
                                 }
                             }
                         }
@@ -1834,6 +1832,14 @@ internal class SharedMediaWebViewClient(
     }
 }
 
+private fun WebView.loadUrlWithAppLocale(url: String, host: ViewerHost) {
+    val headers = WebViewLocaleGuard.acceptLanguageHeaders(
+        context = context,
+        explicitLanguageTag = host.appLanguageTag.value.takeIf { it.isNotBlank() },
+    )
+    loadUrl(url, headers)
+}
+
 @Composable
 internal fun SharedMediaWebViewCanvas(
     url: String,
@@ -1847,12 +1853,13 @@ internal fun SharedMediaWebViewCanvas(
     onNavStateChanged: (canGoBack: Boolean, canGoForward: Boolean, currentUrl: String) -> Unit,
     onInterceptNavigation: (String) -> Boolean,
     onError: (SharedMediaStatus) -> Unit,
+    appLanguageTag: String = "",
 ) {
-    var createdWebView by remember(gridCacheKey, generation) { mutableStateOf<WebView?>(null) }
+    var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
     val latestMuted by rememberUpdatedState(isMuted)
     val webViewCd = stringResource(R.string.world_shared_media_webview_cd)
 
-    DisposableEffect(gridCacheKey, generation) {
+    DisposableEffect(gridCacheKey, generation, appLanguageTag) {
         onDispose {
             createdWebView?.let { wv ->
                 wv.stopLoading()
@@ -1868,10 +1875,10 @@ internal fun SharedMediaWebViewCanvas(
         }
     }
 
-    key(gridCacheKey, generation) {
+    key(gridCacheKey, generation, appLanguageTag) {
         AndroidView(
             factory = { context ->
-                WebView(context).apply {
+                WebViewLocaleGuard.createWebView(context).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1904,7 +1911,11 @@ internal fun SharedMediaWebViewCanvas(
                     createdWebView = this
                     onWebViewReady(this)
                     if (url.isNotBlank() && SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url)) {
-                        loadUrl(url)
+                        val headers = WebViewLocaleGuard.acceptLanguageHeaders(
+                            context = context,
+                            explicitLanguageTag = appLanguageTag.takeIf { it.isNotBlank() },
+                        )
+                        loadUrl(url, headers)
                     }
                 }
             },
