@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -8,7 +9,11 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,6 +46,12 @@ class Circuit @JvmOverloads constructor(
     private val maxUnansweredPings: Int = 3,
     maxMissedPings: Int = maxUnansweredPings,
     endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    /**
+     * Dispatcher for the maintenance loop only; send/receive stay on [Dispatchers.IO] because
+     * they block on the UDP socket. Tests inject a test dispatcher so maintenance deadlines
+     * run on virtual time against a fake [monotonicClock] instead of wall-clock sleeps.
+     */
+    private val maintenanceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val defaultPingSilenceMs: Long = if (pingSilenceMs >= 0L) pingSilenceMs else pingIntervalMs * 2L
 
@@ -78,14 +89,31 @@ class Circuit @JvmOverloads constructor(
     private val seen = LinkedHashSet<Int>()
     private val sendQueue = Channel<ByteArray>(Channel.UNLIMITED)
     private val maintenanceWake = Channel<Unit>(Channel.CONFLATED)
-    private val _maintenanceWakeCount = AtomicLong(0L)
+    private val _maintenanceWakeCount = MutableStateFlow(0L)
+    private val _maintenanceWakeRequestCount = MutableStateFlow(0L)
+    private val _inboundPacketCount = MutableStateFlow(0L)
     private val jobs = CopyOnWriteArrayList<Job>()
 
     @Volatile private var closed = false
     internal val isClosed: Boolean get() = closed
     internal val isSocketClosed: Boolean get() = synchronized(socketLock) { socket.isClosed }
     internal val currentSocketTimeoutMs: Int get() = synchronized(socketLock) { socket.soTimeout }
-    internal val maintenanceWakeCount: Long get() = _maintenanceWakeCount.get()
+    internal val maintenanceWakeCount: Long get() = _maintenanceWakeCount.value
+
+    /** [maintenanceWakeCount] as a flow, so tests await the emission instead of polling it. */
+    internal val maintenanceWakeCountFlow: StateFlow<Long> = _maintenanceWakeCount.asStateFlow()
+
+    /** Maintenance wakeups requested via [wakeMaintenance], counted before the loop processes them. */
+    internal val maintenanceWakeRequestCount: Long get() = _maintenanceWakeRequestCount.value
+    internal val maintenanceWakeRequestCountFlow: StateFlow<Long> = _maintenanceWakeRequestCount.asStateFlow()
+
+    /**
+     * Accepted inbound datagrams fully processed by the receive loop (wake decision included).
+     * Lets tests prove a burst that must not wake maintenance was actually processed, rather
+     * than sleeping and hoping it was.
+     */
+    internal val inboundPacketCount: Long get() = _inboundPacketCount.value
+    internal val inboundPacketCountFlow: StateFlow<Long> = _inboundPacketCount.asStateFlow()
 
     @Volatile var lastReceivedAt: Long = monotonicClock()
         private set
@@ -160,7 +188,7 @@ class Circuit @JvmOverloads constructor(
         }
         jobs += scope.launch(Dispatchers.IO) { sendLoop() }
         jobs += scope.launch(Dispatchers.IO) { receiveLoop() }
-        jobs += scope.launch(Dispatchers.IO) { maintenanceLoop() }
+        jobs += scope.launch(maintenanceDispatcher) { maintenanceLoop() }
         if (closed) {
             jobs.forEach { it.cancel() }
         }
@@ -265,6 +293,7 @@ class Circuit @JvmOverloads constructor(
             if (handleRequestedWake || pingRequestedWake) {
                 wakeMaintenance()
             }
+            _inboundPacketCount.update { it + 1L }
         }
     }
 
@@ -349,6 +378,7 @@ class Circuit @JvmOverloads constructor(
 
     internal fun wakeMaintenance() {
         if (!closed) {
+            _maintenanceWakeRequestCount.update { it + 1L }
             val _ = maintenanceWake.trySend(Unit)
         }
     }
@@ -397,7 +427,7 @@ class Circuit @JvmOverloads constructor(
                 }
             }
             if (closed || !scope.isActive) return
-            _maintenanceWakeCount.incrementAndGet()
+            _maintenanceWakeCount.update { it + 1L }
             val tickNow = monotonicClock()
             flushAcksIfDue(tickNow)
             resend(tickNow)
