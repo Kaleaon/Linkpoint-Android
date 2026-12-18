@@ -51,7 +51,7 @@ class WorldObjectSheetLogicTest {
         assertEquals("Sci-Fi Airlock", resolveObjectDisplayName(obj, props = props, knownNames = mapOf(fullId to "Cached Door")))
 
         val bare = SimObject(localId = 88L)
-        assertEquals("Object #88", resolveObjectDisplayName(bare, props = null, knownNames = emptyMap()))
+        assertEquals("Unnamed object", resolveObjectDisplayName(bare, props = null, knownNames = emptyMap()))
     }
 
     @Test
@@ -65,6 +65,7 @@ class WorldObjectSheetLogicTest {
             "Sculpt",
             objectGeometryKindLabel(SimObject(localId = 3L, pcode = PCode.PRIM, sculpt = SculptInfo(UUID(1, 2), type = 1))),
         )
+        assertEquals("Object", objectGeometryKindLabel(SimObject(localId = 4L, pcode = 250)))
     }
 
     @Test

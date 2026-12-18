@@ -322,8 +322,8 @@
     <string name="world_action_sheet_blocked_by_rlva">受 RLVa 限制</string>
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">面 %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
-    <string name="world_action_sheet_object_subtitle">所有者：%1$s · %2$s 米 · 面 %3$d</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">所有者：%1$s · %2$s 米 · 面 %3$d · 出售 L$%4$d (%5$s)</string>
+    <string name="world_action_sheet_object_subtitle">所有者：%1$s · %2$s 米</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">所有者：%1$s · %2$s 米 · 出售 L$%3$d (%4$s)</string>
     <string name="world_action_sheet_resident_distance">居民 · %1$s 米</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">RLVa 已阻止坐下（最大 %1$s）</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">RLVa 已阻止触摸（最大 %1$s）</string>
@@ -343,6 +343,7 @@
     <string name="world_action_status_updated_name_desc">已更新名称和描述</string>
     <string name="world_action_take_chip">拾取</string>
     <string name="world_action_take_copy_chip">获取副本</string>
+    <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">总是禁用运行 。</string>
@@ -1437,6 +1438,7 @@
     <string name="world_minimap_world_map">世界地图</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
+    <string name="world_nearby_resident">附近居民</string>
     <string name="world_notecard_tp_chip">传送：%1$s</string>
     <plurals name="world_object_buy_contents_header">
         <item quantity="other">内容物（%1$d 个项目）</item>
@@ -1446,6 +1448,7 @@
     <string name="world_object_buy_error_balance_timeout">无法验证 L$ 余额。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_contents_timeout">无法加载物体内容。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_missing_id">无法加载物体内容。缺少物体标识符。</string>
+    <string name="world_object_kind_generic">物体</string>
     <string name="world_object_weights_download">下载</string>
     <string name="world_object_weights_error">无法加载物体权重（%1$s）。</string>
     <string name="world_object_weights_land_impact">土地影响</string>
@@ -1802,7 +1805,12 @@
     <string name="world_radial_pie_slice_unmute">取消屏蔽</string>
     <string name="world_radial_pie_state_rlva_blocked">已被 RLVa 阻止</string>
     <string name="world_radial_pie_state_unavailable">不可用</string>
+    <string name="world_rlva_inventory_locked_message">当前有效的 RLVa 会话限制了物品栏访问。</string>
+    <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
+    <string name="world_rlva_location_locked_title">位置已隐藏</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_rlva_world_map_locked_message">当前有效的 RLVa 会话限制了世界地图访问。</string>
+    <string name="world_rlva_world_map_locked_title">世界地图</string>
     <string name="world_screen_banner_focused_on">已聚焦于 %1$s</string>
     <string name="world_screen_banner_sitting_on">正在坐于 %1$s</string>
     <string name="world_screen_banner_touch_blocked_rlva">距离过远无法触碰（RLVa 限制：%1$.1f 米）</string>
@@ -2060,6 +2068,7 @@
     <string name="world_tp_history_close_recent_cd">关闭最近传送历史</string>
     <string name="world_tp_history_teleport_to_cd">传送至 %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
+    <string name="world_unnamed_object">未命名物体</string>
     <string name="world_upload_convert_z_up_summary">将 Collada Z-Up 坐标旋转至 glTF 2.0 右手 Y-Up 空间</string>
     <string name="world_upload_convert_z_up_title">将 Z-Up / X-Up 转换为 → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">从头到尾持续循环播放</string>

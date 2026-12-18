@@ -332,8 +332,8 @@
     <string name="world_action_sheet_blocked_by_rlva">Blocked by RLVa</string>
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">Face %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
-    <string name="world_action_sheet_object_subtitle">Owner: %1$s · %2$s m · Face %3$d</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">Owner: %1$s · %2$s m · Face %3$d · For Sale L$%4$d (%5$s)</string>
+    <string name="world_action_sheet_object_subtitle">Owner: %1$s · %2$s m</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">Owner: %1$s · %2$s m · For Sale L$%3$d (%4$s)</string>
     <string name="world_action_sheet_resident_distance">Resident · %1$s m</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">Sit blocked by RLVa (max %1$s)</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">Touch blocked by RLVa (max %1$s)</string>
@@ -353,6 +353,7 @@
     <string name="world_action_status_updated_name_desc">Updated name &amp; description</string>
     <string name="world_action_take_chip">Take</string>
     <string name="world_action_take_copy_chip">Take Copy</string>
+    <string name="world_action_touched_object">Touched object</string>
     <string name="world_action_unpack_chip">Unpack</string>
     <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
     <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
@@ -1501,6 +1502,7 @@
     <string name="world_minimap_world_map">World Map</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
+    <string name="world_nearby_resident">Nearby resident</string>
     <string name="world_notecard_tp_chip">TP: %1$s</string>
     <plurals name="world_object_buy_contents_header">
         <item quantity="one">Contents (%1$d item)</item>
@@ -1511,6 +1513,7 @@
     <string name="world_object_buy_error_balance_timeout">Could not verify L$ balance. The simulator did not respond within 10 seconds.</string>
     <string name="world_object_buy_error_contents_timeout">Could not load object contents. The simulator did not respond within 10 seconds.</string>
     <string name="world_object_buy_error_missing_id">Could not load object contents. Missing object identifier.</string>
+    <string name="world_object_kind_generic">Object</string>
     <string name="world_object_weights_download">Download</string>
     <string name="world_object_weights_error">Could not load object weights (%1$s).</string>
     <string name="world_object_weights_land_impact">Land Impact</string>
@@ -1876,7 +1879,12 @@
     <string name="world_radial_pie_slice_unmute">UNMUTE</string>
     <string name="world_radial_pie_state_rlva_blocked">Blocked by RLVa</string>
     <string name="world_radial_pie_state_unavailable">Unavailable</string>
+    <string name="world_rlva_inventory_locked_message">Inventory access is currently restricted by an active RLVa session.</string>
+    <string name="world_rlva_location_locked_message">Region location details are currently hidden by an active RLVa session.</string>
+    <string name="world_rlva_location_locked_title">Location Hidden</string>
     <string name="world_rlva_locked_state">Locked by RLVa</string>
+    <string name="world_rlva_world_map_locked_message">World Map access is currently restricted by an active RLVa session.</string>
+    <string name="world_rlva_world_map_locked_title">World Map</string>
     <string name="world_screen_banner_focused_on">Focused on %1$s</string>
     <string name="world_screen_banner_sitting_on">Sitting on %1$s</string>
     <string name="world_screen_banner_touch_blocked_rlva">Too far to touch (RLVa limit: %1$.1f m)</string>
@@ -2142,6 +2150,7 @@
     <string name="world_tp_history_close_recent_cd">Close recent teleport history</string>
     <string name="world_tp_history_teleport_to_cd">Teleport to %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
+    <string name="world_unnamed_object">Unnamed object</string>
     <string name="world_upload_convert_z_up_summary">Rotates Collada Z-Up coordinates into glTF 2.0 right-handed Y-Up space</string>
     <string name="world_upload_convert_z_up_title">Convert Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repeats playback continuously from start to end</string>

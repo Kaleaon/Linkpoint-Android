@@ -333,8 +333,8 @@
     <string name="world_action_sheet_blocked_by_rlva">Durch RLVa blockiert</string>
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">Fläche %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
-    <string name="world_action_sheet_object_subtitle">Besitzer: %1$s · %2$s m · Fläche %3$d</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">Besitzer: %1$s · %2$s m · Fläche %3$d · Zu verkaufen L$%4$d (%5$s)</string>
+    <string name="world_action_sheet_object_subtitle">Besitzer: %1$s · %2$s m</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">Besitzer: %1$s · %2$s m · Zu verkaufen L$%3$d (%4$s)</string>
     <string name="world_action_sheet_resident_distance">Bewohner · %1$s m</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$s)</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">Berühren durch RLVa blockiert (max. %1$s)</string>
@@ -354,6 +354,7 @@
     <string name="world_action_status_updated_name_desc">Name &amp; Beschreibung aktualisiert</string>
     <string name="world_action_take_chip">Nehmen</string>
     <string name="world_action_take_copy_chip">Kopie nehmen</string>
+    <string name="world_action_touched_object">Objekt berührt</string>
     <string name="world_action_unpack_chip">Auspacken</string>
     <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
     <string name="world_always_run_off_cd">Immer deaktiviert laufen. Tippen Sie auf laufen</string>
@@ -1500,6 +1501,7 @@
     <string name="world_minimap_world_map">Weltkarte</string>
     <string name="world_movement_hide_cd">Versteckte Bewegungspille</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
+    <string name="world_nearby_resident">Bewohner in der Nähe</string>
     <string name="world_notecard_tp_chip">Teleport: %1$s</string>
     <plurals name="world_object_buy_contents_header">
         <item quantity="one">Inhalt (%1$d Objekt)</item>
@@ -1510,6 +1512,7 @@
     <string name="world_object_buy_error_balance_timeout">L$-Guthaben konnte nicht überprüft werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_contents_timeout">Objektinhalt konnte nicht geladen werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_missing_id">Objektinhalt konnte nicht geladen werden. Objektkennung fehlt.</string>
+    <string name="world_object_kind_generic">Objekt</string>
     <string name="world_object_weights_download">Herunterladen</string>
     <string name="world_object_weights_error">Objektgewichte konnten nicht geladen werden (%1$s).</string>
     <string name="world_object_weights_land_impact">Land-Impact</string>
@@ -1874,7 +1877,12 @@
     <string name="world_radial_pie_slice_unmute">LAUT</string>
     <string name="world_radial_pie_state_rlva_blocked">Durch RLVa gesperrt</string>
     <string name="world_radial_pie_state_unavailable">Nicht verfügbar</string>
+    <string name="world_rlva_inventory_locked_message">Der Zugriff auf das Inventar ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
+    <string name="world_rlva_location_locked_message">Details zum Regionsstandort sind derzeit durch eine aktive RLVa-Sitzung ausgeblendet.</string>
+    <string name="world_rlva_location_locked_title">Standort verborgen</string>
     <string name="world_rlva_locked_state">Durch RLVa gesperrt</string>
+    <string name="world_rlva_world_map_locked_message">Der Zugriff auf die Weltkarte ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
+    <string name="world_rlva_world_map_locked_title">Weltkarte</string>
     <string name="world_screen_banner_focused_on">Fokussiert auf %1$s</string>
     <string name="world_screen_banner_sitting_on">Sitzt auf %1$s</string>
     <string name="world_screen_banner_touch_blocked_rlva">Zu weit zum Berühren (RLVa-Limit: %1$.1f m)</string>
@@ -2136,6 +2144,7 @@
     <string name="world_tp_history_close_recent_cd">Letzten Teleport-Verlauf schließen</string>
     <string name="world_tp_history_teleport_to_cd">Teleportieren nach %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
+    <string name="world_unnamed_object">Unbenanntes Objekt</string>
     <string name="world_upload_convert_z_up_summary">Dreht Collada-Z-Up-Koordinaten in den rechtshändigen glTF-2.0-Y-Up-Raum</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up konvertieren</string>
     <string name="world_upload_loop_animation_summary">Wiederholt die Wiedergabe fortlaufend von Anfang bis Ende</string>

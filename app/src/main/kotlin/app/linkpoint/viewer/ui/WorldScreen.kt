@@ -2445,7 +2445,7 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                     val label = props?.name?.takeIf { it.isNotBlank() }
                         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: "Object #${hit.obj.localId}"
+                        ?: ctx.getString(R.string.world_unnamed_object)
                     val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
                     var disconnectedBanner: String? = null
                     val outcome = dispatchQuickTouch(
@@ -2713,7 +2713,7 @@ private fun WorldScreenState.WorldRendererPickEffects() {
             val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
             val label = props?.name?.takeIf { it.isNotBlank() }
                 ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: "Object #${liveObj.localId}"
+                ?: ctx.getString(R.string.world_unnamed_object)
             when (clickAction) {
                 ClickAction.PAY -> {
                     if (targetId == null) {
@@ -4528,7 +4528,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                                         ?: host.session.objectPropertiesFor(targetHit.obj.localId, targetId)
                                     val label = props?.name?.takeIf { it.isNotBlank() }
                                         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                                        ?: "Object #${targetHit.obj.localId}"
+                                        ?: ctx.getString(R.string.world_unnamed_object)
                                     visualLensTarget = VisualLensSessionTarget.PrimSign(
                                         hit = targetHit,
                                         displayName = label,
@@ -4707,7 +4707,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                         ?: host.session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
                     val buyDisplayName = buyProps?.name?.takeIf { it.isNotBlank() }
                         ?: buyTargetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: "Object #${buyHit.obj.localId}"
+                        ?: stringResource(R.string.world_unnamed_object)
                     LaunchedEffect(buyHit, buyProps) {
                         if (buyProps == null) {
                             delay(5_000L)
@@ -8940,18 +8940,23 @@ private class WorldDragAndStylusState {
     }
 }
 
-private fun resolveWorldPickTargetName(host: ViewerHost, hit: PickHit): String {
+private fun resolveWorldPickTargetName(
+    host: ViewerHost,
+    hit: PickHit,
+    unnamedObjectLabel: String = "Unnamed object",
+    nearbyResidentLabel: String = "Nearby resident",
+): String {
     val targetId = hit.fullId ?: hit.obj.fullId
     if (hit.isAvatar) {
         return targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
             ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-            ?: "Avatar"
+            ?: nearbyResidentLabel
     }
     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
     return props?.name?.takeIf { it.isNotBlank() }
         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
         ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-        ?: "Object #${hit.obj.localId}"
+        ?: unnamedObjectLabel
 }
 
 private fun evaluateWorldDrop(

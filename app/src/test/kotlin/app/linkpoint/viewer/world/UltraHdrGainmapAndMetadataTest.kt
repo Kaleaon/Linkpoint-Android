@@ -734,7 +734,7 @@ class UltraHdrGainmapAndMetadataTest {
     }
 
     @Test
-    fun isHdrSnapshotRenderStateEligibleRejectsStereoCubemapAndExternalDisplayOnlyModes() {
+    fun isHdrSnapshotRenderStateEligibleAllowsExternalDisplayOnlyWithValidDimensionsAndRejectsStereoAndCubemap() {
         assertTrue(
             isHdrSnapshotRenderStateEligible(
                 deviceTier = DeviceTier.STANDARD,
@@ -777,6 +777,22 @@ class UltraHdrGainmapAndMetadataTest {
                 sdkInt = 35,
             ),
         )
+        assertTrue(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 0,
+                viewportHeight = 0,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = true,
+                externalViewportWidth = 1920,
+                externalViewportHeight = 1080,
+                sdkInt = 35,
+            ),
+        )
         assertFalse(
             isHdrSnapshotRenderStateEligible(
                 deviceTier = DeviceTier.STANDARD,
@@ -788,6 +804,40 @@ class UltraHdrGainmapAndMetadataTest {
                 stereoPreviewEnabled = false,
                 cubemapCaptureActive = false,
                 externalDisplayOnlyMode = true,
+                externalViewportWidth = 0,
+                externalViewportHeight = 0,
+                sdkInt = 35,
+            ),
+        )
+        assertFalse(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = true,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = true,
+                externalViewportWidth = 1920,
+                externalViewportHeight = 1080,
+                sdkInt = 35,
+            ),
+        )
+        assertFalse(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = true,
+                externalDisplayOnlyMode = true,
+                externalViewportWidth = 1920,
+                externalViewportHeight = 1080,
                 sdkInt = 35,
             ),
         )
