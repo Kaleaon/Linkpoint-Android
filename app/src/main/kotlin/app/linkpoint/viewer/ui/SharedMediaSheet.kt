@@ -1454,8 +1454,7 @@ fun SharedMediaSheet(
                     )
                 }
             }
-            val maxTouchDist = touchReach.maxDistanceMeters
-            val maxTouchDistMeters: Float = maxTouchDist ?: 0f
+            val maxTouchDistMeters: Float = touchReach.maxDistanceMeters ?: 0f
             val touchBlockedByRlva = touchReach.blockedByRlva
             val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
