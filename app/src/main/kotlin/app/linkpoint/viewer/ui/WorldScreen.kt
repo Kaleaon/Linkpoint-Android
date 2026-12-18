@@ -1131,6 +1131,7 @@ fun WorldScreen(
     }
     var showSnapshotPreview by remember { mutableStateOf(false) }
     var snapshotPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var snapshotPreviewMotionClip by remember { mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null) }
     var snapshotPreviewIs360 by remember { mutableStateOf(false) }
     var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
     var retakingSnapshotPreview by remember { mutableStateOf(false) }
@@ -2959,8 +2960,23 @@ fun WorldScreen(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val motionClip = if (
+                        videoRecordingState.isReplayArmed &&
+                        videoRecordingState.replayBufferedBytes > 0L &&
+                        SnapshotCapture.isMotionExportSupported(
+                            is360Panorama = false,
+                            deviceTier = host.deviceTierState.value,
+                            batterySaverEnabled = batterySaver,
+                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
+                        )
+                    ) {
+                        renderer.extractTrailingReplayMp4()
+                    } else {
+                        null
+                    }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
                     activeTool = ActiveWorldTool.NONE
@@ -3006,8 +3022,23 @@ fun WorldScreen(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val motionClip = if (
+                        videoRecordingState.isReplayArmed &&
+                        videoRecordingState.replayBufferedBytes > 0L &&
+                        SnapshotCapture.isMotionExportSupported(
+                            is360Panorama = false,
+                            deviceTier = host.deviceTierState.value,
+                            batterySaverEnabled = batterySaver,
+                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
+                        )
+                    ) {
+                        renderer.extractTrailingReplayMp4()
+                    } else {
+                        null
+                    }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                 } else {
                     performHaptic(HapticEffect.REJECT)
@@ -3075,6 +3106,7 @@ fun WorldScreen(
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
                         captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
                         snapshotPreviewIs360 = true
+                        snapshotPreviewMotionClip = null
                         snapshotPreviewBitmap = stitched
                         showSnapshotPreview = true
                         activeTool = ActiveWorldTool.NONE
@@ -5228,9 +5260,11 @@ fun WorldScreen(
                 onDismiss = {
                     showSnapshotPreview = false
                     snapshotPreviewBitmap = null
+                    snapshotPreviewMotionClip = null
                     snapshotPreviewIs360 = false
                 },
                 is360Panorama = snapshotPreviewIs360,
+                motionReplayClip = snapshotPreviewMotionClip,
                 onStatusMessage = { captureStatus = it },
             )
         }

@@ -1347,6 +1347,9 @@
     <string name="shortcut_teleport_landmark_long">Teleport to %1$s</string>
     <string name="shortcut_upload_texture_long">Upload Texture</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
+    <string name="snapshot_preview_animated_webp_failed">Could not export animated WebP loop</string>
+    <string name="snapshot_preview_animated_webp_label">Animated WebP loop</string>
+    <string name="snapshot_preview_animated_webp_summary">Export 15 fps looping WebP (up to 3s, 5 MB max) for Discord and messaging</string>
     <string name="snapshot_preview_capturing">Capturing viewport…</string>
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirm Upload (L$%1$d)</string>
@@ -1369,6 +1372,10 @@
     <string name="snapshot_preview_include_location_summary">Embed region, parcel, and SLURL in photo metadata and share caption</string>
     <string name="snapshot_preview_include_photographer_label">Include photographer name</string>
     <string name="snapshot_preview_include_photographer_summary">Add your avatar name to photo metadata and postcard badge</string>
+    <string name="snapshot_preview_loop_badge">Loop</string>
+    <string name="snapshot_preview_motion_badge">Motion</string>
+    <string name="snapshot_preview_motion_photo_label">Motion Photo</string>
+    <string name="snapshot_preview_motion_photo_summary">Attach trailing replay clip for Google Photos and Gallery</string>
     <string name="snapshot_preview_name_label">Snapshot Name</string>
     <string name="snapshot_preview_postcard_label">Postcard badge</string>
     <string name="snapshot_preview_postcard_summary">Add a subtle region, parcel, and SLURL footer to the photo</string>

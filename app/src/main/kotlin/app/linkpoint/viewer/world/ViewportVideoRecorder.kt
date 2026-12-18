@@ -209,6 +209,37 @@ data class SavedVideoClip(
 )
 
 /**
+ * In-memory MP4 micro-video extracted from the trailing window of [GopReplayRingBuffer] for
+ * Android Motion Photo packaging or Animated WebP loop export.
+ */
+data class ReplayMicroVideoClip(
+    val mp4Bytes: ByteArray,
+    val durationMs: Long,
+    val presentationTimestampUs: Long,
+    val width: Int,
+    val height: Int,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ReplayMicroVideoClip) return false
+        return durationMs == other.durationMs &&
+            presentationTimestampUs == other.presentationTimestampUs &&
+            width == other.width &&
+            height == other.height &&
+            mp4Bytes.contentEquals(other.mp4Bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = mp4Bytes.contentHashCode()
+        result = 31 * result + durationMs.hashCode()
+        result = 31 * result + presentationTimestampUs.hashCode()
+        result = 31 * result + width
+        result = 31 * result + height
+        return result
+    }
+}
+
+/**
  * Immutable UI-observable snapshot of [ViewportVideoRecorder] state.
  */
 data class VideoRecordingSnapshot(
@@ -1816,6 +1847,86 @@ class ViewportVideoRecorder internal constructor(
         return true
     }
 
+    /**
+     * Extract the trailing [trailingDurationMs] (clamped to 1–3 seconds, default 3 seconds) from
+     * the live [GopReplayRingBuffer] into an in-memory MP4 byte array without stopping the armed
+     * encoder or disturbing [saveReplayClip]. Returns `null` when replay is not armed, no keyframe
+     * has been buffered yet, or muxing fails.
+     *
+     * Must be called off the main thread (performs synchronous temp-file muxing and immediate cleanup).
+     */
+    fun extractTrailingReplayMp4(
+        trailingDurationMs: Long = DEFAULT_MOTION_PHOTO_DURATION_MS,
+    ): ReplayMicroVideoClip? {
+        if (stateMachine.state != VideoRecordingState.ARMED_REPLAY) return null
+        val resources = synchronized(resourceLock) { activeResources } ?: return null
+        val ringBuffer = resources.replayBuffer ?: return null
+        val videoFormat = resources.videoOutputFormat ?: return null
+        val audioFormat = resources.audioOutputFormat
+        val clampedDurationMs = trailingDurationMs.coerceIn(MIN_MOTION_PHOTO_DURATION_MS, MAX_MOTION_PHOTO_DURATION_MS)
+        val snapshot = ringBuffer.snapshotTrailingRebased(clampedDurationMs)
+        if (snapshot.isEmpty) return null
+
+        val resolution = activeResolution
+        var tempFile: File? = null
+        var muxer: VideoMuxerHandle? = null
+        var localMuxerStarted = false
+        return try {
+            tempFile = File.createTempFile(TEMP_MOTION_PREFIX, TEMP_CLIP_SUFFIX, appContext.cacheDir)
+            registerActiveTempFile(tempFile)
+            muxer = backend.createMuxerForFile(tempFile)
+            val vTrack = muxer.addTrack(videoFormat)
+            val aTrack = if (audioFormat != null && snapshot.audioSamples.isNotEmpty()) {
+                muxer.addTrack(audioFormat)
+            } else {
+                -1
+            }
+            muxer.start()
+            localMuxerStarted = true
+
+            val bufferInfo = MediaCodec.BufferInfo()
+            for (sample in snapshot.videoSamples) {
+                bufferInfo.set(0, sample.bytes.size, sample.presentationTimeUs, sample.flags)
+                muxer.writeSampleData(vTrack, ByteBuffer.wrap(sample.bytes), bufferInfo)
+            }
+            if (aTrack >= 0) {
+                for (sample in snapshot.audioSamples) {
+                    bufferInfo.set(0, sample.bytes.size, sample.presentationTimeUs, sample.flags)
+                    muxer.writeSampleData(aTrack, ByteBuffer.wrap(sample.bytes), bufferInfo)
+                }
+            }
+            muxer.stop()
+            localMuxerStarted = false
+            muxer.release()
+            muxer = null
+
+            val mp4Bytes = tempFile.readBytes()
+            if (mp4Bytes.isEmpty()) return null
+            val durationMs = snapshot.durationMs.coerceAtLeast(framePacer.frameIntervalNanos / VideoFramePacer.NANOS_PER_MILLI)
+            val presentationTimestampUs = snapshot.videoSamples.last().presentationTimeUs
+            ReplayMicroVideoClip(
+                mp4Bytes = mp4Bytes,
+                durationMs = durationMs,
+                presentationTimestampUs = presentationTimestampUs,
+                width = resolution.width,
+                height = resolution.height,
+            )
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (muxer != null) {
+                if (localMuxerStarted) {
+                    val _ = runCatching { muxer.stop() }
+                }
+                val _ = runCatching { muxer.release() }
+            }
+            tempFile?.let { file ->
+                unregisterActiveTempFile(file)
+                val _ = runCatching { file.delete() }
+            }
+        }
+    }
+
     private fun flushReplaySnapshotOnWorker(
         snapshot: ReplayBufferSnapshot,
         videoFormat: MediaFormat,
@@ -2856,6 +2967,10 @@ class ViewportVideoRecorder internal constructor(
         internal const val EOS_DRAIN_TIMEOUT_MS: Long = 2_000L
         private const val EOS_DRAIN_TIMEOUT_NANOS: Long = EOS_DRAIN_TIMEOUT_MS * 1_000_000L
         internal const val DESTROY_WAIT_TIMEOUT_MS: Long = 3_500L
+        const val MIN_MOTION_PHOTO_DURATION_MS: Long = 1_000L
+        const val DEFAULT_MOTION_PHOTO_DURATION_MS: Long = 3_000L
+        const val MAX_MOTION_PHOTO_DURATION_MS: Long = 3_000L
+        internal const val TEMP_MOTION_PREFIX: String = "linkpoint_clip_motion_"
         private const val UI_TIMER_STEP_NANOS: Long = 250_000_000L
         private const val STORAGE_CHECK_INTERVAL_NANOS: Long = 500_000_000L
         private const val SWAP_CHAIN_FLUSH_TIMEOUT_NS: Long = 800_000_000L
