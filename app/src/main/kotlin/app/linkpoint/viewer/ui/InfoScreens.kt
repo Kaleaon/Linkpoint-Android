@@ -5528,84 +5528,16 @@ internal fun InventoryActionBottomSheet(
                 .fillMaxWidth()
                 .padding(bottom = 24.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                InventoryActionSheetHeaderThumbnail(
-                    host = host,
-                    inv = inv,
-                    target = target,
-                    headerIcon = headerIcon,
-                    isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
-                    Text(
-                        text = target.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (actionHeaderFocusRequester != null) {
-                            Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
-                        } else {
-                            Modifier.linkpointHeading()
-                        },
-                    )
-                    val meta = when (target) {
-                        is InventoryTarget.Folder -> {
-                            if (inv.isLibraryFolder(target.folder.id)) {
-                                "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
-                            } else if (caps.isProtectedSystemFolder) {
-                                "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                            } else {
-                                "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                            }
-                        }
-
-                        is InventoryTarget.Item -> {
-                            val resolvedItem = inv.resolveItem(target.item)
-                            val wt = wornHeaderEntry?.wearableType ?: inv.resolveWearableType(target.item)
-                            val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
-                            val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
-                            if (wt != null) {
-                                "$typeLabel · ${wt.label} · $permLabel"
-                            } else {
-                                "$typeLabel · $permLabel"
-                            }
-                        }
-                    }
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("inventory_sheet_header_meta"),
-                    )
-                    if (wornHeaderEntry != null) {
-                        InventoryActionSheetWornBadge(wornHeaderEntry.wearableType.label)
-                    }
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_action_sheet_close"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            InventoryActionSheetHeader(
+                host = host,
+                inv = inv,
+                target = target,
+                caps = caps,
+                headerIcon = headerIcon,
+                isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
+                wornWearableType = wornHeaderEntry?.wearableType,
+                onDismiss = onDismiss,
+            )
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
@@ -6539,6 +6471,97 @@ internal fun InventoryActionBottomSheet(
                     onEmptyLostAndFoundRequest = onEmptyLostAndFoundRequest,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun InventoryActionSheetHeader(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    headerIcon: ImageVector,
+    isHighlighted: Boolean,
+    wornWearableType: WearableType?,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        InventoryActionSheetHeaderThumbnail(
+            host = host,
+            inv = inv,
+            target = target,
+            headerIcon = headerIcon,
+            isHighlighted = isHighlighted,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
+            Text(
+                text = target.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (actionHeaderFocusRequester != null) {
+                    Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
+                } else {
+                    Modifier.linkpointHeading()
+                },
+            )
+            val meta = when (target) {
+                is InventoryTarget.Folder -> {
+                    if (inv.isLibraryFolder(target.folder.id)) {
+                        "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else if (caps.isProtectedSystemFolder) {
+                        "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else {
+                        "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    }
+                }
+
+                is InventoryTarget.Item -> {
+                    val resolvedItem = inv.resolveItem(target.item)
+                    val wt = wornWearableType ?: inv.resolveWearableType(target.item)
+                    val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
+                    val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
+                    if (wt != null) {
+                        "$typeLabel · ${wt.label} · $permLabel"
+                    } else {
+                        "$typeLabel · $permLabel"
+                    }
+                }
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("inventory_sheet_header_meta"),
+            )
+            if (wornWearableType != null) {
+                InventoryActionSheetWornBadge(wornWearableType.label)
+            }
+        }
+        ThemedIconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_action_sheet_close"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
