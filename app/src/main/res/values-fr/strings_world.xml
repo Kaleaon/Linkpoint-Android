@@ -1135,12 +1135,15 @@
     <string name="world_highlight_transparent_title">Surligner les transparents</string>
     <string name="world_hud_action_adjust">Régler</string>
     <string name="world_hud_action_detach">Détache</string>
+    <string name="world_hud_action_front">Avant</string>
+    <string name="world_hud_action_front_cd">Mettre %1$s au premier plan</string>
     <string name="world_hud_action_reattach">Réattacher</string>
     <string name="world_hud_attached_section">Attachés</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Détachés</string>
     <string name="world_hud_empty_attached">Aucun HUD attaché actuellement</string>
     <string name="world_hud_exit_stereo_chip">Quitter la stéréo</string>
+    <string name="world_hud_front_badge">Premier plan</string>
     <string name="world_hud_hidden_badge">Caché</string>
     <string name="world_hud_hide_all">Cacher tout</string>
     <string name="world_hud_label">HUD</string>

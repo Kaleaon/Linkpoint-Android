@@ -1270,12 +1270,15 @@
     <string name="world_highlight_transparent_title">تمييز الشفاف</string>
     <string name="world_hud_action_adjust">عادل</string>
     <string name="world_hud_action_detach">فصل</string>
+    <string name="world_hud_action_front">للأمام</string>
+    <string name="world_hud_action_front_cd">إحضار %1$s إلى الأمام</string>
     <string name="world_hud_action_reattach">إعادة الإرفاق</string>
     <string name="world_hud_attached_section">مرفق</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">تم فصله</string>
     <string name="world_hud_empty_attached">لا توجد شاشات HUD مرفقة حالياً</string>
     <string name="world_hud_exit_stereo_chip">إنهاء وضع الاستريو</string>
+    <string name="world_hud_front_badge">في الأمام</string>
     <string name="world_hud_hidden_badge">مخفي</string>
     <string name="world_hud_hide_all">اختبئوا جميعا</string>
     <string name="world_hud_label">HUD</string>

@@ -1045,12 +1045,15 @@
     <string name="world_highlight_transparent_title">透明をハイライト</string>
     <string name="world_hud_action_adjust">調節して下さい</string>
     <string name="world_hud_action_detach">デタッハ</string>
+    <string name="world_hud_action_front">前面へ</string>
+    <string name="world_hud_action_front_cd">%1$s を前面に表示</string>
     <string name="world_hud_action_reattach">再装着</string>
     <string name="world_hud_attached_section">装着中</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">取り外し済み</string>
     <string name="world_hud_empty_attached">現在装着中のHUDはありません</string>
     <string name="world_hud_exit_stereo_chip">ステレオ終了</string>
+    <string name="world_hud_front_badge">前面</string>
     <string name="world_hud_hidden_badge">隠し</string>
     <string name="world_hud_hide_all">すべてを隠す</string>
     <string name="world_hud_label">HUD</string>
