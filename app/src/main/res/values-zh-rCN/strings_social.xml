@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">回来</string>
     <string name="chat_action_block">块</string>
     <string name="chat_action_unblock">解锁</string>
+    <string name="chat_ai_digest_collapse_cd">收起摘要</string>
+    <string name="chat_ai_digest_dismiss_cd">关闭摘要</string>
+    <string name="chat_ai_digest_expand_cd">展开摘要</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">摘要（%1$d 条消息）</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">正在设备端生成摘要…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">%1$d 次提及</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">%1$d 个 SLURL</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
+    <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
+    <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>
+    <string name="chat_ai_tier_extractive">设备端要点</string>
     <string name="chat_conference_decline">拒绝</string>
     <string name="chat_conference_empty_transcript">此会议中尚无消息。</string>
     <string name="chat_conference_invite_from">来自 %1$s 的邀请</string>
@@ -127,6 +144,7 @@
     <string name="mic_permission_recovery_voice_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而在语音聊天和通话中发言。</string>
     <string name="mic_permission_recovery_voice_title">语音麦克风权限</string>
     <string name="notif_action_reply">答复</string>
+    <string name="notif_catch_up_sender_label">快速摘要</string>
     <string name="notif_channel_group_chat_desc">Linkpoint 在后台运行时收到的群组聊天消息和群组公告</string>
     <string name="notif_channel_group_chat_name">群组聊天与公告</string>
     <string name="notif_channel_inventory_offers_desc">Linkpoint 在后台运行时收到的物品、物体和地标赠送</string>
@@ -582,6 +600,7 @@
     <string name="social_people_hub_tab_friends">好友</string>
     <string name="social_people_hub_tab_groups">群组</string>
     <string name="social_people_hub_tab_nearby">附近</string>
+    <string name="social_people_hub_tab_recent">最近</string>
     <string name="social_people_locate_on_map">位于地图上</string>
     <string name="social_people_look_at">看着</string>
     <string name="social_people_map_location">地图位置</string>
@@ -799,6 +818,31 @@
     <string name="social_profile_your_resident_profile">您的居民简介</string>
     <string name="social_radar_freeze_order">冻结命令</string>
     <string name="social_radar_legend_cd">雷达图例：菱形为好友，圆形为居民，斜线方块为已屏蔽，准星为你</string>
+    <string name="social_recent_clear">清除</string>
+    <string name="social_recent_clear_confirm_action">清除最近</string>
+    <string name="social_recent_clear_confirm_message">这将从此设备上的当前账号中移除所有最近遇到的居民。</string>
+    <string name="social_recent_clear_confirm_title">清除最近居民？</string>
+    <string name="social_recent_empty">你在本地聊天、私聊或附近雷达中遇到的居民会显示在这里。</string>
+    <string name="social_recent_filter_all">全部</string>
+    <string name="social_recent_filter_chat">聊天</string>
+    <string name="social_recent_filter_im">私聊</string>
+    <string name="social_recent_filter_nearby">附近</string>
+    <string name="social_recent_filtered_empty">没有符合搜索或筛选条件的最近居民。</string>
+    <string name="social_recent_search_placeholder">搜索最近遇到的居民</string>
+    <string name="social_recent_sort_label">排序：%1$s</string>
+    <string name="social_recent_sort_most_recent">最近时间</string>
+    <string name="social_recent_sort_name">名称</string>
+    <string name="social_recent_source_im">私聊</string>
+    <string name="social_recent_source_left_region">已离开区域</string>
+    <string name="social_recent_source_local_chat">本地聊天</string>
+    <string name="social_recent_source_nearby">附近</string>
+    <string name="social_recent_status_blocked">已屏蔽</string>
+    <string name="social_recent_status_friend">好友</string>
+    <string name="social_recent_status_non_friend">非好友</string>
+    <string name="social_recent_time_days_ago">%1$d天前</string>
+    <string name="social_recent_time_hours_ago">%1$d小时前</string>
+    <string name="social_recent_time_just_now">刚刚</string>
+    <string name="social_recent_time_minutes_ago">%1$d分钟前</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">%1$d 项限制生效中</item>
     </plurals>

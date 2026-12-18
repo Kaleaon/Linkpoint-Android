@@ -608,6 +608,42 @@ class PresenceAndAoTest {
     }
 
     @Test
+    fun `ClientAoController clearPlayingAsset clears only matching asset and allows clean restart`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val unrelatedAssetId = UUID.randomUUID()
+        val set = AoSet(
+            id = "s1",
+            name = "Daily",
+            slots = mapOf(AoSlot.STAND to listOf(stand)),
+            standCycleSeconds = 30,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(set))
+        val controller = ClientAoController(random = Random(1))
+
+        val (u1, r1) = controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000L)
+        assertEquals(listOf(stand.assetId to true), u1)
+        assertEquals(stand.assetId, r1.playingAssetId)
+        assertEquals("Stand 1", r1.playingName)
+
+        // Clearing an unrelated UUID leaves active AO playback untouched.
+        assertFalse(controller.clearPlayingAsset(unrelatedAssetId))
+        assertEquals(stand.assetId, controller.currentPlayingAssetId())
+
+        // Clearing the matching UUID clears local tracking and returns true.
+        assertTrue(controller.clearPlayingAsset(stand.assetId))
+        assertNull(controller.currentPlayingAssetId())
+
+        // Clearing again when nothing is tracked returns false.
+        assertFalse(controller.clearPlayingAsset(stand.assetId))
+
+        // Next evaluation emits a fresh start packet without a redundant stop packet.
+        val (u2, r2) = controller.evaluate(profile, AoLocomotionState(), nowMs = 2_000L)
+        assertEquals(listOf(stand.assetId to true), u2)
+        assertEquals(stand.assetId, r2.playingAssetId)
+        assertEquals("Stand 1", r2.playingName)
+    }
+
+    @Test
     fun `AoCodec remains backward-compatible with legacy 6-field v=1 profiles and round-trips new ZHAO-II slots`() {
         val legacyAnimId = UUID.randomUUID()
         val legacyItemId = UUID.randomUUID()

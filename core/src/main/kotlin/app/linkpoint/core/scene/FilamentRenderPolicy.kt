@@ -242,6 +242,46 @@ data class FilamentCameraExposure(
     val sensitivity: Float,
 )
 
+/** Filament `View.DepthOfFieldOptions.Filter` policy mirror in pure Kotlin. */
+enum class FilamentDofFilter {
+    NONE,
+    MEDIAN,
+}
+
+/**
+ * Resolved Filament 1.81 `View.DepthOfFieldOptions` plan adapted to [DeviceTier], thermal
+ * headroom, and optional post-FX capping.
+ *
+ * Pure Kotlin model in `:core` so unit tests can verify tier-aware bokeh ring counts, CoC caps,
+ * and median-filter pass elimination independently of Android JNI bindings.
+ */
+data class FilamentDepthOfFieldPlan(
+    val enabled: Boolean,
+    val cocScale: Float,
+    val filter: FilamentDofFilter,
+    val nativeResolution: Boolean,
+    val foregroundRingCount: Int,
+    val backgroundRingCount: Int,
+    val fastGatherRingCount: Int,
+    val maxForegroundCoc: Int,
+    val maxBackgroundCoc: Int,
+)
+
+/**
+ * Resolved Filament 1.81 `View.VignetteOptions` plan applied inside the existing color grading
+ * pass with zero extra render passes.
+ */
+data class FilamentVignettePlan(
+    val enabled: Boolean,
+    val midPoint: Float,
+    val roundness: Float,
+    val feather: Float,
+    val colorR: Float = 0f,
+    val colorG: Float = 0f,
+    val colorB: Float = 0f,
+    val colorA: Float = 1f,
+)
+
 /**
  * Pure policy resolvers for Filament-specific post-processing, atmospheric view fog,
  * and reversed-Z sky-dome clipping invariants.
@@ -288,6 +328,29 @@ object FilamentRenderPolicy {
 
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
+
+    /** Standard / thermally-throttled DoF gather ring count (3 rings = 5x5 mobile kernel). */
+    const val DOF_STANDARD_RING_COUNT: Int = 3
+
+    /** High-end unthrottled DoF gather ring count (4 rings for smoother bokeh discs). */
+    const val DOF_HIGH_END_RING_COUNT: Int = 4
+
+    /** Standard / thermally-throttled DoF maximum Circle of Confusion radius in pixels. */
+    const val DOF_STANDARD_MAX_COC_PIXELS: Int = 24
+
+    /** High-end unthrottled DoF maximum Circle of Confusion radius in pixels. */
+    const val DOF_HIGH_END_MAX_COC_PIXELS: Int = 32
+
+    /** Safe clamp bounds for Filament `View.VignetteOptions` parameters. */
+    const val MIN_VIGNETTE_MID_POINT: Float = 0.0f
+    const val MAX_VIGNETTE_MID_POINT: Float = 1.0f
+    const val MIN_VIGNETTE_ROUNDNESS: Float = 0.0f
+    const val MAX_VIGNETTE_ROUNDNESS: Float = 1.0f
+    const val MIN_VIGNETTE_FEATHER: Float = 0.05f
+    const val MAX_VIGNETTE_FEATHER: Float = 1.0f
+    const val DEFAULT_VIGNETTE_MID_POINT: Float = 0.5f
+    const val DEFAULT_VIGNETTE_ROUNDNESS: Float = 0.5f
+    const val DEFAULT_VIGNETTE_FEATHER: Float = 0.5f
 
     /** Filament `Camera` default aperture (f/16). */
     const val DEFAULT_CAMERA_APERTURE: Float = 16f
@@ -487,6 +550,116 @@ object FilamentRenderPolicy {
             bloomLensFlare = false,
             bloomAdditive = base.blendAdditive,
             toneMappingLabel = toneMappingLabel,
+        )
+    }
+
+    /**
+     * Resolve Filament 1.81 `View.DepthOfFieldOptions` adapted to [deviceTier], [thermalThrottling],
+     * [capOptionalPostFx], and [powerPolicy].
+     *
+     * - Disables DoF on [DeviceTier.CONSTRAINED], when [capOptionalPostFx] is `true`, or when
+     *   [powerPolicy] disallows optional post-FX.
+     * - Uses [FilamentDofFilter.NONE], 3 gather rings, and 24-pixel CoC caps on
+     *   [DeviceTier.STANDARD] or under [thermalThrottling] to avoid Filament's extra median MRT pass.
+     * - Uses [FilamentDofFilter.MEDIAN], 4 gather rings, and 32-pixel CoC caps on
+     *   [DeviceTier.HIGH_END] under normal headroom, always keeping `nativeResolution = false`.
+     */
+    fun resolveDepthOfField(
+        requestedEnabled: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        thermalThrottling: Boolean = false,
+        capOptionalPostFx: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        cocScale: Float = 1.0f,
+    ): FilamentDepthOfFieldPlan {
+        val safeCocScale = if (cocScale.isFinite() && cocScale > 0f) {
+            cocScale.coerceIn(0.1f, 4.0f)
+        } else {
+            1.0f
+        }
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val disabled = !requestedEnabled ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+            capOptionalPostFx ||
+            tierPolicy.capOptionalPostFx ||
+            !powerPolicy.allowOptionalPostFx
+        if (disabled) {
+            return FilamentDepthOfFieldPlan(
+                enabled = false,
+                cocScale = safeCocScale,
+                filter = FilamentDofFilter.NONE,
+                nativeResolution = false,
+                foregroundRingCount = DOF_STANDARD_RING_COUNT,
+                backgroundRingCount = DOF_STANDARD_RING_COUNT,
+                fastGatherRingCount = DOF_STANDARD_RING_COUNT,
+                maxForegroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+                maxBackgroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+            )
+        }
+        val useHighQuality = deviceTier == DeviceTier.HIGH_END &&
+            !thermalThrottling &&
+            !powerPolicy.thermalThrottling
+        return if (useHighQuality) {
+            FilamentDepthOfFieldPlan(
+                enabled = true,
+                cocScale = safeCocScale,
+                filter = FilamentDofFilter.MEDIAN,
+                nativeResolution = false,
+                foregroundRingCount = DOF_HIGH_END_RING_COUNT,
+                backgroundRingCount = DOF_HIGH_END_RING_COUNT,
+                fastGatherRingCount = DOF_HIGH_END_RING_COUNT,
+                maxForegroundCoc = DOF_HIGH_END_MAX_COC_PIXELS,
+                maxBackgroundCoc = DOF_HIGH_END_MAX_COC_PIXELS,
+            )
+        } else {
+            FilamentDepthOfFieldPlan(
+                enabled = true,
+                cocScale = safeCocScale,
+                filter = FilamentDofFilter.NONE,
+                nativeResolution = false,
+                foregroundRingCount = DOF_STANDARD_RING_COUNT,
+                backgroundRingCount = DOF_STANDARD_RING_COUNT,
+                fastGatherRingCount = DOF_STANDARD_RING_COUNT,
+                maxForegroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+                maxBackgroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+            )
+        }
+    }
+
+    /**
+     * Resolve Filament 1.81 `View.VignetteOptions` with finite clamped [midPoint], [roundness],
+     * and [feather] (`>= 0.05f` to prevent hard-edge artifacts) and opaque black border color.
+     */
+    fun resolveVignette(
+        enabled: Boolean,
+        midPoint: Float = DEFAULT_VIGNETTE_MID_POINT,
+        roundness: Float = DEFAULT_VIGNETTE_ROUNDNESS,
+        feather: Float = DEFAULT_VIGNETTE_FEATHER,
+    ): FilamentVignettePlan {
+        val safeMidPoint = if (midPoint.isFinite()) {
+            midPoint.coerceIn(MIN_VIGNETTE_MID_POINT, MAX_VIGNETTE_MID_POINT)
+        } else {
+            DEFAULT_VIGNETTE_MID_POINT
+        }
+        val safeRoundness = if (roundness.isFinite()) {
+            roundness.coerceIn(MIN_VIGNETTE_ROUNDNESS, MAX_VIGNETTE_ROUNDNESS)
+        } else {
+            DEFAULT_VIGNETTE_ROUNDNESS
+        }
+        val safeFeather = if (feather.isFinite()) {
+            feather.coerceIn(MIN_VIGNETTE_FEATHER, MAX_VIGNETTE_FEATHER)
+        } else {
+            DEFAULT_VIGNETTE_FEATHER
+        }
+        return FilamentVignettePlan(
+            enabled = enabled,
+            midPoint = safeMidPoint,
+            roundness = safeRoundness,
+            feather = safeFeather,
+            colorR = 0f,
+            colorG = 0f,
+            colorB = 0f,
+            colorA = 1f,
         )
     }
 

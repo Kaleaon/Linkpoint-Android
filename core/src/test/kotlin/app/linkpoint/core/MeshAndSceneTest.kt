@@ -181,16 +181,57 @@ class MeshAndSceneTest {
         assertNull(TextureEntry.parse(ByteArray(4)))
     }
 
-    private fun fullUpdate(localId: Long, x: Float, y: Float, z: Float, parent: Long = 0): ByteArray {
+    private fun fullUpdate(
+        localId: Long,
+        x: Float,
+        y: Float,
+        z: Float,
+        parent: Long = 0,
+        crc: Long = 0,
+        updateFlags: Long = 0,
+    ): ByteArray {
         val motion = WireWriter().vec3(x, y, z).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).toByteArray()
         val w = WireWriter().u64(0).u16(0).u8(1)
-        w.u32(localId).u8(0).uuid(UUID(7, localId)).u32(0).u8(PCode.PRIM).u8(0).u8(0).vec3(2f, 3f, 4f).bin1(motion)
-        w.u32(parent).u32(0)
+        w.u32(localId).u8(0).uuid(UUID(7, localId)).u32(crc).u8(PCode.PRIM).u8(0).u8(0).vec3(2f, 3f, 4f).bin1(motion)
+        w.u32(parent).u32(updateFlags)
         w.u8(0x10).u8(1).u16(0).u16(0).u8(100).u8(100).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u16(0).u16(0).u16(0)
         w.bin2(te(255)).bin1(ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
         w.str1("hello").bytes(ByteArray(4)).str1("").bin1(ByteArray(0)).bin1(ByteArray(0))
         w.uuid(UUID(0, 0)).uuid(UUID(0, 0)).f32(0f).u8(0).f32(0f).u8(0).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
         return w.toByteArray()
+    }
+
+    private fun compressedUpdate(
+        localId: Long,
+        crc: Long,
+        updateFlags: Long,
+    ): ByteArray {
+        val d = WireWriter()
+            .uuid(UUID(9, localId))
+            .u32(localId)
+            .u8(PCode.PRIM)
+            .u8(0)
+            .u32(crc)
+            .u8(0)
+            .u8(0)
+            .vec3(1f, 1f, 1f)
+            .vec3(10f, 20f, 30f)
+            .vec3(0f, 0f, 0f)
+            .u32(0L)
+            .uuid(UUID(0, 0))
+            .u8(0) // extra params count
+            .u8(0x10).u16(0).u16(0).u8(100).u8(100)
+            .u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0)
+            .u8(1).u16(0).u16(0).u16(0)
+            .u32(0L) // texture entry length
+            .toByteArray()
+        return WireWriter()
+            .u64(0)
+            .u16(0)
+            .u8(1)
+            .u32(updateFlags)
+            .bin2(d)
+            .toByteArray()
     }
 
     @Test fun fullObjectUpdateDecodes() {
@@ -339,11 +380,76 @@ class MeshAndSceneTest {
 
     @Test fun killAndCachedMessages() {
         val store = SceneStore()
-        store.process(Received(Msg.ObjectUpdate, fullUpdate(5, 1f, 2f, 3f)))
+        val _ = store.process(Received(Msg.ObjectUpdate, fullUpdate(5, 1f, 2f, 3f)))
         val cached = WireWriter().u64(0).u16(0).u8(2).u32(5).u32(0).u32(0).u32(6).u32(0).u32(0).toByteArray()
         assertEquals(listOf(6L), store.process(Received(Msg.ObjectUpdateCached, cached))) // 5 is known, 6 is not
-        store.process(Received(Msg.KillObject, WireWriter().u8(1).u32(5).toByteArray()))
+        val _ = store.process(Received(Msg.KillObject, WireWriter().u8(1).u32(5).toByteArray()))
         assertNull(store.get(5))
+    }
+
+    @Test fun cachedUpdateValidatesCrcAndUpdateFlagsAndDeduplicates() {
+        val fullCrc = 0xDEAD_BEEFL
+        val fullFlags = 0x8000_0001L
+        val compCrc = 0xCAFE_BABEL
+        val compFlags = 0x2000_0004L
+
+        val decodedFull = (ObjectDecoder.decode(Msg.ObjectUpdate, fullUpdate(10, 1f, 2f, 3f, crc = fullCrc, updateFlags = fullFlags)).single() as ObjectChange.Full).obj
+        assertEquals(fullCrc, decodedFull.crc)
+        assertEquals(fullFlags, decodedFull.updateFlags)
+
+        val decodedComp = (ObjectDecoder.decode(Msg.ObjectUpdateCompressed, compressedUpdate(20, crc = compCrc, updateFlags = compFlags)).single() as ObjectChange.Full).obj
+        assertEquals(compCrc, decodedComp.crc)
+        assertEquals(compFlags, decodedComp.updateFlags)
+
+        val cachedPacket = WireWriter()
+            .u64(0).u16(0).u8(2)
+            .u32(10).u32(fullCrc).u32(fullFlags)
+            .u32(20).u32(compCrc).u32(compFlags)
+            .toByteArray()
+        val decodedCached = ObjectDecoder.decode(Msg.ObjectUpdateCached, cachedPacket).single() as ObjectChange.NeedsFull
+        assertEquals(
+            listOf(
+                CachedObjectRef(localId = 10L, crc = fullCrc, updateFlags = fullFlags),
+                CachedObjectRef(localId = 20L, crc = compCrc, updateFlags = compFlags),
+            ),
+            decodedCached.entries,
+        )
+
+        val store = SceneStore()
+        assertTrue(store.process(Received(Msg.ObjectUpdate, fullUpdate(10, 1f, 2f, 3f, crc = fullCrc, updateFlags = fullFlags))).isEmpty())
+        assertTrue(store.process(Received(Msg.ObjectUpdateCompressed, compressedUpdate(20, crc = compCrc, updateFlags = compFlags))).isEmpty())
+
+        // Matching CRC and UpdateFlags on both full- and compressed-decoded objects: skip refresh.
+        assertTrue(store.process(Received(Msg.ObjectUpdateCached, cachedPacket)).isEmpty())
+
+        // Changed CRC on known object 10 triggers refresh.
+        val changedCrcPacket = WireWriter()
+            .u64(0).u16(0).u8(1)
+            .u32(10).u32(fullCrc + 1L).u32(fullFlags)
+            .toByteArray()
+        assertEquals(listOf(10L), store.process(Received(Msg.ObjectUpdateCached, changedCrcPacket)))
+
+        // Changed UpdateFlags on known object 20 triggers refresh.
+        val changedFlagsPacket = WireWriter()
+            .u64(0).u16(0).u8(1)
+            .u32(20).u32(compCrc).u32(compFlags xor 0x10L)
+            .toByteArray()
+        assertEquals(listOf(20L), store.process(Received(Msg.ObjectUpdateCached, changedFlagsPacket)))
+
+        // Duplicate stale/missing IDs in a single packet are deduplicated while preserving order.
+        val duplicatePacket = WireWriter()
+            .u64(0).u16(0).u8(5)
+            .u32(10).u32(fullCrc + 2L).u32(fullFlags)
+            .u32(20).u32(compCrc).u32(compFlags) // unchanged -> omitted
+            .u32(30).u32(0x1234L).u32(0L) // unknown -> requested
+            .u32(10).u32(fullCrc + 3L).u32(fullFlags) // duplicate stale -> deduplicated
+            .u32(30).u32(0x1234L).u32(0L) // duplicate unknown -> deduplicated
+            .toByteArray()
+        assertEquals(listOf(10L, 30L), store.process(Received(Msg.ObjectUpdateCached, duplicatePacket)))
+
+        // Once the refreshed object update arrives with the new CRC, a matching cached packet is skipped again.
+        assertTrue(store.process(Received(Msg.ObjectUpdate, fullUpdate(10, 1f, 2f, 3f, crc = fullCrc + 1L, updateFlags = fullFlags))).isEmpty())
+        assertTrue(store.process(Received(Msg.ObjectUpdateCached, changedCrcPacket)).isEmpty())
     }
 
     @Test fun linksetChildrenComposeWithTheirParent() {

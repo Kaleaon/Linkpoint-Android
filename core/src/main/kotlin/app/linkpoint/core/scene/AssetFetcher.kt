@@ -386,7 +386,7 @@ class MeshFetcher(
     /** Drop completed raw and decoded meshes from RAM under OS memory pressure. */
     fun trimMemory() {
         downloads.trimMemory()
-        val snapshot = decoded.entries.toList()
+        val snapshot = ArrayList(decoded.entries)
         for ((key, deferred) in snapshot) {
             if (deferred.completedValueOrNull() != null) decoded.remove(key, deferred)
         }
@@ -479,7 +479,7 @@ class MeshFetcher(
             decodedLru.clear()
             decodedLruBytes = 0L
         }
-        val snapshot = decoded.values.toList()
+        val snapshot = ArrayList(decoded.values)
         decoded.clear()
         triangleCounts.clear()
         val _ = decodeCompletionCounter.incrementAndGet()

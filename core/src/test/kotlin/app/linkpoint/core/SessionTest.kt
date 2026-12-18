@@ -142,6 +142,15 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
 
     /** Regions this sim answers map-name lookups with: name, grid x, grid y. */
     val knownRegions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Int, Int>>()
+    val regionAccessByName = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun pushMapBlocks(vararg blocks: app.linkpoint.core.net.MapBlockInfo) {
+        val w = WireWriter().uuid(agent).u32(0).u8(blocks.size)
+        for (b in blocks) {
+            w.u16(b.x).u16(b.y).str1(b.name).u8(b.access).u32(b.regionFlags).u8(b.waterHeight).u8(b.agents).uuid(b.mapImageId)
+        }
+        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
+    }
 
     @Volatile var running = true
 
@@ -342,7 +351,10 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     val wanted = r.str1()
                     val hits = knownRegions.filter { it.first.equals(wanted, true) }
                     val w = WireWriter().uuid(agent).u32(0).u8(hits.size)
-                    hits.forEach { w.u16(it.second).u16(it.third).str1(it.first).u8(13).u32(0).u8(20).u8(0).uuid(UUID(0, 0)) }
+                    hits.forEach {
+                        val access = regionAccessByName[it.first] ?: 13
+                        w.u16(it.second).u16(it.third).str1(it.first).u8(access).u32(0).u8(20).u8(0).uuid(UUID(0, 0))
+                    }
                     send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
                 }
 

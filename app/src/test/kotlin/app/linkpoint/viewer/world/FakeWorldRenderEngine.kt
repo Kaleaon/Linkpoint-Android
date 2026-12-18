@@ -64,6 +64,7 @@ open class FakeWorldRenderEngine(
     override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
     override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
     override val latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
+    override var freezeFrameEnabled: Boolean = false
     override var activeBeacon: WorldBeacon? = null
     override var cubemapPoseOverride: CameraPose? = null
     override suspend fun awaitCubemapFaceReady(timeoutMs: Long): Boolean = cubemapPoseOverride != null
