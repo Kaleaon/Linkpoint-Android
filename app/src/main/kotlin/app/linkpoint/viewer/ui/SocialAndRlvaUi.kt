@@ -65,7 +65,7 @@ fun RlvaAuditSheet(
         subtitle = if (!enabled) {
             stringResource(R.string.social_rlva_audit_panel_subtitle_off)
         } else {
-            stringResource(R.string.social_rlva_audit_panel_subtitle_active, restrictions.size)
+            pluralStringResource(R.plurals.social_rlva_audit_panel_subtitle_active, restrictions.size, restrictions.size)
         },
         accentColor = if (restrictions.isNotEmpty()) cs.tertiary else cs.primary,
         onClose = onClose,

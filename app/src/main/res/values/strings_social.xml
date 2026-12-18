@@ -430,12 +430,6 @@
     <string name="social_contacts_no_note_or_links">No note or links</string>
     <string name="social_contacts_open_profile_cd">Open profile for %1$s</string>
     <string name="social_contacts_send_im_cd">Send IM to %1$s</string>
-    <string name="social_dialog_block_object">Block object</string>
-    <string name="social_dialog_block_owner">Block owner</string>
-    <string name="social_dialog_enrollment_fee_free">Enrollment fee: L$0 (Free to join)</string>
-    <string name="social_dialog_enrollment_fee_paid">Enrollment fee: L$%1$d (charged upon joining)</string>
-    <string name="social_dialog_unblock_object">Unblock object</string>
-    <string name="social_dialog_unblock_owner">Unblock owner</string>
     <string name="social_display_name_format_display_and_username">Display Name (username)</string>
     <string name="social_display_name_format_display_only">Display Name only</string>
     <string name="social_display_name_format_legacy_only">Legacy username only</string>
@@ -824,8 +818,11 @@
     <string name="social_profile_your_resident_profile">Your Resident Profile</string>
     <string name="social_radar_freeze_order">Freeze order</string>
     <string name="social_radar_legend_cd">Radar legend: Diamond is Friend, Circle is Resident, Crossed square is Blocked, Crosshair is You</string>
-    <string name="social_rlva_audit_panel_subtitle_active">%1$d active restrictions</string>
-    <string name="social_rlva_audit_panel_subtitle_off">RLVa is OFF (opt-in in Settings)</string>
+    <plurals name="social_rlva_audit_panel_subtitle_active">
+        <item quantity="one">%1$d active restriction</item>
+        <item quantity="other">%1$d active restrictions</item>
+    </plurals>
+    <string name="social_rlva_audit_panel_subtitle_off">RLVa is OFF (opt-in via Settings)</string>
     <string name="social_rlva_audit_panel_title">RLVa Status &amp; Audit</string>
     <string name="social_rlva_disable">Disable RLVa</string>
     <string name="social_rlva_emergency_clear_all">Emergency Clear All Restrictions</string>

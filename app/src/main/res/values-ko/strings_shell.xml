@@ -431,7 +431,9 @@
     <string name="shell_bug_report_attach_snapshot_title">뷰포트 / 사진 스냅샷 첨부</string>
     <string name="shell_bug_report_auto_capture_summary">처리되지 않은 예외, Android 11+ 네이티브/ANR 종료, 코루틴 실패 및 셰이더 오류를 자동으로 캡처합니다.</string>
     <string name="shell_bug_report_auto_capture_title">충돌, ANR 및 오류 자동 캡처</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">수집 %1$d · 대기 %2$d · 전송 %3$d · 실패 %4$d</string>
+    <plurals name="shell_bug_report_auto_reporting_subtitle">
+        <item quantity="other">수집 %1$d · 대기 %2$d · 전송 %3$d · 실패 %4$d</item>
+    </plurals>
     <string name="shell_bug_report_auto_reporting_title">자동 버그 보고</string>
     <string name="shell_bug_report_auto_save_summary">충돌이나 오류가 캡처되면 민감 정보가 제거된 Markdown 사본을 Downloads/Linkpoint에 자동 저장합니다 (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">다운로드 폴더에 보고서 자동 저장</string>
@@ -440,7 +442,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">버팀대 HTTPS 엔드포인트</string>
     <string name="shell_bug_report_capabilities">기능 (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">캡처된 보고서 (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">수집 및 전송 중...</string>
+    <string name="shell_bug_report_capturing_and_sending">수집 및 전송 중…</string>
     <string name="shell_bug_report_circuit">회로: %1$s</string>
     <string name="shell_bug_report_clear">지우기</string>
     <string name="shell_bug_report_clear_all">모든 것</string>
@@ -494,7 +496,9 @@
 • 음수 스케일 / Bind-Shape 행렬식: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">에셋 ID: %1$s
 스케일: (%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$s면 %2$d: 정점%3$d/면%4$d (퇴화=%5$d) · 법선반전=%6$s (불일치=%7$d, 내부=%8$d) · UV반전=%9$s (삼각%10$d) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <plurals name="shell_bug_report_mesh_face_detail">
+        <item quantity="other">%1$s면 %2$d: 정점%3$d/면%4$d (퇴화=%5$d) · 법선반전=%6$s (불일치=%7$d, 내부=%8$d) · UV반전=%9$s (삼각%10$d) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 에셋 메타데이터 및 메시 무결성 스캐너</string>
     <string name="shell_bug_report_meshes_only">메시만</string>
     <string name="shell_bug_report_metadata">메타데이터</string>
@@ -539,8 +543,8 @@
     <string name="shell_bug_report_send_pending_now">대기 중인 보고서 지금 전송 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">대기 중인 버그 보고서를 설정된 로깅 엔드포인트로 지금 전송</string>
     <string name="shell_bug_report_send_to_endpoint">보고 엔드포인트로 전송</string>
-    <string name="shell_bug_report_sending_reports">보고서 전송 중...</string>
-    <string name="shell_bug_report_sending_to_endpoint">엔드포인트로 전송 중...</string>
+    <string name="shell_bug_report_sending_reports">보고서 전송 중…</string>
+    <string name="shell_bug_report_sending_to_endpoint">엔드포인트로 전송 중…</string>
     <string name="shell_bug_report_session_diag_profile_title">세션 진단 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">세션 진단</string>
     <string name="shell_bug_report_shader_error_state">셰이더 오류</string>
@@ -583,7 +587,9 @@
     <string name="shell_dev_auto_export_on">자동 내보내기 켜짐</string>
     <string name="shell_dev_file_log_disabled_summary">비활성화 — 아래에서 수동 내보내기하지 않는 한 로그는 앱 전용 저장소에 유지됩니다.</string>
     <string name="shell_dev_file_log_enabled_summary">활성화 — 정제된 Markdown 로그와 충돌 보고서를 다운로드/%1$s 폴더에 자동 저장합니다 (저장소 권한 불필요).</string>
-    <string name="shell_dev_file_log_export_subtitle">저장된 보고서 %1$d개 · %2$s</string>
+    <plurals name="shell_dev_file_log_export_subtitle">
+        <item quantity="other">저장된 보고서 %1$d개 · %2$s</item>
+    </plurals>
     <string name="shell_dev_file_log_export_title">파일 로그 내보내기</string>
     <string name="shell_dev_manual_export">수동 내보내기</string>
     <string name="shell_dev_overlays_logging_subtitle">3D 장면 진단, 파일 로그 내보내기 및 실시간 성능 원격 측정 활성화</string>
@@ -594,14 +600,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">활성화 — 월드 화면에 실시간 FPS, 프레임 시간(ms), 렌더/컬링 오브젝트 수, VRAM 사용량, GPU 스키닝, 밉맵 선로드를 표시합니다.</string>
     <string name="shell_dev_perf_overlay_title">성능 모니터 오버레이</string>
     <string name="shell_error_recovery_connection_recovery">연결 복구</string>
-    <string name="shell_error_recovery_hide_technical_details">기술 세부 정보 숨기기</string>
     <string name="shell_error_recovery_issue">문제: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">다시 시도</string>
     <string name="shell_error_recovery_return_to_login">로그인하기</string>
     <string name="shell_error_recovery_safe_home">안전 홈</string>
     <string name="shell_error_recovery_send_report_cd">복구 오류 보고서를 보고 엔드포인트로 보내기</string>
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
-    <string name="shell_error_recovery_show_technical_details">기술 세부 정보 표시</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>
@@ -768,7 +772,9 @@
     <string name="shell_mcp_enable_server_summary">포그라운드 서비스로 실행되어 에이전트가 로그인 전을 포함한 앱 전체를 제어하고 테스트할 수 있습니다.</string>
     <string name="shell_mcp_endpoint_url">MCP 엔드포인트 URL</string>
     <string name="shell_mcp_hide_token">토큰 숨기기</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$d초 · +%2$d개 대기</string>
+    <plurals name="shell_mcp_hud_queued_countdown">
+        <item quantity="other">%1$d초 · +%2$d개 대기</item>
+    </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">긴급 정지 작동됨</string>
     <string name="shell_mcp_kill_switch_halted_desc">모든 MCP 도구 호출과 아바타 자동 조종이 중지되었습니다. 준비되면 다시 활성화하세요.</string>
     <string name="shell_mcp_kill_switch_ready_desc">활성 MCP 호출을 즉시 중단하고 대기 중인 프롬프트를 비우며 이동과 변경 도구를 초기화합니다.</string>
@@ -868,7 +874,9 @@
     <string name="shell_root_grid_host">격자 주인: %1$s</string>
     <string name="shell_root_group_fee_amount">수수료: L$%1$d</string>
     <string name="shell_root_group_fee_free">무료</string>
-    <string name="shell_root_group_inspector_subtitle">멤버 %1$d명 · 역할 %2$d개 · %3$s · %4$s</string>
+    <plurals name="shell_root_group_inspector_subtitle">
+        <item quantity="other">멤버 %1$d명 · 역할 %2$d개 · %3$s · %4$s</item>
+    </plurals>
     <string name="shell_root_group_invite_only">초대 전용</string>
     <string name="shell_root_group_open_enrollment">자유 가입</string>
     <string name="shell_root_ignore">무시</string>

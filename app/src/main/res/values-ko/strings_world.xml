@@ -288,7 +288,6 @@
     <string name="world_area_search_action_touch">터치</string>
     <string name="world_area_search_avatars">아바타</string>
     <string name="world_area_search_back_to_nearby">주변으로 돌아가기</string>
-    <string name="world_area_search_beacon_suffix">" · 비콘: %1$s"</string>
     <string name="world_area_search_browse_nearby">주변 찾아보기</string>
     <string name="world_area_search_build_studio_title">빌드 스튜디오</string>
     <string name="world_area_search_bulk_action_blacklist">블랙리스트</string>
@@ -362,16 +361,12 @@
     <string name="world_area_search_object_inspector_title">오브젝트 검사기</string>
     <string name="world_area_search_objects">오브젝트</string>
     <string name="world_area_search_order_frozen">정렬 고정됨</string>
-    <string name="world_area_search_order_frozen_suffix">" · 순서 고정"</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">지역</string>
     <string name="world_area_search_scripted">스크립팅</string>
     <string name="world_area_search_search_name_hover_text_owner">검색 이름, 호버 텍스트, 소유자, UUID …</string>
     <string name="world_area_search_search_nearby_objects_avatars">인근 개체 및 avatars 검색</string>
-    <string name="world_area_search_select_done">완료</string>
-    <string name="world_area_search_select_mode">선택</string>
-    <string name="world_area_search_select_object_to_inspect">주변 목록에서 검사할 오브젝트를 선택하세요</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">%1$d개 선택됨</item>
     </plurals>
@@ -382,7 +377,6 @@
     <string name="world_area_search_teleport_blocked_rlva">RLVa에 의해 텔레포트가 차단되었습니다</string>
     <string name="world_area_search_teleport_disconnected">텔레포트하기 전에 지역에 연결하세요</string>
     <string name="world_area_search_teleport_failed">이 위치로 텔레포트할 수 없습니다</string>
-    <string name="world_area_search_title">영역 검색</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="other">활성 애니메이션</item>
     </plurals>
@@ -1384,7 +1378,9 @@
     <string name="world_planet_leave">나가기</string>
     <string name="world_planet_leave_confirm_message">%1$s에서 나가고 로그인 화면으로 돌아가시겠습니까?</string>
     <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
-    <string name="world_poser_bones_posed_locally">로컬 포즈 적용된 본 %1$d개</string>
+    <plurals name="world_poser_bones_posed_locally">
+        <item quantity="other">로컬 포즈 적용된 본 %1$d개</item>
+    </plurals>
     <string name="world_poser_capture_camera_denied">카메라 권한이 거부되었습니다. 사진에서 포즈를 캡처할 수 있습니다.</string>
     <string name="world_poser_capture_camera_hint">전신 또는 상반신을 화면에 맞춘 뒤 프레임 캡처를 누르세요.</string>
     <string name="world_poser_capture_camera_live">실시간 카메라</string>
@@ -1392,7 +1388,9 @@
     <string name="world_poser_capture_dialog_subtitle">모든 포즈 감지는 기기 내에서만 실행됩니다. 카메라 프레임과 랜드마크는 네트워크로 전송되지 않습니다.</string>
     <string name="world_poser_capture_dialog_title">포즈 캡처</string>
     <string name="world_poser_capture_frame_action">프레임 캡처</string>
-    <string name="world_poser_capture_landmarks_detected">랜드마크 %1$d개 감지됨 · %2$s</string>
+    <plurals name="world_poser_capture_landmarks_detected">
+        <item quantity="other">랜드마크 %1$d개 감지됨 · %2$s</item>
+    </plurals>
     <string name="world_poser_capture_no_pose">명확한 신체 포즈가 감지되지 않았습니다. 조명을 밝게 하거나 대상이 더 잘 보이게 조정해 보세요.</string>
     <string name="world_poser_capture_pick_photo">사진 선택</string>
     <string name="world_poser_capture_pose_action">포즈 캡처</string>
@@ -1416,11 +1414,15 @@
     <string name="world_poser_mirror_lr_summary">쌍을 이루는 팔다리에 대칭 요/롤을 적용합니다.</string>
     <string name="world_poser_mirror_lr_title">좌우 대칭 ↔</string>
     <string name="world_poser_override_joints_summary">사진 촬영을 위해 아바타 관절을 덮어씁니다</string>
-    <string name="world_poser_panel_subtitle_active">활성 본 %1$d개 · 로컬 미리보기</string>
+    <plurals name="world_poser_panel_subtitle_active">
+        <item quantity="other">활성 본 %1$d개 · 로컬 미리보기</item>
+    </plurals>
     <string name="world_poser_panel_subtitle_idle">실시간 관절 조절 및 프리셋</string>
     <string name="world_poser_panel_title">아바타 포저 스튜디오</string>
     <string name="world_poser_publish_anim_action">애니메이션 게시</string>
-    <string name="world_poser_publish_anim_summary">관절 %1$d개 · 우선순위 %2$d · %3$s · %4$d바이트</string>
+    <plurals name="world_poser_publish_anim_summary">
+        <item quantity="other">관절 %1$d개 · 우선순위 %2$d · %3$s · %4$d바이트</item>
+    </plurals>
     <string name="world_poser_publish_confirm_action">확인 및 업로드 (%1$s)</string>
     <string name="world_poser_publish_confirm_body">\"%1$s\"을(를) %2$s에 애니메이션 인벤토리 폴더로 업로드할까요?</string>
     <string name="world_poser_publish_confirm_title">애니메이션 업로드 수수료 확인</string>
@@ -1616,7 +1618,9 @@
     </plurals>
     <string name="world_sound_explorer_title">사운드 탐색기</string>
     <string name="world_sound_head_tracked_spatial_audio">머리 추적 공간 오디오</string>
-    <string name="world_sound_local_3d_panel_subtitle_active">활성 채널 %1$d개 · 단음 및 30초 루프</string>
+    <plurals name="world_sound_local_3d_panel_subtitle_active">
+        <item quantity="other">활성 채널 %1$d개 · 단음 및 30초 루프</item>
+    </plurals>
     <string name="world_sound_local_3d_panel_title">월드 내 3D 로컬 사운드</string>
     <string name="world_sound_local_sounds">국부적으로 소리: %1$s/%2$s</string>
     <string name="world_sound_media_kind_audio">오디오</string>
@@ -1662,7 +1666,9 @@
     <string name="world_teleport_destination_fallback">목적지</string>
     <string name="world_teleport_failed_destination">텔레포트 실패 · %1$s</string>
     <string name="world_teleport_history_empty">아직 방문한 장소가 없습니다</string>
-    <string name="world_teleport_history_recent_summary">최근 %1$d곳 · %2$s</string>
+    <plurals name="world_teleport_history_recent_summary">
+        <item quantity="other">최근 %1$d곳 · %2$s</item>
+    </plurals>
     <string name="world_teleporting_to_destination">%1$s(으)로 텔레포트 중</string>
     <string name="world_theater_mode_cd">시어터 모드로 외부 디스플레이에 3D 월드 투사</string>
     <string name="world_theater_mode_chip">시어터</string>

@@ -711,8 +711,14 @@
         <item quantity="one">%1$s · %2$d Link gefunden</item>
         <item quantity="other">%1$s · %2$d Links gefunden</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Abgebrochen: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</string>
-    <string name="link_manager_status_done">Fertig: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Abgebrochen: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</item>
+        <item quantity="other">Abgebrochen: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Fertig: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</item>
+        <item quantity="other">Fertig: %1$d erfolgreich, %2$d übersprungen, %3$d fehlgeschlagen.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Defekte Links</string>
     <string name="link_manager_tab_broken_count">Defekte Links (%1$d)</string>
     <string name="link_manager_tab_find">Links finden</string>

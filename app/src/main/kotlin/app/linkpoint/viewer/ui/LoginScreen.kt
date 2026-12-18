@@ -945,7 +945,7 @@ private fun LoginFormCardContainer(
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
-        containerMod = modifier,
+        modifier = modifier,
         formContent = content,
     )
 }
@@ -4284,21 +4284,21 @@ private fun LoginCardShell(
     layout: app.linkpoint.viewer.theme.LayoutPack,
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
-    containerMod: Modifier,
+    modifier: Modifier,
     formContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     when (look.look.card) {
         CardStyle.FLAT -> {
             Column(
-                modifier = containerMod.padding(vertical = 8.dp),
+                modifier = modifier.padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = formContent,
             )
         }
 
         CardStyle.RULE -> {
-            Row(modifier = containerMod.height(IntrinsicSize.Min)) {
+            Row(modifier = modifier.height(IntrinsicSize.Min)) {
                 Box(
                     modifier = Modifier
                         .width(3.dp)
@@ -4317,7 +4317,7 @@ private fun LoginCardShell(
         CardStyle.FROSTED -> {
             if (glassEnabled) {
                 Box(
-                    modifier = containerMod.themedLiquidGlass(
+                    modifier = modifier.themedLiquidGlass(
                         cornerRadius = 28.dp,
                         alpha = 0.84f,
                         refractionStrength = 1.0f,
@@ -4331,7 +4331,7 @@ private fun LoginCardShell(
                 }
             } else {
                 Surface(
-                    modifier = containerMod,
+                    modifier = modifier,
                     shape = look.cardShape,
                     color = look.cardSurface.copy(alpha = 1f),
                     contentColor = look.cardContentColor,
@@ -4349,9 +4349,9 @@ private fun LoginCardShell(
 
         CardStyle.GLOSS -> {
             val glossMod = if (glassEnabled) {
-                containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
+                modifier.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
             } else {
-                containerMod
+                modifier
             }
             Surface(
                 modifier = glossMod,
@@ -4372,9 +4372,9 @@ private fun LoginCardShell(
         CardStyle.BEVEL -> {
             val isSharp = LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WIN95_CLASSIC
             val bevelMod = if (isSharp) {
-                containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+                modifier.bevel3DFrame(raised = true, thickness = 2.dp)
             } else {
-                containerMod
+                modifier
             }
             Surface(
                 modifier = bevelMod,
@@ -4394,7 +4394,7 @@ private fun LoginCardShell(
 
         CardStyle.CRT -> {
             Surface(
-                modifier = containerMod,
+                modifier = modifier,
                 shape = look.cardShape,
                 color = look.cardSurface,
                 contentColor = look.cardContentColor,
@@ -4411,8 +4411,8 @@ private fun LoginCardShell(
 
         CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
-                else -> containerMod
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+                else -> modifier
             }
             val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
             Surface(

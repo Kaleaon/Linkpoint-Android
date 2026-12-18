@@ -197,7 +197,9 @@
     <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
     <string name="settings_background_keep_wifi_on_title">接続中に Wi-Fi をスリープさせない</string>
     <string name="settings_brand_header_title">Linkpoint設定</string>
-    <string name="settings_cache_bg_panel_subtitle_active">ディスク上限の自動整理が有効 · アバター素材%1$d件を先読み済み</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="other">ディスク上限の自動整理が有効 · アバター素材%1$d件を先読み済み</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">自動整理は一時停止中 · 非同期glTFとアセットキャッシュ有効</string>
     <string name="settings_cache_bg_panel_title">バックグラウンドキャッシュと自動整理</string>
     <string name="settings_cache_breakdown_chart_cd">キャッシュ使用量の内訳グラフ (%2$s 中 %1$s 使用)</string>
@@ -220,7 +222,9 @@
     <string name="settings_cache_confirm_switch_root_title">スイッチキャッシュの場所とワイプ古いルート?</string>
     <string name="settings_cache_disk_pressure_healthy">ディスク空き容量は十分です (空き%1$s)。</string>
     <string name="settings_cache_disk_pressure_low">ディスク空き容量が不足しています (空き%1$s) — 空きが回復するまで新規キャッシュ書き込みを一時停止します。</string>
-    <string name="settings_cache_encrypted_passwords_stored">Androidキーストアに%1$d件の暗号化済みアカウントパスワードを保存中。</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="other">Androidキーストアに%1$d件の暗号化済みアカウントパスワードを保存中。</item>
+    </plurals>
     <string name="settings_cache_external_enabled">アプリ専用外部キャッシュ (ストレージ権限不要)</string>
     <string name="settings_cache_external_unavailable">この端末では利用不可 — アプリ内部キャッシュを使用</string>
     <string name="settings_cache_grid_share_cd">%1$s のキャッシュ占有率</string>
@@ -263,7 +267,9 @@
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">共有 WebView オーバーヘッド</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %3$s中 %2$s使用</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · %3$s中 %2$s使用 (%5$dグリッド合計 %4$s)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="other">%1$s · %3$s中 %2$s使用 (%5$dグリッド合計 %4$s)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">ストレージ・キャッシュ (最大100 GB)・認証情報</string>
     <string name="settings_cellular_data_saver_badge_active">有効</string>
     <string name="settings_cellular_data_saver_badge_standby">待機中</string>
@@ -581,7 +587,9 @@
     <string name="settings_graphics_openxr_stereo">OpenXR / ステレオ両眼モード</string>
     <string name="settings_graphics_openxr_stereo_summary_active">ランタイム: %1$s · 有効 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">ランタイム: %1$s · オフ</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · 描画%2$dm · %3$d体 · LOD %4$sx%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="other">%1$s · 描画%2$dm · %3$d体 · LOD %4$sx%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">グラフィックと品質</string>
     <string name="settings_graphics_pbr_materials_summary_off">オフ — 標準の従来ディフューズマテリアルと地形を使用します</string>
     <string name="settings_graphics_pbr_materials_summary_on">有効 — glTF 2.0 PBRマテリアルとPBR地形レイヤーを描画します</string>
@@ -593,7 +601,9 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
     <string name="settings_graphics_predictive_preload">予測テクスチャ事前読み込み</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · プレビューミップ%1$d件先読み、%2$d件高解像度化"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="other">" · プレビューミップ%1$d件先読み、%2$d件高解像度化"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">オン — オブジェクトが視界に入る前に拡張視錐台で低解像度ミップマップ (32–128px) を先読みします%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">オフ — オブジェクトが有効な視界に入ってからテクスチャを読み込みます</string>
     <string name="settings_graphics_preset_high">高</string>
@@ -1129,7 +1139,9 @@
     <string name="settings_reduce_motion_disabled_summary">フォロー アンドロイド アニメーションの設定を削除します。Linkpointで非必須動作を無効にするためにオンにします</string>
     <string name="settings_reduce_motion_enabled_summary">有効化 — 装飾的なブランディングと回復アニメーションは、すぐに静的フレームにスナップ</string>
     <string name="settings_rlva_disabled_summary">既定ではオフ — スクリプトによるビューアー制限はすべて無視されます</string>
-    <string name="settings_rlva_enabled_summary">有効 (制限%1$d件) — 装着中オブジェクトから@コマンドを発行できます</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="other">有効 (制限%1$d件) — 装着中オブジェクトから@コマンドを発行できます</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">有効な制限を隠す</string>
     <string name="settings_rlva_inspect_active_restrictions">有効な制限を確認 (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">全てを許可する</string>

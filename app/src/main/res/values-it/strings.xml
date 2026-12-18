@@ -734,8 +734,16 @@
         <item quantity="many">%1$s · %2$d collegamenti trovati</item>
         <item quantity="other">%1$s · %2$d collegamenti trovati</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Annullato: %1$d riusciti, %2$d saltati, %3$d non riusciti.</string>
-    <string name="link_manager_status_done">Completato: %1$d riusciti, %2$d saltati, %3$d non riusciti.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Annullato: %1$d riuscito, %2$d saltati, %3$d non riusciti.</item>
+        <item quantity="many">Annullato: %1$d riusciti, %2$d saltati, %3$d non riusciti.</item>
+        <item quantity="other">Annullato: %1$d riusciti, %2$d saltati, %3$d non riusciti.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Completato: %1$d riuscito, %2$d saltati, %3$d non riusciti.</item>
+        <item quantity="many">Completato: %1$d riusciti, %2$d saltati, %3$d non riusciti.</item>
+        <item quantity="other">Completato: %1$d riusciti, %2$d saltati, %3$d non riusciti.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Collegamenti interrotti</string>
     <string name="link_manager_tab_broken_count">Collegamenti interrotti (%1$d)</string>
     <string name="link_manager_tab_find">Trova collegamenti</string>

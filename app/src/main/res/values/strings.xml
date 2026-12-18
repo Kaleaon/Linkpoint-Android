@@ -714,8 +714,14 @@
         <item quantity="one">%1$s · %2$d link found</item>
         <item quantity="other">%1$s · %2$d links found</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Cancelled: %1$d succeeded, %2$d skipped, %3$d failed.</string>
-    <string name="link_manager_status_done">Done: %1$d succeeded, %2$d skipped, %3$d failed.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Cancelled: %1$d succeeded, %2$d skipped, %3$d failed.</item>
+        <item quantity="other">Cancelled: %1$d succeeded, %2$d skipped, %3$d failed.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Done: %1$d succeeded, %2$d skipped, %3$d failed.</item>
+        <item quantity="other">Done: %1$d succeeded, %2$d skipped, %3$d failed.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Broken Links</string>
     <string name="link_manager_tab_broken_count">Broken Links (%1$d)</string>
     <string name="link_manager_tab_find">Find Links</string>

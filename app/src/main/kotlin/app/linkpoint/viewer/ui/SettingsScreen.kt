@@ -1675,7 +1675,7 @@ internal fun SettingsScreen(
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_enable_rlva_title),
                                         summary = if (rlvaEnabled) {
-                                            stringResource(R.string.settings_rlva_enabled_summary, rlvaRestrictions.size)
+                                            pluralStringResource(R.plurals.settings_rlva_enabled_summary, rlvaRestrictions.size, rlvaRestrictions.size)
                                         } else {
                                             stringResource(R.string.settings_rlva_disabled_summary)
                                         },

@@ -431,7 +431,9 @@
     <string name="shell_bug_report_attach_snapshot_title">附加视口 / 照片快照</string>
     <string name="shell_bug_report_auto_capture_summary">自动捕获未捕获异常、Android 11+ 原生/ANR 退出、协程失败及着色器错误。</string>
     <string name="shell_bug_report_auto_capture_title">自动捕获崩溃、ANR 与错误</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">已捕获 %1$d · 待发送 %2$d · 已发送 %3$d · 失败 %4$d</string>
+    <plurals name="shell_bug_report_auto_reporting_subtitle">
+        <item quantity="other">已捕获 %1$d · 待发送 %2$d · 已发送 %3$d · 失败 %4$d</item>
+    </plurals>
     <string name="shell_bug_report_auto_reporting_title">自动错误报告</string>
     <string name="shell_bug_report_auto_save_summary">捕获崩溃或错误时，自动将脱敏的 Markdown 副本保存到 Downloads/Linkpoint（Android 10+）。</string>
     <string name="shell_bug_report_auto_save_title">自动将报告保存到下载目录</string>
@@ -440,7 +442,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">臭虫收集器 HTTPS 端点</string>
     <string name="shell_bug_report_capabilities">能力(%1$s):%2$s</string>
     <string name="shell_bug_report_captured_section">已捕获报告 (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">正在收集并发送...</string>
+    <string name="shell_bug_report_capturing_and_sending">正在收集并发送…</string>
     <string name="shell_bug_report_circuit">电路: %1$s</string>
     <string name="shell_bug_report_clear">清除</string>
     <string name="shell_bug_report_clear_all">全部清除</string>
@@ -494,7 +496,9 @@
 • 负缩放 / Bind-Shape 行列式：%3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">资源 ID：%1$s
 缩放：(%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$s面 %2$d：%3$d 顶点/%4$d 三角 (退化=%5$d) · 法线反转=%6$s (不匹配=%7$d, 向内=%8$d) · UV反转=%9$s (%10$d 三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <plurals name="shell_bug_report_mesh_face_detail">
+        <item quantity="other">%1$s面 %2$d：%3$d 顶点/%4$d 三角 (退化=%5$d) · 法线反转=%6$s (不匹配=%7$d, 向内=%8$d) · UV反转=%9$s (%10$d 三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 资源元数据与网格完整性扫描器</string>
     <string name="shell_bug_report_meshes_only">仅网格</string>
     <string name="shell_bug_report_metadata">元数据</string>
@@ -539,8 +543,8 @@
     <string name="shell_bug_report_send_pending_now">立即发送待发报告 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">立即将待发送的错误报告发送到已配置的日志端点</string>
     <string name="shell_bug_report_send_to_endpoint">发送至上报端点</string>
-    <string name="shell_bug_report_sending_reports">正在发送报告...</string>
-    <string name="shell_bug_report_sending_to_endpoint">正在发送至端点...</string>
+    <string name="shell_bug_report_sending_reports">正在发送报告…</string>
+    <string name="shell_bug_report_sending_to_endpoint">正在发送至端点…</string>
     <string name="shell_bug_report_session_diag_profile_title">会话诊断 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">会话诊断</string>
     <string name="shell_bug_report_shader_error_state">着色器错误</string>
@@ -583,7 +587,9 @@
     <string name="shell_dev_auto_export_on">自动导出 开</string>
     <string name="shell_dev_file_log_disabled_summary">已关闭 — 除非在下方手动导出，否则日志保留在应用私有存储中。</string>
     <string name="shell_dev_file_log_enabled_summary">已开启 — 自动将脱敏的 Markdown 日志与崩溃报告写入 下载/%1$s（无需存储权限）。</string>
-    <string name="shell_dev_file_log_export_subtitle">已存报告 %1$d 份 · %2$s</string>
+    <plurals name="shell_dev_file_log_export_subtitle">
+        <item quantity="other">已存报告 %1$d 份 · %2$s</item>
+    </plurals>
     <string name="shell_dev_file_log_export_title">文件日志导出</string>
     <string name="shell_dev_manual_export">手动导出</string>
     <string name="shell_dev_overlays_logging_subtitle">启用 3D 场景诊断、文件日志导出与实时性能遥测</string>
@@ -594,14 +600,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">已开启 — 在世界视图叠加显示实时 FPS、帧耗时 (ms)、绘制/剔除物体数、VRAM 占用、GPU 蒙皮与 Mipmap 预加载。</string>
     <string name="shell_dev_perf_overlay_title">性能监控浮层</string>
     <string name="shell_error_recovery_connection_recovery">连接恢复</string>
-    <string name="shell_error_recovery_hide_technical_details">隐藏技术详情</string>
     <string name="shell_error_recovery_issue">问题:%1$s(%2$s)</string>
     <string name="shell_error_recovery_retry">重试</string>
     <string name="shell_error_recovery_return_to_login">返回登录</string>
     <string name="shell_error_recovery_safe_home">安全之家</string>
     <string name="shell_error_recovery_send_report_cd">将恢复错误报告发送到报告端点</string>
     <string name="shell_error_recovery_share_bug_report">共享错误报告</string>
-    <string name="shell_error_recovery_show_technical_details">显示技术详情</string>
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
@@ -768,7 +772,9 @@
     <string name="shell_mcp_enable_server_summary">以前台服务运行，使代理可控制并测试整个应用（包括登录前）。</string>
     <string name="shell_mcp_endpoint_url">MCP 端点地址</string>
     <string name="shell_mcp_hide_token">隐藏令牌</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$d秒 · +%2$d 排队</string>
+    <plurals name="shell_mcp_hud_queued_countdown">
+        <item quantity="other">%1$d秒 · +%2$d 排队</item>
+    </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">紧急停止已触发</string>
     <string name="shell_mcp_kill_switch_halted_desc">所有 MCP 工具调用与化身自动控制均已停止。就绪后可重新启用。</string>
     <string name="shell_mcp_kill_switch_ready_desc">立即中止活跃的 MCP 调用、清空待处理提示、停止移动并重置写入类工具。</string>
@@ -868,7 +874,9 @@
     <string name="shell_root_grid_host">网格主机: %1$s</string>
     <string name="shell_root_group_fee_amount">费用：L$%1$d</string>
     <string name="shell_root_group_fee_free">免费</string>
-    <string name="shell_root_group_inspector_subtitle">%1$d 名成员 · %2$d 个角色 · %3$s · %4$s</string>
+    <plurals name="shell_root_group_inspector_subtitle">
+        <item quantity="other">%1$d 名成员 · %2$d 个角色 · %3$s · %4$s</item>
+    </plurals>
     <string name="shell_root_group_invite_only">仅限邀请</string>
     <string name="shell_root_group_open_enrollment">自由加入</string>
     <string name="shell_root_ignore">忽略</string>

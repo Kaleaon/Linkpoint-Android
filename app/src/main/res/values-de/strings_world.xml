@@ -290,7 +290,6 @@
     <string name="world_area_search_action_touch">Berühren</string>
     <string name="world_area_search_avatars">Avatare</string>
     <string name="world_area_search_back_to_nearby">Zurück zu In der Nähe</string>
-    <string name="world_area_search_beacon_suffix">" · Bake: %1$s"</string>
     <string name="world_area_search_browse_nearby">In der Nähe durchsuchen</string>
     <string name="world_area_search_build_studio_title">Bau-Studio</string>
     <string name="world_area_search_bulk_action_blacklist">Sperrliste</string>
@@ -380,16 +379,12 @@
     <string name="world_area_search_object_inspector_title">Objektinspektor</string>
     <string name="world_area_search_objects">Objekte</string>
     <string name="world_area_search_order_frozen">Reihenfolge eingefroren</string>
-    <string name="world_area_search_order_frozen_suffix">" · Reihenfolge fixiert"</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Region</string>
     <string name="world_area_search_scripted">Skript</string>
     <string name="world_area_search_search_name_hover_text_owner">Suchname, Hover-Text, Besitzer, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Suche in der Nähe von Objekten und Avataren</string>
-    <string name="world_area_search_select_done">Fertig</string>
-    <string name="world_area_search_select_mode">Auswählen</string>
-    <string name="world_area_search_select_object_to_inspect">Wähle ein Objekt aus der Nähe zur Inspektion</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="one">%1$d ausgewählt</item>
         <item quantity="other">%1$d ausgewählt</item>
@@ -401,7 +396,6 @@
     <string name="world_area_search_teleport_blocked_rlva">Teleport durch RLVa blockiert</string>
     <string name="world_area_search_teleport_disconnected">Vor dem Teleportieren mit einer Region verbinden</string>
     <string name="world_area_search_teleport_failed">Teleport zu diesem Ort nicht möglich</string>
-    <string name="world_area_search_title">Bereichssuche</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="one">Aktive Animation</item>
         <item quantity="other">Aktive Animationen</item>
@@ -1432,7 +1426,10 @@
     <string name="world_planet_leave">Verlassen</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
-    <string name="world_poser_bones_posed_locally">%1$d Knochen lokal posiert</string>
+    <plurals name="world_poser_bones_posed_locally">
+        <item quantity="one">%1$d Knochen lokal posiert</item>
+        <item quantity="other">%1$d Knochen lokal posiert</item>
+    </plurals>
     <string name="world_poser_capture_camera_denied">Kameraberechtigung abgelehnt. Du kannst weiterhin eine Pose aus einem Foto erfassen.</string>
     <string name="world_poser_capture_camera_hint">Erfasse den ganzen Körper oder Oberkörper im Bild und tippe dann auf Bild aufnehmen.</string>
     <string name="world_poser_capture_camera_live">Live-Kamera</string>
@@ -1440,7 +1437,10 @@
     <string name="world_poser_capture_dialog_subtitle">Die gesamte Posenerkennung läuft ausschließlich auf dem Gerät. Kamerabilder und Orientierungspunkte werden niemals über das Netzwerk gesendet.</string>
     <string name="world_poser_capture_dialog_title">Pose erfassen</string>
     <string name="world_poser_capture_frame_action">Bild aufnehmen</string>
-    <string name="world_poser_capture_landmarks_detected">%1$d Orientierungspunkte erkannt · %2$s</string>
+    <plurals name="world_poser_capture_landmarks_detected">
+        <item quantity="one">%1$d Orientierungspunkt erkannt · %2$s</item>
+        <item quantity="other">%1$d Orientierungspunkte erkannt · %2$s</item>
+    </plurals>
     <string name="world_poser_capture_no_pose">Keine eindeutige Körperpose erkannt. Versuche besseres Licht oder eine vollständigere Ansicht der Person.</string>
     <string name="world_poser_capture_pick_photo">Foto auswählen</string>
     <string name="world_poser_capture_pose_action">Pose erfassen</string>
@@ -1466,11 +1466,17 @@
     <string name="world_poser_mirror_lr_summary">Wendet symmetrisches Gieren/Rollen auf gepaarte Gliedmaßen an.</string>
     <string name="world_poser_mirror_lr_title">Links ↔ Rechts spiegeln</string>
     <string name="world_poser_override_joints_summary">Überschreibt Avatar-Gelenke für Fotografie</string>
-    <string name="world_poser_panel_subtitle_active">%1$d Knochen aktiv · Lokale Vorschau</string>
+    <plurals name="world_poser_panel_subtitle_active">
+        <item quantity="one">%1$d Knochen aktiv · Lokale Vorschau</item>
+        <item quantity="other">%1$d Knochen aktiv · Lokale Vorschau</item>
+    </plurals>
     <string name="world_poser_panel_subtitle_idle">Live-Gelenkanpassungen &amp; Voreinstellungen</string>
     <string name="world_poser_panel_title">Avatar-Poser-Studio</string>
     <string name="world_poser_publish_anim_action">Animation veröffentlichen</string>
-    <string name="world_poser_publish_anim_summary">%1$d Gelenke · Priorität %2$d · %3$s · %4$d Bytes</string>
+    <plurals name="world_poser_publish_anim_summary">
+        <item quantity="one">%1$d Gelenk · Priorität %2$d · %3$s · %4$d Bytes</item>
+        <item quantity="other">%1$d Gelenke · Priorität %2$d · %3$s · %4$d Bytes</item>
+    </plurals>
     <string name="world_poser_publish_confirm_action">Bestätigen &amp; hochladen (%1$s)</string>
     <string name="world_poser_publish_confirm_body">\"%1$s\" für %2$s in deinen Inventarordner Animationen hochladen?</string>
     <string name="world_poser_publish_confirm_title">Gebühr für Animations-Upload bestätigen</string>
@@ -1668,7 +1674,10 @@
     </plurals>
     <string name="world_sound_explorer_title">Ton-Explorer</string>
     <string name="world_sound_head_tracked_spatial_audio">Kopfverfolgtes Raumklang-Audio</string>
-    <string name="world_sound_local_3d_panel_subtitle_active">%1$d aktive(r) Kanal(Kanäle) · Kurz- &amp; 30-s-Schleifen</string>
+    <plurals name="world_sound_local_3d_panel_subtitle_active">
+        <item quantity="one">%1$d aktiver Kanal · Kurz- &amp; 30-s-Schleifen</item>
+        <item quantity="other">%1$d aktive Kanäle · Kurz- &amp; 30-s-Schleifen</item>
+    </plurals>
     <string name="world_sound_local_3d_panel_title">Lokale 3D-Klänge in der Welt</string>
     <string name="world_sound_local_sounds">Lokale Sounds: %1$s / %2$s</string>
     <string name="world_sound_media_kind_audio">Audio</string>
@@ -1714,7 +1723,10 @@
     <string name="world_teleport_destination_fallback">Ziel</string>
     <string name="world_teleport_failed_destination">Teleport fehlgeschlagen · %1$s</string>
     <string name="world_teleport_history_empty">Noch keine Orte besucht</string>
-    <string name="world_teleport_history_recent_summary">%1$d kürzlich · %2$s</string>
+    <plurals name="world_teleport_history_recent_summary">
+        <item quantity="one">%1$d kürzlich · %2$s</item>
+        <item quantity="other">%1$d kürzlich · %2$s</item>
+    </plurals>
     <string name="world_teleporting_to_destination">Teleportiere nach %1$s</string>
     <string name="world_theater_mode_cd">3D-Welt im Kinomodus auf externem Display anzeigen</string>
     <string name="world_theater_mode_chip">Kino</string>

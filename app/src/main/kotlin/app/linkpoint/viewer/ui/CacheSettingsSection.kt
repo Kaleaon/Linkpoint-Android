@@ -402,8 +402,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 title = stringResource(R.string.settings_cache_storage_panel_title),
                 subtitle =
                 if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.activeGridBytesUsed) {
-                    stringResource(
-                        R.string.settings_cache_storage_panel_subtitle_multigrid,
+                    pluralStringResource(
+                        R.plurals.settings_cache_storage_panel_subtitle_multigrid,
+                        overview.cachedGridCount,
                         activeGridLabel,
                         AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
                         AssetCacheManager.formatMbBudget(sliderMb),
@@ -819,8 +820,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 title = stringResource(R.string.settings_cache_bg_panel_title),
                 subtitle =
                 if (autoPurgeEnabled) {
-                    stringResource(
-                        R.string.settings_cache_bg_panel_subtitle_active,
+                    pluralStringResource(
+                        R.plurals.settings_cache_bg_panel_subtitle_active,
+                        bgTelemetry.avatarAssetsPrefetched.toInt(),
                         bgTelemetry.avatarAssetsPrefetched,
                     )
                 } else {
@@ -1032,7 +1034,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         if (savedPwdCount == 0) {
                             stringResource(R.string.settings_cache_no_passwords_saved)
                         } else {
-                            stringResource(R.string.settings_cache_encrypted_passwords_stored, savedPwdCount)
+                            pluralStringResource(R.plurals.settings_cache_encrypted_passwords_stored, savedPwdCount, savedPwdCount)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,

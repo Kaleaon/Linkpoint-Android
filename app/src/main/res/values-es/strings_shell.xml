@@ -455,7 +455,11 @@
     <string name="shell_bug_report_attach_snapshot_title">Adjuntar captura de vista / foto</string>
     <string name="shell_bug_report_auto_capture_summary">Captura automáticamente excepciones no controladas, salidas nativas/ANR en Android 11+, fallos de corrutinas y errores de shaders.</string>
     <string name="shell_bug_report_auto_capture_title">Captura automática de fallos, ANR y errores</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">%1$d capturados · %2$d pendientes · %3$d enviados · %4$d fallidos</string>
+    <plurals name="shell_bug_report_auto_reporting_subtitle">
+        <item quantity="one">%1$d capturado · %2$d pendientes · %3$d enviados · %4$d fallidos</item>
+        <item quantity="many">%1$d capturados · %2$d pendientes · %3$d enviados · %4$d fallidos</item>
+        <item quantity="other">%1$d capturados · %2$d pendientes · %3$d enviados · %4$d fallidos</item>
+    </plurals>
     <string name="shell_bug_report_auto_reporting_title">Informe automático de errores</string>
     <string name="shell_bug_report_auto_save_summary">Guarda automáticamente copias Markdown depuradas en Downloads/Linkpoint al capturar fallos o errores (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Guardar informes automáticamente en Descargas</string>
@@ -464,7 +468,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Endpoint HTTPS del recolector de errores</string>
     <string name="shell_bug_report_capabilities">Capacidades (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Informes capturados (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Capturando y enviando...</string>
+    <string name="shell_bug_report_capturing_and_sending">Capturando y enviando…</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Despejado</string>
     <string name="shell_bug_report_clear_all">Despejado todo</string>
@@ -522,7 +526,11 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
 • Escala negativa / determinante Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID del recurso: %1$s
 Escala: (%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$sCara %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (desajuste=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <plurals name="shell_bug_report_mesh_face_detail">
+        <item quantity="one">%1$sCara %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (desajuste=%7$d, int=%8$d) · UVinv=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="many">%1$sCara %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (desajuste=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="other">%1$sCara %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (desajuste=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Escáner de metadatos 3D e integridad de mallas</string>
     <string name="shell_bug_report_meshes_only">Solo mallas</string>
     <string name="shell_bug_report_metadata">Metadatos</string>
@@ -567,8 +575,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Enviar informes pendientes ahora (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Enviar ahora los informes pendientes al punto de registro configurado</string>
     <string name="shell_bug_report_send_to_endpoint">Enviar al servidor de informes</string>
-    <string name="shell_bug_report_sending_reports">Enviando informes...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Enviando al servidor...</string>
+    <string name="shell_bug_report_sending_reports">Enviando informes…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Enviando al servidor…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnóstico de sesión · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnóstico de sesión</string>
     <string name="shell_bug_report_shader_error_state">Error de shader</string>
@@ -611,7 +619,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_auto_export_on">Autoexportación SÍ</string>
     <string name="shell_dev_file_log_disabled_summary">Desactivado — los registros permanecen en almacenamiento privado salvo que los exportes manualmente abajo.</string>
     <string name="shell_dev_file_log_enabled_summary">Activado — guarda automáticamente registros Markdown depurados e informes de fallos en Downloads/%1$s (sin permisos de almacenamiento).</string>
-    <string name="shell_dev_file_log_export_subtitle">%1$d informe(s) guardado(s) · %2$s</string>
+    <plurals name="shell_dev_file_log_export_subtitle">
+        <item quantity="one">%1$d informe guardado · %2$s</item>
+        <item quantity="many">%1$d informes guardados · %2$s</item>
+        <item quantity="other">%1$d informes guardados · %2$s</item>
+    </plurals>
     <string name="shell_dev_file_log_export_title">Exportación de registros a archivo</string>
     <string name="shell_dev_manual_export">Exportación manual</string>
     <string name="shell_dev_overlays_logging_subtitle">Activa diagnósticos de escena 3D, exportación de registros y telemetría de rendimiento en vivo</string>
@@ -622,14 +634,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Activado — muestra FPS en tiempo real, tiempo de fotograma (ms), objetos dibujados/descartados, uso de VRAM, skinning GPU y precarga de mipmaps en la vista Mundo.</string>
     <string name="shell_dev_perf_overlay_title">Superposición de monitor de rendimiento</string>
     <string name="shell_error_recovery_connection_recovery">Recuperación de conexión</string>
-    <string name="shell_error_recovery_hide_technical_details">Ocultar detalles técnicos</string>
     <string name="shell_error_recovery_issue">Edición: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Reintentar</string>
     <string name="shell_error_recovery_return_to_login">Volver a Inicio de sesión</string>
     <string name="shell_error_recovery_safe_home">Hogar seguro</string>
     <string name="shell_error_recovery_send_report_cd">Enviar informe de error de recuperación al punto de informes</string>
     <string name="shell_error_recovery_share_bug_report">Compartir informe de error</string>
-    <string name="shell_error_recovery_show_technical_details">Mostrar detalles técnicos</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_destinations_webview_cd">Guía de destinos de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Ayuda</string>
@@ -798,7 +808,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_enable_server_summary">Se ejecuta en un servicio en primer plano para que los agentes puedan controlar y probar toda la app (incluso antes de iniciar sesión).</string>
     <string name="shell_mcp_endpoint_url">URL del punto final MCP</string>
     <string name="shell_mcp_hide_token">Ocultar token</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$ds · +%2$d en cola</string>
+    <plurals name="shell_mcp_hud_queued_countdown">
+        <item quantity="one">%1$ds · +%2$d en cola</item>
+        <item quantity="many">%1$ds · +%2$d en cola</item>
+        <item quantity="other">%1$ds · +%2$d en cola</item>
+    </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">Parada de emergencia activada</string>
     <string name="shell_mcp_kill_switch_halted_desc">Todas las llamadas MCP y el piloto automático del avatar están detenidos. Rearma cuando estés listo.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Detiene al instante las llamadas MCP activas, limpia avisos pendientes, frena el movimiento y reinicia herramientas mutantes.</string>
@@ -900,7 +914,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Anfitrión de rejilla: %1$s</string>
     <string name="shell_root_group_fee_amount">Tarifa: L$%1$d</string>
     <string name="shell_root_group_fee_free">Gratis</string>
-    <string name="shell_root_group_inspector_subtitle">%1$d miembros · %2$d roles · %3$s · %4$s</string>
+    <plurals name="shell_root_group_inspector_subtitle">
+        <item quantity="one">%1$d miembro · %2$d roles · %3$s · %4$s</item>
+        <item quantity="many">%1$d miembros · %2$d roles · %3$s · %4$s</item>
+        <item quantity="other">%1$d miembros · %2$d roles · %3$s · %4$s</item>
+    </plurals>
     <string name="shell_root_group_invite_only">Solo por invitación</string>
     <string name="shell_root_group_open_enrollment">Inscripción abierta</string>
     <string name="shell_root_ignore">Ignoro</string>

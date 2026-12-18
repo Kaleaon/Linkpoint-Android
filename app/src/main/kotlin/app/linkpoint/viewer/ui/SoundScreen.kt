@@ -445,7 +445,7 @@ fun SoundScreen(host: ViewerHost) {
                 ThemedToolPanel(
                     title = stringResource(R.string.world_sound_local_3d_panel_title),
                     subtitle = if (cfg.effectiveSoundOn) {
-                        stringResource(R.string.world_sound_local_3d_panel_subtitle_active, playing)
+                        pluralStringResource(R.plurals.world_sound_local_3d_panel_subtitle_active, playing, playing)
                     } else {
                         stringResource(R.string.settings_cellular_data_saver_mode_off)
                     },

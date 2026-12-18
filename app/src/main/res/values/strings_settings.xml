@@ -207,7 +207,10 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
     <string name="settings_brand_header_title">Linkpoint Settings</string>
-    <string name="settings_cache_bg_panel_subtitle_active">Disk-threshold auto-purge active · %1$d avatar assets warmed</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="one">Disk-threshold auto-purge active · %1$d avatar asset warmed</item>
+        <item quantity="other">Disk-threshold auto-purge active · %1$d avatar assets warmed</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Auto-purge paused · async glTF &amp; asset caching active</string>
     <string name="settings_cache_bg_panel_title">Background Caching &amp; Auto-Purge</string>
     <string name="settings_cache_breakdown_chart_cd">Cache storage breakdown chart showing %1$s used of %2$s</string>
@@ -232,7 +235,10 @@
     <string name="settings_cache_confirm_switch_root_title">Switch Cache Location &amp; Wipe Old Root?</string>
     <string name="settings_cache_disk_pressure_healthy">Disk headroom healthy (%1$s free).</string>
     <string name="settings_cache_disk_pressure_low">Low disk headroom (%1$s free) — new cache writes are paused until headroom recovers.</string>
-    <string name="settings_cache_encrypted_passwords_stored">%1$d encrypted account password(s) stored in Android Keystore.</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="one">%1$d encrypted account password stored in Android Keystore.</item>
+        <item quantity="other">%1$d encrypted account passwords stored in Android Keystore.</item>
+    </plurals>
     <string name="settings_cache_external_enabled">App-private external cache (no storage permission required)</string>
     <string name="settings_cache_external_unavailable">Unavailable on this device — using internal app cache</string>
     <string name="settings_cache_grid_share_cd">%1$s cache share</string>
@@ -275,7 +281,10 @@
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s used of %3$s</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · %2$s used of %3$s (%4$s across %5$d grids)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="one">%1$s · %2$s used of %3$s (%4$s across %5$d grid)</item>
+        <item quantity="other">%1$s · %2$s used of %3$s (%4$s across %5$d grids)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">Storage, Caches (Up to 100 GB) &amp; Credentials</string>
     <string name="settings_cellular_data_saver_badge_active">Active</string>
     <string name="settings_cellular_data_saver_badge_standby">Standby</string>
@@ -597,7 +606,10 @@
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo Dual-Eye Mode</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Active (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Off</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · %2$dm draw · %3$d objs · %4$sx LOD%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="one">%1$s · %2$dm draw · %3$d obj · %4$sx LOD%5$s</item>
+        <item quantity="other">%1$s · %2$dm draw · %3$d objs · %4$sx LOD%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">Graphics &amp; Quality</string>
     <string name="settings_graphics_pbr_materials_summary_off">Off — uses standard legacy diffuse materials and terrain</string>
     <string name="settings_graphics_pbr_materials_summary_on">Active — renders glTF 2.0 PBR materials and PBR terrain layers</string>
@@ -609,7 +621,10 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Constrained device tier active — God Rays, Sky Aurora, and Bloom controls are disabled to protect framerate.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Constrained device tier active — TAA, 4x MSAA, SSAO, and SSR are disabled; None and FXAA remain available on Filament.</string>
     <string name="settings_graphics_predictive_preload">Predictive Texture Preloading</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · %1$d preview mips preloaded, %2$d upgraded"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="one">" · %1$d preview mip preloaded, %2$d upgraded"</item>
+        <item quantity="other">" · %1$d preview mips preloaded, %2$d upgraded"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">Off — textures load only after objects enter the active viewport</string>
     <string name="settings_graphics_preset_high">High</string>
@@ -1158,7 +1173,10 @@
     <string name="settings_reduce_motion_disabled_summary">Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — decorative branding and recovery animations snap to static frames immediately</string>
     <string name="settings_rlva_disabled_summary">Off by default — all scripted viewer restrictions are ignored</string>
-    <string name="settings_rlva_enabled_summary">Active (%1$d restrictions) — objects you wear can issue @commands</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="one">Active (%1$d restriction) — objects you wear can issue @commands</item>
+        <item quantity="other">Active (%1$d restrictions) — objects you wear can issue @commands</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">Hide Active Restrictions</string>
     <string name="settings_rlva_inspect_active_restrictions">Inspect Active Restrictions (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">Allow All</string>

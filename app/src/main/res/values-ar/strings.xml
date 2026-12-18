@@ -803,8 +803,22 @@
         <item quantity="many">%1$s · تم العثور على %2$d رابطًا</item>
         <item quantity="other">%1$s · تم العثور على %2$d رابط</item>
     </plurals>
-    <string name="link_manager_status_cancelled">تم الإلغاء: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</string>
-    <string name="link_manager_status_done">تم: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="zero">تم الإلغاء: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="one">تم الإلغاء: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="two">تم الإلغاء: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="few">تم الإلغاء: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="many">تم الإلغاء: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="other">تم الإلغاء: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="zero">تم: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="one">تم: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="two">تم: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="few">تم: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="many">تم: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+        <item quantity="other">تم: %1$d ناجح، %2$d تم تخطيه، %3$d فاشل.</item>
+    </plurals>
     <string name="link_manager_tab_broken">الروابط المعطلة</string>
     <string name="link_manager_tab_broken_count">الروابط المعطلة (%1$d)</string>
     <string name="link_manager_tab_find">العثور على الروابط</string>

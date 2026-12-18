@@ -211,7 +211,11 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — détient un verrouillage Wi-Fi à faible latence lors de la connexion pour réduire les chutes de fond</string>
     <string name="settings_background_keep_wifi_on_title">Gardez le Wi-Fi Réveillez-vous pendant votre connexion</string>
     <string name="settings_brand_header_title">Paramètres de Linkpoint</string>
-    <string name="settings_cache_bg_panel_subtitle_active">Purge auto par seuil disque active · %1$d ressources d\'avatar préchargées</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="one">Purge auto par seuil disque active · %1$d ressource d\'avatar préchargée</item>
+        <item quantity="many">Purge auto par seuil disque active · %1$d ressources d\'avatar préchargées</item>
+        <item quantity="other">Purge auto par seuil disque active · %1$d ressources d\'avatar préchargées</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Purge auto en pause · cache asynchrone glTF et ressources actif</string>
     <string name="settings_cache_bg_panel_title">Cache en arrière-plan et purge auto</string>
     <string name="settings_cache_breakdown_chart_cd">Graphique de répartition du cache affichant %1$s utilisés sur %2$s</string>
@@ -238,7 +242,11 @@
     <string name="settings_cache_confirm_switch_root_title">Changer de position du cache &amp; essuyer la vieille racine?</string>
     <string name="settings_cache_disk_pressure_healthy">Espace disque sain (%1$s libres).</string>
     <string name="settings_cache_disk_pressure_low">Espace disque faible (%1$s libres) — les nouvelles écritures en cache sont en pause jusqu\'au rétablissement.</string>
-    <string name="settings_cache_encrypted_passwords_stored">%1$d mot(s) de passe chiffré(s) enregistré(s) dans Android Keystore.</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="one">%1$d mot de passe chiffré enregistré dans Android Keystore.</item>
+        <item quantity="many">%1$d mots de passe chiffrés enregistrés dans Android Keystore.</item>
+        <item quantity="other">%1$d mots de passe chiffrés enregistrés dans Android Keystore.</item>
+    </plurals>
     <string name="settings_cache_external_enabled">Cache externe privé de l\'app (aucune autorisation de stockage requise)</string>
     <string name="settings_cache_external_unavailable">Indisponible sur cet appareil — utilisation du cache interne</string>
     <string name="settings_cache_grid_share_cd">Part du cache %1$s</string>
@@ -281,7 +289,11 @@
     <string name="settings_cache_shared_translation_models_label">Packs de langues de traduction hors ligne (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">Surcoût WebView partagé</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s utilisés sur %3$s</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="one">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grille)</item>
+        <item quantity="many">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</item>
+        <item quantity="other">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">Stockage, caches (jusqu\'à 100 Go) et identifiants</string>
     <string name="settings_cellular_data_saver_badge_active">Actif</string>
     <string name="settings_cellular_data_saver_badge_standby">Veille</string>
@@ -607,7 +619,11 @@
     <string name="settings_graphics_openxr_stereo">Mode OpenXR / stéréo binoculaire</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Moteur : %1$s · Actif (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Moteur : %1$s · Désactivé</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · %2$dm vue · %3$d objs · %4$sx LOD%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="one">%1$s · %2$dm vue · %3$d obj · %4$sx LOD%5$s</item>
+        <item quantity="many">%1$s · %2$dm vue · %3$d objs · %4$sx LOD%5$s</item>
+        <item quantity="other">%1$s · %2$dm vue · %3$d objs · %4$sx LOD%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">Graphismes et qualité</string>
     <string name="settings_graphics_pbr_materials_summary_off">Désactivé — utilise les matériaux diffus et le terrain classiques standard</string>
     <string name="settings_graphics_pbr_materials_summary_on">Actif — affiche les matériaux glTF 2.0 PBR et les couches de terrain PBR</string>
@@ -619,7 +635,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Palier d’appareil limité actif — les réglages de rayons solaires, d’aurore et de bloom sont désactivés pour préserver la fluidité.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Palier d’appareil limité actif — TAA, 4x MSAA, SSAO et SSR sont désactivés ; Aucun et FXAA restent disponibles avec Filament.</string>
     <string name="settings_graphics_predictive_preload">Préchargement prédictif des textures</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · %1$d mips d\'aperçu préchargés, %2$d améliorés"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="one">" · %1$d mip d\'aperçu préchargé, %2$d améliorés"</item>
+        <item quantity="many">" · %1$d mips d\'aperçu préchargés, %2$d améliorés"</item>
+        <item quantity="other">" · %1$d mips d\'aperçu préchargés, %2$d améliorés"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Actif — précharge des mipmaps basse résolution (32–128px) dans le frustum élargi avant l\'entrée en vue%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">Désactivé — les textures se chargent uniquement lorsque les objets entrent dans la vue active</string>
     <string name="settings_graphics_preset_high">Élevé</string>
@@ -1177,7 +1197,11 @@
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — les animations de marque décorative et de récupération s\'activent immédiatement sur les cadres statiques</string>
     <string name="settings_rlva_disabled_summary">Désactivé par défaut — toutes les restrictions de script du client sont ignorées</string>
-    <string name="settings_rlva_enabled_summary">Actif (%1$d restrictions) — les objets portés peuvent envoyer des @commandes</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="one">Actif (%1$d restriction) — les objets portés peuvent envoyer des @commandes</item>
+        <item quantity="many">Actif (%1$d restrictions) — les objets portés peuvent envoyer des @commandes</item>
+        <item quantity="other">Actif (%1$d restrictions) — les objets portés peuvent envoyer des @commandes</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">Masquer les restrictions actives</string>
     <string name="settings_rlva_inspect_active_restrictions">Inspecter les restrictions actives (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">Permettre tout</string>

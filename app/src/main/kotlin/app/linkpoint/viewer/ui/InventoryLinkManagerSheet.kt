@@ -1243,15 +1243,17 @@ private fun LinkManagerResultBanner(
     ) {
         Text(
             text = if (result.cancelled) {
-                stringResource(
-                    R.string.link_manager_status_cancelled,
+                pluralStringResource(
+                    R.plurals.link_manager_status_cancelled,
+                    result.succeededCount,
                     result.succeededCount,
                     result.skippedCount,
                     result.failedCount,
                 )
             } else {
-                stringResource(
-                    R.string.link_manager_status_done,
+                pluralStringResource(
+                    R.plurals.link_manager_status_done,
+                    result.succeededCount,
                     result.succeededCount,
                     result.skippedCount,
                     result.failedCount,
