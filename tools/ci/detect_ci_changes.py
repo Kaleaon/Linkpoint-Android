@@ -135,7 +135,9 @@ APP_BUILD_RE = re.compile(
 APP_INSTRUMENTATION_RE = re.compile(
     r"^("
     r"app/src/androidTest/"
+    r"|app/src/benchmark/"
     r"|app/src/debug/"
+    r"|macrobenchmark/"
     r"|app/src/main/AndroidManifest\.xml$"
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
