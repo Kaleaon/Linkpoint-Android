@@ -14,9 +14,6 @@ string:blacklist_summary_counts
 string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short
 string:commerce_grid_search_maturity_m_short
-string:commerce_linden_amount
-string:commerce_linden_inflow_amount
-string:commerce_linden_outflow_amount
 string:commerce_linden_placeholder
 string:commerce_texture_dimensions_format
 string:commerce_upload_receipt_converted_label
@@ -101,7 +98,6 @@ string:world_tools_rlva_count
 string:world_world_action_uuid
 
 [values-es]
-string:commerce_grid_search_duration_min
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
 string:experiences_maturity_general
@@ -143,7 +139,6 @@ string:world_world_objs_fps_mb
 
 [values-pt-rBR]
 string:chat_link_clipboard_link_label
-string:commerce_grid_search_duration_min
 string:commerce_inventory_shopping_too_bytes_utf_8
 string:frame_rate_cap_auto
 string:group_land_area_sqm
@@ -197,7 +192,6 @@ plurals:notif_conversations_count[other]
 string:blacklist_filter_permanent
 string:blacklist_scope_permanent
 string:chat_conference_roster
-string:commerce_grid_search_duration_min
 string:commerce_grid_search_page_number
 string:frame_rate_cap_auto
 string:group_land_area_sqm
@@ -271,7 +265,6 @@ plurals:world_world_ao_animation_count[one]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:chat_link_clipboard_link_label
-string:commerce_grid_search_duration_min
 string:commerce_grid_search_region_chip
 string:commerce_grid_search_region_coords
 string:commerce_grid_search_teleport
@@ -360,7 +353,6 @@ plurals:world_world_ao_slot_count[many]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:commerce_buy_land_subtitle
-string:commerce_grid_search_duration_min
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_member_status_unknown
