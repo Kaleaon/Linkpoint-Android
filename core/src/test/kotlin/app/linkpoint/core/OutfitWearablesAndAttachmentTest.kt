@@ -37,6 +37,9 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.core.tools.GestureAsset
+import app.linkpoint.core.tools.GestureEngine
+import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -4275,6 +4278,435 @@ class OutfitWearablesAndAttachmentTest {
                 val succeeded = finalList.filterNot { it.itemId == failingGesture.id }
                 assertEquals(4, succeeded.size)
                 assertTrue(succeeded.all { it.loaded && it.trigger == "/ok_${it.assetId}" })
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun decodeChatFromViewerMessages(sim: FakeSim): List<Pair<Int, String>> = sim.packets
+        .filter { (msgId, _) -> msgId == Msg.ChatFromViewer }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            val _ = r.uuid()
+            val _ = r.uuid()
+            val msg = r.str2()
+            val _ = r.u8()
+            val channel = r.s32()
+            channel to msg
+        }
+
+    @Test
+    fun playGestureItemOnInactiveGesturePlaysStepsWithoutActivatingOrHijackingChat(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val inactiveGesture = InventoryItem(
+                    id = UUID(0x7100L, 1L),
+                    parentId = rootId,
+                    name = "Inactive Wave",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    description = "",
+                    assetId = UUID(0x8100L, 1L),
+                )
+                val payload = GestureEngine.serializeAsset(
+                    GestureAsset(
+                        trigger = "/wave",
+                        replaceWith = "waves enthusiastically",
+                        steps = listOf(GestureStep.Chat("one-shot wave")),
+                    ),
+                )
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when (url) {
+                        "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                        )
+
+                        "http://sim.test/asset?gesture_id=${inactiveGesture.assetId}" -> HttpResponse(200, payload)
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+                val _ = withTimeout(5_000L) {
+                    session.capabilities.first { it.containsKey("ViewerAsset") }
+                }
+
+                session.playGestureItem(inactiveGesture)
+                val _ = sim.awaitState(what = "one-shot gesture chat step") {
+                    decodeChatFromViewerMessages(sim).firstOrNull { it == (0 to "one-shot wave") }
+                }
+
+                assertTrue(
+                    "Playing an inactive gesture must not add it to activeGestures",
+                    session.activeGestures.value.isEmpty(),
+                )
+                assertTrue(
+                    "Playing an inactive gesture must not send ActivateGestures",
+                    sim.packets.none { (msgId, _) -> msgId == Msg.ActivateGestures },
+                )
+
+                session.sendChat("/wave")
+                val _ = sim.awaitState(what = "unmodified channel-0 chat after inactive preview") {
+                    decodeChatFromViewerMessages(sim).firstOrNull { it == (0 to "/wave") }
+                }
+                assertTrue(
+                    "Inactive gesture trigger must not replace outgoing local chat",
+                    decodeChatFromViewerMessages(sim).none { (_, msg) -> msg == "waves enthusiastically" },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun activateGestureDeactivatedMidFetchDoesNotResurrectOrHijackChat(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val gesture = InventoryItem(
+                    id = UUID(0x7100L, 2L),
+                    parentId = rootId,
+                    name = "Mid-Fetch Deactivate",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    description = "",
+                    assetId = UUID(0x8100L, 2L),
+                )
+                val fetchStarted = CompletableDeferred<Unit>()
+                val releaseFetch = CompletableDeferred<Unit>()
+                val payload = GestureEngine.serializeAsset(
+                    GestureAsset(
+                        trigger = "/cheer",
+                        replaceWith = "cheers loudly",
+                        steps = listOf(GestureStep.Chat("hooray!")),
+                    ),
+                )
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when (url) {
+                        "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                        )
+
+                        "http://sim.test/asset?gesture_id=${gesture.assetId}" -> {
+                            val _ = fetchStarted.complete(Unit)
+                            releaseFetch.await()
+                            HttpResponse(200, payload)
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+                val _ = withTimeout(5_000L) {
+                    session.capabilities.first { it.containsKey("ViewerAsset") }
+                }
+
+                session.activateGesture(gesture)
+                withTimeout(5_000L) { fetchStarted.await() }
+                val fetchJobs = session.gestureFetchJobs.toList()
+                assertTrue("Expected tracked gesture fetch job", fetchJobs.isNotEmpty())
+
+                session.deactivateGesture(gesture.id)
+                assertTrue(session.activeGestures.value.isEmpty())
+
+                val _ = releaseFetch.complete(Unit)
+                withTimeout(5_000L) { fetchJobs.forEach { it.join() } }
+
+                assertTrue(
+                    "Deactivated gesture must not reappear after in-flight single fetch completes",
+                    session.activeGestures.value.isEmpty(),
+                )
+
+                session.sendChat("/cheer")
+                val _ = sim.awaitState(what = "unmodified channel-0 chat after mid-fetch deactivation") {
+                    decodeChatFromViewerMessages(sim).firstOrNull { it == (0 to "/cheer") }
+                }
+                assertTrue(
+                    "Deactivated gesture trigger must not hijack outgoing local chat",
+                    decodeChatFromViewerMessages(sim).none { (_, msg) -> msg == "cheers loudly" || msg == "hooray!" },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun activateGestureHydratesInPlaceAndHandlesDeactivateReactivateWithSameAssetId(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val gesture = InventoryItem(
+                    id = UUID(0x7100L, 3L),
+                    parentId = rootId,
+                    name = "Hydrate Gesture",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    description = "",
+                    assetId = UUID(0x8100L, 3L),
+                )
+                val firstFetchStarted = CompletableDeferred<Unit>()
+                val releaseFirstFetch = CompletableDeferred<Unit>()
+                val fetchCount = AtomicInteger(0)
+                val payload = GestureEngine.serializeAsset(
+                    GestureAsset(
+                        trigger = "/salute",
+                        replaceWith = "salutes crisply",
+                        steps = listOf(GestureStep.Chat("at attention!")),
+                    ),
+                )
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when (url) {
+                        "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                        )
+
+                        "http://sim.test/asset?gesture_id=${gesture.assetId}" -> {
+                            val attempt = fetchCount.incrementAndGet()
+                            if (attempt == 1) {
+                                val _ = firstFetchStarted.complete(Unit)
+                                releaseFirstFetch.await()
+                            }
+                            HttpResponse(200, payload)
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+                val _ = withTimeout(5_000L) {
+                    session.capabilities.first { it.containsKey("ViewerAsset") }
+                }
+
+                session.activateGesture(gesture)
+                withTimeout(5_000L) { firstFetchStarted.await() }
+                assertEquals(1, session.activeGestures.value.size)
+                assertFalse("Active entry should start unloaded", session.activeGestures.value.single().loaded)
+
+                // Deactivate and immediately re-activate with the same assetId while the first fetch is in flight.
+                session.deactivateGesture(gesture.id)
+                session.activateGesture(gesture)
+                val _ = releaseFirstFetch.complete(Unit)
+
+                val hydrated = withTimeout(5_000L) {
+                    session.activeGestures.first { list -> list.size == 1 && list.single().loaded }
+                }.single()
+                assertEquals(gesture.id, hydrated.itemId)
+                assertEquals(gesture.assetId, hydrated.assetId)
+                assertEquals("/salute", hydrated.trigger)
+                assertEquals("salutes crisply", hydrated.replaceWith)
+                assertEquals(listOf(GestureStep.Chat("at attention!")), hydrated.steps)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun loadGestureAssetIgnoresStaleAssetIdAfterSaveGestureAsset(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val oldAssetId = UUID(0x8100L, 4L)
+                val newAssetId = UUID(0x8100L, 5L)
+                val gesture = InventoryItem(
+                    id = UUID(0x7100L, 4L),
+                    parentId = rootId,
+                    name = "Editable Gesture",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    description = "",
+                    assetId = oldAssetId,
+                    baseMask = 0x7FFFFFFF,
+                    ownerMask = 0x7FFFFFFF,
+                )
+                val oldFetchStarted = CompletableDeferred<Unit>()
+                val releaseOldFetch = CompletableDeferred<Unit>()
+                val oldPayload = GestureEngine.serializeAsset(
+                    GestureAsset(
+                        trigger = "/old",
+                        replaceWith = "old replacement",
+                    ),
+                )
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when (url) {
+                        "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "ViewerAsset" to "http://sim.test/asset",
+                                    "UpdateGestureAgentInventory" to "http://sim.test/update_gesture",
+                                ),
+                            ).toByteArray(),
+                        )
+
+                        "http://sim.test/asset?gesture_id=$oldAssetId" -> {
+                            val _ = oldFetchStarted.complete(Unit)
+                            releaseOldFetch.await()
+                            HttpResponse(200, oldPayload)
+                        }
+
+                        "http://sim.test/update_gesture" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("uploader" to "http://sim.test/upload_gesture")).toByteArray(),
+                        )
+
+                        "http://sim.test/upload_gesture" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAssetId)).toByteArray(),
+                        )
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+                val _ = withTimeout(5_000L) {
+                    session.capabilities.first {
+                        it.containsKey("ViewerAsset") && it.containsKey("UpdateGestureAgentInventory")
+                    }
+                }
+
+                session.activateGesture(gesture)
+                withTimeout(5_000L) { oldFetchStarted.await() }
+                val oldFetchJobs = session.gestureFetchJobs.toList()
+                assertTrue("Expected tracked gesture fetch job for old asset", oldFetchJobs.isNotEmpty())
+
+                val savedAssetId = session.saveGestureAsset(
+                    gesture,
+                    GestureAsset(
+                        trigger = "/new",
+                        replaceWith = "new replacement",
+                        steps = listOf(GestureStep.Chat("updated step")),
+                    ),
+                )
+                assertEquals(newAssetId, savedAssetId)
+
+                val _ = releaseOldFetch.complete(Unit)
+                withTimeout(5_000L) { oldFetchJobs.forEach { it.join() } }
+
+                val active = session.activeGestures.value.single()
+                assertEquals(gesture.id, active.itemId)
+                assertEquals(newAssetId, active.assetId)
+                assertEquals("/new", active.trigger)
+                assertEquals("new replacement", active.replaceWith)
+                assertEquals(listOf(GestureStep.Chat("updated step")), active.steps)
             } finally {
                 scope.cancel()
             }
