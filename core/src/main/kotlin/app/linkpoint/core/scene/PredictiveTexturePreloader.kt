@@ -440,7 +440,8 @@ class PredictiveTexturePreloader(
                 texId == FaceAppearance.NULL_ID ||
                 texId == FaceAppearance.BLANK_ID ||
                 AvatarTextureSlots.isInvisibleTexture(texId) ||
-                texId == AvatarTextureSlots.IMG_DEFAULT_AVATAR
+                texId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+                AvatarTextureSlots.isBomSentinel(texId)
             ) {
                 return
             }
@@ -764,13 +765,9 @@ class PredictiveTexturePreloader(
         ownerTextures: TextureEntry?,
         emit: (UUID, PredictiveTextureUsageHint) -> Unit,
     ) {
-        if (ownerAppearance != null || ownerTextures != null) {
-            val resolved = AvatarAppearanceResolver.resolveTexture(rawId, ownerAppearance, ownerTextures)
-            if (!resolved.isInvisible && resolved.textureId != null) {
-                emit(resolved.textureId, usageHint)
-            }
-        } else {
-            emit(rawId, usageHint)
+        val resolved = AvatarAppearanceResolver.resolveTexture(rawId, ownerAppearance, ownerTextures)
+        if (!resolved.isInvisible && resolved.textureId != null) {
+            emit(resolved.textureId, usageHint)
         }
     }
 

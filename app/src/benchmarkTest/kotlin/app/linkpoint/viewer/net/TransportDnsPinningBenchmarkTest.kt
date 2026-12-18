@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
@@ -182,17 +183,17 @@ class TransportDnsPinningBenchmarkTest {
             val callReductionPct = (1.0 - afterStats.calls.toDouble() / beforeStats.calls.toDouble()) * 100.0
             val timeReductionPct = (1.0 - afterStats.totalMs / beforeStats.totalMs) * 100.0
 
-            println(
-                "DNS_BENCHMARK BEFORE: calls=${beforeStats.calls} totalMs=%.2f medianMs=%.2f p95Ms=%.2f"
-                    .format(beforeStats.totalMs, beforeStats.medianMs, beforeStats.p95Ms),
+            BenchmarkReporter.recordNanos(
+                suite = "TransportDnsPinningBenchmarkTest",
+                metric = "pooled_http_and_caps_request_latency",
+                samplesNanos = afterSamples,
+                unit = "ms",
             )
-            println(
-                "DNS_BENCHMARK AFTER:  calls=${afterStats.calls} totalMs=%.2f medianMs=%.2f p95Ms=%.2f"
-                    .format(afterStats.totalMs, afterStats.medianMs, afterStats.p95Ms),
-            )
-            println(
-                "DNS_BENCHMARK REDUCTION: calls=%.1f%% elapsed=%.1f%%"
-                    .format(callReductionPct, timeReductionPct),
+            BenchmarkReporter.recordValue(
+                suite = "TransportDnsPinningBenchmarkTest",
+                metric = "pooled_http_and_caps_total_latency",
+                unit = "ms",
+                value = afterStats.totalMs,
             )
 
             assertEquals("Expected 3 total DNS lookups after optimization (1 HTTP + 2 Caps)", 3, afterStats.calls)

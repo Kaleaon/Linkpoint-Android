@@ -149,7 +149,7 @@
   "navChrome": [
     {
       "name": "BOTTOM_DOCK",
-      "surfaceTreatment": "STANDARD",
+      "surfaceTreatment": "FROSTED",
       "webCardLook": "soft",
       "requiresExplicitControlBranch": true,
       "description": "Standard floating or docked bottom navigation bar."
@@ -226,7 +226,7 @@
     },
     {
       "name": "MAC_AQUA",
-      "surfaceTreatment": "GLOSS",
+      "surfaceTreatment": "FROSTED",
       "webCardLook": "soft",
       "requiresExplicitControlBranch": true,
       "description": "Classic Mac Aqua glossy titlebar and pill control chrome."
@@ -289,7 +289,7 @@
     },
     {
       "name": "WINAMP_CLASSIC",
-      "surfaceTreatment": "BEVEL",
+      "surfaceTreatment": "STANDARD",
       "webCardLook": "box",
       "requiresExplicitControlBranch": true,
       "description": "Classic Winamp media deck chrome with recessed LCD track wells."

@@ -557,4 +557,105 @@ class SwapChainLifecycleTest {
         assertNull(coordinator.externalSwapChain)
         assertEquals(listOf(ext1, ext2), destroyed)
     }
+
+    @Test
+    fun `destroying non-matching SwapChain preserves firstFrameCallbackSwapChain`() {
+        val events = mutableListOf<String>()
+        val tracker = FirstFrameSwapChainCallbackTracker<FakeSwapChain>(
+            attachCallback = { events += "attach:${it.id}" },
+            detachCallback = { events += "detach:${it.id}" },
+            cancelPendingRunnable = { events += "cancel" },
+        )
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { sc ->
+                val _ = tracker.clearIfMatches(sc)
+                events += "destroy:${sc.id}"
+            },
+        )
+
+        val win = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        val ext = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }
+        tracker.attachIfNeeded(win)
+        assertSame(win, tracker.activeSwapChain)
+        events.clear()
+
+        // Destroying the external SwapChain must NOT clear the callback registered on primary window SwapChain.
+        assertTrue(coordinator.onExternalSurfaceDestroyed())
+        assertSame("Primary window first-frame callback must stay intact", win, tracker.activeSwapChain)
+        assertEquals(listOf("destroy:ext-1"), events)
+
+        // Conversely, registering callback on external SwapChain and destroying primary window preserves external callback.
+        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-2") }
+        tracker.attachIfNeeded(ext2)
+        assertSame(ext2, tracker.activeSwapChain)
+        events.clear()
+
+        assertTrue(coordinator.onSurfaceDestroyed())
+        assertSame("External first-frame callback must stay intact when primary is destroyed", ext2, tracker.activeSwapChain)
+        assertEquals(listOf("destroy:win-1"), events)
+    }
+
+    @Test
+    fun `destroying matching SwapChain clears first-frame callback before native destruction on every retirement path`() {
+        var backendDrained = true
+        val events = mutableListOf<String>()
+        val tracker = FirstFrameSwapChainCallbackTracker<FakeSwapChain>(
+            attachCallback = { events += "attach:${it.id}" },
+            detachCallback = { events += "detach:${it.id}" },
+            cancelPendingRunnable = { events += "cancel" },
+        )
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = { sc ->
+                val _ = tracker.clearIfMatches(sc)
+                events += "destroy:${sc.id}"
+            },
+        )
+
+        // 1. Synchronous primary teardown (surfaceDestroyed / attach onReplaceSurface)
+        val win1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        tracker.attachIfNeeded(win1)
+        events.clear()
+        assertTrue(coordinator.onSurfaceDestroyed())
+        assertNull(tracker.activeSwapChain)
+        assertEquals(listOf("cancel", "detach:win-1", "destroy:win-1"), events)
+
+        // 2. Synchronous external teardown (detachExternalDisplay / externalSurfaceCallback.surfaceDestroyed)
+        val ext1 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }
+        tracker.attachIfNeeded(ext1)
+        events.clear()
+        assertTrue(coordinator.onExternalSurfaceDestroyed())
+        assertNull(tracker.activeSwapChain)
+        assertEquals(listOf("cancel", "detach:ext-1", "destroy:ext-1"), events)
+
+        // 3. Replacement on external surfaceCreated / attachExternalDisplay
+        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-2") }
+        tracker.attachIfNeeded(ext2)
+        events.clear()
+        val ext3 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-3") }
+        assertNull(tracker.activeSwapChain)
+        assertEquals(listOf("cancel", "detach:ext-2", "destroy:ext-2"), events)
+
+        // 4. Deferred teardown via drainPending when backend is stalled
+        tracker.attachIfNeeded(ext3)
+        backendDrained = false
+        events.clear()
+        assertFalse(coordinator.onExternalSurfaceDestroyed())
+        assertSame("Callback remains attached until native SwapChain is actually destroyed", ext3, tracker.activeSwapChain)
+        assertTrue(events.isEmpty())
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertNull(tracker.activeSwapChain)
+        assertEquals(listOf("cancel", "detach:ext-3", "destroy:ext-3"), events)
+
+        // 5. Final teardown via destroyAll()
+        val win2 = coordinator.onSurfaceCreated { FakeSwapChain("win-2") }
+        tracker.attachIfNeeded(win2)
+        events.clear()
+        coordinator.destroyAll()
+        assertNull(tracker.activeSwapChain)
+        assertEquals(listOf("cancel", "detach:win-2", "destroy:win-2"), events)
+    }
 }
