@@ -26,6 +26,7 @@ data class PoseAnimExportOptions(
         require(handPose in 0 until AvatarExpressionPoses.NUM_HAND_POSES) {
             "Hand pose ID must be in 0..${AvatarExpressionPoses.NUM_HAND_POSES - 1} (was $handPose)"
         }
+        require('\u0000' !in emoteName) { "Emote name must not contain NUL characters" }
     }
 
     companion object {
@@ -77,7 +78,9 @@ object AvatarPoseAnimCompiler {
     /**
      * Build a static [KeyframeAnim] from all non-zero bone rotations in [state].
      *
-     * @throws IllegalArgumentException if [state] contains no non-zero bone rotations.
+     * @throws IllegalArgumentException if [state] contains no non-zero bone rotations, a
+     * non-finite rotation, or a rotation for a name that is not an animatable skeleton joint
+     * (unknown names and attachment points would upload as tracks the grid cannot play).
      */
     fun toKeyframeAnim(
         state: AvatarPoseState,
@@ -92,6 +95,19 @@ object AvatarPoseAnimCompiler {
             )
         require(activeEntries.isNotEmpty()) {
             "Cannot compile animation: at least one posed bone rotation is required."
+        }
+
+        val nonFinite = state.rotations.entries
+            .filter { (_, rot) -> !rot.pitchDeg.isFinite() || !rot.yawDeg.isFinite() || !rot.rollDeg.isFinite() }
+            .map { it.key }
+        require(nonFinite.isEmpty()) {
+            "Cannot compile animation: non-finite rotation for ${nonFinite.joinToString()}"
+        }
+        val unanimatable = activeEntries
+            .map { it.first }
+            .filter { it !in AvatarRig.JOINT_INDEX || !it.startsWith("m") }
+        require(unanimatable.isEmpty()) {
+            "Cannot compile animation: not animatable skeleton joints: ${unanimatable.joinToString()}"
         }
 
         val duration = options.durationSec
