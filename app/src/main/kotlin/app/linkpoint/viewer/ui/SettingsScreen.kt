@@ -103,6 +103,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,6 +178,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -318,24 +320,27 @@ private fun AccountMaturitySettingsPanel(
         }
 
         if (maturityState.updating) {
-            Text(
+            ThemedInlineStatusText(
                 text = stringResource(R.string.settings_maturity_syncing),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
+                liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_maturity_syncing"),
             )
         } else if (!maturityState.lastError.isNullOrBlank()) {
-            Text(
+            ThemedInlineStatusText(
                 text = stringResource(R.string.settings_maturity_sync_failed, maturityState.lastError.orEmpty()),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("settings_maturity_error"),
             )
         } else if (!confirmationMessage.isNullOrBlank()) {
-            Text(
+            ThemedInlineStatusText(
                 text = confirmationMessage.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.primary,
+                liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_maturity_confirmed"),
             )
         }

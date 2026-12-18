@@ -14,6 +14,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -38,6 +39,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -50,8 +55,27 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
+
+/**
+ * Coarse detection state used to throttle live camera TalkBack announcements in
+ * [PoseCaptureDialog] so consecutive frames with unchanged detection presence do not
+ * chatter on every camera frame (WCAG 2.2 SC 4.1.3).
+ */
+internal enum class PoseCaptureLandmarkDetectionState {
+    NONE,
+    DETECTED,
+}
+
+internal fun resolvePoseCaptureLandmarkDetectionState(
+    landmarkCount: Int,
+): PoseCaptureLandmarkDetectionState = if (landmarkCount > 0) {
+    PoseCaptureLandmarkDetectionState.DETECTED
+} else {
+    PoseCaptureLandmarkDetectionState.NONE
+}
 
 /**
  * Dialog for capturing an on-device 3D body pose from either Live Camera (CameraX + ML Kit)
@@ -187,40 +211,60 @@ fun PoseCaptureDialog(
                         .height(260.dp)
                         .testTag("poser_capture_camera_preview"),
                 )
+                val cameraHintText = stringResource(R.string.world_poser_capture_camera_hint)
+                val landmarkVisualText = if (liveLandmarks.isNotEmpty()) {
+                    pluralStringResource(
+                        R.plurals.world_poser_capture_landmarks_detected,
+                        liveLandmarks.size,
+                        liveLandmarks.size,
+                        cameraHintText,
+                    )
+                } else {
+                    cameraHintText
+                }
+                val detectionState = resolvePoseCaptureLandmarkDetectionState(liveLandmarks.size)
+                val latchedLandmarkCount = remember(detectionState) { liveLandmarks.size }
+                val landmarkAnnouncement = when (detectionState) {
+                    PoseCaptureLandmarkDetectionState.DETECTED -> pluralStringResource(
+                        R.plurals.world_poser_capture_landmarks_detected,
+                        latchedLandmarkCount,
+                        latchedLandmarkCount,
+                        cameraHintText,
+                    )
+
+                    PoseCaptureLandmarkDetectionState.NONE -> cameraHintText
+                }
                 Text(
-                    text = if (liveLandmarks.isNotEmpty()) {
-                        pluralStringResource(
-                            R.plurals.world_poser_capture_landmarks_detected,
-                            liveLandmarks.size,
-                            liveLandmarks.size,
-                            stringResource(R.string.world_poser_capture_camera_hint),
-                        )
-                    } else {
-                        stringResource(R.string.world_poser_capture_camera_hint)
-                    },
+                    text = landmarkVisualText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .testTag("poser_capture_landmark_status")
+                        .clearAndSetSemantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = landmarkAnnouncement
+                        },
                 )
             }
 
             if (isProcessing) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, size = 18.dp)
-                    Text(
-                        text = stringResource(R.string.world_poser_capture_processing),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 18.dp,
+                    label = stringResource(R.string.world_poser_capture_processing),
+                    labelStyle = MaterialTheme.typography.bodySmall,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.testTag("poser_capture_processing_indicator"),
+                )
             }
 
             currentStatus?.let { msg ->
-                Text(
+                ThemedInlineStatusText(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("poser_capture_status_message"),
                 )
             }

@@ -191,6 +191,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -7612,25 +7613,17 @@ private fun LazyListScope.groupDetailNoticesItems(
                             )
                         }
                     } else if (isLoading) {
-                        Row(
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = stringResource(R.string.group_notice_loading),
+                            labelStyle = MaterialTheme.typography.bodySmall,
+                            labelColor = cs.onSurfaceVariant,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("group_notice_loading_${n.noticeId}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CrystalLoader(
-                                modifier = Modifier.size(16.dp),
-                                variant = CrystalLoaderVariant.Inline,
-                                contentDescription = null,
-                            )
-                            Text(
-                                text = stringResource(R.string.group_notice_loading),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                        )
                     } else if (noticeError != null) {
                         Column(
                             modifier = Modifier
@@ -7639,10 +7632,12 @@ private fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notice_error_${n.noticeId}"),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
+                            ThemedInlineStatusText(
                                 text = noticeError,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.error,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                                modifier = Modifier.testTag("group_notice_error_message_${n.noticeId}"),
                             )
                             ThemedButton(
                                 onClick = { requestNoticeBodySafe(n.noticeId) },
@@ -7779,10 +7774,12 @@ private fun LazyListScope.groupDetailMembersItems(
 
     if (modals.ejectError != null) {
         item(key = "grp_eject_error") {
-            Text(
+            ThemedInlineStatusText(
                 text = modals.ejectError.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_eject_error"),
             )
         }
     }
@@ -9105,10 +9102,11 @@ internal fun PostGroupNoticeDialogContent(
                 )
             }
             if (validationError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = validationError.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_error"),
                 )
             }
@@ -9345,10 +9343,11 @@ private fun InviteGroupMemberDialog(
                 }
             }
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_invite_error"),
                 )
             }

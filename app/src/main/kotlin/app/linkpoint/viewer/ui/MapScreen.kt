@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -125,6 +126,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -2208,10 +2210,11 @@ private fun MapInspectorSearchAndSelectionSection(
                 )
             }
         } else if (searchError != null) {
-            Text(
+            ThemedInlineStatusText(
                 text = searchError!!,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("map_search_error"),
             )
         } else if (searchResults.isNotEmpty()) {
