@@ -2300,6 +2300,28 @@ class ViewerHost(
 
     private val silencedIncomingCallId = MutableStateFlow<String?>(null)
 
+    /**
+     * True from a background Telecom `onAnswer` until the answered call connects
+     * or ends. While set, voice/media syncs keep requesting background microphone
+     * promotion instead of demoting it on stale IDLE snapshots taken while
+     * credential resolution is still in flight.
+     */
+    @Volatile
+    private var backgroundTelecomPromotionPending = false
+
+    /** True once the Telecom-answer accept attempt has finished (see above). */
+    @Volatile
+    private var backgroundTelecomPromotionAcceptCompleted = false
+
+    @Volatile
+    private var backgroundTelecomPromotionLabel: String? = null
+
+    private fun clearBackgroundTelecomPromotion() {
+        backgroundTelecomPromotionPending = false
+        backgroundTelecomPromotionAcceptCompleted = false
+        backgroundTelecomPromotionLabel = null
+    }
+
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
             normalizeNotificationToneUri(prefs.notificationToneUri(ch.channelId))
@@ -3824,9 +3846,36 @@ class ViewerHost(
             }
         }
         scope.launch {
-            session.capabilitiesSettled.collect { settled ->
-                if (settled && session.state.value == ConnectionState.CONNECTED) {
-                    val _ = flushOutboundChatQueueOnConnect()
+            // Level-triggered, not edge-triggered: re-evaluate the flush on every
+            // input that can make a queued entry ready (capabilities settling or
+            // arriving, connection state, queue contents, connectivity return).
+            // The previous capabilitiesSettled-only collector dropped its one
+            // emission whenever the CONNECTED gate was closed at that instant,
+            // caps landed after the settled flag, or a flush attempt failed --
+            // stranding queued group chat with no further trigger to launch its
+            // ChatSessionRequest on reconnect (Publish #615).
+            combine(
+                session.capabilitiesSettled,
+                session.state,
+                session.capabilities,
+                outboundChatQueue.pendingMessages,
+                networkMonitor.isOnline,
+            ) { settled, state, _capabilities, pending, _online ->
+                settled && state == ConnectionState.CONNECTED && pending.isNotEmpty()
+            }.collect { shouldFlush ->
+                if (shouldFlush) {
+                    try {
+                        val _ = flushOutboundChatQueueOnConnect()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        // A failed flush must not kill this collector: the next
+                        // input change re-triggers the flush.
+                        bugReporter.recordBreadcrumb(
+                            "chat",
+                            "Outbound chat flush failed: ${t.javaClass.simpleName}",
+                        )
+                    }
                 }
             }
         }
@@ -4657,11 +4706,38 @@ class ViewerHost(
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
+                val telecomPromotionPending = backgroundTelecomPromotionPending
+                val voiceEndedAfterTelecomAccept = telecomPromotionPending &&
+                    backgroundTelecomPromotionAcceptCompleted &&
+                    snap.voiceState == VoiceSessionState.IDLE &&
+                    !snap.voiceContinuityActive
+                if (voiceEndedAfterTelecomAccept) {
+                    clearBackgroundTelecomPromotion()
+                }
+                val effectiveSnap =
+                    if (
+                        telecomPromotionPending &&
+                        !voiceEndedAfterTelecomAccept &&
+                        snap.voiceState == VoiceSessionState.IDLE
+                    ) {
+                        snap.copy(
+                            voiceState = VoiceSessionState.CONNECTING,
+                            activeCallLabel = snap.activeCallLabel ?: backgroundTelecomPromotionLabel,
+                        )
+                    } else {
+                        snap
+                    }
                 val _ = syncVoiceAndMediaForegroundService(
-                    snapshot = snap,
+                    snapshot = effectiveSnap,
                     foregroundEligible = appInForeground.value,
+                    allowBackgroundMicrophonePromotion = telecomPromotionPending &&
+                        !voiceEndedAfterTelecomAccept &&
+                        !appInForeground.value,
                     startIfNotRunning = false,
                 )
+                if (snap.voiceState == VoiceSessionState.CONNECTED) {
+                    clearBackgroundTelecomPromotion()
+                }
             }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
@@ -4903,6 +4979,11 @@ class ViewerHost(
         VoiceCallNotifications.dismissIncomingCall(app)
         voiceTelecomCoordinator.onLocalCallAnswered(normalizedCallId)
         val allowForegroundPromotion = appInForeground.value
+        if (fromTelecomAnswer && !allowForegroundPromotion) {
+            backgroundTelecomPromotionPending = true
+            backgroundTelecomPromotionAcceptCompleted = false
+            backgroundTelecomPromotionLabel = pending.label
+        }
         val promoteSyncJob = if (allowForegroundPromotion || fromTelecomAnswer) {
             syncVoiceAndMediaForegroundService(
                 snapshot = currentVoiceServiceSyncSnapshot().copy(
@@ -4918,11 +4999,31 @@ class ViewerHost(
         }
         scope.launch {
             promoteSyncJob?.join()
-            val _ = runCatching { session.acceptIncomingVoiceCall(normalizedCallId) }
+            val accepted = runCatching { session.acceptIncomingVoiceCall(normalizedCallId) }
+                .getOrDefault(false)
+            if (backgroundTelecomPromotionPending) {
+                val voiceState = session.voice.state.value
+                if (
+                    !accepted &&
+                    voiceState == VoiceSessionState.IDLE &&
+                    !session.voice.voiceContinuityActive.value
+                ) {
+                    // The answered call never connected: drop the promotion hold
+                    // and demote the microphone type again.
+                    clearBackgroundTelecomPromotion()
+                    val _ = syncVoiceAndMediaForegroundService(
+                        foregroundEligible = appInForeground.value,
+                        startIfNotRunning = false,
+                    )
+                } else {
+                    backgroundTelecomPromotionAcceptCompleted = true
+                }
+            }
         }
     }
 
     fun rejectIncomingVoiceCall(callId: String? = null) {
+        clearBackgroundTelecomPromotion()
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         voiceTelecomCoordinator.onIncomingCallRejectedLocally(callId)
@@ -4968,6 +5069,7 @@ class ViewerHost(
     }
 
     fun hangUpVoiceCall() {
+        clearBackgroundTelecomPromotion()
         voiceTelecomCoordinator.onLocalHangUp()
         scope.launch {
             val _ = runCatching { session.leaveVoice() }
