@@ -92,7 +92,7 @@ internal fun formatResidentHandle(displayName: String): String {
     val trimmed = displayName.trim()
     if (trimmed.isEmpty()) return "—"
     val normalized = trimmed
-        .lowercase(Locale.US)
+        .lowercase(Locale.ROOT)
         .replace(Regex("\\s+"), ".")
         .replace(Regex("[^a-z0-9._-]"), "")
         .trim('.')

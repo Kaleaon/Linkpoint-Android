@@ -906,8 +906,15 @@
     <string name="world_build_studio_shininess_medium">中</string>
     <string name="world_build_studio_shininess_none">无</string>
     <string name="world_build_studio_size_copied">已复制尺寸</string>
+    <string name="world_build_studio_size_lock_ratio_cd">锁定尺寸纵横比</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">未锁定</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">已锁定</string>
     <string name="world_build_studio_size_pasted">已粘贴尺寸</string>
+    <string name="world_build_studio_size_ratio_locked_hint">已锁定等比例缩放</string>
+    <string name="world_build_studio_size_ratio_locked_status">已锁定尺寸纵横比</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">已解锁尺寸纵横比</string>
     <string name="world_build_studio_size_section">大小(米)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">解锁尺寸纵横比</string>
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>

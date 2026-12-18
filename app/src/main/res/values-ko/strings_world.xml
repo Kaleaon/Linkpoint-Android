@@ -906,8 +906,15 @@
     <string name="world_build_studio_shininess_medium">중간</string>
     <string name="world_build_studio_shininess_none">없음</string>
     <string name="world_build_studio_size_copied">크기가 복사되었습니다</string>
+    <string name="world_build_studio_size_lock_ratio_cd">크기 비율 잠금</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">잠금 해제됨</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">잠김</string>
     <string name="world_build_studio_size_pasted">크기가 붙여넣기되었습니다</string>
+    <string name="world_build_studio_size_ratio_locked_hint">비율 유지 크기 조절 잠김</string>
+    <string name="world_build_studio_size_ratio_locked_status">크기 비율이 잠겼습니다</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">크기 비율 잠금이 해제되었습니다</string>
     <string name="world_build_studio_size_section">크기 (m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">크기 비율 잠금 해제</string>
     <string name="world_build_studio_size_x">크기 X</string>
     <string name="world_build_studio_size_y">크기 Y</string>
     <string name="world_build_studio_size_z">크기 Z</string>

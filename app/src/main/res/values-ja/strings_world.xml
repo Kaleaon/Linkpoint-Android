@@ -906,8 +906,15 @@
     <string name="world_build_studio_shininess_medium">中</string>
     <string name="world_build_studio_shininess_none">なし</string>
     <string name="world_build_studio_size_copied">サイズをコピーしました</string>
+    <string name="world_build_studio_size_lock_ratio_cd">サイズの縦横比をロック</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">ロック解除</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">ロック済み</string>
     <string name="world_build_studio_size_pasted">サイズを貼り付けました</string>
+    <string name="world_build_studio_size_ratio_locked_hint">比率を固定して拡大縮小</string>
+    <string name="world_build_studio_size_ratio_locked_status">サイズの縦横比をロックしました</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">サイズの縦横比のロックを解除しました</string>
     <string name="world_build_studio_size_section">サイズ(m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">サイズの縦横比のロックを解除</string>
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
