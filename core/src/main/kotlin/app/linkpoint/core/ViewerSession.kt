@@ -4729,13 +4729,22 @@ class ViewerSession(
             selfId = selfId,
             expandIds = ::expandAttachmentItemIds,
         )
-        val survivingFollowCamIds = synchronized(sitStateLock) {
-            val keepIds = if (isRegionCrossing) collectSurvivingFollowCamObjectIds() else emptySet()
+        val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
+            val keepPromptIds = if (previous != null) {
+                collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
+            } else {
+                emptySet()
+            }
+            val keepFollowCamIds = if (isRegionCrossing) {
+                if (previous != null) keepPromptIds else collectSurvivingFollowCamObjectIds()
+            } else {
+                emptySet()
+            }
             scene.clear()
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
-            keepIds
+            keepFollowCamIds to keepPromptIds
         }
         resetObjectMetadataState(clearKnownNames = false)
         requestedObjectProps.clear()
@@ -4927,6 +4936,9 @@ class ViewerSession(
             movementRetryJob?.cancel()
         }
         previous?.close()
+        if (previous != null) {
+            pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
+        }
         teleportAskedAt = 0
         arrivedAt = monotonicClock()
         scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
@@ -21774,7 +21786,15 @@ class ViewerSession(
      * worn attachments on our avatar and, when seated, the seated linkset root and child prims.
      * Must be called while holding [sitStateLock] before [scene.clear] wipes the old region.
      */
-    private fun collectSurvivingFollowCamObjectIds(): Set<UUID> {
+    private fun collectSurvivingFollowCamObjectIds(): Set<UUID> = collectSurvivingRegionObjectIds(includeSeatedLinkset = true)
+
+    /**
+     * Collect object UUIDs that remain attached to the local avatar across a simulator handoff
+     * (worn HUDs and body attachments, root and child prims) and, when [includeSeatedLinkset] is
+     * true and the avatar is seated, the seated linkset root and child prims.
+     * Must be called while holding [sitStateLock] before [scene.clear] wipes the old region.
+     */
+    private fun collectSurvivingRegionObjectIds(includeSeatedLinkset: Boolean): Set<UUID> {
         val keepIds = HashSet<UUID>()
         val selfAvatar = selfId?.let { scene.findByFullId(it) }
         scene.forEachObject { obj ->
@@ -21794,7 +21814,7 @@ class ViewerSession(
                 obj.fullId?.let { keepIds += it }
             }
         }
-        if (_isSeated.value) {
+        if (includeSeatedLinkset && _isSeated.value) {
             val seatParent = selfAvatar?.parentId?.takeIf { it != 0L }?.let { scene.get(it) }
             if (seatParent != null) {
                 for (member in scene.linksetMembers(seatParent)) {
@@ -21812,6 +21832,79 @@ class ViewerSession(
             }
         }
         return keepIds
+    }
+
+    /**
+     * Prune unanswered script dialogs, runtime permission prompts, and experience permission
+     * prompts originating from objects that did not travel with the avatar across a committed
+     * simulator handoff, marking their active Notification Center records as expired.
+     */
+    private fun pruneDepartedRegionScriptPrompts(survivingObjectIds: Set<UUID>) {
+        val prunedDialogs = ArrayList<ScriptDialog>()
+        _dialogs.update { queue ->
+            prunedDialogs.clear()
+            if (queue.isEmpty()) return@update queue
+            val retained = ArrayList<ScriptDialog>(queue.size)
+            for (dialog in queue) {
+                if (dialog.isFromWornHud || dialog.objectId in survivingObjectIds) {
+                    retained += dialog
+                } else {
+                    prunedDialogs += dialog
+                }
+            }
+            retained
+        }
+        for (dialog in prunedDialogs) {
+            resolveNotificationsByReference(
+                referenceId = scriptDialogRefId(dialog),
+                status = NotificationStatus.EXPIRED,
+                resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            )
+        }
+
+        val prunedScriptPermissions = ArrayList<ScriptPermissionPrompt>()
+        _scriptPermissions.update { queue ->
+            prunedScriptPermissions.clear()
+            if (queue.isEmpty()) return@update queue
+            val retained = ArrayList<ScriptPermissionPrompt>(queue.size)
+            for (prompt in queue) {
+                if (prompt.taskId in survivingObjectIds) {
+                    retained += prompt
+                } else {
+                    prunedScriptPermissions += prompt
+                }
+            }
+            retained
+        }
+        for (prompt in prunedScriptPermissions) {
+            resolveNotificationsByReference(
+                referenceId = scriptPermissionRefId(prompt),
+                status = NotificationStatus.EXPIRED,
+                resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            )
+        }
+
+        val prunedExperiencePermissions = ArrayList<ExperiencePermissionPrompt>()
+        _experiencePermissions.update { queue ->
+            prunedExperiencePermissions.clear()
+            if (queue.isEmpty()) return@update queue
+            val retained = ArrayList<ExperiencePermissionPrompt>(queue.size)
+            for (prompt in queue) {
+                if (prompt.objectId != null && prompt.objectId in survivingObjectIds) {
+                    retained += prompt
+                } else {
+                    prunedExperiencePermissions += prompt
+                }
+            }
+            retained
+        }
+        for (prompt in prunedExperiencePermissions) {
+            resolveNotificationsByReference(
+                referenceId = experiencePermissionRefId(prompt),
+                status = NotificationStatus.EXPIRED,
+                resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            )
+        }
     }
 
     private fun activeFollowCamObjectIds(): Set<UUID> = synchronized(followCamLock) {
@@ -31334,6 +31427,9 @@ class ViewerSession(
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
+
+        /** Resolution summary recorded when a script prompt expires upon leaving a region. */
+        internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
 
         /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
         internal const val GESTURE_BATCH_SIZE = 255
