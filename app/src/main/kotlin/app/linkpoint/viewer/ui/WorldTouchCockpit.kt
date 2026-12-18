@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,14 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.TouchApp
@@ -50,8 +52,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +70,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlin.math.abs
@@ -298,7 +305,7 @@ private fun TouchCockpitHeader(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .clip(look.chipShape)
-                .toggleable(
+                .audioToggleable(
                     value = presentationState.showWornHudsOnExternalDisplay,
                     role = Role.Switch,
                     onValueChange = onToggleShowWornHuds,
@@ -366,8 +373,9 @@ private fun TouchCockpitTabStrip(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)
-                    .clickable(
+                    .audioClickable(
                         role = Role.Tab,
+                        sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
                         onClick = { onSelectTab(tab) },
                     )
                     .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),
@@ -406,6 +414,23 @@ private fun CameraTrackpadPane(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val trackpadCd = stringResource(R.string.world_touch_cockpit_trackpad_cd)
+    val orbitLeftLabel = stringResource(R.string.world_touch_cockpit_orbit_left)
+    val orbitRightLabel = stringResource(R.string.world_touch_cockpit_orbit_right)
+    val orbitUpLabel = stringResource(R.string.world_touch_cockpit_orbit_up)
+    val orbitDownLabel = stringResource(R.string.world_touch_cockpit_orbit_down)
+    val zoomInLabel = stringResource(R.string.world_touch_cockpit_zoom_in)
+    val zoomOutLabel = stringResource(R.string.world_touch_cockpit_zoom_out)
+    val resetCameraLabel = stringResource(R.string.world_touch_cockpit_preset_reset)
+
+    val orbitStepPx = TRACKPAD_KEY_ORBIT_STEP_PX * lookSensitivity
+    val verticalSign = if (invertLookY) -1f else 1f
+    val orbitLeft = { cameraRig.handleTouchDrag(deltaXPx = -orbitStepPx, deltaYPx = 0f) }
+    val orbitRight = { cameraRig.handleTouchDrag(deltaXPx = orbitStepPx, deltaYPx = 0f) }
+    val orbitUp = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -orbitStepPx * verticalSign) }
+    val orbitDown = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = orbitStepPx * verticalSign) }
+    val zoomIn = { cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS) }
+    val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
+    val resetCamera = { cameraRig.resetToDefault(bodyYawRadians) }
 
     Column(
         modifier = modifier.padding(12.dp),
@@ -422,36 +447,34 @@ private fun CameraTrackpadPane(
                 .linkpointFocusable(shape = look.panelShape)
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    val step = TRACKPAD_KEY_ORBIT_STEP_PX * lookSensitivity
-                    val verticalSign = if (invertLookY) -1f else 1f
                     when (event.key) {
                         Key.DirectionLeft -> {
-                            cameraRig.handleTouchDrag(deltaXPx = -step, deltaYPx = 0f)
+                            orbitLeft()
                             true
                         }
 
                         Key.DirectionRight -> {
-                            cameraRig.handleTouchDrag(deltaXPx = step, deltaYPx = 0f)
+                            orbitRight()
                             true
                         }
 
                         Key.DirectionUp -> {
-                            cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -step * verticalSign)
+                            orbitUp()
                             true
                         }
 
                         Key.DirectionDown -> {
-                            cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = step * verticalSign)
+                            orbitDown()
                             true
                         }
 
                         Key.Plus, Key.Equals -> {
-                            cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS)
+                            zoomIn()
                             true
                         }
 
                         Key.Minus -> {
-                            cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS)
+                            zoomOut()
                             true
                         }
 
@@ -473,7 +496,39 @@ private fun CameraTrackpadPane(
                         }
                     }
                 }
-                .semantics { contentDescription = trackpadCd }
+                .semantics {
+                    contentDescription = trackpadCd
+                    customActions = listOf(
+                        CustomAccessibilityAction(orbitLeftLabel) {
+                            orbitLeft()
+                            true
+                        },
+                        CustomAccessibilityAction(orbitRightLabel) {
+                            orbitRight()
+                            true
+                        },
+                        CustomAccessibilityAction(orbitUpLabel) {
+                            orbitUp()
+                            true
+                        },
+                        CustomAccessibilityAction(orbitDownLabel) {
+                            orbitDown()
+                            true
+                        },
+                        CustomAccessibilityAction(zoomInLabel) {
+                            zoomIn()
+                            true
+                        },
+                        CustomAccessibilityAction(zoomOutLabel) {
+                            zoomOut()
+                            true
+                        },
+                        CustomAccessibilityAction(resetCameraLabel) {
+                            resetCamera()
+                            true
+                        },
+                    )
+                }
                 .testTag("world_touch_cockpit_trackpad_surface"),
         ) {
             Box(
@@ -521,7 +576,55 @@ private fun CameraTrackpadPane(
 
         ThemedFlowActionRow {
             ThemedButton(
-                onClick = { cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS) },
+                onClick = orbitLeft,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_left"),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text(orbitLeftLabel, maxLines = 1)
+            }
+            ThemedButton(
+                onClick = orbitRight,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_right"),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text(orbitRightLabel, maxLines = 1)
+            }
+            ThemedButton(
+                onClick = orbitUp,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_up"),
+            ) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text(orbitUpLabel, maxLines = 1)
+            }
+            ThemedButton(
+                onClick = orbitDown,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_down"),
+            ) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text(orbitDownLabel, maxLines = 1)
+            }
+            ThemedButton(
+                onClick = zoomIn,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -530,10 +633,10 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(stringResource(R.string.world_touch_cockpit_zoom_in), maxLines = 1)
+                Text(zoomInLabel, maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) },
+                onClick = zoomOut,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -542,7 +645,7 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(stringResource(R.string.world_touch_cockpit_zoom_out), maxLines = 1)
+                Text(zoomOutLabel, maxLines = 1)
             }
             ThemedButton(
                 onClick = { cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadians) },
@@ -575,14 +678,14 @@ private fun CameraTrackpadPane(
                 Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1)
             }
             ThemedButton(
-                onClick = { cameraRig.resetToDefault(bodyYawRadians) },
+                onClick = resetCamera,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_touch_cockpit_preset_reset"),
             ) {
-                Text(stringResource(R.string.world_touch_cockpit_preset_reset), maxLines = 1)
+                Text(resetCameraLabel, maxLines = 1)
             }
         }
     }

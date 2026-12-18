@@ -66,6 +66,7 @@ class MainActivity :
     private val screenCaptureToken = Any()
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var worldPresentationController: WorldPresentationController? = null
+    private var fullyDrawnReported = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleController.wrapContext(newBase))
@@ -119,7 +120,13 @@ class MainActivity :
         observeExternalPresentationState()
         syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
         observeAndroidHandoffState()
-        setContent { Root(host) }
+        setContent { Root(host, onInitialContentReady = ::reportFullyDrawnOnce) }
+    }
+
+    internal fun reportFullyDrawnOnce() {
+        if (fullyDrawnReported) return
+        fullyDrawnReported = true
+        val _ = runCatching { reportFullyDrawn() }
     }
 
     private fun observeAndroidHandoffState() {
@@ -240,6 +247,15 @@ class MainActivity :
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::host.isInitialized) {
+            updateWindowColorMode(host.batterySaverEnabled.value)
+            host.displayPowerMonitor.refresh(displayOverride = resolveActiveDisplay())
+            updatePictureInPictureParams()
+        }
+    }
+
     override fun onDestroy() {
         worldPresentationController?.destroy()
         worldPresentationController = null
@@ -260,14 +276,13 @@ class MainActivity :
         }
     }
 
-    private fun isDisplayWideColorGamut(): Boolean {
-        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { display }.getOrNull()
-        } else {
-            null
-        } ?: getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-        return runCatching { activeDisplay?.isWideColorGamut == true }.getOrDefault(false)
-    }
+    private fun resolveActiveDisplay(): Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching { display }.getOrNull()
+    } else {
+        null
+    } ?: getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+
+    private fun isDisplayWideColorGamut(): Boolean = runCatching { resolveActiveDisplay()?.isWideColorGamut == true }.getOrDefault(false)
 
     private fun updateWindowColorMode(batterySaverEnabled: Boolean) {
         val powerManager = getSystemService(PowerManager::class.java)

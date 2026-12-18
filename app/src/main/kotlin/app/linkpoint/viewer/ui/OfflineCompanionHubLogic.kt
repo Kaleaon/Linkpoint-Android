@@ -4,12 +4,16 @@ import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedImPeer
+import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.Prefs
@@ -18,6 +22,7 @@ import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.security.GateDecision
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
@@ -53,6 +58,11 @@ internal data class OfflineLandmarkItem(
     val coordinatesLabel: String
         get() = "$regionName ($x, $y, $z)"
 }
+
+internal data class ResolvedOfflineImPeer(
+    val peerId: UUID,
+    val displayName: String,
+)
 
 /**
  * Pure-Kotlin account scoping, local data detection, landmark handoff URI generation, and
@@ -115,6 +125,7 @@ internal object OfflineCompanionHubLogic {
         prefs: Prefs,
         chatLogStore: ChatLogStore,
         outfitLookbookStore: OutfitLookbookStore,
+        offlineOutboxStore: OfflineOutboxStore? = null,
     ): Boolean {
         if (chatLogStore.totalBytesOnDisk(account.canonicalScope) > 0L) return true
         if (account.legacyAccountKey != account.canonicalScope &&
@@ -124,7 +135,8 @@ internal object OfflineCompanionHubLogic {
         }
         if (prefs.loadCachedFavoriteLandmarks(account.gridKey, account.residentName).isNotEmpty()) return true
         if (prefs.loadRecentTeleportLocations(account.gridKey).isNotEmpty()) return true
-        return outfitLookbookStore.hasAnyOfflineOutfits(account.canonicalScope)
+        if (outfitLookbookStore.hasAnyOfflineOutfits(account.canonicalScope)) return true
+        return offlineOutboxStore?.hasPendingItems(account.canonicalScope) == true
     }
 
     fun hasAnyOfflineData(
@@ -132,8 +144,73 @@ internal object OfflineCompanionHubLogic {
         prefs: Prefs,
         chatLogStore: ChatLogStore,
         outfitLookbookStore: OutfitLookbookStore,
+        offlineOutboxStore: OfflineOutboxStore? = null,
     ): Boolean = accounts.any { account ->
-        hasOfflineDataForAccount(account, prefs, chatLogStore, outfitLookbookStore)
+        hasOfflineDataForAccount(account, prefs, chatLogStore, outfitLookbookStore, offlineOutboxStore)
+    }
+
+    /**
+     * Resolves a 1:1 IM target peer UUID for an offline chat log record from either the
+     * per-account cached IM peer directory populated during live sessions or per-grid cached
+     * contacts in [Prefs].
+     */
+    fun resolveImPeerForChatRecord(
+        record: ChatLogRecord,
+        cachedPeers: List<CachedImPeer>,
+        cachedContacts: List<Contact>,
+    ): ResolvedOfflineImPeer? {
+        if (!record.channelKey.startsWith("im_")) return null
+
+        val directPeer = cachedPeers.firstOrNull { it.channelKey == record.channelKey }
+        directPeer?.peerUuidOrNull()?.let { uuid ->
+            return ResolvedOfflineImPeer(
+                peerId = uuid,
+                displayName = directPeer.displayName.ifBlank { extractImPartnerName(record) },
+            )
+        }
+
+        val candidateNames = buildList {
+            val fromLabel = extractImPartnerName(record)
+            if (fromLabel.isNotBlank()) add(fromLabel)
+            if (!record.outgoing && record.senderName.isNotBlank()) add(record.senderName.trim())
+        }.distinctBy { OfflineOutboxStore.normalizePeerName(it) }
+
+        for (candidate in candidateNames) {
+            val normalized = OfflineOutboxStore.normalizePeerName(candidate)
+            val peerByName = cachedPeers.firstOrNull {
+                OfflineOutboxStore.normalizePeerName(it.displayName) == normalized
+            }
+            peerByName?.peerUuidOrNull()?.let { uuid ->
+                return ResolvedOfflineImPeer(
+                    peerId = uuid,
+                    displayName = peerByName.displayName.ifBlank { candidate },
+                )
+            }
+            val contactByName = cachedContacts.firstOrNull {
+                OfflineOutboxStore.normalizePeerName(it.name) == normalized
+            }
+            contactByName?.let { contact ->
+                val uuid = runCatching { UUID.fromString(contact.id.trim()) }.getOrNull()
+                if (uuid != null) {
+                    return ResolvedOfflineImPeer(
+                        peerId = uuid,
+                        displayName = contact.name.ifBlank { candidate },
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    fun extractImPartnerName(record: ChatLogRecord): String {
+        val raw = record.channelLabel.trim()
+        val stripped = when {
+            raw.startsWith("IM · ") -> raw.removePrefix("IM · ")
+            raw.startsWith("IM: ") -> raw.removePrefix("IM: ")
+            raw.startsWith("IM ") -> raw.removePrefix("IM ")
+            else -> raw
+        }.trim()
+        return stripped.ifBlank { if (!record.outgoing) record.senderName.trim() else "" }
     }
 
     fun favoriteToOfflineItem(landmark: CachedFavoriteLandmark): OfflineLandmarkItem? {
