@@ -482,36 +482,14 @@ fun PhototoolsDrawer(
                         )
                     }
                     if (captureMode == PhototoolsCaptureMode.PHOTO) {
-                        ThemedFlowActionRow(
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                allowedSnapshotFormats.forEach { fmt ->
-                                    ThemedChip(
-                                        selected = effectiveSnapshotFormat == fmt,
-                                        onClick = { onSelectFormat(fmt) },
-                                        label = { Text(fmt.label) },
-                                        modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                allowedSnapshotResolutions.forEach { res ->
-                                    ThemedChip(
-                                        selected = effectiveSnapshotResolution == res,
-                                        onClick = { onSelectResolution(res) },
-                                        label = { Text(res.label) },
-                                        modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
-                                    )
-                                }
-                            }
-                        }
+                        PhototoolsSnapshotFormatAndResolutionRow(
+                            allowedSnapshotFormats = allowedSnapshotFormats,
+                            effectiveSnapshotFormat = effectiveSnapshotFormat,
+                            onSelectFormat = onSelectFormat,
+                            allowedSnapshotResolutions = allowedSnapshotResolutions,
+                            effectiveSnapshotResolution = effectiveSnapshotResolution,
+                            onSelectResolution = onSelectResolution,
+                        )
                     } else {
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -1975,3 +1953,44 @@ internal fun shouldShowStudioLightThermalCapNotice(
     studioLightEnabled: Boolean,
     thermalCapActive: Boolean,
 ): Boolean = studioLightEnabled && thermalCapActive
+
+@Composable
+private fun PhototoolsSnapshotFormatAndResolutionRow(
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    allowedSnapshotResolutions: List<SnapshotResolution>,
+    effectiveSnapshotResolution: SnapshotResolution,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+) {
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+    ) {
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            allowedSnapshotFormats.forEach { fmt ->
+                ThemedChip(
+                    selected = effectiveSnapshotFormat == fmt,
+                    onClick = { onSelectFormat(fmt) },
+                    label = { Text(fmt.label) },
+                    modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            allowedSnapshotResolutions.forEach { res ->
+                ThemedChip(
+                    selected = effectiveSnapshotResolution == res,
+                    onClick = { onSelectResolution(res) },
+                    label = { Text(res.label) },
+                    modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}

@@ -255,9 +255,7 @@ fun SnapshotPreviewSheet(
     val inventory by host.session.inventory.collectAsState()
     val deviceTier by host.deviceTierState.collectAsState()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
-    val allowedFormats = remember(deviceTier, batterySaverEnabled) {
-        SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled)
-    }
+    val allowedFormats = remember(deviceTier, batterySaverEnabled) { SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled) }
     val effectiveFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
         SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
     }
@@ -631,20 +629,12 @@ fun SnapshotPreviewSheet(
                             )
                         }
                     }
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        allowedFormats.forEach { fmt ->
-                            ThemedChip(
-                                onClick = { onSelectFormat(fmt) },
-                                label = { Text(fmt.label) },
-                                modifier = Modifier.testTag("snapshot_preview_fmt_${fmt.name.lowercase()}"),
-                                selected = effectiveFormat == fmt,
-                                enabled = !savingToDevice,
-                            )
-                        }
-                    }
+                    SnapshotPreviewFormatChips(
+                        allowedFormats = allowedFormats,
+                        effectiveFormat = effectiveFormat,
+                        savingToDevice = savingToDevice,
+                        onSelectFormat = onSelectFormat,
+                    )
                 }
 
                 // 3. Snapshot Name & Description Inputs
@@ -1114,6 +1104,29 @@ fun SnapshotPreviewSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SnapshotPreviewFormatChips(
+    allowedFormats: List<SnapshotFormat>,
+    effectiveFormat: SnapshotFormat,
+    savingToDevice: Boolean,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+) {
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        allowedFormats.forEach { fmt ->
+            ThemedChip(
+                onClick = { onSelectFormat(fmt) },
+                label = { Text(fmt.label) },
+                modifier = Modifier.testTag("snapshot_preview_fmt_${fmt.name.lowercase()}"),
+                selected = effectiveFormat == fmt,
+                enabled = !savingToDevice,
+            )
         }
     }
 }
