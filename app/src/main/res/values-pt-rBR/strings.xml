@@ -984,6 +984,8 @@
     <string name="phototools_video_stop">Parar gravação</string>
     <string name="phototools_video_stopping">Salvando clipe…</string>
     <string name="phototools_video_unsupported">A gravação de vídeo sem HUD requer o renderizador Filament PBR.</string>
+    <string name="picker_file_unavailable">Nenhum aplicativo seletor de arquivos está disponível neste dispositivo.</string>
+    <string name="picker_photo_unavailable">Nenhum aplicativo seletor de fotos está disponível neste dispositivo.</string>
     <string name="pip_action_fullscreen">Tela cheia.</string>
     <string name="pip_action_fullscreen_desc">Devolva Linkpoint para tela cheia.</string>
     <string name="pip_action_mute">Voz muda.</string>

@@ -524,35 +524,30 @@ fun AppearanceBottomSheet(
                                 statusMessage = context.getString(R.string.theme_studio_status_saved)
                             },
                             onShareLink = {
-                                val link = CustomThemeCodec.encodeShareLink(
-                                    draftTheme.copy(
-                                        version = CustomThemeCodec.SCHEMA_VERSION,
-                                        active = true,
-                                    ),
-                                )
-                                val cm = context.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(
-                                    ClipData.newPlainText(
-                                        context.getString(R.string.theme_studio_clipboard_label),
-                                        link,
-                                    ),
-                                )
+                                val link = CustomThemeCodec.encodeShareLink(draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true))
+                                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.theme_studio_clipboard_label), link))
                                 errorMessage = null
                                 validationErrors = emptyList()
                                 statusMessage = context.getString(R.string.theme_studio_status_share_copied)
                             },
                             onExportJson = {
-                                val toExport = draftTheme.copy(
-                                    version = CustomThemeCodec.SCHEMA_VERSION,
-                                    active = true,
-                                )
+                                val toExport = draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true)
                                 pendingExportJson = CustomThemeCodec.toJsonString(toExport, pretty = true)
-                                exportDocLauncher.launch(CustomThemeCodec.exportFileName(toExport))
+                                val _ = exportDocLauncher.safeLaunch(CustomThemeCodec.exportFileName(toExport)) {
+                                    pendingExportJson = null
+                                    statusMessage = null
+                                    validationErrors = emptyList()
+                                    errorMessage = context.getString(R.string.picker_file_unavailable)
+                                }
                             },
                             onImportJson = {
                                 errorMessage = null
                                 validationErrors = emptyList()
-                                importDocLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                val _ = importDocLauncher.safeLaunch(arrayOf("application/json", "text/plain", "*/*")) {
+                                    statusMessage = null
+                                    validationErrors = emptyList()
+                                    errorMessage = context.getString(R.string.picker_file_unavailable)
+                                }
                             },
                             onReset = {
                                 val hasThemeToReset = persistedCustomTheme != null || isDirty || savedCustomTheme != null

@@ -984,6 +984,8 @@
     <string name="phototools_video_stop">Arrêter l\'enregistrement</string>
     <string name="phototools_video_stopping">Enregistrement du clip…</string>
     <string name="phototools_video_unsupported">L\'enregistrement vidéo sans HUD nécessite le moteur Filament PBR.</string>
+    <string name="picker_file_unavailable">Aucune application de sélection de fichiers n\'est disponible sur cet appareil.</string>
+    <string name="picker_photo_unavailable">Aucune application de sélection de photos n\'est disponible sur cet appareil.</string>
     <string name="pip_action_fullscreen">Plein écran</string>
     <string name="pip_action_fullscreen_desc">Retourner Linkpoint à l\'écran complet</string>
     <string name="pip_action_mute">Voix muette</string>

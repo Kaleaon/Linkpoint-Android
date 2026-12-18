@@ -928,6 +928,8 @@
     <string name="phototools_video_stop">録画を停止</string>
     <string name="phototools_video_stopping">クリップを保存中…</string>
     <string name="phototools_video_unsupported">HUDなしの動画録画にはFilament PBRレンダラーが必要です。</string>
+    <string name="picker_file_unavailable">このデバイスにはファイル選択アプリがありません。</string>
+    <string name="picker_photo_unavailable">このデバイスには写真選択アプリがありません。</string>
     <string name="pip_action_fullscreen">フルスクリーン</string>
     <string name="pip_action_fullscreen_desc">Linkpointをフルスクリーンに戻す</string>
     <string name="pip_action_mute">ミュートボイス</string>

@@ -960,6 +960,8 @@
     <string name="phototools_video_stop">Stop Recording</string>
     <string name="phototools_video_stopping">Saving Clip…</string>
     <string name="phototools_video_unsupported">HUD-free video recording requires the Filament PBR renderer.</string>
+    <string name="picker_file_unavailable">No file picker app is available on this device.</string>
+    <string name="picker_photo_unavailable">No photo picker app is available on this device.</string>
     <string name="pip_action_fullscreen">Full screen</string>
     <string name="pip_action_fullscreen_desc">Return Linkpoint to full screen</string>
     <string name="pip_action_mute">Mute voice</string>

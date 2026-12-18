@@ -460,7 +460,12 @@ private fun OfflineChatLogsTab(
                     val safeName = account.residentName
                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                         .ifBlank { "linkpoint" }
-                    exportLauncher.launch("linkpoint_chat_$safeName.txt")
+                    val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
+                        status = OfflineChatStatus(
+                            message = context.getString(R.string.picker_file_unavailable),
+                            isError = true,
+                        )
+                    }
                 },
                 enabled = window.totalMatchingCount > 0,
                 modifier = Modifier
