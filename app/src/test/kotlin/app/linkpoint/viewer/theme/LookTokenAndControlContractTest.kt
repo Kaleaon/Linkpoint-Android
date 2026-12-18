@@ -287,12 +287,116 @@ class LookTokenAndControlContractTest {
             )
         }
 
-        // Explicit checks for the 5 previously drifted SurfaceTreatment skins
+        // Explicit checks for the reconciled SurfaceTreatment skins
+        assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.ORBITAL))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.PSP_XMB))
-        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WIN95))
-        assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
+        assertEquals(SurfaceTreatment.STANDARD, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
+    }
+
+    @Test
+    fun skinContractsAreSelfConsistentAcrossNavChromeSurfaceTreatmentsAndChromeEnums() {
+        val file = File(resolveAppDir(), "src/main/design-tokens/skin-contracts.v1.json")
+        assertTrue("Expected checked-in skin-contracts.v1.json at ${file.path}", file.isFile)
+        val root = JSONObject(Files.readString(file.toPath(), Charsets.UTF_8))
+
+        // 1. Parse surfaceTreatments -> webCardLooks and verify unambiguous ownership
+        val surfaceTreatmentsArray = root.getJSONArray("surfaceTreatments")
+        val looksByTreatment = linkedMapOf<SurfaceTreatment, Set<String>>()
+        val treatmentByLook = linkedMapOf<String, SurfaceTreatment>()
+        for (i in 0 until surfaceTreatmentsArray.length()) {
+            val stObj = surfaceTreatmentsArray.getJSONObject(i)
+            val treatment = SurfaceTreatment.valueOf(stObj.getString("name"))
+            val webCardLooksArray = stObj.getJSONArray("webCardLooks")
+            val looks = linkedSetOf<String>()
+            for (j in 0 until webCardLooksArray.length()) {
+                val cardLook = webCardLooksArray.getString(j)
+                assertTrue(
+                    "Duplicate webCardLook '$cardLook' inside surfaceTreatments[$treatment]",
+                    looks.add(cardLook),
+                )
+                val previousTreatment = treatmentByLook.put(cardLook, treatment)
+                assertNull(
+                    "Ambiguous webCardLook '$cardLook' mapped to both $previousTreatment and $treatment",
+                    previousTreatment,
+                )
+            }
+            val previousSet = looksByTreatment.put(treatment, looks)
+            assertNull("Duplicate surfaceTreatment '$treatment' in skin-contracts.v1.json", previousSet)
+        }
+        assertEquals(
+            "surfaceTreatments must cover every SurfaceTreatment enum entry",
+            SurfaceTreatment.entries.toSet(),
+            looksByTreatment.keys,
+        )
+
+        // 2. Verify every navChrome entry's webCardLook belongs to its declared surfaceTreatment
+        //    and matches LayoutPack.look.card
+        val packByNavChrome = LayoutPacks.ALL.associateBy { it.navChrome }
+        assertEquals(
+            "Expected 1:1 mapping between LayoutPacks.ALL and NavChrome.entries",
+            NavChrome.entries.toSet(),
+            packByNavChrome.keys,
+        )
+        val navChromeArray = root.getJSONArray("navChrome")
+        val seenNavChromes = linkedSetOf<NavChrome>()
+        for (i in 0 until navChromeArray.length()) {
+            val entry = navChromeArray.getJSONObject(i)
+            val navChrome = NavChrome.valueOf(entry.getString("name"))
+            val declaredTreatment = SurfaceTreatment.valueOf(entry.getString("surfaceTreatment"))
+            val webCardLook = entry.getString("webCardLook")
+            assertTrue("Duplicate navChrome entry '$navChrome' in skin-contracts.v1.json", seenNavChromes.add(navChrome))
+
+            val allowedLooks = looksByTreatment.getValue(declaredTreatment)
+            assertTrue(
+                "navChrome '$navChrome' declares webCardLook='$webCardLook' which is not in " +
+                    "surfaceTreatments[$declaredTreatment].webCardLooks=$allowedLooks",
+                webCardLook in allowedLooks,
+            )
+
+            val pack = packByNavChrome.getValue(navChrome)
+            val packCardLook = pack.look.card.name.lowercase()
+            assertEquals(
+                "navChrome '$navChrome' (${pack.key}) webCardLook must match LayoutPack.look.card",
+                packCardLook,
+                webCardLook,
+            )
+            assertEquals(
+                "LookResolver.surfaceTreatmentFor(${pack.key}) must match skin-contracts.v1.json",
+                declaredTreatment,
+                LookResolver.surfaceTreatmentFor(pack),
+            )
+        }
+        assertEquals(NavChrome.entries.toSet(), seenNavChromes)
+
+        // 3. Verify chromeEnums cover every Kotlin SliderTrackStyle, LoginHeaderStyle, and PreviewCardChrome entry
+        val chromeEnums = root.getJSONObject("chromeEnums")
+        fun parseEnumNames(key: String): Set<String> {
+            val array = chromeEnums.getJSONArray(key)
+            val names = linkedSetOf<String>()
+            for (i in 0 until array.length()) {
+                val name = array.getJSONObject(i).getString("name")
+                assertTrue("Duplicate $key entry '$name' in skin-contracts.v1.json", names.add(name))
+            }
+            return names
+        }
+        assertEquals(
+            "skin-contracts.v1.json chromeEnums.SliderTrackStyle must match Kotlin SliderTrackStyle.entries",
+            SliderTrackStyle.entries.map { it.name }.toSet(),
+            parseEnumNames("SliderTrackStyle"),
+        )
+        assertEquals(
+            "skin-contracts.v1.json chromeEnums.LoginHeaderStyle must match Kotlin LoginHeaderStyle.entries",
+            LoginHeaderStyle.entries.map { it.name }.toSet(),
+            parseEnumNames("LoginHeaderStyle"),
+        )
+        assertEquals(
+            "skin-contracts.v1.json chromeEnums.PreviewCardChrome must match Kotlin PreviewCardChrome.entries",
+            PreviewCardChrome.entries.map { it.name }.toSet(),
+            parseEnumNames("PreviewCardChrome"),
+        )
     }
 
     @Test
@@ -680,7 +784,7 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.BEVEL, resolvedByKey.getValue(LayoutPacks.SKEUOMORPH.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.GLOSS, resolvedByKey.getValue(LayoutPacks.FRUTIGER_AERO.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).surfaceTreatment)
-        assertEquals(SurfaceTreatment.STANDARD, resolvedByKey.getValue(LayoutPacks.POLISHED.key).surfaceTreatment)
+        assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.POLISHED.key).surfaceTreatment)
     }
 
     @Test
@@ -886,11 +990,14 @@ class LookTokenAndControlContractTest {
             }
         }
 
-        // Explicit verification of the 4 previously dropped packs plus PIP_BOY
+        // Explicit verification of the reconciled packs plus PIP_BOY
+        assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
-        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
     }
 
