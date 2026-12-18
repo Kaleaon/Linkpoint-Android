@@ -702,6 +702,10 @@
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementi copiati: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementi incollati in %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Collegamenti a %1$d elementi incollati in %2$s.</string>
+    <string name="inventory_clipboard_count">%1$d elementi</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
