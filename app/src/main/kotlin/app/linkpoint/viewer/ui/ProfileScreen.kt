@@ -800,6 +800,7 @@ private fun ProfilePickRowCard(
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
