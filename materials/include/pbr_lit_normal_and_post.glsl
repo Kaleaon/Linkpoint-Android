@@ -21,6 +21,9 @@
                     float projDiff = clamp((projLdist - materialParams.uProjFocus) / materialParams.uProjRange, 0.0, 1.0);
                     float projLod = projDiff * materialParams.uProjLod;
                     vec4 projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);
+                    if (materialParams.uUseProjector > 1.5) {
+                        projPlcol.rgb = srgbToLinear(projPlcol.rgb);
+                    }
                     float projDet = materialParams.uProjLod > 0.0 ? min(projLod / (materialParams.uProjLod * 0.5), 1.0) : 1.0;
                     float projEdge = 0.25 * projDet;
                     float projDmin = min(0.5 - abs(projTc.x - 0.5), 0.5 - abs(projTc.y - 0.5));
@@ -56,6 +59,9 @@
                     vec3 projDiffuse = projDlit * 3.25 * projDistAtten * projShadow
                         * (material.baseColor.rgb / 3.14159265) * projNl;
                     vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);
+                    if (materialParams.uUseProjector > 1.5) {
+                        projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);
+                    }
                     vec2 projAmbOff = projTc - vec2(0.5);
                     float projRadial = clamp((0.25 - dot(projAmbOff, projAmbOff)) / 0.25, 0.0, 1.0);
                     vec3 projAmbRgb = projAmbTex.rgb * projAmbTex.a * projRadial;

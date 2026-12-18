@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -356,5 +357,13 @@ class TerrainMaterialTest {
             "terrain.filamat must not contain dead postLighting( symbol",
             terrainFilamat.contains("postLighting("),
         )
+    }
+
+    @Test
+    fun resolveTerrainSrgbUseFlagEncodesHardwareSrgbAndLinearFallback() {
+        assertEquals(0f, resolveTerrainSrgbUseFlag(applied = false, supportsSrgb8A8 = true), 0f)
+        assertEquals(0f, resolveTerrainSrgbUseFlag(applied = false, supportsSrgb8A8 = false), 0f)
+        assertEquals(1f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = true), 0f)
+        assertEquals(2f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = false), 0f)
     }
 }

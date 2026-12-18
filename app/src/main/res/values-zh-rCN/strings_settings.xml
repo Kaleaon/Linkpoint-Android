@@ -888,6 +888,7 @@
     <string name="settings_outfits_appearance_attachment">附录</string>
     <string name="settings_outfits_appearance_body_shape">外观</string>
     <string name="settings_outfits_appearance_body_shape_studio">身体形状工作室</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">会保存到体型；无本地 3D 预览</string>
     <string name="settings_outfits_appearance_clear_texture">清除</string>
     <string name="settings_outfits_appearance_close_sheet">关闭身体形状工作室</string>
     <string name="settings_outfits_appearance_collapse_sheet">折叠形状工作表</string>

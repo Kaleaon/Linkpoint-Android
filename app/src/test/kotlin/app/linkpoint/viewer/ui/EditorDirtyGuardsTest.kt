@@ -305,16 +305,25 @@ class EditorDirtyGuardsTest {
         assertTrue(controller.state.value.hasAnyDirty)
         assertTrue(dirtyFlags.last())
 
-        // Snapshot + Revert + Undo restores exact prior state and dirty flag.
-        val snapshot = controller.state.value.snapshot()
+        // Slot snapshot + Revert + Undo restores SHAPE prior state and dirty flag.
+        val preRevertState = controller.state.value
+        val preRevertWearable = preRevertState.activeWearableFor(WearableType.SHAPE)
+        val preRevertParams = preRevertState.params.copyOf()
+        val wasShapeDirty = preRevertState.hasDirtyLayerInSlot(WearableType.SHAPE)
         val _ = controller.onRevert()
         assertFalse(controller.state.value.hasAnyDirty)
         assertEquals(baselineHeightByte, controller.state.value.params[VisualParams.IDX_HEIGHT])
         assertFalse(dirtyFlags.last())
 
-        controller.restoreStateSnapshot(snapshot)
-        assertTrue(controller.state.value.hasAnyDirty)
-        assertEquals(editedParams[VisualParams.IDX_HEIGHT], controller.state.value.params[VisualParams.IDX_HEIGHT])
+        val restoredAfterRevert = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = preRevertWearable,
+            previousParams = preRevertParams,
+            wasSlotDirty = wasShapeDirty,
+        )
+        assertTrue(restoredAfterRevert.hasAnyDirty)
+        assertTrue(restoredAfterRevert.isSlotDirty(WearableType.SHAPE))
+        assertEquals(editedParams[VisualParams.IDX_HEIGHT], restoredAfterRevert.params[VisualParams.IDX_HEIGHT])
         assertTrue(dirtyFlags.last())
 
         // Discard slot + Undo via restoreSlotSnapshot restores wearable, params, and dirty flag.
