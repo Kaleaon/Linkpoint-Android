@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -881,7 +882,7 @@ fun AddAnimationToAoDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "\"${item.name}\" → ${activeSet.name}",
+                text = "\"${LocaleFormatters.isolateBidi(item.name)}\" ${LocaleFormatters.directionalArrow()} ${LocaleFormatters.isolateBidi(activeSet.name)}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )

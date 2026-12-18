@@ -2,10 +2,12 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 
 /**
  * Centralized state for the unified Privacy Shield.
@@ -53,10 +55,11 @@ data class PrivacyShieldState(
     fun formatBalance(
         balance: Int?,
         maskedLabel: String = MASKED_BALANCE_FALLBACK,
+        locale: Locale = Locale.getDefault(),
     ): String = if (isActive) {
-        maskedLabel
+        LocaleFormatters.isolateLtr(maskedLabel, locale)
     } else {
-        balance?.let { "L$ $it" } ?: "L$ —"
+        balance?.let { LocaleFormatters.isolateLtr("L$ $it", locale) } ?: LocaleFormatters.lindenFallback(locale)
     }
 
     companion object {

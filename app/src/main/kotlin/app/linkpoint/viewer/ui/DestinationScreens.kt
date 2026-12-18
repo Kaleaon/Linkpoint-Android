@@ -359,7 +359,7 @@ internal object TransactionsLogic {
             PaymentDirection.SYSTEM -> if (notice.amount > 0) {
                 LocaleFormatters.formatLinden(notice.amount, locale = locale)
             } else {
-                "L$ —"
+                LocaleFormatters.lindenFallback(locale)
             }
         }
         return buildString {
