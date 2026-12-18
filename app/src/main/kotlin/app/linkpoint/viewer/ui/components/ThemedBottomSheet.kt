@@ -484,6 +484,7 @@ fun ThemedDockedSheetSurface(
         shadowPolicy = tokens.panelStyle.shadowPolicy,
         elevatedShadow = 10.dp,
         bevelShadow = 2.dp,
+        isTransparentSurface = tokens.surfaceColor == Color.Transparent,
     )
 
     Surface(

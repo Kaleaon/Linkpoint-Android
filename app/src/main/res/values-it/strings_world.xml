@@ -1669,6 +1669,11 @@
     <string name="world_phototools_three_way_color_grading">Color grading a 3 vie</string>
     <string name="world_phototools_tint">Tinta</string>
     <string name="world_phototools_tone">Tono: %1$s</string>
+    <string name="world_phototools_vignette_feather">Sfumatura</string>
+    <string name="world_phototools_vignette_midpoint">Punto medio</string>
+    <string name="world_phototools_vignette_roundness">Rotondità</string>
+    <string name="world_phototools_vignette_summary">Oscuramento fotografico dei bordi senza passaggio aggiuntivo</string>
+    <string name="world_phototools_vignette_title">Vignettatura obiettivo</string>
     <string name="world_phototools_white_balance">Bilanciamento del bianco</string>
     <string name="world_phototools_wind_strength">Forza vento</string>
     <string name="world_places_action_copy_slurl">Copia SLurl</string>

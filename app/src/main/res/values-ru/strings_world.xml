@@ -1734,6 +1734,11 @@
     <string name="world_phototools_three_way_color_grading">3-полосная цветокоррекция</string>
     <string name="world_phototools_tint">Оттенок</string>
     <string name="world_phototools_tone">Тон: %1$s</string>
+    <string name="world_phototools_vignette_feather">Растушёвка</string>
+    <string name="world_phototools_vignette_midpoint">Средняя точка</string>
+    <string name="world_phototools_vignette_roundness">Округлость</string>
+    <string name="world_phototools_vignette_summary">Фотографическое затемнение краёв без дополнительного прохода</string>
+    <string name="world_phototools_vignette_title">Виньетирование объектива</string>
     <string name="world_phototools_white_balance">Баланс белого</string>
     <string name="world_phototools_wind_strength">Сила ветра</string>
     <string name="world_places_action_copy_slurl">Копировать SLurl</string>
