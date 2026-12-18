@@ -1194,6 +1194,11 @@
     <string name="qs_tile_voice_mic_live">麦克风开启</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 语音</string>
     <string name="qs_tile_voice_off">语音关闭</string>
+    <string name="quick_reply_dismiss">关闭</string>
+    <string name="quick_reply_hint">回复…</string>
+    <string name="quick_reply_new_messages">%1$d 条新消息</string>
+    <string name="quick_reply_open">打开</string>
+    <string name="quick_reply_send">发送</string>
     <string name="radar_alert_anonymous_resident">某人</string>
     <string name="radar_alert_background_desc">默认关闭以减少打扰</string>
     <string name="radar_alert_background_title">后台通知</string>

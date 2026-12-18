@@ -5,6 +5,7 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -157,7 +158,7 @@ fun CrashDetectedDialog(
 
     ThemedDialog(
         title = stringResource(R.string.shell_bug_report_previous_crash_title),
-        subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
+        subtitle = "${stringResource(report.severity.labelRes())} · ${formatReportTime(report.timestampMs)}",
         accentColor = cs.error,
         onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) },
         scrollableBody = true,
@@ -414,7 +415,7 @@ fun PostCrashLoginBanner(
 
     ThemedToolPanel(
         title = stringResource(R.string.shell_bug_report_crash_banner_title),
-        subtitle = "${crashReport.severity.label} · ${formatReportTime(crashReport.timestampMs)}",
+        subtitle = "${stringResource(crashReport.severity.labelRes())} · ${formatReportTime(crashReport.timestampMs)}",
         accentColor = cs.error,
         onClose = { host.bugReporter.dismissCrashPrompt(crashReport.id) },
         modifier = modifier.testTag("login_post_crash_banner"),
@@ -1409,7 +1410,7 @@ fun DiagnosticsAndBugReportsContent(
                         val count = reports.count { it.severity == sev }
                         if (count > 0) {
                             ThemedHudChip(
-                                label = "${sev.label} ($count)",
+                                label = "${stringResource(sev.labelRes())} ($count)",
                                 selected = severityFilter == sev,
                                 role = Role.RadioButton,
                                 onClick = { severityFilter = if (severityFilter == sev) null else sev },
@@ -1623,7 +1624,7 @@ private fun BugReportCard(
 
     ThemedToolPanel(
         title = report.title,
-        subtitle = "${report.severity.label} · ${report.status.label} · x${report.occurrenceCount} · ${formatReportTime(report.timestampMs)}",
+        subtitle = "${stringResource(report.severity.labelRes())} · ${stringResource(report.status.labelRes())} · x${report.occurrenceCount} · ${formatReportTime(report.timestampMs)}",
         accentColor = accent,
         modifier = Modifier.fillMaxWidth().testTag("bug_report_card_${report.fingerprint}"),
     ) {
@@ -1899,12 +1900,12 @@ private fun BugReportCard(
     }
 }
 
-private enum class MeshScanFilter(val label: String) {
-    ALL("All"),
-    FLAGGED("Flagged"),
-    REVERSED_NORMALS("Reversed Normals"),
-    INVERTED_UVS("Inverted UVs"),
-    NEGATIVE_SCALE("Negative Scale"),
+private enum class MeshScanFilter(val label: String, @param:StringRes val labelRes: Int) {
+    ALL("All", labelRes = R.string.enum_mesh_scan_filter_all),
+    FLAGGED("Flagged", labelRes = R.string.enum_mesh_scan_filter_flagged),
+    REVERSED_NORMALS("Reversed Normals", labelRes = R.string.enum_mesh_scan_filter_reversed_normals),
+    INVERTED_UVS("Inverted UVs", labelRes = R.string.enum_mesh_scan_filter_inverted_uvs),
+    NEGATIVE_SCALE("Negative Scale", labelRes = R.string.enum_mesh_scan_filter_negative_scale),
 }
 
 @Composable
@@ -2028,7 +2029,7 @@ fun MeshAssetIntegrityScannerPanel(
                         MeshScanFilter.NEGATIVE_SCALE -> summary.negativeScalingCount
                     }
                     ThemedHudChip(
-                        label = "${f.label} ($count)",
+                        label = "${stringResource(f.labelRes)} ($count)",
                         selected = filter == f,
                         role = Role.RadioButton,
                         onClick = { filter = f },
@@ -2049,7 +2050,7 @@ fun MeshAssetIntegrityScannerPanel(
 
             if (visibleReports.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.shell_bug_report_no_3d_assets_matched_the, filter.label),
+                    text = stringResource(R.string.shell_bug_report_no_3d_assets_matched_the, stringResource(filter.labelRes)),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -2210,7 +2211,14 @@ private fun MeshAssetReportRow(
                         )
                     }
                     Text(
-                        text = stringResource(R.string.shell_bug_report_lod_face_s_v_t, report.sourceKind.label, report.lod, report.faceReports.size, report.totalVertices, report.totalTriangles),
+                        text = stringResource(
+                            R.string.shell_bug_report_lod_face_s_v_t,
+                            stringResource(report.sourceKind.labelRes()),
+                            report.lod,
+                            report.faceReports.size,
+                            report.totalVertices,
+                            report.totalTriangles,
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurfaceVariant,
                     )

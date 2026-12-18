@@ -1299,6 +1299,11 @@
     <string name="qs_tile_voice_mic_live">Микрофон вкл.</string>
     <string name="qs_tile_voice_mute_label">Голос Linkpoint</string>
     <string name="qs_tile_voice_off">Голос выкл.</string>
+    <string name="quick_reply_dismiss">Скрыть</string>
+    <string name="quick_reply_hint">Ответить…</string>
+    <string name="quick_reply_new_messages">Новых сообщений: %1$d</string>
+    <string name="quick_reply_open">Открыть</string>
+    <string name="quick_reply_send">Отправить</string>
     <string name="radar_alert_anonymous_resident">Кто-то</string>
     <string name="radar_alert_background_desc">По умолчанию выключено для снижения шума</string>
     <string name="radar_alert_background_title">Фоновые уведомления</string>

@@ -1194,6 +1194,11 @@
     <string name="qs_tile_voice_mic_live">마이크 활성</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 음성</string>
     <string name="qs_tile_voice_off">음성 꺼짐</string>
+    <string name="quick_reply_dismiss">닫기</string>
+    <string name="quick_reply_hint">답장…</string>
+    <string name="quick_reply_new_messages">새 메시지 %1$d개</string>
+    <string name="quick_reply_open">열기</string>
+    <string name="quick_reply_send">보내기</string>
     <string name="radar_alert_anonymous_resident">누군가</string>
     <string name="radar_alert_background_desc">소음을 줄이기 위해 기본 꺼짐</string>
     <string name="radar_alert_background_title">백그라운드 알림</string>

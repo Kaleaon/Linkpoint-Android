@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,7 +70,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private enum class EepTab(val label: String) { SKY("Sky"), WATER("Water"), DAY_CYCLE("Day Cycle") }
+private enum class EepTab(val label: String, @param:StringRes val labelRes: Int) { SKY("Sky", labelRes = R.string.enum_eep_tab_sky), WATER("Water", labelRes = R.string.enum_eep_tab_water), DAY_CYCLE("Day Cycle", labelRes = R.string.enum_eep_tab_day_cycle) }
 
 private enum class GridApplyScope { PARCEL, REGION }
 
@@ -424,7 +425,7 @@ fun EepEditorDialog(
         ) {
             EepTab.entries.forEach { tab ->
                 ThemedHudChip(
-                    label = tab.label,
+                    label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> Icons.Filled.WbSunny
                         EepTab.WATER -> Icons.Filled.Water

@@ -585,7 +585,7 @@ fun SnapshotPreviewSheet(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = mode.label,
+                                        text = stringResource(mode.labelRes),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     )
@@ -601,7 +601,7 @@ fun SnapshotPreviewSheet(
                             j2kH,
                             localW,
                             localH,
-                            effectiveFormat.label,
+                            stringResource(effectiveFormat.labelRes),
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = cs.onSurfaceVariant,
@@ -628,7 +628,7 @@ fun SnapshotPreviewSheet(
                                         invalidateQuote()
                                     }
                                 },
-                                label = { Text(res.label) },
+                                label = { Text(stringResource(res.labelRes)) },
                                 modifier = Modifier.testTag("snapshot_preview_res_${res.name.lowercase()}"),
                                 selected = effectiveResolution == res,
                                 enabled = !isUploadingOrQuoting,
@@ -1175,7 +1175,7 @@ private fun SnapshotPreviewFormatChips(
         allowedFormats.forEach { fmt ->
             ThemedChip(
                 onClick = { onSelectFormat(fmt) },
-                label = { Text(fmt.label) },
+                label = { Text(stringResource(fmt.labelRes)) },
                 modifier = Modifier.testTag("snapshot_preview_fmt_${fmt.name.lowercase()}"),
                 selected = effectiveFormat == fmt,
                 enabled = !savingToDevice,

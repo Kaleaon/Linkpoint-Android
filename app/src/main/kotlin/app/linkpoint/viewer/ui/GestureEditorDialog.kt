@@ -759,13 +759,16 @@ fun GestureEditorDialog(
         if (debounceMs > 0L) {
             delay(debounceMs)
         }
-        projectedAnimations = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+        val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_ANIMATION,
             dispatcher = filterDispatcher,
             locale = defaultLocale,
         )
-        hasLoadedAnimations = true
+        withContext(Dispatchers.Main.immediate) {
+            projectedAnimations = projected
+            hasLoadedAnimations = true
+        }
     }
 
     var projectedSounds by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
@@ -779,13 +782,16 @@ fun GestureEditorDialog(
         if (debounceMs > 0L) {
             delay(debounceMs)
         }
-        projectedSounds = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+        val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_SOUND,
             dispatcher = filterDispatcher,
             locale = defaultLocale,
         )
-        hasLoadedSounds = true
+        withContext(Dispatchers.Main.immediate) {
+            projectedSounds = projected
+            hasLoadedSounds = true
+        }
     }
 
     var animationPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
@@ -1646,14 +1652,17 @@ private fun GestureStepEditorDialog(
                 if (debounceMs > 0L) {
                     delay(debounceMs)
                 }
-                candidates = GestureEditorLogic.filterPickerItemsOffMainThread(
+                val filtered = GestureEditorLogic.filterPickerItemsOffMainThread(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_ANIMATION,
                     query = searchQuery,
                     dispatcher = filterDispatcher,
                     locale = defaultLocale,
                 )
-                hasFilteredCandidates = true
+                withContext(Dispatchers.Main.immediate) {
+                    candidates = filtered
+                    hasFilteredCandidates = true
+                }
             }
             ThemedDialog(
                 title = if (isEditing) {
@@ -1791,14 +1800,17 @@ private fun GestureStepEditorDialog(
                 if (debounceMs > 0L) {
                     delay(debounceMs)
                 }
-                candidates = GestureEditorLogic.filterPickerItemsOffMainThread(
+                val filtered = GestureEditorLogic.filterPickerItemsOffMainThread(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_SOUND,
                     query = searchQuery,
                     dispatcher = filterDispatcher,
                     locale = defaultLocale,
                 )
-                hasFilteredCandidates = true
+                withContext(Dispatchers.Main.immediate) {
+                    candidates = filtered
+                    hasFilteredCandidates = true
+                }
             }
             ThemedDialog(
                 title = if (isEditing) {

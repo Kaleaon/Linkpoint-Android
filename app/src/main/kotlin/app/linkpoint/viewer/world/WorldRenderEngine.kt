@@ -52,18 +52,21 @@ enum class RenderEngineBackend(
     @param:StringRes val displayNameRes: Int,
     val shortLabel: String,
     @param:StringRes val subtitleRes: Int,
+    @param:StringRes val shortLabelRes: Int,
 ) {
     FILAMENT(
         key = "filament",
         displayNameRes = R.string.render_engine_filament_name,
         shortLabel = "Filament",
         subtitleRes = R.string.render_engine_filament_subtitle,
+        shortLabelRes = R.string.enum_render_engine_backend_filament_short_label,
     ),
     OPENGL_ES(
         key = "opengl_es",
         displayNameRes = R.string.render_engine_gles_name,
         shortLabel = "OpenGL ES",
         subtitleRes = R.string.render_engine_gles_subtitle,
+        shortLabelRes = R.string.enum_render_engine_backend_opengl_es_short_label,
     ),
     ;
 
@@ -82,24 +85,28 @@ enum class FilamentGraphicsApi(
     @param:StringRes val displayNameRes: Int,
     val shortLabel: String,
     @param:StringRes val subtitleRes: Int,
+    @param:StringRes val shortLabelRes: Int,
 ) {
     AUTO(
         key = "auto",
         displayNameRes = R.string.filament_api_auto_name,
         shortLabel = "Auto",
         subtitleRes = R.string.filament_api_auto_subtitle,
+        shortLabelRes = R.string.enum_filament_graphics_api_auto_short_label,
     ),
     VULKAN(
         key = "vulkan",
         displayNameRes = R.string.filament_api_vulkan_name,
         shortLabel = "Vulkan",
         subtitleRes = R.string.filament_api_vulkan_subtitle,
+        shortLabelRes = R.string.enum_filament_graphics_api_vulkan_short_label,
     ),
     OPENGL_ES(
         key = "opengl_es",
         displayNameRes = R.string.filament_api_opengl_es_name,
         shortLabel = "OpenGL ES",
         subtitleRes = R.string.filament_api_opengl_es_subtitle,
+        shortLabelRes = R.string.enum_filament_graphics_api_opengl_es_short_label,
     ),
     ;
 
@@ -116,14 +123,20 @@ enum class FilamentGraphicsApi(
 enum class FilamentBackendApi(
     val label: String,
     val engineLabel: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val engineLabelRes: Int,
 ) {
     VULKAN(
         label = "Vulkan",
         engineLabel = "Filament (Vulkan)",
+        labelRes = R.string.enum_filament_backend_api_vulkan,
+        engineLabelRes = R.string.enum_filament_backend_api_vulkan_engine_label,
     ),
     OPENGL_ES(
         label = "OpenGL ES",
         engineLabel = "Filament (OpenGL ES)",
+        labelRes = R.string.enum_filament_backend_api_opengl_es,
+        engineLabelRes = R.string.enum_filament_backend_api_opengl_es_engine_label,
     ),
     ;
 

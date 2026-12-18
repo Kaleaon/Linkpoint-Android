@@ -1194,6 +1194,11 @@
     <string name="qs_tile_voice_mic_live">マイク有効</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 音声</string>
     <string name="qs_tile_voice_off">ボイスオフ</string>
+    <string name="quick_reply_dismiss">閉じる</string>
+    <string name="quick_reply_hint">返信…</string>
+    <string name="quick_reply_new_messages">新着メッセージ %1$d 件</string>
+    <string name="quick_reply_open">開く</string>
+    <string name="quick_reply_send">送信</string>
     <string name="radar_alert_anonymous_resident">誰か</string>
     <string name="radar_alert_background_desc">通知過多を防ぐため既定でオフ</string>
     <string name="radar_alert_background_title">バックグラウンド通知</string>

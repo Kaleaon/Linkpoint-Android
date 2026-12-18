@@ -882,6 +882,7 @@ class ViewerHost(
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
+    networkMonitorOverride: NetworkMonitor? = null,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -925,8 +926,16 @@ class ViewerHost(
     @Volatile
     internal var renderBackendProbeFailure: Throwable? = null
         private set
-    val networkMonitor = BasicNetworkMonitor()
-    private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
+    /**
+     * Connectivity state owner. Production uses a [BasicNetworkMonitor] driven by
+     * [AndroidConnectivityObserver]; when [networkMonitorOverride] is supplied (tests)
+     * the Android observer is not created at all, so online/offline transitions are
+     * solely owner-driven and cannot be flipped by the platform connectivity
+     * callbacks (e.g. Robolectric, which has no validated network).
+     */
+    val networkMonitor: NetworkMonitor = networkMonitorOverride ?: BasicNetworkMonitor()
+    private val connectivityObserver: AndroidConnectivityObserver? =
+        if (networkMonitorOverride == null) AndroidConnectivityObserver(app, networkMonitor) else null
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
     /** Reactive metered-network state populated by [AndroidConnectivityObserver]. */
@@ -2745,6 +2754,114 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
     )
 
+    /** Foreground quick-reply toasts for live IM/group/conference arrivals. */
+    val quickReplyToasts = QuickReplyToastController()
+
+    /**
+     * Conversation key (`im:`/`group:`/`conference:`) of the thread open
+     * in ChatScreen, reported by the chat surface; arrivals for it never
+     * pop a quick-reply toast over the thread being read.
+     */
+    val quickReplyOpenConversationKey = MutableStateFlow<String?>(null)
+
+    private val quickReplyWiring = QuickReplyToastWiring(
+        scope = scope,
+        controller = quickReplyToasts,
+        chat = session.chat,
+        groupChat = session.groupChat,
+        conferenceChat = session.conferenceChat,
+        connectionState = session.state,
+        fallbacksProvider = {
+            val localized = LocalizedContextProvider.wrap(app)
+            QuickReplyToastFallbacks(
+                resident = localized.getString(R.string.notif_fallback_resident),
+                group = localized.getString(R.string.notif_fallback_group),
+                conference = localized.getString(R.string.notif_fallback_conference),
+                member = localized.getString(R.string.notif_fallback_member),
+            )
+        },
+        selfIdProvider = { session.selfId },
+        appInForeground = { appInForeground.value },
+        doNotDisturb = { session.doNotDisturb.value },
+        notificationsEnabled = { kind ->
+            when (kind) {
+                QuickReplyToastKind.GROUP_IM -> notifyGroupChat.value
+                QuickReplyToastKind.PRIVATE_IM,
+                QuickReplyToastKind.CONFERENCE_IM,
+                -> notifyPrivateIm.value
+            }
+        },
+        mutedIds = { session.mutedIds.value },
+        isGroupMuted = { isGroupMuted(it) },
+        openConversationKey = { quickReplyOpenConversationKey.value },
+        openBubbleConversationKeys = { backgroundNotifications.openBubbleConversationKeys() },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        groupNameProvider = { gid ->
+            session.groups.value.firstOrNull { it.id == gid }?.name.orEmpty()
+        },
+        conferenceTitleProvider = { sid ->
+            session.conferenceSessions.value[sid]?.title.orEmpty()
+        },
+    ).also { it.start() }
+
+    /** ChatScreen reports its open thread here; null when none is open. */
+    fun setQuickReplyOpenConversation(conversationKey: String?) {
+        quickReplyOpenConversationKey.value = conversationKey
+    }
+
+    /**
+     * Sends a quick reply from a toast. True only when the reply was
+     * handed to the session, so the toast host dismisses on success
+     * and keeps the card and draft on failure (offline, no target).
+     */
+    fun sendQuickReply(item: QuickReplyToastItem, text: String): Boolean {
+        val targetId = item.replyTargetId ?: return false
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) return false
+        if (session.state.value != ConnectionState.CONNECTED) return false
+        return runCatching {
+            when (item.kind) {
+                QuickReplyToastKind.PRIVATE_IM -> session.sendInstantMessage(
+                    toId = targetId,
+                    text = cleanText,
+                    peerName = item.title,
+                )
+
+                QuickReplyToastKind.GROUP_IM -> session.sendGroupChat(
+                    groupId = targetId,
+                    text = cleanText,
+                )
+
+                QuickReplyToastKind.CONFERENCE_IM -> session.sendConferenceChat(
+                    targetId,
+                    cleanText,
+                )
+            }
+        }.isSuccess
+    }
+
+    /** Opens the full conversation behind a toast and dismisses it. */
+    fun openQuickReply(item: QuickReplyToastItem) {
+        val targetId = item.replyTargetId ?: return
+        when (item.kind) {
+            QuickReplyToastKind.PRIVATE_IM -> {
+                imTarget.value = targetId to item.title
+                backgroundNotifications.clearPrivateIm(targetId)
+            }
+
+            QuickReplyToastKind.GROUP_IM -> {
+                groupTarget.value = targetId to item.title
+                backgroundNotifications.clearGroupChat(targetId)
+            }
+
+            QuickReplyToastKind.CONFERENCE_IM -> {
+                conferenceTarget.value = targetId to item.title
+                backgroundNotifications.clearConferenceChat(targetId)
+            }
+        }
+        quickReplyToasts.dismiss(item.coalesceKey)
+    }
+
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
     fun onActivityStarted() = lifecycleTracker.onActivityStarted()
 
@@ -2871,7 +2988,7 @@ class ViewerHost(
             resumeConnectivityAndReconnectOnForegroundReturn(
                 connectionState = session.state.value,
                 autoReconnectActive = autoReconnectController.isActive,
-                refreshConnectivity = { connectivityObserver.refreshNow() },
+                refreshConnectivity = { connectivityObserver?.refreshNow() },
                 wakeScheduledBackoff = { autoReconnectController.wakeScheduledBackoff() },
             )
             val _ = syncVoiceAndMediaForegroundService(foregroundEligible = true)
@@ -3872,7 +3989,7 @@ class ViewerHost(
                 title = "Gamepad input init failed",
             )
         }
-        connectivityObserver.refreshNow()
+        connectivityObserver?.refreshNow()
         renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
@@ -3919,7 +4036,7 @@ class ViewerHost(
                 )
             },
         )
-        connectivityObserver.onDozeExit = { dozeExitCoordinator.onDozeExited() }
+        connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -4172,15 +4289,15 @@ class ViewerHost(
                     }
                     if (st == ConnectionState.CONNECTING) {
                         groupChatHydratedForSession.set(false)
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         syncForegroundService()
                     }
                     if (st == ConnectionState.RECONNECTING) {
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         syncForegroundService(statusOverride = "Reconnecting…")
                     }
                     if (st == ConnectionState.CONNECTED) {
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         wasConnected = true
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
@@ -5549,7 +5666,7 @@ class ViewerHost(
             if (heldBackgroundWakeLock) {
                 powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
             }
-            connectivityObserver.start()
+            connectivityObserver?.start()
             try {
                 var effectiveGrid = grid
                 var effectivePassword = password
@@ -6522,7 +6639,7 @@ class ViewerHost(
 
     private fun stopViewerService() {
         clearForegroundServiceTimeoutState()
-        connectivityObserver.stop()
+        connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
@@ -6544,7 +6661,7 @@ class ViewerHost(
         val remember = retainedRemember
         val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
         if (!canAutoReconnectCredentials(grid, name, secret, hasLocalSecret)) return
-        connectivityObserver.start()
+        connectivityObserver?.start()
         autoReconnectController.start(
             shouldContinue = {
                 userWantsConnected &&
