@@ -1701,7 +1701,7 @@
     <string name="world_places_action_copy_slurl">复制 SLurl</string>
     <string name="world_places_action_delete">删除</string>
     <string name="world_places_action_edit">编辑</string>
-    <string name="world_places_action_move_folder">移动到文件夹</string>
+    <string name="world_places_action_move_folder">移至文件夹</string>
     <string name="world_places_action_rename">重命名</string>
     <string name="world_places_action_share_qr">分享二维码</string>
     <string name="world_places_action_share_slurl">显示二维码 / 复制 SLurl</string>
@@ -1710,7 +1710,7 @@
     <string name="world_places_close_cd">关闭地点</string>
     <string name="world_places_create_folder_button">新建文件夹</string>
     <string name="world_places_create_folder_name_label">文件夹名称</string>
-    <string name="world_places_create_folder_parent_label">上级文件夹</string>
+    <string name="world_places_create_folder_parent_label">父文件夹</string>
     <string name="world_places_create_folder_title">新建地标文件夹</string>
     <string name="world_places_create_landmark_cd">在此创建地标</string>
     <string name="world_places_delete_landmark_message">将“%1$s”移至回收站？</string>
@@ -1726,7 +1726,7 @@
     <string name="world_places_empty_favorites">尚未锁定任何首选。 从 Landmarks 标签或书签中刻出一个地标 。</string>
     <string name="world_places_empty_history">最近还没有传送口记录</string>
     <string name="world_places_empty_landmarks">尚未装入地标 。 将您在世界地图上的当前位置标记为创建 。</string>
-    <string name="world_places_favorites_bar_order">收藏栏顺序</string>
+    <string name="world_places_favorites_bar_order">收藏栏排序</string>
     <string name="world_places_favorites_bar_toggle">显示偏好栏</string>
     <string name="world_places_favorites_done">完成</string>
     <string name="world_places_favorites_move_down_cd">下移 %1$s</string>

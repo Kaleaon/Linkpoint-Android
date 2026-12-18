@@ -72,7 +72,7 @@
     <string name="chat_im_inbox_heading">Conversas</string>
     <string name="chat_im_new_message">Nova mensagem</string>
     <string name="chat_im_new_message_cd">Iniciar uma nova mensagem instantânea</string>
-    <string name="chat_inline_search_clear_cd">Limpar termo de busca</string>
+    <string name="chat_inline_search_clear_cd">Limpar consulta de busca</string>
     <string name="chat_inline_search_close_cd">Fechar busca</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="one">Ocorrência %1$d de %2$d</item>

@@ -72,7 +72,7 @@
     <string name="chat_im_inbox_heading">Conversazioni</string>
     <string name="chat_im_new_message">Nuovo messaggio</string>
     <string name="chat_im_new_message_cd">Avvia un nuovo messaggio istantaneo</string>
-    <string name="chat_inline_search_clear_cd">Cancella testo di ricerca</string>
+    <string name="chat_inline_search_clear_cd">Cancella ricerca</string>
     <string name="chat_inline_search_close_cd">Chiudi ricerca</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="one">Risultato %1$d di %2$d</item>
@@ -80,7 +80,7 @@
         <item quantity="other">Risultato %1$d di %2$d</item>
     </plurals>
     <string name="chat_inline_search_next_cd">Risultato successivo</string>
-    <string name="chat_inline_search_no_matches_announcement">Nessuna corrispondenza trovata</string>
+    <string name="chat_inline_search_no_matches_announcement">Nessun risultato trovato</string>
     <string name="chat_inline_search_older_logs">Cerca nei registri precedenti</string>
     <string name="chat_inline_search_open_cd">Cerca nella conversazione</string>
     <string name="chat_inline_search_placeholder">Cerca messaggi…</string>

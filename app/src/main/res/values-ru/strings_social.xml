@@ -72,7 +72,7 @@
     <string name="chat_im_compose_uuid_source">Прямой UUID</string>
     <string name="chat_im_empty_message">Сообщений пока нет. Начните новый диалог с другом, жителем рядом или из каталога.</string>
     <string name="chat_im_inbox_filter_clear_cd">Очистить фильтр бесед</string>
-    <string name="chat_im_inbox_filter_empty">Нет бесед, соответствующих запросу «%1$s».</string>
+    <string name="chat_im_inbox_filter_empty">Нет бесед, соответствующих \"%1$s\".</string>
     <string name="chat_im_inbox_filter_placeholder">Фильтр бесед…</string>
     <string name="chat_im_inbox_filter_reset">Сбросить фильтр</string>
     <string name="chat_im_inbox_heading">Диалоги</string>
@@ -88,7 +88,7 @@
     </plurals>
     <string name="chat_inline_search_next_cd">Следующее совпадение</string>
     <string name="chat_inline_search_no_matches_announcement">Совпадений не найдено</string>
-    <string name="chat_inline_search_older_logs">Искать в старых журналах</string>
+    <string name="chat_inline_search_older_logs">Искать в более старых журналах</string>
     <string name="chat_inline_search_open_cd">Поиск в беседе</string>
     <string name="chat_inline_search_placeholder">Поиск сообщений…</string>
     <string name="chat_inline_search_prev_cd">Предыдущее совпадение</string>

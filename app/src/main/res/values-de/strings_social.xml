@@ -59,14 +59,14 @@
     <string name="chat_im_compose_title">Neue Nachricht</string>
     <string name="chat_im_compose_uuid_source">Direkte UUID</string>
     <string name="chat_im_empty_message">Noch keine Nachrichten. Starte eine neue Unterhaltung mit einem Freund, Bewohner in der Nähe oder aus dem Verzeichnis.</string>
-    <string name="chat_im_inbox_filter_clear_cd">Unterhaltungsfilter leeren</string>
+    <string name="chat_im_inbox_filter_clear_cd">Unterhaltungsfilter löschen</string>
     <string name="chat_im_inbox_filter_empty">Keine Unterhaltungen entsprechen \"%1$s\".</string>
     <string name="chat_im_inbox_filter_placeholder">Unterhaltungen filtern…</string>
-    <string name="chat_im_inbox_filter_reset">Filter zurücksetzen</string>
+    <string name="chat_im_inbox_filter_reset">Filter löschen</string>
     <string name="chat_im_inbox_heading">Unterhaltungen</string>
     <string name="chat_im_new_message">Neue Nachricht</string>
     <string name="chat_im_new_message_cd">Neue Sofortnachricht starten</string>
-    <string name="chat_inline_search_clear_cd">Suchbegriff löschen</string>
+    <string name="chat_inline_search_clear_cd">Suchanfrage löschen</string>
     <string name="chat_inline_search_close_cd">Suche schließen</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="one">Treffer %1$d von %2$d</item>

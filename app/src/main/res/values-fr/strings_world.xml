@@ -1868,8 +1868,8 @@
     <string name="world_places_folder_expand_cd">Développer %1$s</string>
     <string name="world_places_folder_other">Autres dossiers</string>
     <string name="world_places_hide_favorites_bar_cd">Masquer la barre des favoris</string>
-    <string name="world_places_history_copy_slurl_cd">Copier le SLurl pour %1$s</string>
-    <string name="world_places_history_empty_filter">Aucune entrée d\'historique de téléportation correspondante.</string>
+    <string name="world_places_history_copy_slurl_cd">Copier la SLurl pour %1$s</string>
+    <string name="world_places_history_empty_filter">Aucune entrée correspondante dans l\'historique des téléportations.</string>
     <string name="world_places_history_save_landmark">Enregistrer comme repère</string>
     <string name="world_places_history_save_landmark_cd">Enregistrer %1$s comme repère</string>
     <string name="world_places_history_section_earlier">Plus tôt</string>

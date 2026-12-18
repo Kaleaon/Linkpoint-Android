@@ -1804,7 +1804,7 @@
     <string name="world_places_folder_other">Andere Ordner</string>
     <string name="world_places_hide_favorites_bar_cd">Favoritenleiste ausblenden</string>
     <string name="world_places_history_copy_slurl_cd">SLurl für %1$s kopieren</string>
-    <string name="world_places_history_empty_filter">Keine passenden Einträge im Teleportverlauf.</string>
+    <string name="world_places_history_empty_filter">Keine passenden Einträge im Teleport-Verlauf.</string>
     <string name="world_places_history_save_landmark">Als Landmarke speichern</string>
     <string name="world_places_history_save_landmark_cd">%1$s als Landmarke speichern</string>
     <string name="world_places_history_section_earlier">Früher</string>

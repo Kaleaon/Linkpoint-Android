@@ -1708,7 +1708,7 @@
     <string name="world_places_action_show_on_map">地図で表示</string>
     <string name="world_places_clear_history">明確な歴史</string>
     <string name="world_places_close_cd">場所を閉じる</string>
-    <string name="world_places_create_folder_button">新しいフォルダ</string>
+    <string name="world_places_create_folder_button">新規フォルダ</string>
     <string name="world_places_create_folder_name_label">フォルダ名</string>
     <string name="world_places_create_folder_parent_label">親フォルダ</string>
     <string name="world_places_create_folder_title">新しいランドマークフォルダ</string>
@@ -1726,7 +1726,7 @@
     <string name="world_places_empty_favorites">お気に入りはまだピン留めされていません。 ランドマークのタブからランドマークをピン留めするか、現在の位置をブックマークします。</string>
     <string name="world_places_empty_history">最近のレポートはまだ記録されていません。</string>
     <string name="world_places_empty_landmarks">ランドマークはまだ読み込まれていません。ワールドマップの現在のスポットをブックマークして、ワンを作成してください。</string>
-    <string name="world_places_favorites_bar_order">お気に入りバーの順序</string>
+    <string name="world_places_favorites_bar_order">お気に入りバーの並び順</string>
     <string name="world_places_favorites_bar_toggle">お気に入りバーを表示する</string>
     <string name="world_places_favorites_done">完了</string>
     <string name="world_places_favorites_move_down_cd">%1$s を下へ移動</string>
@@ -1738,8 +1738,8 @@
     <string name="world_places_folder_expand_cd">%1$s を展開</string>
     <string name="world_places_folder_other">その他のフォルダ</string>
     <string name="world_places_hide_favorites_bar_cd">お気に入りバーを非表示</string>
-    <string name="world_places_history_copy_slurl_cd">%1$s の SLurl をコピー</string>
-    <string name="world_places_history_empty_filter">一致するテレポート履歴はありません。</string>
+    <string name="world_places_history_copy_slurl_cd">%1$s のSLurlをコピー</string>
+    <string name="world_places_history_empty_filter">一致するテレポート履歴がありません。</string>
     <string name="world_places_history_save_landmark">ランドマークとして保存</string>
     <string name="world_places_history_save_landmark_cd">%1$s をランドマークとして保存</string>
     <string name="world_places_history_section_earlier">それ以前</string>

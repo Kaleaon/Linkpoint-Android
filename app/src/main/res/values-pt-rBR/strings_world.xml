@@ -1840,7 +1840,7 @@
     <string name="world_places_close_cd">Fechar Lugares</string>
     <string name="world_places_create_folder_button">Nova pasta</string>
     <string name="world_places_create_folder_name_label">Nome da pasta</string>
-    <string name="world_places_create_folder_parent_label">Pasta pai</string>
+    <string name="world_places_create_folder_parent_label">Pasta principal</string>
     <string name="world_places_create_folder_title">Nova pasta de marcos</string>
     <string name="world_places_create_landmark_cd">Criar marco aqui</string>
     <string name="world_places_delete_landmark_message">Mover \"%1$s\" para a Lixeira?</string>

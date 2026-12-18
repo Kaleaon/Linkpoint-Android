@@ -2,11 +2,11 @@ package app.linkpoint.viewer.ui.poser
 
 import android.content.ContentResolver
 import android.content.Context
-import android.media.ExifInterface
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
+import androidx.exifinterface.media.ExifInterface
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.viewer.BoundedBitmapDecoder

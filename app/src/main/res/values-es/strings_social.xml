@@ -65,10 +65,10 @@
     <string name="chat_im_compose_title">Nuevo mensaje</string>
     <string name="chat_im_compose_uuid_source">UUID directo</string>
     <string name="chat_im_empty_message">Aún no hay mensajes. Inicia una nueva conversación con un amigo, residente cercano o del directorio.</string>
-    <string name="chat_im_inbox_filter_clear_cd">Limpiar filtro de conversaciones</string>
+    <string name="chat_im_inbox_filter_clear_cd">Borrar filtro de conversaciones</string>
     <string name="chat_im_inbox_filter_empty">Ninguna conversación coincide con \"%1$s\".</string>
     <string name="chat_im_inbox_filter_placeholder">Filtrar conversaciones…</string>
-    <string name="chat_im_inbox_filter_reset">Limpiar filtro</string>
+    <string name="chat_im_inbox_filter_reset">Borrar filtro</string>
     <string name="chat_im_inbox_heading">Conversaciones</string>
     <string name="chat_im_new_message">Nuevo mensaje</string>
     <string name="chat_im_new_message_cd">Iniciar un nuevo mensaje instantáneo</string>

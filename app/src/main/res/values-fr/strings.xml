@@ -1124,8 +1124,8 @@
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
     <string name="phototools_action_2d_photo">Photo 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
-    <string name="phototools_action_freeze_frame">Figer l\'image</string>
-    <string name="phototools_action_freeze_frame_on">Figer l\'image (activé)</string>
+    <string name="phototools_action_freeze_frame">Arrêt sur image</string>
+    <string name="phototools_action_freeze_frame_on">Arrêt sur image (Activé)</string>
     <string name="phototools_action_full_eep_studio">Studio complet EEP</string>
     <string name="phototools_action_hide_hud">Cacher HUD</string>
     <string name="phototools_action_locked_rlva">Verrouillé (RLVa)</string>
@@ -1365,8 +1365,8 @@
     <string name="snapshot_preview_fee_paid">Payé: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Frais : Citation lors du téléchargement</string>
     <string name="snapshot_preview_fee_quoted">Frais: L$%1$d</string>
-    <string name="snapshot_preview_freeze_frame_label">Figer l\'image</string>
-    <string name="snapshot_preview_freeze_frame_summary">Mettre en pause les avatars locaux, particules, eau et météo pendant le cadrage</string>
+    <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
+    <string name="snapshot_preview_freeze_frame_summary">Met en pause les avatars locaux, les particules, l\'eau et la météo pendant le cadrage</string>
     <string name="snapshot_preview_hide_hud_label">Cacher HUD avant la capture</string>
     <string name="snapshot_preview_hide_hud_summary">Cache temporairement les superpositions lors de la reprise d\'un tir</string>
     <string name="snapshot_preview_image_cd">Aperçu de l\'instantané de l\'affichage 3D gelé</string>
@@ -1450,6 +1450,14 @@
     <string name="system_dialog_unblock_object">Débloquer l\'objet</string>
     <string name="system_dialog_unblock_owner">Débloquer le propriétaire</string>
     <string name="system_dialog_unknown_fallback">Inconnu</string>
+    <string name="thumbnail_clear_confirm_action">Effacer la miniature</string>
+    <string name="thumbnail_clear_confirm_body">Supprimer la miniature actuelle de %1$s ? Cette action est irréversible.</string>
+    <string name="thumbnail_clear_confirm_title">Effacer la miniature ?</string>
+    <string name="thumbnail_error_invalid_target">Cet élément ou ce dossier ne peut pas être mis à jour pour le moment.</string>
+    <string name="thumbnail_error_network">Une erreur réseau ou serveur s\'est produite. Veuillez réessayer.</string>
+    <string name="thumbnail_error_quote_expired">Le devis de téléversement a expiré. Veuillez capturer ou sélectionner l\'image à nouveau.</string>
+    <string name="thumbnail_error_unavailable">Le service de miniatures est actuellement indisponible. Veuillez réessayer plus tard.</string>
+    <string name="thumbnail_error_unknown">Une erreur est survenue. Veuillez réessayer.</string>
     <string name="thumbnail_picker_dialog_title">Choisir une texture de miniature</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Synchronisation de miniatures AISv3 indisponible sur cette grille · Aperçu local uniquement</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vue 3D ou photo de l\'appareil · Frais d\'import de L$10</string>

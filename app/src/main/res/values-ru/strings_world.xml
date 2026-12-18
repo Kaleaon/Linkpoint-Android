@@ -1904,7 +1904,7 @@
     <string name="world_places_clear_history">Очистить историю</string>
     <string name="world_places_close_cd">Закрыть Места</string>
     <string name="world_places_create_folder_button">Новая папка</string>
-    <string name="world_places_create_folder_name_label">Имя папки</string>
+    <string name="world_places_create_folder_name_label">Название папки</string>
     <string name="world_places_create_folder_parent_label">Родительская папка</string>
     <string name="world_places_create_folder_title">Новая папка закладок</string>
     <string name="world_places_create_landmark_cd">Создать закладку здесь</string>

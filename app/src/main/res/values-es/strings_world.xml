@@ -1872,7 +1872,7 @@
     <string name="world_places_history_empty_filter">No hay entradas coincidentes en el historial de teletransporte.</string>
     <string name="world_places_history_save_landmark">Guardar como hito</string>
     <string name="world_places_history_save_landmark_cd">Guardar %1$s como hito</string>
-    <string name="world_places_history_section_earlier">Anterior</string>
+    <string name="world_places_history_section_earlier">Anteriores</string>
     <string name="world_places_history_section_today">Hoy</string>
     <string name="world_places_history_section_yesterday">Ayer</string>
     <string name="world_places_invalid_slurl">Introduce un nombre de región, coordenadas Región/x/y/z o un SLurl válido (p. ej. secondlife://Ahern/128/128/30).</string>

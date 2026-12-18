@@ -1476,7 +1476,7 @@ fun FriendsScreen(host: ViewerHost) {
 
                                 activeSet != null -> stringResource(
                                     R.string.social_contact_sets_no_friends_in_set,
-                                    activeSet.name,
+                                    LocaleFormatters.isolateBidi(activeSet.name),
                                 )
 
                                 activePeopleSubView == "online" -> "No friends online right now."
@@ -1604,7 +1604,7 @@ fun FriendsScreen(host: ViewerHost) {
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .clip(CircleShape)
+                                                            .clip(LocalLinkpointLook.current.badgeShape)
                                                             .background(cs.surfaceContainerHigh),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1948,7 +1948,7 @@ internal fun RadarScreenContent(
         confirmEstateBanTarget?.let { (targetId, targetName) ->
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.radar_estate_ban_confirm_title),
-                message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
                 confirmLabel = stringResource(R.string.radar_action_estate_ban),
                 confirmTestTag = "radar_estate_ban_confirm_btn",
                 dismissTestTag = "radar_estate_ban_dismiss_btn",
@@ -1991,7 +1991,7 @@ internal fun RadarScreenContent(
                     ) { Text(stringResource(R.string.social_info_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname))
+                Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
 

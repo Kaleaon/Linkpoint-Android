@@ -1477,7 +1477,7 @@
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
     <string name="snapshot_preview_fee_quoted">الرسوم: L$%1$d</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
-    <string name="snapshot_preview_freeze_frame_summary">إيقاف الأفاتارات المحلية والجسيمات والمياه والطقس مؤقتاً أثناء التأطير</string>
+    <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
     <string name="snapshot_preview_hide_hud_label">اختبئ قبل القبض</string>
     <string name="snapshot_preview_hide_hud_summary">تخفي بشكل مؤقت الإفراط عندما تُعيد إطلاق النار</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
@@ -1561,6 +1561,14 @@
     <string name="system_dialog_unblock_object">إلغاء حظر الكائن</string>
     <string name="system_dialog_unblock_owner">إلغاء حظر المالك</string>
     <string name="system_dialog_unknown_fallback">غير معروف</string>
+    <string name="thumbnail_clear_confirm_action">مسح الصورة المصغّرة</string>
+    <string name="thumbnail_clear_confirm_body">هل تريد إزالة الصورة المصغّرة الحالية لـ %1$s؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="thumbnail_clear_confirm_title">مسح الصورة المصغّرة؟</string>
+    <string name="thumbnail_error_invalid_target">لا يمكن تحديث هذا العنصر أو المجلد في الوقت الحالي.</string>
+    <string name="thumbnail_error_network">حدث خطأ في الشبكة أو الخادم. يُرجى المحاولة مرة أخرى.</string>
+    <string name="thumbnail_error_quote_expired">انتهت صلاحية عرض سعر الرفع. جرّب التقاط الصورة أو اختيارها مرة أخرى.</string>
+    <string name="thumbnail_error_unavailable">خدمة الصور المصغّرة غير متوفرة حاليًا. يُرجى المحاولة لاحقًا.</string>
+    <string name="thumbnail_error_unknown">حدث خطأ غير متوقع. يُرجى المحاولة مرة أخرى.</string>
     <string name="thumbnail_picker_dialog_title">اختر خامة الصورة المصغّرة</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">مزامنة الصور المصغّرة AISv3 غير متوفرة على هذه الشبكة · معاينة محلية فقط</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">منظور ثلاثي الأبعاد أو صورة من الجهاز · رسوم رفع L$10</string>
@@ -1709,7 +1717,7 @@
     <string name="world_eep_editor_load_from_inventory">تحميل من المخزون</string>
     <string name="world_fire_button">أطلق النار</string>
     <string name="world_fire_button_cd">إحملْ النارَ</string>
-    <string name="world_frozen_banner_label">العالم مجمّد</string>
+    <string name="world_frozen_banner_label">تم تجميد العالم</string>
     <string name="world_frozen_banner_resume">استئناف</string>
     <string name="world_frozen_banner_resume_cd">استئناف حركة العالم</string>
     <string name="world_quick_prefs_audio_spoken_readout">القراءة الصوتية أثناء التنقل</string>

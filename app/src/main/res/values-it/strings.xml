@@ -1125,7 +1125,7 @@
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
     <string name="phototools_action_freeze_frame">Fermo immagine</string>
-    <string name="phototools_action_freeze_frame_on">Fermo immagine (attivo)</string>
+    <string name="phototools_action_freeze_frame_on">Fermo immagine (Attivo)</string>
     <string name="phototools_action_full_eep_studio">Studio EEP completo</string>
     <string name="phototools_action_hide_hud">Nascondi HUD</string>
     <string name="phototools_action_locked_rlva">Bloccato (RLVa)</string>
@@ -1450,6 +1450,14 @@
     <string name="system_dialog_unblock_object">Sblocca oggetto</string>
     <string name="system_dialog_unblock_owner">Sblocca proprietario</string>
     <string name="system_dialog_unknown_fallback">Sconosciuto</string>
+    <string name="thumbnail_clear_confirm_action">Rimuovi miniatura</string>
+    <string name="thumbnail_clear_confirm_body">Rimuovere la miniatura attuale di %1$s? Questa operazione non può essere annullata.</string>
+    <string name="thumbnail_clear_confirm_title">Rimuovere la miniatura?</string>
+    <string name="thumbnail_error_invalid_target">Questo elemento o cartella non può essere aggiornato al momento.</string>
+    <string name="thumbnail_error_network">Si è verificato un errore di rete o del server. Riprova.</string>
+    <string name="thumbnail_error_quote_expired">Il preventivo di caricamento è scaduto. Cattura o seleziona nuovamente l\'immagine.</string>
+    <string name="thumbnail_error_unavailable">Il servizio miniature non è al momento disponibile. Riprova più tardi.</string>
+    <string name="thumbnail_error_unknown">Si è verificato un errore. Riprova.</string>
     <string name="thumbnail_picker_dialog_title">Scegli texture miniatura</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione miniature AISv3 non disponibile su questa griglia · Solo anteprima locale</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tariffa di caricamento L$10</string>
@@ -1598,7 +1606,7 @@
     <string name="world_eep_editor_load_from_inventory">Carica dall\'inventario</string>
     <string name="world_fire_button">Fuoco</string>
     <string name="world_fire_button_cd">Tieni premuto per fare fuoco</string>
-    <string name="world_frozen_banner_label">Mondo fermo</string>
+    <string name="world_frozen_banner_label">Mondo bloccato</string>
     <string name="world_frozen_banner_resume">Riprendi</string>
     <string name="world_frozen_banner_resume_cd">Riprendi il movimento del mondo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lettura vocale in movimento</string>
