@@ -94,23 +94,21 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (core)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-core-
-
-      - name: Restore shared Gradle build cache (core, read-only)
-        if: github.event_name == 'pull_request'
+      - name: Restore shared Gradle build cache (core)
+        id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (core-and-mockgrid)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-core-and-mockgrid-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run Spotless, core & mockgrid tests, and optional OAR check
         id: core-mockgrid-tests
@@ -217,6 +215,20 @@ jobs:
             mockgrid/build/reports/tests/test/**
           if-no-files-found: ignore
 
+      - name: Save shared Gradle build cache (core)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (core-and-mockgrid)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-core-and-mockgrid-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
   app-test-and-lint:
     name: Android App Unit Tests & Lint
     needs: [preflight]
@@ -252,25 +264,27 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (app)
-        if: needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-test-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
-
-      - name: Restore shared Gradle build cache (app, read-only)
-        if: needs.preflight.outputs.app == 'true' && github.event_name == 'pull_request'
+      - name: Restore shared Gradle build cache (app)
+        id: restore-build-cache
+        if: needs.preflight.outputs.app == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-test-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-test-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, androidTest Kotlin compilation, debug AAR metadata check, and Android Debug Lint
+      - name: Restore Gradle configuration cache (app-test-and-lint)
+        id: restore-config-cache
+        if: needs.preflight.outputs.app == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
@@ -282,9 +296,18 @@ jobs:
           :app:testDebugUnitTest
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Run Android Debug Lint
+        id: app-lint-debug
+        if: needs.preflight.outputs.app == 'true'
+        run: >-
+          ./gradlew
           :app:lintDebug
           --dependency-verification=strict
-          --continue
           --build-cache
           --no-daemon
           --stacktrace
@@ -309,6 +332,20 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/**
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (app)
+        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-test-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-test-and-lint)
+        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
   app-lint-release:
     name: Android App Release Lint
@@ -342,27 +379,24 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (app-lint-release)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
-            gradle-build-cache-v2-${{ runner.os }}-app-build-
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
-
-      - name: Restore shared Gradle build cache (app-lint-release, read-only)
-        if: github.event_name == 'pull_request'
+      - name: Restore shared Gradle build cache (app-lint-release)
+        id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (app-lint-release)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run Android Release Lint
         run: >-
@@ -382,6 +416,20 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (app-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-lint-release-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
   app-build:
     name: Android App Debug & Release APKs
@@ -416,23 +464,24 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (app-build)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-build-
-
-      - name: Restore shared Gradle build cache (app-build, read-only)
-        if: github.event_name == 'pull_request'
+      - name: Restore shared Gradle build cache (app-build)
+        id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (app-build)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run release AAR metadata check and assemble release APK
         run: >-
@@ -470,6 +519,20 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (app-build)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-build)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
@@ -512,23 +575,23 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (app-instrumentation)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
-
-      - name: Restore shared Gradle build cache (app-instrumentation, read-only)
-        if: github.event_name == 'pull_request'
+      - name: Restore shared Gradle build cache (app-instrumentation)
+        id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (app-instrumentation)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run Gradle Managed Device instrumentation, JNI, and macrobenchmark tests
         id: app-instrumentation-tests
@@ -567,6 +630,16 @@ jobs:
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
           if-no-files-found: ignore
 
+      - name: Upload multi-teleport PSS soak and trim summary reports
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-instrumentation-pss-soak-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/managed_device_android_test_additional_output/debugAndroidTest/pixel6Api34Atd/**
+            app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
+          if-no-files-found: ignore
+
       - name: Upload macrobenchmark JSON and instrumentation reports
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -577,6 +650,20 @@ jobs:
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
             macrobenchmark/build/reports/androidTests/managedDevice/benchmark/pixel6Api34Atd/**
           if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (app-instrumentation)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-instrumentation)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint
@@ -605,23 +692,22 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (wear-test)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-wear-test-
-
-      - name: Restore shared Gradle build cache (wear-test, read-only)
-        if: github.event_name == 'pull_request'
+      - name: Restore shared Gradle build cache (wear-test)
+        id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-wear-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (wear-test-and-lint)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run Wear OS unit tests, AAR metadata checks, Android Lint, and optional release build
         id: wear-tests
@@ -669,6 +755,20 @@ jobs:
             wear/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
+      - name: Save shared Gradle build cache (wear-test)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (wear-test-and-lint)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
   import-build-compile:
     name: Slim Import-Build Compile Check
     needs: [preflight]
@@ -701,25 +801,17 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (import-build-compile)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-import-build-compile-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-import-build-compile-
-            gradle-build-cache-v2-${{ runner.os }}-app-build-
-
-      - name: Restore shared Gradle build cache (import-build-compile, read-only)
-        if: github.event_name == 'pull_request'
+      - name: Restore shared Gradle build cache (import-build-compile)
+        id: restore-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-import-build-compile-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-import-build-compile-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-import-build-compile-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Export slim import-build tree
         env:
@@ -735,6 +827,13 @@ jobs:
             --max-import-files 999 \
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}"
+
+      - name: Restore Gradle configuration cache (import-build-compile)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Verify exported import-build Gradle configuration, Kotlin, and Filament materials
         run: |
@@ -776,6 +875,20 @@ jobs:
           print(f"OK: {out_dir} contains all {len(mat_sources)} compiled *.filamat bundles.")
           PY
 
+      - name: Save shared Gradle build cache (import-build-compile)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-import-build-compile-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (import-build-compile)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
   benchmarks:
     name: JVM Benchmarks
     needs: [preflight]
@@ -808,27 +921,23 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Cache shared Gradle build cache (benchmarks)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore shared Gradle build cache (benchmarks)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-benchmarks-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-benchmarks-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-benchmarks-
             gradle-build-cache-v2-${{ runner.os }}-app-test-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Restore shared Gradle build cache (benchmarks, read-only)
-        if: github.event_name == 'pull_request'
+      - name: Restore Gradle configuration cache (benchmarks)
+        id: restore-config-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-benchmarks-${{ github.sha }}
-          restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-benchmarks-
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
-            gradle-build-cache-v2-${{ runner.os }}-core-
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run core and app JVM benchmark suites
         id: run-benchmarks
@@ -860,6 +969,20 @@ jobs:
             core/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
           if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (benchmarks)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-benchmarks-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (benchmarks)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v1-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
   verify-gate:
     name: Verify Gate

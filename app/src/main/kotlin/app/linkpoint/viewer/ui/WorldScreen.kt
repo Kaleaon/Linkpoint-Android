@@ -531,9 +531,6 @@ fun WorldScreen(
             }
         }
 
-        val initialOptionalNames = RenderTierPolicy.forTier(host.deviceTier)
-            .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
-
         val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             isActive = isActiveFlow,
@@ -547,7 +544,10 @@ fun WorldScreen(
             },
             completeAttempt = { host.completeRenderAttempt() },
             shouldPreloadCore = { needsCorePreload },
-            optionalNames = initialOptionalNames,
+            resolveOptionalNames = {
+                RenderTierPolicy.forTier(host.deviceTier)
+                    .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+            },
             prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
@@ -1096,7 +1096,7 @@ fun WorldScreen(
                     VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
 
                     else -> if (newClipSaved) {
-                        ctx.getString(R.string.phototools_video_status_saved, clip.displayName)
+                        ctx.getString(R.string.phototools_video_status_saved, LocaleFormatters.isolateBidi(clip.displayName))
                     } else {
                         captureStatus
                     }
@@ -7880,12 +7880,12 @@ internal fun DecoupledCameraResetPill(
     }
     val label = when {
         camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_reset_pill_pan)
-        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, targetName)
+        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, LocaleFormatters.isolateBidi(targetName))
         else -> stringResource(R.string.world_cam_reset_pill_orbit)
     }
     val stateDesc = when {
         camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_state_pan)
-        targetName != null -> stringResource(R.string.world_cam_state_following, targetName)
+        targetName != null -> stringResource(R.string.world_cam_state_following, LocaleFormatters.isolateBidi(targetName))
         else -> stringResource(R.string.world_cam_state_orbit)
     }
     val contentDesc = stringResource(R.string.world_cam_reset_pill_cd, label)
@@ -7910,8 +7910,9 @@ internal fun WorldFrozenBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Surface(
-        shape = CircleShape,
+        shape = look.badgeShape,
         color = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
@@ -7940,7 +7941,7 @@ internal fun WorldFrozenBanner(
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
             Surface(
                 onClick = onResume,
-                shape = CircleShape,
+                shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),
                 contentColor = cs.secondary,
                 border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),
