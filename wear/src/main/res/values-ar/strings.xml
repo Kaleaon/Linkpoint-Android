@@ -49,6 +49,11 @@
     <string name="wear_action_sync">مزامنة الهاتف</string>
     <string name="wear_action_teleport_home">الانتقال إلى المنزل</string>
     <string name="wear_action_unmute">إلغاء كتم الميكروفون</string>
+    <string name="wear_command_error_failed">فشل إرسال الأمر</string>
+    <string name="wear_command_error_no_phone">لا يوجد هاتف متصل</string>
+    <string name="wear_command_sending">جارٍ الإرسال…</string>
+    <string name="wear_command_sent">تم الإرسال إلى الهاتف</string>
+    <string name="wear_command_tap_to_retry">انقر لإعادة المحاولة</string>
     <string name="wear_complication_friends_title">الأصدقاء</string>
     <string name="wear_complication_im_short">%1$d رسالة</string>
     <string name="wear_complication_im_title">الرسائل</string>
