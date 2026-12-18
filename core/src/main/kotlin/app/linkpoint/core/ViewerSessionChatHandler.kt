@@ -42,7 +42,7 @@ internal class ViewerSessionChatHandler(
             when (m.dialog) {
                 ImDialog.MESSAGE_FROM_AGENT -> {
                     if (!m.fromGroup) {
-                        _typingPeers.update { it - from }
+                        noteTypingPeer(from, typing = false)
                         if (from != Messages.NULL_UUID && m.fromName.isNotBlank() && names[from].isNullOrBlank()) {
                             names[from] = m.fromName
                             _knownNames.value = names.toMap()
@@ -322,15 +322,11 @@ internal class ViewerSessionChatHandler(
                 }
 
                 ImDialog.TYPING_START -> {
-                    if (from != Messages.NULL_UUID) {
-                        _typingPeers.update { it + from }
-                    }
+                    if (!m.fromGroup && !isOffline) noteTypingPeer(from, typing = true)
                 }
 
                 ImDialog.TYPING_STOP -> {
-                    if (from != Messages.NULL_UUID) {
-                        _typingPeers.update { it - from }
-                    }
+                    if (!m.fromGroup) noteTypingPeer(from, typing = false)
                 }
 
                 else -> Unit // other dialogs are not shown
