@@ -637,4 +637,35 @@ class AppFunctionsBridgeTest {
         backend.setFunctionEnabled(McpAppFunctionsSchema.functionIdForTool("get_avatar_status"), true)
         backend.setFunctionEnabled(McpAppFunctionsSchema.RUN_QUICK_ROUTINE_FUNCTION_ID, false)
     }
+
+    @Test
+    fun allAppFunctionErrorReasonsFormatLocalizedMessages() {
+        val app = RuntimeEnvironment.getApplication()
+        val reasons = listOf(
+            AppFunctionErrorReason.Disabled,
+            AppFunctionErrorReason.UnknownFunction("app.linkpoint.viewer.unknown"),
+            AppFunctionErrorReason.KillSwitchEngaged,
+            AppFunctionErrorReason.RunnerUninitialized,
+            AppFunctionErrorReason.MissingRoutineSelector("photo_studio, club_arrival"),
+            AppFunctionErrorReason.RoutineNotFound("bad_id", "Bad Routine", "photo_studio"),
+            AppFunctionErrorReason.DisallowedRoutineTool("Photo Studio", "rez_prim"),
+            AppFunctionErrorReason.RoutineCancelled("Photo Studio", 1, 4, "cancelled"),
+            AppFunctionErrorReason.RoutineFailed("Photo Studio", 2, 4, "set_weather", "timeout"),
+            AppFunctionErrorReason.RoutineAlreadyRunning("Photo Studio"),
+            AppFunctionErrorReason.RawToolError("tool error"),
+            AppFunctionErrorReason.RuntimeUnavailable,
+            AppFunctionErrorReason.Cancelled,
+            AppFunctionErrorReason.Unexpected(null),
+            AppFunctionErrorReason.Unexpected("custom detail"),
+        )
+        for (reason in reasons) {
+            val formatted = reason.formatLocalized(app)
+            assertTrue("Expected non-blank localized message for $reason", formatted.isNotBlank())
+            val dispatchError = AppFunctionDispatchResult.Error(AppFunctionErrorKind.APP_ERROR, reason)
+            assertEquals(formatted, dispatchError.formatMessage(app))
+        }
+        assertEquals("custom detail", AppFunctionErrorReason.Unexpected("custom detail").formatLocalized(app))
+        assertTrue(AppFunctionErrorReason.UnknownFunction("fn.x").formatLocalized(app).contains("fn.x"))
+        assertTrue(AppFunctionErrorReason.RoutineAlreadyRunning("Photo Studio").formatLocalized(app).contains("Photo Studio"))
+    }
 }
