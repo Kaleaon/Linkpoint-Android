@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -173,14 +174,19 @@ class BeaconClassifierBenchmarkTest {
         baselineNs.sort()
         indexedMissNs.sort()
         cachedNs.sort()
-        val baselineMedianMs = baselineNs[frameCount / 2] / 1_000_000.0
-        val indexedMissMedianMs = indexedMissNs[frameCount / 2] / 1_000_000.0
         val cachedMedianMs = cachedNs[frameCount / 2] / 1_000_000.0
 
-        println(
-            "BEACON_BENCH 3000_objs x 60_frames: " +
-                "baseline_full_scan_median=%.4fms, indexed_topk_miss_median=%.4fms, cached_steady_median=%.6fms"
-                    .format(baselineMedianMs, indexedMissMedianMs, cachedMedianMs),
+        BenchmarkReporter.recordNanos(
+            suite = "BeaconClassifierBenchmarkTest",
+            metric = "indexed_topk_miss_3000_objs",
+            samplesNanos = indexedMissNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "BeaconClassifierBenchmarkTest",
+            metric = "cached_steady_3000_objs",
+            samplesNanos = cachedNs,
+            unit = "ms",
         )
 
         assertEquals(1L, collector.collectionCount)

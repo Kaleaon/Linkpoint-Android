@@ -51,6 +51,7 @@ import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
@@ -1005,6 +1006,9 @@ class WorldRenderer(
     override val supportsViewportVideoRecording: Boolean = true
     override val videoRecordingState: StateFlow<VideoRecordingSnapshot> = _videoRecordingState.asStateFlow()
 
+    @Volatile
+    override var freezeFrameEnabled: Boolean = false
+
     private fun evaluateVideoRecordingPolicy(availableStorageBytes: Long? = null): VideoRecordingDecision {
         val powerState = displayPowerMonitor.telemetry.value.powerState
         val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
@@ -1062,7 +1066,7 @@ class WorldRenderer(
             _state = _videoRecordingState,
             audioTapProvider = audioPcmTapProvider,
         ).also { videoRecorder = it }
-        return recorder.start(
+        val started = recorder.start(
             resolution = effectiveResolution,
             metadata = metadata,
             bitrateBps = effectiveBitrateBps,
@@ -1071,6 +1075,11 @@ class WorldRenderer(
             lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
             audioMode = audioMode,
         )
+        if (started && freezeFrameEnabled) {
+            freezeFrameEnabled = false
+            forceSync = true
+        }
+        return started
     }
 
     private fun evaluateReplayBufferPolicy(availableStorageBytes: Long? = null): app.linkpoint.core.scene.ReplayBufferDecision {
@@ -1458,6 +1467,8 @@ class WorldRenderer(
     private var appliedDofEnabled: Boolean = false
     private var appliedDofFocusDistanceMeters: Float = Float.NaN
     private var appliedDofInitialized: Boolean = false
+    private var appliedDofPlan: FilamentDepthOfFieldPlan? = null
+    private var appliedVignettePlan: FilamentVignettePlan? = null
     private var appliedPostProcessingEnabled: Boolean? = null
     private var appliedCameraExposurePlan: FilamentCameraExposurePlan? = null
     private var lastInteriorSyncNanos: Long = 0L
@@ -1956,7 +1967,12 @@ class WorldRenderer(
         avatarPoseProvider = { avatarRenderer.poseFor(it) },
     )
     private var frustumCuller: FrustumCuller? = null
-    private var elapsedSeconds = 0f
+    private val freezeFrameClock = FreezeFrameClock()
+    private var lastFreezeRegionHandle: Long = 0L
+    private val elapsedSeconds: Float
+        get() = freezeFrameClock.elapsedSeconds
+    private val envTimeSeconds: Float
+        get() = freezeFrameClock.envTimeSeconds
     private var beaconEntity: Int = 0
     private var lastParcelOverlayVersion: Int = -1
     private var lastParcelTerrainVersion: Int = -1
@@ -2119,6 +2135,7 @@ class WorldRenderer(
             if (field != value) {
                 field = value
                 avatarRenderer.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
+                avatarRenderer.selfPoserPositionOverrides = AvatarPoser.toPositionOffsetMap(value)
             }
         }
 
@@ -4413,19 +4430,33 @@ class WorldRenderer(
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     private fun update(dt: Float, now: Long) {
-        elapsedSeconds += dt
+        val activeRegionHandle = session.region.value?.handle ?: 0L
+        if (activeRegionHandle != lastFreezeRegionHandle) {
+            val previousFreezeRegion = lastFreezeRegionHandle
+            lastFreezeRegionHandle = activeRegionHandle
+            if (previousFreezeRegion != 0L && freezeFrameEnabled) {
+                freezeFrameEnabled = false
+            }
+        }
+        val frozen = freezeFrameEnabled
+        if (freezeFrameClock.consumeResumeEdge(frozen)) {
+            forceSync = true
+        }
+        val simDt = freezeFrameClock.advance(dt, frozen)
         val own = ownLocalId?.let { session.scene.get(it) }
         val ownTransform = own?.let { session.scene.interpolatedWorldTransform(it, now) }
         val ownPos = ownTransform?.first
         val rp = session.agentPosition.value
-        if (ownPos != null) {
-            targetX = ownPos.x
-            targetY = ownPos.y
-            targetZ = ownPos.z
-        } else if (rp != null) {
-            targetX = rp.x
-            targetY = rp.y
-            targetZ = rp.z
+        if (!frozen) {
+            if (ownPos != null) {
+                targetX = ownPos.x
+                targetY = ownPos.y
+                targetZ = ownPos.z
+            } else if (rp != null) {
+                targetX = rp.x
+                targetY = rp.y
+                targetZ = rp.z
+            }
         }
 
         cameraRig.applyDistanceLimits(
@@ -4571,15 +4602,19 @@ class WorldRenderer(
             lastLegacyMaterialCompletionVersion = legacyMaterialVer
             lastSync = now
             forceSync = false
-            syncObjects(now, dt)
-            posesUpdatedThisFrame = true
-            patchActiveMovingTransforms(now)
+            syncObjects(now, simDt)
+            posesUpdatedThisFrame = !frozen
+            if (!frozen) {
+                patchActiveMovingTransforms(now)
+            }
             recomputeDrawnLoadMetrics()
         } else {
-            if (motionBatch.localIds.isNotEmpty()) {
-                patchMovedDrawnTransforms(motionBatch.localIds, now)
+            if (!frozen) {
+                if (motionBatch.localIds.isNotEmpty()) {
+                    patchMovedDrawnTransforms(motionBatch.localIds, now)
+                }
+                patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
             }
-            patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
             if (!currentBudget.predictivePreloadsAllowed) {
                 predictivePreloadCoordinator.clearAll()
             } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
@@ -4588,10 +4623,12 @@ class WorldRenderer(
         }
         staticInstancePool.flushDirtyBatches()
         frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
-        val avatarSkinStartNs = System.nanoTime()
-        updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
-        frameAvatarSkinPhaseNs += (System.nanoTime() - avatarSkinStartNs).coerceAtLeast(0L)
-        stepDynamicEffects()
+        if (!frozen) {
+            val avatarSkinStartNs = System.nanoTime()
+            updateAvatarsEveryFrame(simDt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
+            frameAvatarSkinPhaseNs += (System.nanoTime() - avatarSkinStartNs).coerceAtLeast(0L)
+            stepDynamicEffects()
+        }
         syncBeacon(now)
         val hudSyncStartNs = System.nanoTime()
         hudRenderer.sync(
@@ -4630,7 +4667,6 @@ class WorldRenderer(
         }
         syncEnvironment(now)
         val waterH = session.region.value?.waterHeight ?: 20f
-        val envTimeSeconds = ((now - envStart) / 1e9).toFloat()
         if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting)) {
             materials.refog(lighting)
         }
@@ -4647,14 +4683,16 @@ class WorldRenderer(
         } else {
             WaterRippleTierConfig.DISABLED
         }
-        environmentRenderer.updateWaterRipples(
-            avatarX = avatarPos.x,
-            avatarY = avatarPos.y,
-            avatarZ = avatarPos.z,
-            waterHeight = waterH,
-            dtSeconds = dt,
-            config = rippleConfig,
-        )
+        if (!frozen) {
+            environmentRenderer.updateWaterRipples(
+                avatarX = avatarPos.x,
+                avatarY = avatarPos.y,
+                avatarZ = avatarPos.z,
+                waterHeight = waterH,
+                dtSeconds = simDt,
+                config = rippleConfig,
+            )
+        }
         val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.showTerrain && renderDebugFilter.isolatedLocalId == null) {
             UnderwaterCausticsPolicy.resolve(
                 deviceTier = deviceTier,
@@ -4688,7 +4726,9 @@ class WorldRenderer(
         } else {
             terrain.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
         }
-        waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
+        if (!frozen) {
+            waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
+        }
         if (sunShadowsDirty) {
             syncSunShadows()
         }
@@ -4732,59 +4772,63 @@ class WorldRenderer(
         syncStudioBackdrop(lookSnap.studioBackdrop)
         syncStudioLight(lookSnap.studioLight, pose)
 
-        val effectsBudget = resolveEffectsBudget()
-        val wSettings = weatherSettings
-        val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather
-        val weatherActiveSetting = showWeather &&
-            wSettings.precipitationKind != PrecipitationKind.NONE &&
-            wSettings.intensity > 0.01f
-        if (weatherActiveSetting &&
-            effectsBudget.allowWeatherShelterQuery &&
-            wSettings.shelterCullingEnabled &&
-            now - lastWeatherShelterCheckNs > effectsBudget.weatherShelterCheckIntervalNs
-        ) {
-            lastWeatherShelterCheckNs = now
-            val nearbyForShelter = ArrayList<SimObject>(64)
-            session.scene.queryVisibleWorldObjects(
-                camX = pose.eye.x,
-                camY = pose.eye.y,
-                camZ = pose.eye.z,
-                maxDistanceMeters = 36f,
-                culler = null,
-                outObjects = nearbyForShelter,
+        if (!frozen) {
+            val effectsBudget = resolveEffectsBudget()
+            val wSettings = weatherSettings
+            val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather
+            val weatherActiveSetting = showWeather &&
+                wSettings.precipitationKind != PrecipitationKind.NONE &&
+                wSettings.intensity > 0.01f
+            if (weatherActiveSetting &&
+                effectsBudget.allowWeatherShelterQuery &&
+                wSettings.shelterCullingEnabled &&
+                now - lastWeatherShelterCheckNs > effectsBudget.weatherShelterCheckIntervalNs
+            ) {
+                lastWeatherShelterCheckNs = now
+                val nearbyForShelter = ArrayList<SimObject>(64)
+                session.scene.queryVisibleWorldObjects(
+                    camX = pose.eye.x,
+                    camY = pose.eye.y,
+                    camZ = pose.eye.z,
+                    maxDistanceMeters = 36f,
+                    culler = null,
+                    outObjects = nearbyForShelter,
+                )
+                cachedWeatherSheltered = WeatherEngine.isCameraSheltered(pose.eye, nearbyForShelter, waterH)
+            } else if (!weatherActiveSetting || !effectsBudget.allowWeatherShelterQuery || !wSettings.shelterCullingEnabled) {
+                cachedWeatherSheltered = false
+            }
+            val weatherFrame = WeatherEngine.evaluate(
+                settings = wSettings,
+                cameraEye = pose.eye,
+                waterHeight = waterH,
+                timeSeconds = elapsedSeconds,
+                overheadRoofDetected = cachedWeatherSheltered,
             )
-            cachedWeatherSheltered = WeatherEngine.isCameraSheltered(pose.eye, nearbyForShelter, waterH)
-        } else if (!weatherActiveSetting || !effectsBudget.allowWeatherShelterQuery || !wSettings.shelterCullingEnabled) {
-            cachedWeatherSheltered = false
-        }
-        val weatherFrame = WeatherEngine.evaluate(
-            settings = wSettings,
-            cameraEye = pose.eye,
-            waterHeight = waterH,
-            timeSeconds = elapsedSeconds,
-            overheadRoofDetected = cachedWeatherSheltered,
-        )
-        latestWeatherFrame = weatherFrame
-        weatherRenderer.update(
-            frame = weatherFrame,
-            cameraPos = camPos,
-            timeSeconds = elapsedSeconds,
-            enabledByFilter = showWeather,
-            maxDropCount = effectsBudget.maxWeatherDrops,
-        )
-        val targetLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
-        if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f) {
-            appliedLightningBoost = targetLightningBoost
-            val lm = engine.lightManager
-            val li = lm.getInstance(sunEntity)
-            if (li != 0) {
-                lm.setIntensity(li, (SUN_INTENSITY * (1f + appliedLightningBoost)).coerceAtMost(240_000f))
+            latestWeatherFrame = weatherFrame
+            weatherRenderer.update(
+                frame = weatherFrame,
+                cameraPos = camPos,
+                timeSeconds = elapsedSeconds,
+                enabledByFilter = showWeather,
+                maxDropCount = effectsBudget.maxWeatherDrops,
+            )
+            val targetLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
+            if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f) {
+                appliedLightningBoost = targetLightningBoost
+                val lm = engine.lightManager
+                val li = lm.getInstance(sunEntity)
+                if (li != 0) {
+                    lm.setIntensity(li, (SUN_INTENSITY * (1f + appliedLightningBoost)).coerceAtMost(240_000f))
+                }
             }
         }
         syncGlow()
         syncQualityPostOptions()
         syncAuroraFog(auroraFrame)
-        stepParticles(dt)
+        if (!frozen) {
+            stepParticles(simDt)
+        }
         val labelsStartNs = System.nanoTime()
         projectedLabels.update(
             session = session,
@@ -4974,23 +5018,25 @@ class WorldRenderer(
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
-        avatarRenderer.updatePoses(
-            scene = session.scene,
-            dt = dt,
-            nowNanos = now,
-            ownAvatarId = me,
-            cameraPos = camVec,
-            readyAttachmentIds = drawn.keys,
-            readyAttachmentsVersion = readyAttachmentsVersion,
-            materialVersion = materialVersionBeforeSync,
-            baseColorResolver = ::resolveBaseColorNoFetch,
-            triangleLookup = attachmentTriangleLookup,
-            meshDecodeVersion = meshes.decodeCompletionVersion,
-            frustumCuller = frustumCuller,
-            batterySaverEnabled = effectiveBatterySaver,
-            governorTier = budget.tier,
-            maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
-        )
+        if (!freezeFrameEnabled) {
+            avatarRenderer.updatePoses(
+                scene = session.scene,
+                dt = dt,
+                nowNanos = now,
+                ownAvatarId = me,
+                cameraPos = camVec,
+                readyAttachmentIds = drawn.keys,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialVersionBeforeSync,
+                baseColorResolver = ::resolveBaseColorNoFetch,
+                triangleLookup = attachmentTriangleLookup,
+                meshDecodeVersion = meshes.decodeCompletionVersion,
+                frustumCuller = frustumCuller,
+                batterySaverEnabled = effectiveBatterySaver,
+                governorTier = budget.tier,
+                maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+            )
+        }
         val keep = HashSet<Long>()
         var pending = 0
         var failed = 0
@@ -6779,6 +6825,7 @@ class WorldRenderer(
             lightFader.reset()
             lightSyncGate.invalidate()
             if (previousRegion != 0L) {
+                freezeFrameEnabled = false
                 evictInactiveCachesOnRegionChange()
             }
         }
@@ -10018,7 +10065,6 @@ class WorldRenderer(
 
     private var lastEnv = 0L
     private var lastSyncedDynamicSkyIbl: Boolean? = null
-    private val envStart = System.nanoTime()
 
     /**
      * Bind one reflections cubemap to both the region water and every
@@ -10111,7 +10157,7 @@ class WorldRenderer(
         latestEnvSample = sample
         val water = session.region.value?.waterHeight ?: 20f
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-        environmentRenderer.update(sample, water, camPos, ((now - envStart) / 1e9).toFloat(), pixelAngle, lighting)
+        environmentRenderer.update(sample, water, camPos, envTimeSeconds, pixelAngle, lighting)
         // Interior bounce tint (Afterlight study, core/scene/InteriorLight.kt): advance
         // the bounce smoother BEFORE the IBL update below so its isolated RGB delta can
         // be injected into the L0 SH band for all lit PBR surfaces, terrain, and avatars.
@@ -10368,11 +10414,12 @@ class WorldRenderer(
      * (`prim.mat:54`), pushing glowing faces over 1.0. Runs on the ~1/s
      * environment cadence, not per frame: the options only move when the
      * glow flag flips, so the apply is gated on the last applied options.
-     * Post-processing is on iff glow is on (bloom only runs inside the
-     * post chain — the viewer's `sRenderGlow` gate, `pipeline.cpp:7370`),
-     * and the tone mapping is LINEAR when it is on, because the trunk's
-     * materials already output display-ready colour and the post chain
-     * must not tone-map twice. Off restores the post-processing-off view.
+     * World materials bind `uOutputLinear = 1f` and emit linear HDR radiance,
+     * so the main 3D view keeps post-processing enabled under all tone mapper
+     * and quality combinations — Filament's `ColorGrading` stage always
+     * performs linear-to-sRGB encoding (even under `ToneMapperCurve.LINEAR`
+     * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
+     * temporal dithering disabled).
      */
     private fun syncStudioBackdrop(mode: StudioBackdropMode) {
         if (appliedStudioBackdrop == mode) return
@@ -10531,6 +10578,20 @@ class WorldRenderer(
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
         ).requiresPostProcessing
+        val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
+        val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = grade.dofEnabled && postRequiredByPasses,
+            deviceTier = deviceTier,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            capOptionalPostFx = capOptionalPostFx,
+            powerPolicy = powerPolicy,
+        )
+        val vignettePlan = FilamentRenderPolicy.resolveVignette(
+            enabled = grade.vignetteEnabled,
+            midPoint = grade.vignetteMidPoint,
+            roundness = grade.vignetteRoundness,
+            feather = grade.vignetteFeather,
+        )
         val pendingUltraPromotion =
             appliedColorGradingKey != null &&
                 appliedColorGradingKey?.lutQuality != colorGradingProfile.lutQuality
@@ -10540,7 +10601,9 @@ class WorldRenderer(
             appliedCinematicGrade == grade &&
             appliedColorGradingProfile == colorGradingProfile &&
             appliedQualityPostRequiresPost == qualityRequiresPost &&
-            appliedPostFxCapped == capOptionalPostFx
+            appliedPostFxCapped == capOptionalPostFx &&
+            appliedDofPlan == dofPlan &&
+            appliedVignettePlan == vignettePlan
         ) {
             if (!capOptionalPostFx) {
                 syncLiveDofFocusDistance(effectiveFocusDistance)
@@ -10576,17 +10639,27 @@ class WorldRenderer(
             appliedBloomEnabled = bloom.enabled
         }
 
-        val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
-        val dofEnabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
-        val dofToggleDirty = !appliedDofInitialized || appliedDofEnabled != dofEnabled
-        if (dofToggleDirty) {
+        val dofEnabled = dofPlan.enabled
+        val dofOptionsDirty = !appliedDofInitialized || appliedDofPlan != dofPlan
+        if (dofOptionsDirty) {
             val dof = View.DepthOfFieldOptions()
-            dof.enabled = dofEnabled
+            dof.enabled = dofPlan.enabled
+            dof.cocScale = dofPlan.cocScale
+            dof.filter = when (dofPlan.filter) {
+                FilamentDofFilter.NONE -> View.DepthOfFieldOptions.Filter.NONE
+                FilamentDofFilter.MEDIAN -> View.DepthOfFieldOptions.Filter.MEDIAN
+            }
+            dof.nativeResolution = dofPlan.nativeResolution
+            dof.foregroundRingCount = dofPlan.foregroundRingCount
+            dof.backgroundRingCount = dofPlan.backgroundRingCount
+            dof.fastGatherRingCount = dofPlan.fastGatherRingCount
+            dof.maxForegroundCOC = dofPlan.maxForegroundCoc
+            dof.maxBackgroundCOC = dofPlan.maxBackgroundCoc
             appliedDofEnabled = dof.enabled
+            appliedDofPlan = dofPlan
             appliedDofInitialized = true
             syncCameraExposure()
             if (dof.enabled) {
-                dof.cocScale = 1.0f
                 appliedDofFocusDistanceMeters = effectiveFocusDistance
                 _liveDofFocusDistanceMeters.value = effectiveFocusDistance
                 camera.setFocusDistance(effectiveFocusDistance)
@@ -10594,6 +10667,22 @@ class WorldRenderer(
             view.setDepthOfFieldOptions(dof)
         } else if (dofEnabled) {
             syncLiveDofFocusDistance(effectiveFocusDistance)
+        }
+
+        if (appliedVignettePlan != vignettePlan) {
+            val vignette = View.VignetteOptions()
+            vignette.enabled = vignettePlan.enabled
+            vignette.midPoint = vignettePlan.midPoint
+            vignette.roundness = vignettePlan.roundness
+            vignette.feather = vignettePlan.feather
+            vignette.color = floatArrayOf(
+                vignettePlan.colorR,
+                vignettePlan.colorG,
+                vignettePlan.colorB,
+                vignettePlan.colorA,
+            )
+            view.setVignetteOptions(vignette)
+            appliedVignettePlan = vignettePlan
         }
 
         val nowNanos = System.nanoTime()
@@ -10685,6 +10774,7 @@ class WorldRenderer(
             dofEnabled = dofEnabled,
             taaOrSsrRequired = qualityRequiresPost,
             filamentViewRequiresPostProcessing = filamentViewRequiresPost,
+            linearOutputRequiresSrgbEncode = true,
         )
         if (appliedPostProcessingEnabled != targetPostProcessingEnabled) {
             view.isPostProcessingEnabled = targetPostProcessingEnabled

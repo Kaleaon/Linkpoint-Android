@@ -6,6 +6,9 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
+import app.linkpoint.core.scene.FaceCaptureFrame
+import app.linkpoint.core.scene.FaceHeadEulerDeg
+import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,5 +117,45 @@ class ViewerHostAvatarPoserControllerTest {
         val parsed = AvatarPoser.parsePresets(savedJson)
         assertEquals(1, parsed.size)
         assertEquals("Studio Portrait", parsed.first().name)
+    }
+
+    @Test
+    fun capturedFaceFrameMergesOntoBodyPoseAndSupportsUndoRedo() {
+        val (controller, state) = newController()
+        controller.applyPosePreset(AvatarPoser.BUILT_IN_PRESETS.first())
+        val beforeFace = state.value
+        val existingShoulder = beforeFace.rotations["mShoulderRight"]
+
+        val faceFrame = FaceCaptureFrame(
+            blendshapes = mapOf(
+                "mouthSmileLeft" to 0.9f,
+                "mouthSmileRight" to 0.9f,
+                "jawOpen" to 0.5f,
+                "eyeBlinkLeft" to 0.95f,
+            ),
+            headEulerDeg = FaceHeadEulerDeg(pitchDeg = -6f, yawDeg = 10f, rollDeg = 4f),
+        )
+        val result = controller.applyCapturedFaceFrame(
+            frame = faceFrame,
+            options = FaceRetargetOptions(mirrorCamera = true),
+        )
+
+        assertTrue(result.updatedBones.isNotEmpty())
+        assertTrue(state.value.enabled)
+        assertEquals("Body limb rotation must be preserved", existingShoulder, state.value.rotations["mShoulderRight"])
+        assertTrue("Mirrored left blink should close right eyelid", (state.value.rotations["mFaceEyeLidUpperRight"]?.pitchDeg ?: 0f) > 15f)
+        assertTrue("Smile should populate Bento lip corner position offset", (state.value.positions["mFaceLipCornerLeft"]?.z ?: 0f) > 0.004f)
+        assertTrue(controller.canUndo.value)
+
+        // Single undo reverts face capture back to body preset
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(beforeFace, state.value)
+        assertTrue(state.value.positions.isEmpty())
+        assertTrue(controller.canRedo.value)
+
+        // Redo restores both facial rotations and position offsets
+        assertTrue(controller.redoAvatarPose())
+        assertTrue((state.value.positions["mFaceLipCornerLeft"]?.z ?: 0f) > 0.004f)
+        assertEquals(existingShoulder, state.value.rotations["mShoulderRight"])
     }
 }

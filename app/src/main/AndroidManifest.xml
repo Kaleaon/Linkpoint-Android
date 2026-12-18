@@ -65,6 +65,8 @@
         tools:ignore="CredManMissingDal"
         tools:targetApi="33">
 
+        <profileable android:shell="true" />
+
         <!-- Credential Manager is password-only here (GetPasswordOption /
              CreatePasswordRequest in LoginCredentialGateway): no passkeys
              and no app-to-website credential sharing, so there is no
@@ -88,7 +90,7 @@
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode">
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|density|keyboard|navigation|fontScale">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -148,7 +150,7 @@
         <activity
             android:name=".BubbleChatActivity"
             android:allowEmbedded="true"
-            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|density|keyboard|navigation|fontScale"
             android:documentLaunchMode="always"
             android:exported="false"
             android:resizeableActivity="true"

@@ -5,8 +5,13 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.FaceBlendshapeRetargeter
+import app.linkpoint.core.scene.FaceCaptureFrame
+import app.linkpoint.core.scene.FaceRetargetOptions
+import app.linkpoint.core.scene.FaceRetargetResult
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PoseLandmarkRetargeter
 import app.linkpoint.core.scene.PosePreset
@@ -61,6 +66,13 @@ internal class ViewerHostAvatarPoserController(
             pendingDragBaseline = poseState.value
         }
         poseState.update { AvatarPoser.withBoneRotation(it, boneName, rotation) }
+    }
+
+    fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset) {
+        if (pendingDragBaseline == null) {
+            pendingDragBaseline = poseState.value
+        }
+        poseState.update { AvatarPoser.withBonePosition(it, boneName, offset) }
     }
 
     /**
@@ -148,11 +160,12 @@ internal class ViewerHostAvatarPoserController(
     fun saveCurrentPosePreset(name: String) {
         val clean = name.trim().take(32)
         val current = poseState.value
-        if (clean.isEmpty() || current.rotations.isEmpty()) return
+        if (clean.isEmpty() || current.activeBoneCount == 0) return
         val newPreset = PosePreset(
             id = UUID.randomUUID().toString().take(8),
             name = clean,
             rotations = current.rotations,
+            positions = current.positions,
             builtIn = false,
         )
         val updated = (
@@ -195,6 +208,39 @@ internal class ViewerHostAvatarPoserController(
             val after = before.copy(
                 enabled = true,
                 rotations = result.rotations,
+                activePresetName = null,
+            )
+            poseState.value = after
+            if (after != before) {
+                history.recordTransition(before, after)
+                syncHistoryFlags()
+            }
+        }
+        return result
+    }
+
+    /**
+     * Retarget on-device MediaPipe 52-blendshape facial capture onto `mHead` and Bento `mFace*`
+     * joints while preserving existing non-facial body joints, recording the capture as a single
+     * undoable/redoable history entry.
+     */
+    fun applyCapturedFaceFrame(
+        frame: FaceCaptureFrame,
+        options: FaceRetargetOptions = FaceRetargetOptions(),
+    ): FaceRetargetResult {
+        val before = pendingDragBaseline ?: poseState.value
+        pendingDragBaseline = null
+        val result = FaceBlendshapeRetargeter.retarget(
+            frame = frame,
+            currentRotations = before.rotations,
+            currentPositions = before.positions,
+            options = options,
+        )
+        if (result.updatedBones.isNotEmpty()) {
+            val after = before.copy(
+                enabled = true,
+                rotations = result.rotations,
+                positions = result.positions,
                 activePresetName = null,
             )
             poseState.value = after

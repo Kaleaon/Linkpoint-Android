@@ -29,6 +29,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -37,12 +38,25 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.KeyframeAnim
+import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.AdaptiveSplitCockpitPane
 import app.linkpoint.viewer.ui.LoginScreen
+import app.linkpoint.viewer.ui.NavDestination
+import app.linkpoint.viewer.ui.RootDestinationBody
+import app.linkpoint.viewer.ui.SplitCockpitMode
+import app.linkpoint.viewer.ui.SplitCockpitPane
 import app.linkpoint.viewer.ui.SystemDialogSheetHost
+import app.linkpoint.viewer.ui.WornHudPanel
+import app.linkpoint.viewer.ui.poser.PoserPublishActions
+import app.linkpoint.viewer.ui.poser.PoserPublishDialog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -665,5 +679,294 @@ class ModalTransitionAudioScopeComposeTest {
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedBottomSheetHeaderCloseRespectsCanDismissAndInvokesOnDismissBlocked() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var sheetOpen by mutableStateOf(false)
+        var canDismiss by mutableStateOf(false)
+        var blockedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (sheetOpen) {
+                        ThemedBottomSheet(
+                            onDismissRequest = { sheetOpen = false },
+                            title = "Guarded Header Sheet",
+                            onClose = { sheetOpen = false },
+                            closeTestTag = "guarded_header_sheet_close",
+                            canDismiss = canDismiss,
+                            onDismissBlocked = { blockedCount++ },
+                            paneTitleText = "Guarded Header Sheet",
+                        ) {
+                            Text("Guarded Header Sheet Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        sheetOpen = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Clicking header close when canDismiss = false blocks dismissal, emits zero DRAWER_CLOSE/BUTTON_TAP, and invokes onDismissBlocked.
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(sheetOpen)
+        assertEquals(1, blockedCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Once canDismiss becomes true, clicking header close emits DRAWER_CLOSE once with zero BUTTON_TAP.
+        canDismiss = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(sheetOpen)
+        assertEquals(1, blockedCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+        assertEquals(0, captured.count { it == UiInteractionSound.BUTTON_TAP })
+    }
+
+    @Test
+    fun poserPublishDialogSuppressesCloseAudioDuringUploadWithoutLatching() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var dialogOpen by mutableStateOf(false)
+        val uploadDeferred = CompletableDeferred<UploadedAssetResult>()
+        val fakeActions = object : PoserPublishActions {
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = CompiledPoseAnim(
+                animBytes = byteArrayOf(1, 2, 3, 4),
+                keyframeAnim = KeyframeAnim(
+                    version = 1,
+                    subVersion = 0,
+                    basePriority = options.priority,
+                    duration = 1.0f,
+                    emoteName = "",
+                    loopInPoint = 0f,
+                    loopOutPoint = 1.0f,
+                    loop = options.loop,
+                    easeInDuration = options.easeInSec,
+                    easeOutDuration = options.easeOutSec,
+                    handPose = options.handPose,
+                    joints = emptyList(),
+                ),
+                jointCount = 1,
+                priority = options.priority,
+                loop = options.loop,
+                durationSec = 1.0f,
+            )
+
+            override suspend fun requestAnimationUploadQuote(
+                name: String,
+                description: String,
+            ): AssetUploadQuote = AssetUploadQuote(
+                assetType = "animation",
+                inventoryType = "animation",
+                assetTypeCode = 20,
+                invTypeCode = 19,
+                folderId = UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = 0,
+                uploaderUrl = "https://example.invalid/upload",
+                uploadPrice = 10,
+            )
+
+            override suspend fun uploadAnimationAsset(
+                name: String,
+                animBytes: ByteArray,
+                description: String,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult = uploadDeferred.await()
+
+            override fun finishPublish(
+                assetId: UUID,
+                playInWorld: Boolean,
+            ) = Unit
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (dialogOpen) {
+                        PoserPublishDialog(
+                            initialName = "Test Pose",
+                            actions = fakeActions,
+                            onDismiss = { dialogOpen = false },
+                            onPublished = { _, _, _ -> dialogOpen = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        dialogOpen = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Advance to ConfirmFee then Uploading.
+        val _ = composeRule.onNodeWithTag("poser_publish_request_quote_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            val _ = composeRule.onNodeWithTag("poser_publish_confirm_upload_button").performClick()
+            repeat(4) { composeRule.mainClock.advanceTimeByFrame() }
+            captured.clear()
+
+            // Attempting to dismiss via header close button or Back during Uploading emits zero DRAWER_CLOSE.
+            val _ = composeRule.onNodeWithTag("tool_panel_close")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue(dialogOpen)
+            assertEquals(0, captured.count { it == UiInteractionSound.DRAWER_CLOSE })
+
+            composeRule.runOnUiThread {
+                (ShadowDialog.getLatestDialog() as? ComponentDialog)?.onBackPressedDispatcher?.onBackPressed()
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+            assertTrue(dialogOpen)
+            assertEquals(0, captured.count { it == UiInteractionSound.DRAWER_CLOSE })
+
+            // Upload exits Uploading step back to Configure so canDismiss becomes true again.
+            val _ = uploadDeferred.completeExceptionally(IllegalStateException("Upload failed"))
+            repeat(4) { composeRule.mainClock.advanceTimeByFrame() }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        captured.clear()
+
+        // Subsequent valid dismissal emits DRAWER_CLOSE once with zero BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(dialogOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+        assertEquals(0, captured.count { it == UiInteractionSound.BUTTON_TAP })
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun wornHudPanelInThemedBottomSheetEmitsSingleDrawerOpenAndCloseWithoutButtonTap() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var sheetOpen by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (sheetOpen) {
+                        ThemedBottomSheet(
+                            onDismissRequest = { sheetOpen = false },
+                            paneTitleText = "Worn HUDs",
+                            playTransitionSound = true,
+                            delegateHeaderFocus = true,
+                            modifier = Modifier.testTag("test_worn_hud_sheet"),
+                        ) {
+                            WornHudPanel(
+                                wornHuds = emptyList(),
+                                visibleHudIds = emptyList(),
+                                detachedHuds = emptyList(),
+                                viewportHeightPx = 800,
+                                hudScaleFor = { 1f },
+                                canReattach = { false },
+                                hasSharedMedia = { false },
+                                statusMessage = null,
+                                statusIsError = false,
+                                onShowAll = {},
+                                onHideAll = {},
+                                onOpenScaleAndPadding = {},
+                                onToggleHudVisibility = {},
+                                onOpenHudMedia = {},
+                                onAdjustHud = {},
+                                onDetachHud = {},
+                                onReattachHud = {},
+                                onClose = { sheetOpen = false },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        sheetOpen = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(sheetOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+        assertEquals(0, captured.count { it == UiInteractionSound.BUTTON_TAP })
+
+        // Programmatic removal stays silent.
+        captured.clear()
+        sheetOpen = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        sheetOpen = false
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+    }
+
+    @Test
+    fun splitCockpitExpandAndCollapseEmitSymmetricDrawerOpenAndCloseCues() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val captured = mutableListOf<UiInteractionSound>()
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (!expanded) {
+                        RootDestinationBody(
+                            host = app.host,
+                            currentDestination = NavDestination.WORLD,
+                            isZen = false,
+                            canSplit = true,
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            splitCockpitEnabled = false,
+                            mountWorldViewport = false,
+                            returnDestination = null,
+                            toggleZen = {},
+                            onExpandSplitCockpit = { expanded = true },
+                            onSelectDestination = {},
+                            onReturnToDestination = {},
+                            worldViewport = { _, _, _, _ -> },
+                        )
+                    } else {
+                        AdaptiveSplitCockpitPane(
+                            host = app.host,
+                            selected = SplitCockpitPane.CHAT,
+                            onSelect = {},
+                            onCollapse = { expanded = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        captured.clear()
+
+        // Expanding emits DRAWER_OPEN once with zero BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("split_cockpit_expand").performClick()
+        composeRule.waitForIdle()
+        assertTrue(expanded)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Collapsing emits DRAWER_CLOSE once with zero BUTTON_TAP.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(expanded)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
     }
 }
