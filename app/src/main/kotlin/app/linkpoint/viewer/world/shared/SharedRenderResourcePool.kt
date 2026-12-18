@@ -48,6 +48,13 @@ internal fun effectiveVramBudgetMb(requestedMb: Int, memoryProfile: DeviceMemory
  */
 sealed interface SharedGeometryKey {
     data class Prim(val params: PrimParams, val mirrorMask: Int, val detail: Int = 24) : SharedGeometryKey
+    data class Foliage(
+        val pcode: Int,
+        val species: Int,
+        val detailTier: Int,
+        val mirrorMask: Int = 0,
+        val terrainKey: Long = 0L,
+    ) : SharedGeometryKey
     data class Mesh(val assetId: UUID, val lod: String, val mirrorMask: Int) : SharedGeometryKey
     data class Sculpt(val assetId: UUID, val type: Int, val mirrorMask: Int, val gridSize: Int = 32) : SharedGeometryKey
     data class RiggedMesh(

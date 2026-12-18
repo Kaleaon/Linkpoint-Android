@@ -85,6 +85,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -128,6 +129,8 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -306,6 +309,7 @@ import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -2073,17 +2077,7 @@ class ViewerHost(
             override fun takeObject(localId: Long) = session.takeObject(localId)
             override fun wearFolderOutfitItems(folderId: UUID): Int = session.wearFolderOutfitItems(folderId)
         },
-        messages = BoxUnpackMessages(
-            folderCreateFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName)
-            },
-            folderRefreshFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName)
-            },
-            wearFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_wear_failed, boxName)
-            },
-        ),
+        messages = BoxUnpackMessages(),
         onUnpackSucceeded = {
             playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         },
@@ -2526,8 +2520,69 @@ class ViewerHost(
     /** Active 3D [WorldRenderEngine] currently mounted by WorldScreen, or null when unmounted. */
     val activeWorldRenderEngine: StateFlow<WorldRenderEngine?> = _activeWorldRenderEngine.asStateFlow()
 
+    private val _selfAvatarComplexity = MutableStateFlow<AvatarComplexityReport?>(null)
+
+    /**
+     * Live evaluated Avatar Rendering Cost (ARC) report for the local resident published by the
+     * active 3D renderer (Filament or GLES), or null when no renderer is actively publishing.
+     */
+    val selfAvatarComplexity: StateFlow<AvatarComplexityReport?> = _selfAvatarComplexity.asStateFlow()
+
+    internal fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
+        _selfAvatarComplexity.value = report
+    }
+
+    /**
+     * Resolves the local resident's [AvatarComplexityReport], preferring the live renderer report
+     * when it matches the current scene's body attachments and falling back to evaluating
+     * [AvatarComplexity.evaluate] directly against `session.scene` (using any cached decoded mesh
+     * triangle counts from [meshes]) when no 3D renderer is actively publishing or when attachments
+     * changed while the 3D view was paused.
+     */
+    fun resolveSelfAvatarComplexity(
+        rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
+    ): AvatarComplexityReport? {
+        val selfId = session.selfId
+        val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
+        if (selfAvatar == null) {
+            return rendererReport
+        }
+        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
+        if (rendererReport != null &&
+            rendererReport.localId == selfAvatar.localId &&
+            rendererReport.attachmentCount == bodyAttachments.size
+        ) {
+            return rendererReport
+        }
+        return AvatarComplexity.evaluate(
+            avatar = selfAvatar,
+            bodyAttachments = bodyAttachments,
+            triangleLookup = { obj ->
+                val sculpt = obj.sculpt
+                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+                    meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
+                } else {
+                    AvatarComplexity.defaultTriangleEstimate(obj)
+                }
+            },
+            maxComplexity = maxAvatarComplexity.value,
+            isSelf = true,
+            nameLookup = { obj -> session.objectPropertiesFor(obj.localId, obj.fullId)?.name },
+        )
+    }
+
     internal fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
+        val previous = _activeWorldRenderEngine.value
+        if (previous != null && previous !== engine) {
+            previous.onSelfComplexityUpdated = null
+        }
         _activeWorldRenderEngine.value = engine
+        if (engine != null) {
+            engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
+            _selfAvatarComplexity.value = engine.selfComplexityReport()
+        } else {
+            _selfAvatarComplexity.value = null
+        }
         if (engine == null || !engine.supportsExternalPresentationDisplay) {
             _externalPresentationState.update { current ->
                 if (current.theaterModeEnabled) {
@@ -3629,6 +3684,7 @@ class ViewerHost(
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
+    val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
@@ -3982,7 +4038,13 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
             session.appearanceSyncState.collect { syncState ->
+                val wasActive = previousSyncState.isActive
+                previousSyncState = syncState
+                if (syncState is AppearanceSyncState.Idle && !wasActive) {
+                    return@collect
+                }
                 val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
                 appearanceDraft.onSyncStateChanged(
                     syncState = syncState,
@@ -9572,6 +9634,26 @@ class ViewerHost(
     }
 
     /**
+     * Queues a one-shot request to focus [wearableType] (and optional layer [itemId]) in
+     * `AppearanceEditorTab`, selects the `appearance` sub-view on `OUTFITS`, and switches the app
+     * destination to `OUTFITS`.
+     */
+    fun requestWearableEdit(wearableType: WearableType, itemId: UUID? = null) {
+        val stamp = System.nanoTime()
+        pendingWearableEdit.value = PendingWearableEditRequest(
+            requestId = stamp,
+            wearableType = wearableType,
+            itemId = itemId,
+        )
+        subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+        requestAppNavigation(tab = "OUTFITS", clearMoreScreen = true)
+    }
+
+    fun consumeWearableEdit(requestId: Long) {
+        if (pendingWearableEdit.value?.requestId == requestId) pendingWearableEdit.value = null
+    }
+
+    /**
      * Queues a one-shot request to select the live scene object [localId] in `BuildStudioSheet`
      * on [initialTab] and switches the app destination to `WORLD`.
      */
@@ -12229,9 +12311,9 @@ class ViewerHost(
         boxUnpackCoordinator.recordDelivery(
             itemName = name,
             summary = if (confirmed) {
-                "Delivered from $from ($itemCount item(s))."
+                UiText.PluralResource(R.plurals.unpack_delivered_from, itemCount, from, itemCount)
             } else {
-                "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
+                UiText.PluralResource(R.plurals.unpack_accepted_unconfirmed_from, itemCount, from, itemCount)
             },
         )
         playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
@@ -13041,6 +13123,16 @@ data class PendingInventoryRevealRequest(
     val requestId: Long,
     val itemId: UUID,
     val fallbackName: String? = null,
+)
+
+/**
+ * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
+ * [wearableType], and select layer [itemId] when present.
+ */
+data class PendingWearableEditRequest(
+    val requestId: Long,
+    val wearableType: WearableType,
+    val itemId: UUID? = null,
 )
 
 /**

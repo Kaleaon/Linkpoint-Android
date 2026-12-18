@@ -286,6 +286,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Конвейер Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Скопировано</string>
     <string name="commerce_upload_copy_uuid">Копировать UUID</string>
+    <string name="commerce_upload_error_empty_payload">Закодированные данные пусты; выберите файл ресурса снова.</string>
+    <string name="commerce_upload_error_open_output_stream">Не удалось открыть поток вывода</string>
+    <string name="commerce_upload_error_save_glb">Не удалось сохранить .glb: %1$s</string>
+    <string name="commerce_upload_error_write_failed">ошибка записи</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Конвейер мешей glTF 2.0</string>
     <string name="commerce_upload_hide_gltf_json">Скрыть конвертированный JSON (glTF 2.0)</string>
     <string name="commerce_upload_inspect_gltf_json">Просмотреть конвертированный JSON (glTF 2.0)</string>
@@ -293,6 +297,15 @@
     <string name="commerce_upload_lsl_preflight_title">Проверка скрипта LSL</string>
     <string name="commerce_upload_multi_lod_physics_hull">МУЛЬТИ-LOD И ФИЗИЧЕСКАЯ ОБОЛОЧКА</string>
     <string name="commerce_upload_notecard_preflight_title">Проверка заметки</string>
+    <string name="commerce_upload_notice_cancelled">Загрузка отменена — L$ не списаны.</string>
+    <string name="commerce_upload_notice_conversion_options_updated">Параметры конвертации обновлены — нажмите «Конвертировать .dae → glTF 2.0» перед запросом цены.</string>
+    <string name="commerce_upload_notice_copied_uuid">UUID %1$s скопирован в буфер обмена.</string>
+    <string name="commerce_upload_notice_encoded_bvh">Закодировано BVH → SL .anim v1.0 (%1$s, приоритет %2$d).</string>
+    <string name="commerce_upload_notice_encoded_j2c">Закодировано в JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_packaged_mesh">Собран многоуровневый LLMesh (%1$d треугольников, %2$d вершин оболочки).</string>
+    <string name="commerce_upload_notice_quoted">Сервер оценил загрузку «%2$s» в %1$s.</string>
+    <string name="commerce_upload_notice_saved_glb">Преобразованный бинарный glTF 2.0 сохранён (%1$s).</string>
+    <string name="commerce_upload_notice_uploaded">«%1$s» загружено в %2$s (инвентарь и баланс L$ обновлены).</string>
     <string name="commerce_upload_preflight_healthy">3D-проверка: нормали, обход граней и UV-координаты в порядке.</string>
     <string name="commerce_upload_preflight_warning">Предупреждение 3D-проверки: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">Расчётная плата: %1$s  →  Остаток: %2$s</string>

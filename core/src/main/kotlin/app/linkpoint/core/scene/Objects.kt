@@ -40,6 +40,12 @@ object PCode {
     const val NEW_TREE = 111
     const val PARTICLE_SYSTEM = 143
     const val TREE = 255
+
+    fun isTree(pcode: Int): Boolean = pcode == TREE || pcode == NEW_TREE
+
+    fun isGrass(pcode: Int): Boolean = pcode == GRASS
+
+    fun isFoliage(pcode: Int): Boolean = isTree(pcode) || isGrass(pcode)
 }
 
 /** Values of the `ClickAction` byte sent in `ObjectUpdate` and `ObjectUpdateCompressed`. */
@@ -91,6 +97,12 @@ data class SimObject(
      */
     val attachItemId: UUID? = null,
     val pcode: Int = PCode.PRIM,
+    /**
+     * 1-byte species index decoded from `ObjectUpdate` `Data` or `ObjectUpdateCompressed`
+     * species byte for [PCode.TREE], [PCode.NEW_TREE], and [PCode.GRASS] objects, or null
+     * for non-foliage objects or when omitted by the simulator.
+     */
+    val treeSpecies: Int? = null,
     val clickAction: Int = ClickAction.TOUCH,
     val scale: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
     /** Relative to the parent when [parentId] is non-zero, otherwise region-relative. */
@@ -178,6 +190,12 @@ data class SimObject(
 ) {
     val isAvatar get() = pcode == PCode.AVATAR
 
+    val isTree: Boolean get() = PCode.isTree(pcode)
+
+    val isGrass: Boolean get() = PCode.isGrass(pcode)
+
+    val isFoliage: Boolean get() = PCode.isFoliage(pcode)
+
     /** True when the simulator flagged this object as temporary-on-rez (`FLAGS_TEMPORARY_ON_REZ`, e.g. `llAttachToAvatarTemp`). */
     val isTemporaryOnRez: Boolean get() = (updateFlags and FLAGS_TEMPORARY_ON_REZ) != 0L
 
@@ -206,6 +224,8 @@ data class SimObject(
      */
     fun resolvedFaceCount(meshFaceCount: Int? = null): Int {
         if (meshFaceCount != null && meshFaceCount > 0) return meshFaceCount
+        if (isTree) return FoliageMeshGenerator.TREE_FACE_COUNT
+        if (isGrass) return FoliageMeshGenerator.GRASS_FACE_COUNT
         return when (sculpt?.kind) {
             SculptKind.SCULPT -> 1
 

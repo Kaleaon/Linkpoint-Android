@@ -207,6 +207,80 @@
     <string name="teleport_maturity_raising">Обновление рейтинга…</string>
     <string name="teleport_maturity_settings">Настройки рейтинга</string>
     <string name="teleport_progress_cd">Ход телепортации</string>
+    <plurals name="unpack_accepted_unconfirmed_from">
+        <item quantity="one">Принято от %1$s (%2$d объект); доставка ещё не подтверждена — проверьте инвентарь.</item>
+        <item quantity="few">Принято от %1$s (%2$d объекта); доставка ещё не подтверждена — проверьте инвентарь.</item>
+        <item quantity="many">Принято от %1$s (%2$d объектов); доставка ещё не подтверждена — проверьте инвентарь.</item>
+        <item quantity="other">Принято от %1$s (%2$d объекта); доставка ещё не подтверждена — проверьте инвентарь.</item>
+    </plurals>
+    <string name="unpack_banner_done_title">Распаковано: %1$s</string>
+    <string name="unpack_banner_error_title">Не удалось распаковать %1$s</string>
+    <string name="unpack_banner_unconfirmed_title">Копирование не подтверждено — коробка оставлена в мире</string>
+    <string name="unpack_banner_working_label">Распаковка коробки…</string>
+    <string name="unpack_banner_working_title">Распаковка %1$s</string>
+    <string name="unpack_box_did_not_rez">Коробка не появилась здесь. Убедитесь, что участок разрешает строительство/размещение, или перейдите в песочницу.</string>
+    <plurals name="unpack_copied_and_returned">
+        <item quantity="one">Скопирован %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="few">Скопированы %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="many">Скопировано %1$d объектов в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="other">Скопировано %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+    </plurals>
+    <string name="unpack_copied_and_wearing">Скопировано %1$s в «%2$s» и надето %3$s.</string>
+    <plurals name="unpack_copied_into_folder">
+        <item quantity="one">Скопирован %1$d объект в «%2$s».</item>
+        <item quantity="few">Скопированы %1$d объекта в «%2$s».</item>
+        <item quantity="many">Скопировано %1$d объектов в «%2$s».</item>
+        <item quantity="other">Скопировано %1$d объекта в «%2$s».</item>
+    </plurals>
+    <plurals name="unpack_copying_to_inventory">
+        <item quantity="one">Копирование %1$d объекта в инвентарь…</item>
+        <item quantity="few">Копирование %1$d объектов в инвентарь…</item>
+        <item quantity="many">Копирование %1$d объектов в инвентарь…</item>
+        <item quantity="other">Копирование %1$d объекта в инвентарь…</item>
+    </plurals>
+    <plurals name="unpack_creating_folder_and_copying">
+        <item quantity="one">Создание папки и копирование %1$d объекта…</item>
+        <item quantity="few">Создание папки и копирование %1$d объектов…</item>
+        <item quantity="many">Создание папки и копирование %1$d объектов…</item>
+        <item quantity="other">Создание папки и копирование %1$d объекта…</item>
+    </plurals>
+    <plurals name="unpack_delivered_from">
+        <item quantity="one">Доставлено от %1$s (%2$d объект).</item>
+        <item quantity="few">Доставлено от %1$s (%2$d объекта).</item>
+        <item quantity="many">Доставлено от %1$s (%2$d объектов).</item>
+        <item quantity="other">Доставлено от %1$s (%2$d объекта).</item>
+    </plurals>
+    <string name="unpack_failed_returned">%1$s Коробка возвращена в инвентарь.</string>
+    <plurals name="unpack_item_count">
+        <item quantity="one">%1$d объект</item>
+        <item quantity="few">%1$d объекта</item>
+        <item quantity="many">%1$d объектов</item>
+        <item quantity="other">%1$d объекта</item>
+    </plurals>
+    <string name="unpack_no_copyable">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте коснуться в мире).</string>
+    <string name="unpack_no_copyable_returned">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте надеть или коснуться в мире). Коробка возвращена в инвентарь.</string>
+    <string name="unpack_no_items_arrived">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</string>
+    <string name="unpack_not_connected">Нет подключения к региону.</string>
+    <plurals name="unpack_partial_timeout">
+        <item quantity="one">До тайм-аута подтверждено только %1$d из %2$d объекта в «%3$s». Объект остался в мире.</item>
+        <item quantity="few">До тайм-аута подтверждено только %1$d из %2$d объектов в «%3$s». Объект остался в мире.</item>
+        <item quantity="many">До тайм-аута подтверждено только %1$d из %2$d объектов в «%3$s». Объект остался в мире.</item>
+        <item quantity="other">До тайм-аута подтверждено только %1$d из %2$d объекта в «%3$s». Объект остался в мире.</item>
+    </plurals>
+    <string name="unpack_reading_box_contents">Чтение содержимого коробки…</string>
+    <string name="unpack_reading_named_box_contents">Чтение содержимого «%1$s»…</string>
+    <string name="unpack_returning_box">Возврат коробки в инвентарь…</string>
+    <string name="unpack_rezzing_box">Размещение коробки перед аватаром…</string>
+    <string name="unpack_timeout_reading">Тайм-аут чтения содержимого «%1$s».</string>
+    <string name="unpack_timeout_reading_returned">Тайм-аут чтения содержимого «%1$s». Коробка возвращена в инвентарь.</string>
+    <plurals name="unpack_unconfirmed_timeout">
+        <item quantity="one">Подтверждено %1$d из %2$d объекта в «%3$s» до тайм-аута, коробка осталась в мире.</item>
+        <item quantity="few">Подтверждено %1$d из %2$d объектов в «%3$s» до тайм-аута, коробка осталась в мире.</item>
+        <item quantity="many">Подтверждено %1$d из %2$d объектов в «%3$s» до тайм-аута, коробка осталась в мире.</item>
+        <item quantity="other">Подтверждено %1$d из %2$d объекта в «%3$s» до тайм-аута, коробка осталась в мире.</item>
+    </plurals>
+    <string name="unpack_verifying_inventory">Проверка скопированных объектов в инвентаре…</string>
+    <string name="unpack_verifying_progress">Проверка скопированных объектов (%1$d/%2$d)…</string>
     <string name="visual_lens_action_copy">Копировать</string>
     <string name="visual_lens_action_copy_qr">Копировать QR: %1$s</string>
     <string name="visual_lens_action_open_agent">Профиль резидента</string>
@@ -261,6 +335,7 @@
     <string name="world_action_buy_linden_price">Купить за L$%1$d</string>
     <string name="world_action_derender_perm">Скрыть (пост.)</string>
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
+    <string name="world_action_error_request_failed">Ошибка запроса</string>
     <string name="world_action_scan_sign">Сканировать вывеску</string>
     <string name="world_action_section_build_inventory">Строительство и инвентарь</string>
     <string name="world_action_section_danger_moderation">Опасные действия и модерация</string>
@@ -277,6 +352,18 @@
     <string name="world_action_sit_blocked_rlva">Посадка заблокирована RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Посадка заблокирована RLVa (макс. %1$.1f м)</string>
     <string name="world_action_stand_blocked_rlva">Вставание заблокировано RLVa</string>
+    <string name="world_action_status_beacon_set">3D-маяк установлен</string>
+    <string name="world_action_status_detach_blocked_rlva">Снятие заблокировано RLVa</string>
+    <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
+    <string name="world_action_status_move_to_trash_sent">Запрос на перемещение в корзину отправлен</string>
+    <string name="world_action_status_return_sent">Запрос на возврат отправлен</string>
+    <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
+    <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
+    <string name="world_action_status_touch_blocked_rlva">Касание заблокировано RLVa (макс. %1$.1f м)</string>
+    <string name="world_action_status_touched_face">Выбрана грань %1$d</string>
+    <string name="world_action_status_touched_object">Касание: %1$s</string>
+    <string name="world_action_status_tp_offer_sent">Приглашение на телепорт отправлено</string>
+    <string name="world_action_status_updated_name_desc">Название и описание обновлены</string>
     <string name="world_action_take_chip">Взять</string>
     <string name="world_action_take_copy_chip">Взять копию</string>
     <string name="world_action_unpack_chip">Распаковать</string>
@@ -649,6 +736,12 @@
     <string name="world_build_studio_add_item_search">Фильтр загруженных предметов инвентаря</string>
     <string name="world_build_studio_add_item_title">Добавить предмет из инвентаря в объект</string>
     <string name="world_build_studio_all_faces">Все грани</string>
+    <plurals name="world_build_studio_all_faces_count">
+        <item quantity="one">Все грани (%1$d грань)</item>
+        <item quantity="few">Все грани (%1$d грани)</item>
+        <item quantity="many">Все грани (%1$d граней)</item>
+        <item quantity="other">Все грани (%1$d грани)</item>
+    </plurals>
     <string name="world_build_studio_all_faces_count">Все грани (%1$d)</string>
     <string name="world_build_studio_apply_shape_parameters">Применить параметры формы</string>
     <string name="world_build_studio_apply_texture_color">Применить текстуру и цвет</string>
@@ -695,6 +788,18 @@
     <string name="world_build_studio_copy_position_cd">Копировать позицию</string>
     <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
     <string name="world_build_studio_copy_size_cd">Копировать размер</string>
+    <plurals name="world_build_studio_copying_items">
+        <item quantity="one">Копирование %1$d объекта в инвентарь…</item>
+        <item quantity="few">Копирование %1$d объектов в инвентарь…</item>
+        <item quantity="many">Копирование %1$d объектов в инвентарь…</item>
+        <item quantity="other">Копирование %1$d объекта в инвентарь…</item>
+    </plurals>
+    <plurals name="world_build_studio_copying_wearing_items">
+        <item quantity="one">Копирование и надевание %1$d объекта…</item>
+        <item quantity="few">Копирование и надевание %1$d объектов…</item>
+        <item quantity="many">Копирование и надевание %1$d объектов…</item>
+        <item quantity="other">Копирование и надевание %1$d объекта…</item>
+    </plurals>
     <string name="world_build_studio_create_rez_subtitle">Создание и размещение примитивов</string>
     <string name="world_build_studio_custom_uuid">Свой UUID</string>
     <string name="world_build_studio_delink">Разъединить</string>
@@ -704,6 +809,7 @@
     <string name="world_build_studio_edit_permissions">Изменить права</string>
     <string name="world_build_studio_f">Г%1$s</string>
     <string name="world_build_studio_face_copied_status">Параметры внешнего вида грани скопированы</string>
+    <string name="world_build_studio_face_indexed">Грань F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Параметры грани вставлены — нажмите Применить</string>
     <string name="world_build_studio_face_selected">Грань %1$d</string>
     <string name="world_build_studio_features_flexible_apply">Применить гибкий путь</string>
@@ -761,6 +867,12 @@
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_link">Связать</string>
+    <plurals name="world_build_studio_linked_prims">
+        <item quantity="one">Связано %1$d прим (корень #%2$d)</item>
+        <item quantity="few">Связано %1$d прима (корень #%2$d)</item>
+        <item quantity="many">Связано %1$d примов (корень #%2$d)</item>
+        <item quantity="other">Связано %1$d прима (корень #%2$d)</item>
+    </plurals>
     <string name="world_build_studio_loading_object_contents_from_simulator">Загрузка содержимого объекта с симулятора…</string>
     <string name="world_build_studio_local_offset_section">Локальное смещение (м)</string>
     <string name="world_build_studio_local_offset_subtitle">Локальное смещение %1$s, %2$s, %3$s</string>
@@ -781,6 +893,7 @@
     <string name="world_build_studio_next_part">Следующая часть</string>
     <string name="world_build_studio_no_asset_selected">Не выбрано</string>
     <string name="world_build_studio_no_copy_badge">Без копирования (переместится из инвентаря)</string>
+    <string name="world_build_studio_notecard_object_id_unavailable">Идентификатор объекта недоступен.</string>
     <string name="world_build_studio_object_contains_no_items">Объект не содержит предметов.</string>
     <string name="world_build_studio_object_contents_count">Содержимое объекта (%1$s)</string>
     <string name="world_build_studio_open_full_perms">Открыть полную вкладку прав</string>
@@ -958,6 +1071,37 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_status_added_item">Добавлено: %1$s</string>
+    <string name="world_build_studio_status_applied_base_material">Базовый материал применён к %1$s</string>
+    <string name="world_build_studio_status_applied_transform">Трансформация и поворот применены</string>
+    <string name="world_build_studio_status_changed_shape">Форма изменена на %1$s</string>
+    <string name="world_build_studio_status_cleared_multi_select">Множественный выбор сброшен</string>
+    <string name="world_build_studio_status_cleared_pbr_override">Переопределение PBR очищено на %1$s</string>
+    <string name="world_build_studio_status_commit_pbr_failed">Ошибка сохранения для %1$s. Восстановлены последние сохранённые значения.</string>
+    <string name="world_build_studio_status_committed_pbr_override">Переопределение PBR применено к %1$s</string>
+    <string name="world_build_studio_status_copied_to_inventory">%1$s скопирован в инвентарь</string>
+    <string name="world_build_studio_status_created_new_script">Создан новый скрипт в приме</string>
+    <string name="world_build_studio_status_delink_requested">Запрошено разъединение</string>
+    <string name="world_build_studio_status_duplicated_object">Объект продублирован</string>
+    <string name="world_build_studio_status_enter_valid_base_material_uuid">Введите корректный UUID базового материала</string>
+    <string name="world_build_studio_status_failed_base_material">Не удалось применить базовый материал к %1$s</string>
+    <string name="world_build_studio_status_failed_clear_pbr_override">Не удалось очистить переопределение PBR на %1$s</string>
+    <string name="world_build_studio_status_invalid_base_color_uuid">Некорректный UUID текстуры базового цвета</string>
+    <string name="world_build_studio_status_invalid_emissive_uuid">Некорректный UUID текстуры свечения</string>
+    <string name="world_build_studio_status_invalid_mr_uuid">Некорректный UUID текстуры металличности/шероховатости</string>
+    <string name="world_build_studio_status_invalid_normal_uuid">Некорректный UUID карты нормалей</string>
+    <string name="world_build_studio_status_invalid_texture_uuid">Некорректный UUID текстуры. %1$s</string>
+    <string name="world_build_studio_status_moved_item">Перемещено: %1$s</string>
+    <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
+    <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
+    <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
+    <string name="world_build_studio_status_saved_object_info">Сведения об объекте сохранены</string>
+    <string name="world_build_studio_status_sent_shape_update">Обновление формы отправлено</string>
+    <string name="world_build_studio_status_updated_everyone_perms">Права для всех обновлены</string>
+    <string name="world_build_studio_status_updated_group_perms">Права группы обновлены</string>
+    <string name="world_build_studio_status_updated_next_owner_perms">Права следующего владельца обновлены</string>
+    <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
+    <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
     <string name="world_build_studio_tab_create">Создать</string>
@@ -1034,10 +1178,23 @@
     <string name="world_eep_section_sunlight_horizon">Цвета солнечного света и горизонта</string>
     <string name="world_eep_section_surface_reflections">Отражения на воде и волны</string>
     <string name="world_eep_section_water_absorption_fog">Поглощение воды и туман</string>
+    <string name="world_eep_status_loaded">Загружено «%1$s» из инвентаря</string>
+    <string name="world_eep_status_reverted">Восстановлено небо региона/участка</string>
+    <string name="world_eep_status_saved">Ресурс настроек сохранён в инвентарь (%1$s)</string>
     <string name="world_estate_section_admin">Управление поместьем и регионом</string>
     <string name="world_estate_section_manager_actions">Действия управляющего имением</string>
     <string name="world_estate_section_parcel_ownership">Владение участком и передача</string>
     <string name="world_estate_section_region_covenant">Имение региона и правила</string>
+    <string name="world_estate_status_applied_debug_switches">Отладочные переключатели региона применены.</string>
+    <string name="world_estate_status_applied_estate_settings">Настройки владения применены.</string>
+    <string name="world_estate_status_applied_region_settings">Настройки региона применены.</string>
+    <string name="world_estate_status_banned">%1$s заблокирован во владении.</string>
+    <string name="world_estate_status_kicked">%1$s выгнан из владения.</string>
+    <string name="world_estate_status_removed_from_list">%1$s удалён из списка владения.</string>
+    <string name="world_estate_status_requested_info">Запрошены сведения о регионе и владении.</string>
+    <string name="world_estate_status_sent_home">%1$s отправлен домой.</string>
+    <string name="world_estate_status_teleported_all_home">Все жители телепортированы домой.</string>
+    <string name="world_estate_status_updated_list">Список владения обновлён для %1$s.</string>
     <string name="world_fire_button_state_firing">Стрельба</string>
     <string name="world_fire_button_state_ready">Готово</string>
     <string name="world_gesture_editor_action_create">Создать</string>
@@ -1180,12 +1337,15 @@
     <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
     <string name="world_hud_action_adjust">Настроить</string>
     <string name="world_hud_action_detach">Снять</string>
+    <string name="world_hud_action_front">Наверх</string>
+    <string name="world_hud_action_front_cd">Вывести %1$s на передний план</string>
     <string name="world_hud_action_reattach">Прикрепить снова</string>
     <string name="world_hud_attached_section">Прикреплённые</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Откреплённые</string>
     <string name="world_hud_empty_attached">Сейчас нет прикреплённых HUD</string>
     <string name="world_hud_exit_stereo_chip">Выйти из стерео</string>
+    <string name="world_hud_front_badge">Сверху</string>
     <string name="world_hud_hidden_badge">Скрыт</string>
     <string name="world_hud_hide_all">Скрыть все</string>
     <string name="world_hud_label">HUD</string>
@@ -1208,6 +1368,10 @@
     <string name="world_hud_show_all">Показать все</string>
     <string name="world_hud_shown_badge">Показан</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
+    <string name="world_inventory_links_delete_failed">Не удалось удалить ссылку</string>
+    <string name="world_inventory_links_folder_fallback">Папка</string>
+    <string name="world_inventory_links_replace_failed">Не удалось заменить ссылку</string>
+    <string name="world_inventory_links_root_fallback">Мой инвентарь</string>
     <string name="world_inventory_rez_in_world">Поставить в мире</string>
     <string name="world_inventory_rez_in_world_desc">Разместить объект перед вашим аватаром</string>
     <string name="world_joystick_mode_strafe">Шаг вбок</string>
@@ -1367,6 +1531,12 @@
     <string name="world_map_recenter_cd">Центрировать карту</string>
     <string name="world_map_refresh">Обновить карту</string>
     <string name="world_map_region_128_128_30_or">Регион/128/128/30 или secondlife://…</string>
+    <plurals name="world_map_resident_count">
+        <item quantity="one">%1$d житель</item>
+        <item quantity="few">%1$d жителя</item>
+        <item quantity="many">%1$d жителей</item>
+        <item quantity="other">%1$d жителя</item>
+    </plurals>
     <string name="world_map_same_region_altitude_hint">Текущая высота (%1$d м)</string>
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>
@@ -1399,11 +1569,28 @@
     <string name="world_minimap_altitude_level">На уровне</string>
     <string name="world_minimap_auto_center">Автоцентрирование</string>
     <string name="world_minimap_autopilot_waypoint_cd">Точка автопилота</string>
+    <string name="world_minimap_blocked_count">заблокировано: %1$d</string>
     <string name="world_minimap_callout_dismiss_cd">Закрыть карточку жителя</string>
     <string name="world_minimap_callout_walk">Идти</string>
+    <string name="world_minimap_cd_restricted">Мини-карта, масштаб %1$s, %2$s</string>
+    <string name="world_minimap_cd_restricted_roles">Мини-карта, масштаб %1$s, %2$s, %3$s</string>
+    <string name="world_minimap_cd_with_location">Мини-карта %1$d, %2$d, масштаб %3$s, %4$s</string>
+    <string name="world_minimap_cd_with_location_roles">Мини-карта %1$d, %2$d, масштаб %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Кольца дальности чата</string>
     <string name="world_minimap_close_cd">Закрыть мини-карту</string>
+    <plurals name="world_minimap_friend_count">
+        <item quantity="one">%1$d друг</item>
+        <item quantity="few">%1$d друга</item>
+        <item quantity="many">%1$d друзей</item>
+        <item quantity="other">%1$d друга</item>
+    </plurals>
     <string name="world_minimap_menu_cd">Параметры миникарты</string>
+    <plurals name="world_minimap_nearby_avatars">
+        <item quantity="one">%1$d аватар рядом</item>
+        <item quantity="few">%1$d аватара рядом</item>
+        <item quantity="many">%1$d аватаров рядом</item>
+        <item quantity="other">%1$d аватара рядом</item>
+    </plurals>
     <string name="world_minimap_north_up">Север сверху</string>
     <string name="world_minimap_north_up_short">С↑</string>
     <string name="world_minimap_recenter">В центр</string>
@@ -1422,6 +1609,17 @@
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
     <string name="world_notecard_tp_chip">Телепорт: %1$s</string>
+    <plurals name="world_object_buy_contents_header">
+        <item quantity="one">Содержимое (%1$d объект)</item>
+        <item quantity="few">Содержимое (%1$d объекта)</item>
+        <item quantity="many">Содержимое (%1$d объектов)</item>
+        <item quantity="other">Содержимое (%1$d объекта)</item>
+    </plurals>
+    <string name="world_object_buy_contents_loading">Содержимое (загрузка…)</string>
+    <string name="world_object_buy_contents_unavailable">Содержимое (недоступно)</string>
+    <string name="world_object_buy_error_balance_timeout">Не удалось проверить баланс L$. Симулятор не ответил за 10 секунд.</string>
+    <string name="world_object_buy_error_contents_timeout">Не удалось загрузить содержимое объекта. Симулятор не ответил за 10 секунд.</string>
+    <string name="world_object_buy_error_missing_id">Не удалось загрузить содержимое объекта. Отсутствует идентификатор.</string>
     <string name="world_object_weights_download">Загрузка</string>
     <string name="world_object_weights_error">Не удалось загрузить вес объекта (%1$s).</string>
     <string name="world_object_weights_land_impact">Влияние на землю</string>
@@ -1455,6 +1653,8 @@
     <string name="world_outfit_lookbook_wear">Надеть</string>
     <string name="world_outfit_replace_chip">Заменить</string>
     <string name="world_outfits_refresh_cd">Обновить образы</string>
+    <string name="world_parcel_admin_error_invalid_uuid">Введите корректный UUID жителя (напр. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="world_parcel_admin_error_select_resident">Сначала найдите и выберите жителя.</string>
     <string name="world_parcel_section_allowed_banned">Разрешённые и заблокированные жители</string>
     <string name="world_parcel_section_rights_flags">Права и флаги участка</string>
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
@@ -1663,6 +1863,10 @@
     <string name="world_poser_confirm_delete_preset_title">Удалить пресет позы?</string>
     <string name="world_poser_delete_preset_cd">Удалить заготовку %1$s</string>
     <string name="world_poser_enable_local_title">Включить локальный позер</string>
+    <string name="world_poser_error_compile_anim">Не удалось скомпилировать данные .anim.</string>
+    <string name="world_poser_error_open_document">Не удалось открыть целевой документ для записи.</string>
+    <string name="world_poser_error_quote_failed">Не удалось получить расчёт стоимости загрузки от грида.</string>
+    <string name="world_poser_error_upload_failed">Ошибка загрузки анимации.</string>
     <string name="world_poser_export_anim_action">Экспорт .anim</string>
     <string name="world_poser_export_failed">Не удалось экспортировать файл .anim: %1$s</string>
     <plurals name="world_poser_export_success">
@@ -1782,6 +1986,18 @@
     <string name="world_radial_pie_state_rlva_blocked">Заблокировано RLVa</string>
     <string name="world_radial_pie_state_unavailable">Недоступно</string>
     <string name="world_rlva_locked_state">Заблокировано RLVa</string>
+    <string name="world_screen_banner_focused_on">Фокус на %1$s</string>
+    <string name="world_screen_banner_sitting_on">Посадка на %1$s</string>
+    <string name="world_screen_banner_touch_blocked_rlva">Слишком далеко для касания (лимит RLVa: %1$.1f м)</string>
+    <string name="world_screen_banner_touch_blocked_rlva_simple">Касание заблокировано RLVa</string>
+    <string name="world_screen_banner_touched_face">Коснулся %1$s · Грань %2$d</string>
+    <string name="world_screen_banner_unable_to_buy">Невозможно купить %1$s</string>
+    <string name="world_screen_banner_unable_to_pay">Невозможно оплатить %1$s</string>
+    <string name="world_screen_banner_unable_to_sit_on">Не удалось сесть на %1$s</string>
+    <string name="world_screen_capture_360_capturing">Съёмка панорамы 360°…</string>
+    <string name="world_screen_capture_360_interrupted">Съёмка 360° прервана</string>
+    <string name="world_screen_capture_360_stitch_failed">Ошибка склейки 360°</string>
+    <string name="world_screen_capture_360_stitching">Склейка равнопрямоугольного JPEG 360°…</string>
     <string name="world_script_debug_action_clear_all_cd">Очистить все журналы отладки скриптов</string>
     <string name="world_script_debug_action_clear_tab">Очистить вкладку</string>
     <string name="world_script_debug_action_copy">Копировать</string>
