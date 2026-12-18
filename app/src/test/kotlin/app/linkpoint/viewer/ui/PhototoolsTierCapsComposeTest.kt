@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
@@ -28,6 +29,7 @@ class PhototoolsTierCapsComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun phototoolsDrawerHidesHiRes2kAnd1080pVideoOnConstrainedTier() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -46,8 +48,8 @@ class PhototoolsTierCapsComposeTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("phototools_res_native").assertIsDisplayed()
-            composeRule.onNodeWithTag("phototools_res_hd_1080p").assertIsDisplayed()
+            composeRule.onNodeWithTag("phototools_res_native").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("phototools_res_hd_1080p").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("phototools_res_hi_res_2k").assertDoesNotExist()
         } finally {
             host._deviceTier.value = previousTier

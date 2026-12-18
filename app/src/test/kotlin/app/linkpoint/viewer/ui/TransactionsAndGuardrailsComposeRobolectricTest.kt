@@ -63,6 +63,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             )
         }
         app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
         app.host.lindenLedger.updateSpendGuardrails(
             accountKey,
             LindenSpendGuardrailConfig(

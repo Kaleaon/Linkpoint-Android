@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ParcelDirectoryInfo
@@ -75,6 +76,7 @@ class UriParcelInspectorUiTest {
         val _ =
             composeRule
                 .onNodeWithTag("uri_parcel_inspector_show_on_map")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .assertHeightIsAtLeast(48.dp)
@@ -105,6 +107,7 @@ class UriParcelInspectorUiTest {
         val _ =
             composeRule
                 .onNodeWithTag("uri_parcel_inspector_show_on_map")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
                 .assertHeightIsAtLeast(48.dp)
@@ -141,6 +144,7 @@ class UriParcelInspectorUiTest {
         val _ =
             composeRule
                 .onNodeWithTag("uri_parcel_inspector_show_on_map")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
         composeRule.onNodeWithTag("uri_parcel_inspector_teleport").assertDoesNotExist()

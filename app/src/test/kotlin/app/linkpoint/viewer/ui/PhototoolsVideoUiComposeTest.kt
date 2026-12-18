@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -34,6 +35,7 @@ class PhototoolsVideoUiComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun modeSwitchTogglesBetweenPhotoAndVideoControlsAndTriggersCallbacks() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -84,7 +86,7 @@ class PhototoolsVideoUiComposeTest {
         }
 
         // Initially in Photo mode
-        composeRule.onNodeWithTag("phototools_capture_2d").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_capture_2d").performScrollTo().assertIsDisplayed()
 
         // Switch to Video mode
         composeRule.onNodeWithTag("phototools_mode_video").performClick()
@@ -116,6 +118,7 @@ class PhototoolsVideoUiComposeTest {
         assertEquals("Linkpoint_Ahern_20261215.mp4", sharedClip?.displayName)
     }
 
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun unsupportedBackendDisablesVideoRecordingControlsAndShowsNotice() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -131,7 +134,7 @@ class PhototoolsVideoUiComposeTest {
             }
         }
 
-        composeRule.onNodeWithTag("phototools_video_unsupported").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_unsupported").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_res_720p").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_res_1080p").assertIsNotEnabled()

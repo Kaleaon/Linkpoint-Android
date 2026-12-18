@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.LandResourcesReport
@@ -65,7 +67,8 @@ class ObjectCostAndScriptInfoComposeRobolectricTest {
         val moreInfo = composeRule.onNodeWithTag("build_weights_more_info")
         val _ = moreInfo.assertExists()
         val _ = moreInfo.assertHeightIsAtLeast(48.dp)
-        val _ = moreInfo.performClick()
+        val _ = moreInfo.performScrollTo()
+        val _ = moreInfo.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_weights_breakdown_card").assertExists()
@@ -90,7 +93,9 @@ class ObjectCostAndScriptInfoComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("build_weights_more_info").performClick()
+        val _ = composeRule.onNodeWithTag("build_weights_more_info")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_weights_breakdown_card").assertExists()

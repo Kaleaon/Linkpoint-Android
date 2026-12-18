@@ -219,8 +219,8 @@ class SoundExplorerAndBlacklistUiTest {
         }
 
         val _ = composeRule.onNodeWithTag("blacklist_type_sound").performClick()
-        val _ = composeRule.onNodeWithTag("blacklist_play_sound_$soundId").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("blacklist_restore_$soundId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("blacklist_play_sound_$soundId").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("blacklist_restore_$soundId").performScrollTo().assertIsDisplayed()
 
         // Restoring removes the sound from the blacklist immediately.
         val _ = composeRule.onNodeWithTag("blacklist_restore_$soundId").performClick()
