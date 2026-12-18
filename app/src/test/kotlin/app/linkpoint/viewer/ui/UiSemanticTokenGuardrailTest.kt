@@ -70,6 +70,11 @@ class UiSemanticTokenGuardrailTest {
     private val rawBlackWhiteRegex = Regex("""\bColor\.(White|Black)\b""")
     private val rawHexColorRegex = Regex("""\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)""")
     private val inlineColorExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-color:\s*\S+""")
+    private val semanticContainerCopyAlphaRegex = Regex(
+        """\b(?:primary|secondary|tertiary|error)Container\.copy\s*\(\s*alpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*\)""",
+    )
+    private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
+    private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.border\s*\(""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
     private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
     private val cornerLargeClampRegex = Regex("""\bcornerLarge\.coerceAtLeast\b""")
@@ -230,7 +235,6 @@ class UiSemanticTokenGuardrailTest {
         "ProfileExtrasDialog.kt" to 5,
         "ProfileExtrasSupport.kt" to 1,
         "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileScreen.kt" to 1,
         "ProfileSocialSheets.kt" to 1,
         "QuickRoutinesSection.kt" to 5,
         "RegionRestartEvacuationUi.kt" to 2,
@@ -1050,6 +1054,68 @@ class UiSemanticTokenGuardrailTest {
                 "and let ThemedBottomSheet own sheet insets):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    private fun findMidAlphaContainerFillViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (inlineContainerAlphaExemptionRegex.find(line) != null) return@forEachIndexed
+            if (borderLineRegex.find(line) != null) return@forEachIndexed
+            val matches = generateSequence(semanticContainerCopyAlphaRegex.find(line)) { it.next() }
+            val hasMidAlpha = matches.any { match ->
+                val alpha = match.groupValues[1].toFloatOrNull() ?: return@any false
+                alpha > 0.22f && alpha < 1.0f
+            }
+            if (hasMidAlpha) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiScreenUsesMidAlphaContainerFills() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findMidAlphaContainerFillViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found forbidden mid-alpha (> 0.22f and < 1.0f) *Container.copy(alpha = ...) fills under viewer/ui/ " +
+                "(use cs.opaqueContainerColors(...) for high-emphasis surfaces, cs.subtleContainerTint(...) for subtle " +
+                "selection tints, or add a documented '// guardrail-allow-container-alpha: <reason>' exemption):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun midAlphaContainerGuardrailRejectsUnguardedFillsAndAllowsSafeOrExemptedUsages() {
+        val sampleLines = listOf(
+            "val a = cs.primaryContainer.copy(alpha = 0.35f)",
+            "val b = cs.secondaryContainer.copy(alpha = 0.6f)",
+            "val c = cs.tertiaryContainer.copy(alpha = 0.45f)",
+            "val d = cs.errorContainer.copy(alpha = 0.70f)",
+            "val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
+            "val f = cs.primaryContainer.copy(alpha = 0.22f)",
+            "val g = cs.primaryContainer.copy(alpha = 0.16f)",
+            "val h = cs.primaryContainer.copy(alpha = 1.0f)",
+            "val i = cs.primaryContainer.copy(alpha = 0.92f) // guardrail-allow-container-alpha: near-opaque HUD overlay",
+            "val j = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.4f))",
+            "// cs.primaryContainer.copy(alpha = 0.55f) in comment",
+        )
+        val violations = findMidAlphaContainerFillViolations("SampleScreen.kt", sampleLines)
+        assertTrue(
+            "Expected exactly 5 unexempted mid-alpha violations (lines 1-5), got: $violations",
+            violations.size == 5,
         )
     }
 
