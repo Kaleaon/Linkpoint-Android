@@ -164,6 +164,176 @@ class MiniMapNavigationTest {
     }
 
     @Test
+    fun applyStepPanStepsByQuarterSpanAcrossZoomsAndRotatesWithCamera() {
+        val self = Vec3(128f, 128f, 25f)
+
+        // North-up: 25% of spanMeters per step (48m -> 12m, 128m -> 32m, 256m -> 64m)
+        val (closeX, closeY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            stepRight = 0f,
+            stepUp = 1f,
+            zoom = MiniMapZoom.CLOSE_48M,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(0f, closeX, 1e-4f)
+        assertEquals(12f, closeY, 1e-4f)
+
+        val (stdEastX, stdEastY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = closeX,
+            currentPanOffsetY = closeY,
+            stepRight = 1f,
+            stepUp = 0f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(32f, stdEastX, 1e-4f)
+        assertEquals(12f, stdEastY, 1e-4f)
+
+        val (regionWestX, regionWestY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            stepRight = -1f,
+            stepUp = 0f,
+            zoom = MiniMapZoom.REGION_256M,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(-64f, regionWestX, 1e-4f)
+        assertEquals(0f, regionWestY, 1e-4f)
+
+        // Camera-up facing East (yaw = 0): screen-up is +X (East), screen-right is -Y (South).
+        val (camUpX, camUpY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            stepRight = 0f,
+            stepUp = 1f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = 0f,
+        )
+        assertEquals(32f, camUpX, 1e-3f)
+        assertEquals(0f, camUpY, 1e-3f)
+
+        val (camRightX, camRightY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            stepRight = 1f,
+            stepUp = 0f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = 0f,
+        )
+        assertEquals(0f, camRightX, 1e-3f)
+        assertEquals(-32f, camRightY, 1e-3f)
+
+        // Arbitrary yaw lockstep: stepping screen-up by 25% moves a projected world point screen-down (+v) by 0.25 with 0 horizontal drift.
+        val yaw = (PI / 3.0).toFloat()
+        val worldPtX = 140f
+        val worldPtY = 115f
+        val (u0, v0) = MiniMapNavigation.projectToNormalized(
+            worldX = worldPtX,
+            worldY = worldPtY,
+            centerX = self.x,
+            centerY = self.y,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = yaw,
+        )
+        val (rotPanX, rotPanY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            stepRight = 0f,
+            stepUp = 1f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = yaw,
+        )
+        val (vcX, vcY) = MiniMapNavigation.viewportCenter(self, rotPanX, rotPanY)
+        val (u1, v1) = MiniMapNavigation.projectToNormalized(
+            worldX = worldPtX,
+            worldY = worldPtY,
+            centerX = vcX,
+            centerY = vcY,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = yaw,
+        )
+        assertEquals(0f, u1 - u0, 1e-3f)
+        assertEquals(MiniMapNavigation.DEFAULT_STEP_PAN_FRACTION, v1 - v0, 1e-3f)
+    }
+
+    @Test
+    fun applyStepPanClampsAtRegionBoundsAndGuardsNonFiniteInputs() {
+        val nearEdge = Vec3(244f, 10f, 25f)
+        val (clampedEastX, clampedSouthY) = MiniMapNavigation.applyStepPan(
+            selfPos = nearEdge,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            stepRight = 1f,
+            stepUp = -1f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        val (centerX, centerY) = MiniMapNavigation.viewportCenter(nearEdge, clampedEastX, clampedSouthY)
+        assertEquals(256f, centerX, 1e-4f)
+        assertEquals(0f, centerY, 1e-4f)
+        assertEquals(12f, clampedEastX, 1e-4f)
+        assertEquals(-10f, clampedSouthY, 1e-4f)
+
+        // Non-finite current pan offsets are sanitized to 0f before stepping.
+        val self = Vec3(128f, 128f, 25f)
+        val (sanitizedX, sanitizedY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = Float.NaN,
+            currentPanOffsetY = Float.POSITIVE_INFINITY,
+            stepRight = 1f,
+            stepUp = 0f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(32f, sanitizedX, 1e-4f)
+        assertEquals(0f, sanitizedY, 1e-4f)
+
+        // Non-finite step or yaw leaves valid offsets unchanged.
+        val (unchangedX, unchangedY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = 16f,
+            currentPanOffsetY = -8f,
+            stepRight = Float.NaN,
+            stepUp = 1f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(16f, unchangedX, 1e-4f)
+        assertEquals(-8f, unchangedY, 1e-4f)
+
+        val (badYawX, badYawY) = MiniMapNavigation.applyStepPan(
+            selfPos = self,
+            currentPanOffsetX = 16f,
+            currentPanOffsetY = -8f,
+            stepRight = 0f,
+            stepUp = 1f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = Float.NaN,
+        )
+        assertEquals(16f, badYawX, 1e-4f)
+        assertEquals(-8f, badYawY, 1e-4f)
+    }
+
+    @Test
     fun parcelOverlayBitmaskDecodingAndGeometryBuildMergesBordersAndFindsForSaleCells() {
         val q0 = ByteArray(ParcelOverlayGrid.QUADRANT_SIZE)
         // Row y=2 (8m..12m), cells x=3 and x=4 have SOUTH_LINE; cell x=3 is FOR_SALE

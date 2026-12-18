@@ -12,6 +12,8 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -126,6 +128,28 @@ class ThemedModalChromeContractTest {
                     typography = typography,
                     extra = extra,
                     resolvedLook = resolved,
+                )
+
+                // Shader-backed FROSTED and GLOSS packs must keep Surface transparent while preserving opaqueSurfaceRef
+                val treatment = LookResolver.surfaceTreatmentFor(pack)
+                if (treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) {
+                    assertEquals(
+                        "$tag ($treatment) modal surfaceColor must be Color.Transparent",
+                        Color.Transparent,
+                        tokens.surfaceColor,
+                    )
+                } else {
+                    assertEquals(
+                        "$tag ($treatment) modal surfaceColor must match opaqueSurfaceRef",
+                        tokens.opaqueSurfaceRef,
+                        tokens.surfaceColor,
+                    )
+                }
+                assertEquals(
+                    "$tag opaqueSurfaceRef must remain fully opaque for contrast math",
+                    1f,
+                    tokens.opaqueSurfaceRef.alpha,
+                    0.001f,
                 )
 
                 // WCAG 2.2 AA text contrast >= 4.5:1
@@ -520,5 +544,26 @@ class ThemedModalChromeContractTest {
         assertTrue(pipBoyModal.dialogShape is RoundedCornerShape)
         assertTrue(sheetTopShapeFor(LayoutPacks.PIP_BOY) is RoundedCornerShape)
         assertEquals(SheetDragHandleStyle.TERMINAL_RULE, sheetDragHandleStyleFor(LayoutPacks.PIP_BOY))
+    }
+
+    @Test
+    fun transparentModalSurfacesZeroShadowElevationForAllShadowPolicies() {
+        for (policy in ShadowPolicy.entries) {
+            val dialogElevation = chromeElevationFor(
+                shadowPolicy = policy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = true,
+            )
+            assertEquals("Dialog $policy transparent surface must zero shadowElevation", 0.dp, dialogElevation.shadow)
+
+            val sheetElevation = chromeElevationFor(
+                shadowPolicy = policy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = true,
+            )
+            assertEquals("Sheet $policy transparent surface must zero shadowElevation", 0.dp, sheetElevation.shadow)
+        }
     }
 }
