@@ -1776,6 +1776,10 @@
     <string name="world_touch_cockpit_external_display_fallback">外部ディスプレイ</string>
     <string name="world_touch_cockpit_hud_free_badge">HUDなし投影</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD投影オン</string>
+    <string name="world_touch_cockpit_orbit_down">下に回転</string>
+    <string name="world_touch_cockpit_orbit_left">左に回転</string>
+    <string name="world_touch_cockpit_orbit_right">右に回転</string>
+    <string name="world_touch_cockpit_orbit_up">上に回転</string>
     <string name="world_touch_cockpit_preset_behind">背後</string>
     <string name="world_touch_cockpit_preset_front">正面</string>
     <string name="world_touch_cockpit_preset_overhead">俯瞰</string>
