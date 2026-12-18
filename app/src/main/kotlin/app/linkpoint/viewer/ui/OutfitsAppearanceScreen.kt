@@ -2516,6 +2516,75 @@ internal fun SavedOutfitLookbookCard(
     }
 }
 
+private fun launchAppearanceTabShapeSync(
+    host: ViewerHost,
+    selfId: UUID?,
+    isConnected: Boolean,
+    disconnectedMessage: String,
+    paramsToSave: ByteArray,
+    itemIdToSave: UUID?,
+    activeShapeAtStart: LLWearable?,
+    saveAsNew: Boolean,
+    newName: String?,
+    onError: (String) -> Unit,
+    onFinished: () -> Unit,
+) {
+    host.session.clearAppearanceSyncStatus()
+    host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
+    val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
+        try {
+            var syncedOk = false
+            val err =
+                executeShapeSyncAction(
+                    isConnected = isConnected,
+                    disconnectedError = disconnectedMessage,
+                ) {
+                    syncedOk =
+                        host.session.saveAndSyncShape(
+                            visualParams = paramsToSave,
+                            saveAsNew = saveAsNew,
+                            newShapeName = newName,
+                        )
+                    syncedOk
+                }
+            if (err != null) {
+                onError(err)
+                host.appearanceDraft.onSyncFinishedWithError()
+            } else if (syncedOk) {
+                val syncedWornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+                val syncedShapeItemId = syncedWornShape?.itemId ?: itemIdToSave
+                val resolvedShapeName =
+                    newName?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: syncedWornShape?.name?.takeIf { it.isNotBlank() }
+                val syncedShape =
+                    (
+                        host.appearanceDraft.state.value.activeWearableFor(WearableType.SHAPE, syncedShapeItemId)
+                            ?: activeShapeAtStart
+                        )?.let { shape ->
+                        if (saveAsNew) {
+                            shape.asOwnedEditableCopy(
+                                newName = resolvedShapeName,
+                                ownerId = selfId ?: WearablePermissions.NULL_UUID,
+                            )
+                        } else {
+                            shape
+                        }
+                    }
+                host.appearanceDraft.onWearableSaved(
+                    slot = WearableType.SHAPE,
+                    savedWearable = syncedShape,
+                    itemId = itemIdToSave,
+                    newItemId = syncedShapeItemId,
+                )
+            } else {
+                host.appearanceDraft.onSyncFinishedWithError()
+            }
+        } finally {
+            onFinished()
+        }
+    }
+}
+
 @Composable
 internal fun AppearanceEditorTab(
     host: ViewerHost,
@@ -2555,12 +2624,13 @@ internal fun AppearanceEditorTab(
     val hoverHeight by host.localHoverHeight.collectAsState()
     val connState by host.session.state.collectAsState()
     val syncState by host.session.appearanceSyncState.collectAsState()
+    val sessionSaveActive by host.session.appearanceSaveActive.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val inv by host.session.inventory.collectAsState()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val isConnected = connState == ConnectionState.CONNECTED
-    val isSyncActive = syncState.isActive
+    val isSyncActive = syncState.isActive || sessionSaveActive
     val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
 
     val baseSlots =
@@ -2733,64 +2803,24 @@ internal fun AppearanceEditorTab(
         saveAsNew: Boolean,
         newName: String? = null,
     ) {
-        if (isSyncActive || savingWearable) return
+        if (isSyncActive || savingWearable || host.session.appearanceSaveActive.value) return
         if (!saveAsNew && slotLoadState !is WearableLoadState.Loaded) return
         statusMessage = null
         errorMessage = null
         savingWearable = true
-        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
-        scope.launch {
-            try {
-                var syncedOk = false
-                val err =
-                    executeShapeSyncAction(
-                        isConnected = isConnected,
-                        disconnectedError = disconnectedMessage,
-                    ) {
-                        syncedOk =
-                            host.session.saveAndSyncShape(
-                                visualParams = host.appearanceDraft.state.value.params.copyOf(),
-                                saveAsNew = saveAsNew,
-                                newShapeName = newName,
-                            )
-                        syncedOk
-                    }
-                if (err != null) {
-                    errorMessage = err
-                    host.appearanceDraft.onSyncFinishedWithError()
-                } else if (syncedOk) {
-                    val syncedWornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
-                    val syncedShapeItemId = syncedWornShape?.itemId ?: wornItemId
-                    val resolvedShapeName =
-                        newName?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: syncedWornShape?.name?.takeIf { it.isNotBlank() }
-                    val syncedShape =
-                        (
-                            host.appearanceDraft.state.value.activeWearableFor(WearableType.SHAPE, syncedShapeItemId)
-                                ?: activeWearable
-                            )?.let { shape ->
-                            if (saveAsNew) {
-                                shape.asOwnedEditableCopy(
-                                    newName = resolvedShapeName,
-                                    ownerId = selfId ?: WearablePermissions.NULL_UUID,
-                                )
-                            } else {
-                                shape
-                            }
-                        }
-                    host.appearanceDraft.onWearableSaved(
-                        slot = WearableType.SHAPE,
-                        savedWearable = syncedShape,
-                        itemId = wornItemId,
-                        newItemId = syncedShapeItemId,
-                    )
-                } else {
-                    host.appearanceDraft.onSyncFinishedWithError()
-                }
-            } finally {
-                savingWearable = false
-            }
-        }
+        launchAppearanceTabShapeSync(
+            host = host,
+            selfId = selfId,
+            isConnected = isConnected,
+            disconnectedMessage = disconnectedMessage,
+            paramsToSave = host.appearanceDraft.state.value.params.copyOf(),
+            itemIdToSave = wornItemId,
+            activeShapeAtStart = activeWearable,
+            saveAsNew = saveAsNew,
+            newName = newName,
+            onError = { errorMessage = it },
+            onFinished = { savingWearable = false },
+        )
     }
 
     fun discardCurrentSlot() {
@@ -3284,7 +3314,7 @@ internal fun AppearanceEditorTab(
                                     savingWearable = true
                                     errorMessage = null
                                     statusMessage = null
-                                    scope.launch {
+                                    val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
                                         try {
                                             val outcome =
                                                 executeWearableInPlaceSave(
@@ -3947,7 +3977,7 @@ internal fun AppearanceEditorTab(
                         savingWearable = true
                         errorMessage = null
                         statusMessage = null
-                        scope.launch {
+                        val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
                             try {
                                 val outcome =
                                     executeWearableCopySave(
