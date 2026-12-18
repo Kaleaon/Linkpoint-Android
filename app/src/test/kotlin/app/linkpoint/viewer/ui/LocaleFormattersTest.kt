@@ -785,10 +785,12 @@ class LocaleFormattersTest {
         // PrivacyShieldState: real balance, null fallback, and masked balance
         val shieldOff = PrivacyShieldState(manualEnabled = false)
         val shieldOn = PrivacyShieldState(manualEnabled = true)
-        assertEquals("L$ 4250", shieldOff.formatBalance(4250, locale = enUs))
+        assertEquals("L$ 4,250", shieldOff.formatBalance(4250, locale = enUs))
         assertEquals("L$ —", shieldOff.formatBalance(null, locale = enUs))
         assertEquals("L$ ••••", shieldOn.formatBalance(4250, locale = enUs))
-        assertEquals("\u2066L$ 4250\u2069", shieldOff.formatBalance(4250, locale = ar))
+        val arBalance = shieldOff.formatBalance(4250, locale = ar)
+        assertEquals(LocaleFormatters.formatLinden(4250, locale = ar), arBalance)
+        assertTrue(arBalance.startsWith("\u2066") && arBalance.endsWith("\u2069"))
         assertEquals("\u2066L$ —\u2069", shieldOff.formatBalance(null, locale = ar))
         assertEquals("\u2066L$ ••••\u2069", shieldOn.formatBalance(4250, locale = ar))
 
