@@ -14,10 +14,10 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.McpRuntime
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** Platform-agnostic error categories mapped to `AppFunctionException` error codes on API 36+. */
@@ -132,9 +132,7 @@ internal object AppFunctionsDispatcher {
             wasKillSwitchEngaged ||
                 policy.killSwitchEngaged.value ||
                 permissionBefore == McpToolPermission.OFF ||
-                result.text.startsWith("Permission denied:", ignoreCase = true) ||
-                result.text.startsWith("Blocked:", ignoreCase = true) ||
-                result.text.startsWith("Denied", ignoreCase = true) -> AppFunctionErrorKind.DENIED
+                isPolicyDeniedMessage(result.text) -> AppFunctionErrorKind.DENIED
 
             result.text.startsWith("Unknown tool:", ignoreCase = true) -> AppFunctionErrorKind.FUNCTION_NOT_FOUND
 
@@ -169,8 +167,8 @@ internal object AppFunctionsDispatcher {
                 message = "QuickRoutineRunner is not initialized.",
             )
 
-        val routineId = arguments["routineId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val routineName = arguments["routineName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val routineId = (arguments["routineId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val routineName = (arguments["routineName"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         val routines = execContext.routinesProvider()
 
         if (routineId.isEmpty() && routineName.isEmpty()) {
@@ -190,7 +188,29 @@ internal object AppFunctionsDispatcher {
                 }",
             )
 
-        val status = runner.run(matched, triggerSource = clientName)
+        val disallowedStep = matched.steps.firstOrNull { step ->
+            !McpAppFunctionsSchema.isToolExposedToAppFunctions(step.toolName)
+        }
+        if (disallowedStep != null) {
+            policy.recordAuditEvent(
+                clientName = clientName,
+                action = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_TOOL_NAME,
+                summary = "Blocked disallowed step '${disallowedStep.toolName}' in routine '${matched.name}'",
+                decision = McpAuditDecision.DENIED_BY_POLICY,
+                note = "Tool is not exposed to AppFunctions",
+            )
+            return AppFunctionDispatchResult.Error(
+                kind = AppFunctionErrorKind.DENIED,
+                message = "Blocked: Quick Routine '${matched.name}' contains tool '${disallowedStep.toolName}' which is not permitted via AppFunctions.",
+            )
+        }
+
+        val status = runner.run(
+            routine = matched,
+            triggerSource = clientName,
+            userInitiated = false,
+            clientNameOverride = clientName,
+        )
         return when (status) {
             is QuickRoutineStatus.Completed -> {
                 val payload = buildJsonObject {
@@ -216,10 +236,7 @@ internal object AppFunctionsDispatcher {
             }
 
             is QuickRoutineStatus.Failed -> {
-                val kind = if (
-                    status.errorMessage.startsWith("Permission denied:", ignoreCase = true) ||
-                    status.errorMessage.startsWith("Blocked:", ignoreCase = true)
-                ) {
+                val kind = if (isPolicyDeniedMessage(status.errorMessage)) {
                     AppFunctionErrorKind.DENIED
                 } else {
                     AppFunctionErrorKind.APP_ERROR
@@ -238,12 +255,18 @@ internal object AppFunctionsDispatcher {
             QuickRoutineStatus.Idle -> {
                 val payload = buildJsonObject {
                     put("status", "idle")
-                    put("availableRoutines", buildJsonArray { routines.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.id)) } })
+                    put("availableRoutines", buildJsonArray { routines.forEach { add(JsonPrimitive(it.id)) } })
                 }
                 AppFunctionDispatchResult.Success(McpExecutionResult(text = payload.toString()))
             }
         }
     }
+
+    private fun isPolicyDeniedMessage(message: String): Boolean = message.startsWith("Permission denied:", ignoreCase = true) ||
+        message.startsWith("Blocked:", ignoreCase = true) ||
+        message.startsWith("Denied", ignoreCase = true) ||
+        message.startsWith("Action denied", ignoreCase = true) ||
+        message.startsWith("Approval timed out", ignoreCase = true)
 
     internal fun matchRoutine(
         routines: List<QuickRoutine>,

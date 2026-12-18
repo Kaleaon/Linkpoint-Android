@@ -3436,12 +3436,12 @@ class ViewerHost(
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
-        McpRuntime.policyController = mcpPolicy
-        McpRuntime.sessionBridge = mcpBridge
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
         McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
+        McpRuntime.policyController = mcpPolicy
+        McpRuntime.sessionBridge = mcpBridge
         mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
@@ -8747,6 +8747,8 @@ class ViewerHost(
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
     fun setAppFunctionsEnabled(enabled: Boolean) = mcpController.setAppFunctionsEnabled(enabled)
+
+    internal fun syncAppFunctions(forcePushAll: Boolean = false) = mcpController.syncAppFunctions(forcePushAll)
 
     fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)
 

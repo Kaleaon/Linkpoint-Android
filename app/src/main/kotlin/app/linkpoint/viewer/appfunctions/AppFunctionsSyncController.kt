@@ -123,7 +123,7 @@ internal class AppFunctionsSyncController(
             permissions = permissions,
             killSwitchEngaged = killSwitchEngaged,
         )
-        synchronized(syncLock) {
+        return synchronized(syncLock) {
             for ((functionId, enabled) in desired) {
                 val previous = lastAppliedStates[functionId]
                 if (forcePushAll || previous != enabled) {
@@ -133,16 +133,16 @@ internal class AppFunctionsSyncController(
                     lastAppliedStates[functionId] = enabled
                 }
             }
+            val snapshot = AppFunctionsSyncSnapshot(
+                masterEnabled = masterEnabled,
+                isPlatformSupported = backend.isSupported,
+                enabledFunctionCount = desired.values.count { it },
+                totalFunctionCount = desired.size,
+                killSwitchEngaged = killSwitchEngaged,
+            )
+            _state.value = snapshot
+            snapshot
         }
-        val snapshot = AppFunctionsSyncSnapshot(
-            masterEnabled = masterEnabled,
-            isPlatformSupported = backend.isSupported,
-            enabledFunctionCount = desired.values.count { it },
-            totalFunctionCount = desired.size,
-            killSwitchEngaged = killSwitchEngaged,
-        )
-        _state.value = snapshot
-        return snapshot
     }
 
     companion object {
