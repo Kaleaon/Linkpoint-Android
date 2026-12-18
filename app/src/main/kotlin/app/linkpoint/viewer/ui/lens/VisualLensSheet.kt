@@ -487,6 +487,7 @@ private fun VisualLensExtractedTextSection(
                         ),
                         icon = Icons.Filled.Translate,
                         active = !translationState.showingOriginal,
+                        selected = !translationState.showingOriginal,
                         onClick = onToggleShowOriginal,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

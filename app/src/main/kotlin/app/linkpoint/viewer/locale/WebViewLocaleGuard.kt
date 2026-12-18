@@ -41,7 +41,7 @@ object WebViewLocaleGuard {
         storedTagProvider: (Context) -> String = { AppLocaleController.readStoredTag(it) },
         webViewFactory: (Context) -> T,
     ): T {
-        val shouldGuardFirstInit = sdkInt in Build.VERSION_CODES.Q..Build.VERSION_CODES.S_V2
+        val shouldGuardFirstInit = sdkInt <= Build.VERSION_CODES.S_V2
         try {
             return webViewFactory(context)
         } finally {

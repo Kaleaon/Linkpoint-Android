@@ -31,6 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -45,6 +50,7 @@ import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import kotlin.math.hypot
 
 private enum class CropDragHandle {
@@ -98,6 +104,27 @@ fun VisualLensCropOverlay(
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
                 .semantics { contentDescription = cropSurfaceDesc }
+                .linkpointFocusable()
+                .onKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val step = 0.02f
+                    val (dx, dy) = when (event.key) {
+                        Key.DirectionLeft -> -step to 0f
+                        Key.DirectionRight -> step to 0f
+                        Key.DirectionUp -> 0f to -step
+                        Key.DirectionDown -> 0f to step
+                        else -> return@onKeyEvent false
+                    }
+                    val updated = applyCropDrag(
+                        current = latestCrop,
+                        handle = CropDragHandle.MOVE,
+                        dx = dx,
+                        dy = dy,
+                    )
+                    latestCrop = updated
+                    onCropChange(updated)
+                    true
+                }
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { start ->
