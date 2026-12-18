@@ -201,7 +201,7 @@ jobs:
             --no-daemon \
             --stacktrace
 
-          # Resolve all Android configurations (debug/release, unit tests, AAR metadata, lint, APKs, instrumentation APKs).
+          # Resolve all Android configurations (:app and :wear debug/release, unit tests, AAR metadata, lint, APKs, instrumentation APKs).
           ./gradlew \
             :app:verifyDesignTokensParity \
             :app:testDebugUnitTest \
@@ -212,6 +212,13 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease \
             :app:assembleDebugAndroidTest \
+            :wear:testDebugUnitTest \
+            :wear:checkDebugAarMetadata \
+            :wear:checkReleaseAarMetadata \
+            :wear:lintDebug \
+            :wear:lintRelease \
+            :wear:assembleDebug \
+            :wear:assembleRelease \
             --write-verification-metadata pgp,sha256 \
             --export-keys \
             --build-cache \
@@ -254,6 +261,13 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease \
             :app:assembleDebugAndroidTest \
+            :wear:testDebugUnitTest \
+            :wear:checkDebugAarMetadata \
+            :wear:checkReleaseAarMetadata \
+            :wear:lintDebug \
+            :wear:lintRelease \
+            :wear:assembleDebug \
+            :wear:assembleRelease \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

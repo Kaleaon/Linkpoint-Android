@@ -162,6 +162,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1387,7 +1388,9 @@ private fun RootDestinationBody(
             }
 
             NavDestination.OBJECTS -> {
-                Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+                ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) {
+                    AreaSearchPanel(host = host)
+                }
             }
 
             NavDestination.PARCEL -> {
@@ -2782,7 +2785,9 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = state.packGeometry.toolbarHeightDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
@@ -2987,6 +2992,7 @@ private fun PolishedGlassShell(
                     modifier = Modifier.background(cs.surfaceContainer),
                 ) {
                     TopAppBar(
+                        modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         colors =
                         TopAppBarDefaults.topAppBarColors(
@@ -3200,15 +3206,11 @@ private fun TerminalWireframeShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surface)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_terminal_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surface,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                     AdaptiveCompactNavBar(
@@ -3231,7 +3233,7 @@ private fun TerminalWireframeShell(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(navShape)
                                 .border(
-                                    1.dp,
+                                    chromeRuleWidth,
                                     if (active) cs.primary else cs.outlineVariant,
                                     navShape,
                                 ).background(
@@ -3328,7 +3330,7 @@ private fun LcarsSplitFrameShell(
         snackbarHost = { LinkpointSnackbarHost(state.snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
-        val lcarsInsets = safeAreaChromeInsets().union(WindowInsets.ime)
+        val lcarsInsets = safeAreaChromeInsets()
         Column(
             modifier =
             Modifier
@@ -3405,7 +3407,7 @@ private fun LcarsSplitFrameShell(
                                     .padding(horizontal = 6.dp, vertical = 4.dp),
                             )
                         }
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(panelGap))
                         // Horizontal sweep bar + live title
                         Column(
                             modifier =
@@ -3419,7 +3421,7 @@ private fun LcarsSplitFrameShell(
                                 Modifier
                                     .fillMaxWidth()
                                     .height(16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(panelGap),
                             ) {
                                 Box(
                                     Modifier
@@ -3465,7 +3467,7 @@ private fun LcarsSplitFrameShell(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(panelGap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -3520,7 +3522,7 @@ private fun LcarsSplitFrameShell(
                 }
             }
 
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(panelGap))
 
             // Split-frame body on wide screens; full-width viewport on compact phones
             Row(
@@ -3714,7 +3716,8 @@ private fun LcarsSplitFrameShell(
                     modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .imePadding(),
                     shape =
                     if (state.isWide) {
                         look.panelShape
@@ -3980,33 +3983,36 @@ private fun MetroPivotShell(
                             testTag = "metro_appbar_dest_${dest.testTagKey}",
                         )
                     }
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surfaceContainerLow)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-                        .testTag("shell_metro_appbar"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surfaceContainerLow,
+                    border = chromeBorder,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.testTag("shell_metro_appbar"),
                 ) {
-                    Text(
-                        text = "${localizedTabLabel(
-                            state.selectedDestination,
-                            ShellTabLabelCasing.LOWERCASE,
-                        )}  ·  ${state.balance}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    ThemedOverflowActionMenu(
-                        actions = secondaryActions,
-                        contentDescription = stringResource(R.string.tab_more),
-                        triggerTestTag = "metro_appbar_more_button",
-                    )
+                    Row(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "${localizedTabLabel(
+                                state.selectedDestination,
+                                ShellTabLabelCasing.LOWERCASE,
+                            )}  ·  ${state.balance}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        ThemedOverflowActionMenu(
+                            actions = secondaryActions,
+                            contentDescription = stringResource(R.string.tab_more),
+                            triggerTestTag = "metro_appbar_more_button",
+                        )
+                    }
                 }
             },
             content = content,
@@ -4113,7 +4119,10 @@ private fun RuleAndRailShell(
                             )
                         }
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(
+                        thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
+                        color = cs.outlineVariant.copy(alpha = 0.5f),
+                    )
                 }
             }
 
@@ -4142,15 +4151,11 @@ private fun RuleAndRailShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surfaceContainerLow)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_rule_rail_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surfaceContainerLow,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
                     Spacer(Modifier.height(2.dp))
@@ -4255,7 +4260,7 @@ private fun PressEditorialShell(
                     color = cs.onSurfaceVariant,
                 )
                 HorizontalDivider(
-                    thickness = 1.5.dp,
+                    thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
                     color = cs.onBackground,
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
@@ -4325,15 +4330,11 @@ private fun PressEditorialShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surface)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_press_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surface,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_press_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
@@ -4444,7 +4445,7 @@ private fun OrbitalHudShell(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                             .clip(navShape)
                             .border(
-                                width = if (active) 1.5.dp else 1.dp,
+                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                                 color = if (active) cs.primary else cs.outlineVariant,
                                 shape = navShape,
                             ).background(
@@ -4688,15 +4689,11 @@ private fun CompactDockShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surfaceContainerLow)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_compact_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surfaceContainerLow,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_compact_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
