@@ -593,6 +593,12 @@ internal fun filterSettingsPanels(
                     append(' ')
                     append(keyword)
                 }
+                // Category is searchable too (pc searchable-preferences
+                // parity): "storage"/"connectivity"/"integrations" name
+                // no panel title or keyword, so without this they found
+                // nothing even though every panel carries a category.
+                append(' ')
+                append(descriptor.category.name)
             },
             locale,
         )

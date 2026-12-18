@@ -931,6 +931,9 @@ private fun LocalChat(
         }
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val activeChannel = resolveActiveChatChannel(text)
+        val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
+        val activeInputDescription = resolveWorldChatInputDescription(text, range)
         Composer(
             host = host,
             text = text,
@@ -943,6 +946,7 @@ private fun LocalChat(
                 LocalChatRange.SHOUT -> "Shout to region (or /tp, /home…)"
                 LocalChatRange.WHISPER -> "Whisper nearby (or /tp, /home…)"
             },
+            accessibilityLabel = activeInputDescription,
             errorMessage = commandError,
             onFocusChange = { focused ->
                 inputFocused = focused
@@ -988,40 +992,66 @@ private fun LocalChat(
                 }
                 val nextRange = range.next()
                 val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, range.shortLabel, nextRange.shortLabel)
-                Surface(
-                    shape = pillShape,
-                    color = pillBg,
-                    border = BorderStroke(layout.borderWidth, pillBorder),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(pillShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = "Switch to ${nextRange.shortLabel} range",
-                            onClick = { range = range.next() },
-                        )
-                        .semantics {
-                            contentDescription = rangeSwitchCd
-                        }
-                        .testTag("chat_shout_switch"),
+                val isNonZeroChannel = activeChannel != 0
+                val channelBg = if (isNonZeroChannel) cs.primaryContainer else cs.surfaceContainerHighest
+                val channelFg = if (isNonZeroChannel) cs.onPrimaryContainer else cs.onSurfaceVariant
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Surface(
+                        shape = pillShape,
+                        color = pillBg,
+                        border = BorderStroke(layout.borderWidth, pillBorder),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(pillShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "Switch to ${nextRange.shortLabel} range",
+                                onClick = { range = range.next() },
+                            )
+                            .semantics {
+                                contentDescription = rangeSwitchCd
+                            }
+                            .testTag("chat_shout_switch"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Campaign,
-                            contentDescription = null,
-                            tint = pillFg,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Campaign,
+                                contentDescription = null,
+                                tint = pillFg,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = range.shortLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
+                                color = pillFg,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = channelBg,
+                        contentColor = channelFg,
+                        modifier = Modifier
+                            .widthIn(max = 60.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("local_chat_channel_label"),
+                    ) {
                         Text(
-                            text = range.shortLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
-                            color = pillFg,
+                            text = activeChannelLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isNonZeroChannel) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -4464,6 +4494,7 @@ private fun Composer(
     text: String,
     onText: (String) -> Unit,
     hint: String,
+    accessibilityLabel: String = hint,
     errorMessage: String? = null,
     onFocusChange: (Boolean) -> Unit = {},
     dictationKey: Any = Unit,
@@ -4649,7 +4680,7 @@ private fun Composer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    accessibilityLabel = hint,
+                    accessibilityLabel = accessibilityLabel,
                     isError = errorMessage != null,
                     supportingText = errorMessage?.let { msg ->
                         {

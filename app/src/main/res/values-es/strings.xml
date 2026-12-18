@@ -1002,6 +1002,8 @@
     <string name="phototools_video_stop">Detener grabación</string>
     <string name="phototools_video_stopping">Guardando clip…</string>
     <string name="phototools_video_unsupported">La grabación de video sin HUD requiere el renderizador Filament PBR.</string>
+    <string name="picker_file_unavailable">No hay ninguna aplicación de selector de archivos disponible en este dispositivo.</string>
+    <string name="picker_photo_unavailable">No hay ninguna aplicación de selector de fotos disponible en este dispositivo.</string>
     <string name="pip_action_fullscreen">Pantalla completa</string>
     <string name="pip_action_fullscreen_desc">Regrese Linkpoint a pantalla completa</string>
     <string name="pip_action_mute">Silenciar voz</string>

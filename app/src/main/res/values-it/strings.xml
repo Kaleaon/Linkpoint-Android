@@ -1002,6 +1002,8 @@
     <string name="phototools_video_stop">Ferma registrazione</string>
     <string name="phototools_video_stopping">Salvataggio clip…</string>
     <string name="phototools_video_unsupported">La registrazione video senza HUD richiede il renderer Filament PBR.</string>
+    <string name="picker_file_unavailable">Nessuna app di selezione file è disponibile su questo dispositivo.</string>
+    <string name="picker_photo_unavailable">Nessuna app di selezione foto è disponibile su questo dispositivo.</string>
     <string name="pip_action_fullscreen">Schermo intero</string>
     <string name="pip_action_fullscreen_desc">Riporta Linkpoint a schermo intero</string>
     <string name="pip_action_mute">Silenzia voce</string>

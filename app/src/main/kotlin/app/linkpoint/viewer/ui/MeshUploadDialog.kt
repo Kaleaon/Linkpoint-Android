@@ -1331,11 +1331,7 @@ fun AssetUploadScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
+                        onClick = { val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { parseError = ctx.getString(R.string.picker_photo_unavailable) } },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -1346,7 +1342,7 @@ fun AssetUploadScreen(
                         Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
                     ThemedButton(
-                        onClick = { documentPicker.launch(arrayOf("image/*", "*/*")) },
+                        onClick = { val _ = documentPicker.safeLaunch(arrayOf("image/*", "*/*")) { parseError = ctx.getString(R.string.picker_file_unavailable) } },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_file_btn"),
@@ -1359,7 +1355,7 @@ fun AssetUploadScreen(
                 }
             } else {
                 ThemedButton(
-                    onClick = { documentPicker.launch(mimeFilterForKind(kind)) },
+                    onClick = { val _ = documentPicker.safeLaunch(mimeFilterForKind(kind)) { parseError = ctx.getString(R.string.picker_file_unavailable) } },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -1420,7 +1416,7 @@ fun AssetUploadScreen(
                     },
                     onExportGlb = {
                         val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
-                        glbSaver.launch(suggested)
+                        val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
                     },
                 )
             } else {
