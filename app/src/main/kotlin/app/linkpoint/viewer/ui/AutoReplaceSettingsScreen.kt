@@ -302,7 +302,10 @@ internal fun AutoReplaceSettingsScreen(
                 ) {
                     ThemedButton(
                         onClick = {
-                            importLauncher.launch(arrayOf("text/xml", "application/xml", "*/*"))
+                            val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
+                                statusIsError = true
+                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                            }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         shape = cardShape,
@@ -321,7 +324,10 @@ internal fun AutoReplaceSettingsScreen(
                     }
                     ThemedButton(
                         onClick = {
-                            exportLauncher.launch(DEFAULT_EXPORT_FILENAME)
+                            val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
+                                statusIsError = true
+                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                            }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         shape = cardShape,

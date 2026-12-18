@@ -902,7 +902,7 @@ fun TransactionsScreen(
                         }
                         ThemedButton(
                             enabled = filtered.isNotEmpty(),
-                            onClick = { exportCsvLauncher.launch(TransactionsLogic.defaultCsvFilename()) },
+                            onClick = { val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) { statusBanner = TransactionsStatusBanner(ctx.getString(R.string.picker_file_unavailable), isError = true) } },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1478,9 +1478,7 @@ fun OfflineGridScreen(
                             ) {
                                 ThemedButton(
                                     enabled = !oarWorking,
-                                    onClick = {
-                                        importOarLauncher.launch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*"))
-                                    },
+                                    onClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
@@ -1492,9 +1490,7 @@ fun OfflineGridScreen(
                                 }
                                 ThemedButton(
                                     enabled = !oarWorking,
-                                    onClick = {
-                                        exportOarLauncher.launch("linkpoint-local-region.oar")
-                                    },
+                                    onClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
