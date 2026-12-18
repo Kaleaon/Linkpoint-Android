@@ -217,7 +217,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         self._git(repo, "add", "gradle/libs.versions.toml")
 
         # Modify filament only in the working tree (unstaged).
-        unstaged_content = staged_content.replace('filament = "1.81.1"', 'filament = "1.82.0"', 1)
+        unstaged_content = staged_content.replace('filament = "1.82.0"', 'filament = "1.83.0"', 1)
         self.assertNotEqual(staged_content, unstaged_content)
         catalog.write_text(unstaged_content, encoding="utf-8")
 
@@ -233,7 +233,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         repo = self._create_git_fixture()
         catalog = repo / "gradle/libs.versions.toml"
         original = catalog.read_text(encoding="utf-8")
-        updated = original.replace('filament = "1.81.1"', 'filament = "1.82.0"', 1)
+        updated = original.replace('filament = "1.82.0"', 'filament = "1.83.0"', 1)
         self.assertNotEqual(original, updated)
         catalog.write_text(updated, encoding="utf-8")
         self._git(repo, "add", "gradle/libs.versions.toml")
