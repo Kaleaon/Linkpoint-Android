@@ -2091,6 +2091,11 @@ tasks.named("check") {
 }
 
 if (hasAppBenchmarkTestSources) {
+    val appBenchmarkReportDir =
+        providers
+            .gradleProperty("linkpoint.benchmark.reportDir")
+            .map { rootProject.layout.projectDirectory.dir(it) }
+            .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         group = "verification"
         description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
@@ -2099,6 +2104,23 @@ if (hasAppBenchmarkTestSources) {
         maxHeapSize = "2g"
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
+        outputs.upToDateWhen { false }
+        val reportDirFile = appBenchmarkReportDir.get().asFile
+        systemProperty("linkpoint.benchmark.reportDir", reportDirFile.absolutePath)
+        providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.isNotBlank() }?.let {
+            systemProperty("linkpoint.benchmark.commitSha", it)
+        }
+        val commitRef =
+            providers.environmentVariable("GITHUB_REF_NAME").orNull?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("GITHUB_REF").orNull?.takeIf { it.isNotBlank() }
+        commitRef?.let { systemProperty("linkpoint.benchmark.commitRef", it) }
+        doFirst {
+            if (reportDirFile.isDirectory) {
+                reportDirFile.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { it.delete() }
+            } else {
+                reportDirFile.mkdirs()
+            }
+        }
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
