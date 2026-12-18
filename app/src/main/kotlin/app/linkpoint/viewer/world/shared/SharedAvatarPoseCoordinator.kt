@@ -39,6 +39,7 @@ class SharedAvatarPoseCoordinator(
         var jellyDolled: Boolean = false,
         var jointPosOverrides: Map<String, Vec3> = emptyMap(),
         var indexedJointPosOverrides: IndexedJointPosOverrides = IndexedJointPosOverrides.fromMap(jointPosOverrides),
+        var pelvisOffsetZ: Float = 0f,
         val poseWorkspace: AvatarPoseWorkspace = AvatarPoseWorkspace(),
         var overridesDirty: Boolean = false,
         var cachedBomStructuralVersion: Long = Long.MIN_VALUE,
@@ -65,6 +66,7 @@ class SharedAvatarPoseCoordinator(
         var cachedAnimRevision: Long = -1L,
         var jointPosOverrides: Map<String, Vec3> = emptyMap(),
         var indexedJointPosOverrides: IndexedJointPosOverrides = IndexedJointPosOverrides.fromMap(jointPosOverrides),
+        var pelvisOffsetZ: Float = 0f,
         val poseWorkspace: AvatarPoseWorkspace = AvatarPoseWorkspace(),
         var overridesDirty: Boolean = false,
         var wasInFrustum: Boolean = true,
@@ -75,6 +77,8 @@ class SharedAvatarPoseCoordinator(
     private val animeshStates = HashMap<Long, AnimeshState>()
     private val avatarJointOverrides = HashMap<Long, Map<String, Vec3>>()
     private val animeshJointOverrides = HashMap<Long, Map<String, Vec3>>()
+    private val avatarPelvisOffsets = HashMap<Long, Float>()
+    private val animeshPelvisOffsets = HashMap<Long, Float>()
     private val seen = HashSet<Long>()
     private val seenAnimesh = HashSet<Long>()
     private val resolveAnim: (UUID) -> KeyframeAnim? = { id ->
@@ -128,21 +132,26 @@ class SharedAvatarPoseCoordinator(
         }
 
     /**
-     * Synchronize `alt_inverse_bind_matrix` joint position overrides aggregated from currently
-     * loaded rigged attachments and Animesh objects. Marks affected states dirty so the next
-     * pose step updates affected skeletons immediately.
+     * Synchronize `alt_inverse_bind_matrix` joint position overrides and `pelvis_offset` shifts
+     * aggregated from currently loaded rigged attachments and Animesh objects. Marks affected
+     * states dirty so the next pose step updates affected skeletons immediately.
      */
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
         animeshSkins: Map<Long, List<LlMesh.MeshSkin>>,
     ) {
         val nextAvatar = HashMap<Long, Map<String, Vec3>>(avatarSkins.size)
+        val nextAvatarPelvis = HashMap<Long, Float>(avatarSkins.size)
         for ((avatarId, skins) in avatarSkins) {
             val overrides = AvatarRig.extractJointPositionOverrides(skins)
             if (overrides.isNotEmpty()) nextAvatar[avatarId] = overrides
+            val pelvisOffset = AvatarRig.extractPelvisOffset(skins)
+            if (pelvisOffset != 0f) nextAvatarPelvis[avatarId] = pelvisOffset
         }
         avatarJointOverrides.clear()
         avatarJointOverrides.putAll(nextAvatar)
+        avatarPelvisOffsets.clear()
+        avatarPelvisOffsets.putAll(nextAvatarPelvis)
         for ((avatarId, st) in states) {
             val overrides = avatarJointOverrides[avatarId].orEmpty()
             if (st.jointPosOverrides != overrides) {
@@ -150,20 +159,35 @@ class SharedAvatarPoseCoordinator(
                 st.indexedJointPosOverrides = IndexedJointPosOverrides.fromMap(overrides)
                 st.overridesDirty = true
             }
+            val pelvisOffset = avatarPelvisOffsets[avatarId] ?: 0f
+            if (abs(st.pelvisOffsetZ - pelvisOffset) > 1e-4f) {
+                st.pelvisOffsetZ = pelvisOffset
+                st.overridesDirty = true
+            }
         }
 
         val nextAnimesh = HashMap<Long, Map<String, Vec3>>(animeshSkins.size)
+        val nextAnimeshPelvis = HashMap<Long, Float>(animeshSkins.size)
         for ((animeshRootId, skins) in animeshSkins) {
             val overrides = AvatarRig.extractJointPositionOverrides(skins)
             if (overrides.isNotEmpty()) nextAnimesh[animeshRootId] = overrides
+            val pelvisOffset = AvatarRig.extractPelvisOffset(skins)
+            if (pelvisOffset != 0f) nextAnimeshPelvis[animeshRootId] = pelvisOffset
         }
         animeshJointOverrides.clear()
         animeshJointOverrides.putAll(nextAnimesh)
+        animeshPelvisOffsets.clear()
+        animeshPelvisOffsets.putAll(nextAnimeshPelvis)
         for ((animeshRootId, st) in animeshStates) {
             val overrides = animeshJointOverrides[animeshRootId].orEmpty()
             if (st.jointPosOverrides != overrides) {
                 st.jointPosOverrides = overrides
                 st.indexedJointPosOverrides = IndexedJointPosOverrides.fromMap(overrides)
+                st.overridesDirty = true
+            }
+            val pelvisOffset = animeshPelvisOffsets[animeshRootId] ?: 0f
+            if (abs(st.pelvisOffsetZ - pelvisOffset) > 1e-4f) {
+                st.pelvisOffsetZ = pelvisOffset
                 st.overridesDirty = true
             }
         }
@@ -195,8 +219,10 @@ class SharedAvatarPoseCoordinator(
             if (!isTarget) continue
             st.animPlayer.clear()
             avatarJointOverrides.remove(localId)
+            avatarPelvisOffsets.remove(localId)
             st.jointPosOverrides = emptyMap()
             st.indexedJointPosOverrides = IndexedJointPosOverrides.EMPTY
+            st.pelvisOffsetZ = 0f
             st.motion = AvatarMotionPose.STAND
             st.phaseSeconds = 0f
             st.overridesDirty = true
@@ -303,6 +329,8 @@ class SharedAvatarPoseCoordinator(
         if (animeshStates.isNotEmpty()) animeshStates.keys.retainAll(seenAnimesh)
         if (avatarJointOverrides.isNotEmpty()) avatarJointOverrides.keys.retainAll(seen)
         if (animeshJointOverrides.isNotEmpty()) animeshJointOverrides.keys.retainAll(seenAnimesh)
+        if (avatarPelvisOffsets.isNotEmpty()) avatarPelvisOffsets.keys.retainAll(seen)
+        if (animeshPelvisOffsets.isNotEmpty()) animeshPelvisOffsets.keys.retainAll(seenAnimesh)
     }
 
     /**
@@ -374,6 +402,8 @@ class SharedAvatarPoseCoordinator(
         if (animeshStates.isNotEmpty()) animeshStates.keys.retainAll(seenAnimesh)
         if (avatarJointOverrides.isNotEmpty()) avatarJointOverrides.keys.retainAll(seen)
         if (animeshJointOverrides.isNotEmpty()) animeshJointOverrides.keys.retainAll(seenAnimesh)
+        if (avatarPelvisOffsets.isNotEmpty()) avatarPelvisOffsets.keys.retainAll(seen)
+        if (animeshPelvisOffsets.isNotEmpty()) animeshPelvisOffsets.keys.retainAll(seenAnimesh)
     }
 
     private fun processAnimesh(
@@ -403,6 +433,7 @@ class SharedAvatarPoseCoordinator(
         val animRevision = objAnim?.revision ?: -1L
         val st = animeshStates[o.localId]
         val overrides = animeshJointOverrides[o.localId].orEmpty()
+        val pelvisOffsetZ = animeshPelvisOffsets[o.localId] ?: 0f
         if (st == null) {
             val player = AnimationPlayer()
             val workspace = AvatarPoseWorkspace()
@@ -416,6 +447,7 @@ class SharedAvatarPoseCoordinator(
                 workspace = workspace,
                 indexedJointPosOverrides = indexedOverrides,
                 useWorkspaceAnim = useWorkspaceAnim,
+                pelvisOffsetZ = pelvisOffsetZ,
             )
             animeshStates[o.localId] = AnimeshState(
                 localId = o.localId,
@@ -426,6 +458,7 @@ class SharedAvatarPoseCoordinator(
                 cachedAnimRevision = animRevision,
                 jointPosOverrides = overrides,
                 indexedJointPosOverrides = indexedOverrides,
+                pelvisOffsetZ = pelvisOffsetZ,
                 poseWorkspace = workspace,
                 wasInFrustum = inFrustum,
                 wasOwnerJellyDolled = ownerJellyDolled,
@@ -474,6 +507,7 @@ class SharedAvatarPoseCoordinator(
                     workspace = st.poseWorkspace,
                     indexedJointPosOverrides = st.indexedJointPosOverrides,
                     useWorkspaceAnim = useWorkspaceAnim,
+                    pelvisOffsetZ = st.pelvisOffsetZ,
                 )
                 st.poseRevision++
                 st.lastSkinNanos = nowNanos
@@ -556,8 +590,9 @@ class SharedAvatarPoseCoordinator(
             val allowCustomAnims = !report.isJellyDoll && inFrustum
             val overrides = avatarJointOverrides[o.localId].orEmpty()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
+            val pelvisOffsetZ = avatarPelvisOffsets[o.localId] ?: 0f
             val poser = if (isSelf) selfPoserOverrides else emptyMap()
-            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val hoverZ = VisualParams.effectiveHoverHeightZ(appState?.hoverHeight?.z ?: 0f, morph.shapeHoverZ)
             val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
             val useWorkspaceAnim = allowCustomAnims && animFetcher != null &&
@@ -578,6 +613,7 @@ class SharedAvatarPoseCoordinator(
                 avatarWorldPos = pos,
                 indexedJointPosOverrides = indexedOverrides,
                 useWorkspaceAnim = useWorkspaceAnim,
+                pelvisOffsetZ = pelvisOffsetZ,
             )
             states[o.localId] = AvatarState(
                 localId = o.localId,
@@ -599,6 +635,7 @@ class SharedAvatarPoseCoordinator(
                 jellyDolled = report.isJellyDoll,
                 jointPosOverrides = overrides,
                 indexedJointPosOverrides = indexedOverrides,
+                pelvisOffsetZ = pelvisOffsetZ,
                 poseWorkspace = workspace,
                 cachedBomStructuralVersion = structuralVer,
                 cachedArcStructuralVersion = structuralVer,
@@ -688,7 +725,10 @@ class SharedAvatarPoseCoordinator(
                 }
             }
 
-            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val hoverZ = VisualParams.effectiveHoverHeightZ(
+                appState?.hoverHeight?.z ?: 0f,
+                existing.shapeMorph.shapeHoverZ,
+            )
             val hoverChanged = abs(hoverZ - existing.cachedHoverZ) > 1e-4f
             if (hoverChanged) {
                 existing.cachedHoverZ = hoverZ
@@ -786,6 +826,7 @@ class SharedAvatarPoseCoordinator(
                     avatarWorldPos = pos,
                     indexedJointPosOverrides = existing.indexedJointPosOverrides,
                     useWorkspaceAnim = useWorkspaceAnim,
+                    pelvisOffsetZ = existing.pelvisOffsetZ,
                 )
                 existing.poseRevision++
                 existing.lastSkinNanos = nowNanos
@@ -814,10 +855,16 @@ class SharedAvatarPoseCoordinator(
      */
     fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float {
         val scaleZ = avatar?.scale?.z ?: AvatarRig.REST_HEIGHT
-        val hoverZ = avatar?.let { scene.avatarAppearance(it.fullId)?.hoverHeight?.z } ?: 0f
+        val hoverZ = VisualParams.effectiveHoverHeightZ(avatar?.let { scene.avatarAppearance(it.fullId) })
         val motion = avatar?.let { states[it.localId]?.motion }
             ?: if (isSeated) AvatarMotionPose.SIT else AvatarMotionPose.STAND
-        return AvatarRig.eyeOffsetZ(avatarScaleZ = scaleZ, hoverZ = hoverZ, motion = motion)
+        val pelvisOffsetZ = avatar?.let { states[it.localId]?.pelvisOffsetZ ?: avatarPelvisOffsets[it.localId] } ?: 0f
+        return AvatarRig.eyeOffsetZ(
+            avatarScaleZ = scaleZ,
+            hoverZ = hoverZ,
+            motion = motion,
+            pelvisOffsetZ = pelvisOffsetZ,
+        )
     }
     fun animeshStateFor(objectLocalId: Long): AnimeshState? = animeshStates[objectLocalId]
     fun animeshPoseFor(objectLocalId: Long): AvatarPose? = animeshStates[objectLocalId]?.pose
@@ -928,6 +975,23 @@ class SharedAvatarPoseCoordinator(
         pose: AvatarPose,
         out: FloatArray? = null,
     ): FloatArray = MeshSkinner.paletteInto(skin, pose, out)
+
+    /**
+     * Evaluate posed local-space union bounds `[cx, cy, cz, hx, hy, hz]` into [outCenterHalfExtents]
+     * (length >= [MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE]) from precomputed [jointBounds] and a
+     * flattened bone palette [flatPalette], in O(activeJoints) time with zero heap allocations.
+     */
+    fun evaluatePosedBounds(
+        jointBounds: MeshSkinner.JointBounds,
+        flatPalette: FloatArray,
+        outCenterHalfExtents: FloatArray,
+        margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+    ): Boolean = MeshSkinner.evaluatePosedBounds(
+        jointBounds = jointBounds,
+        flatPalette = flatPalette,
+        outCenterHalfExtents = outCenterHalfExtents,
+        margin = margin,
+    )
 
     /** Reusable scratch output for [attachmentWorldTransformInto] to avoid per-call allocations. */
     class AttachmentWorldTransformScratch {

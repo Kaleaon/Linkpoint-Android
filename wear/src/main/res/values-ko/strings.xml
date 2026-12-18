@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="other">온라인 친구 %1$d명</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="other">온라인 친구 %1$d명</item>
+    </plurals>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="other">읽지 않은 IM %1$d개</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="other">읽지 않은 IM %1$d개</item>
+    </plurals>
+    <plurals name="wear_friends_count">
+        <item quantity="other">친구 %1$d명</item>
+    </plurals>
+    <string name="wear_action_away">자리 비움</string>
+    <string name="wear_action_busy">다른 용무 중</string>
+    <string name="wear_action_cancel">취소</string>
+    <string name="wear_action_confirm_tp">텔레포트</string>
+    <string name="wear_action_mute">마이크 음소거</string>
+    <string name="wear_action_online">온라인</string>
+    <string name="wear_action_sync">휴대전화 동기화</string>
+    <string name="wear_action_teleport_home">홈으로 텔레포트</string>
+    <string name="wear_action_unmute">음소거 해제</string>
+    <string name="wear_complication_friends_title">친구</string>
+    <string name="wear_complication_im_short">%1$d IM</string>
+    <string name="wear_complication_im_title">IM</string>
+    <string name="wear_complication_label">Linkpoint 상태</string>
+    <string name="wear_complication_offline_cd">Linkpoint 오프라인</string>
+    <string name="wear_complication_offline_long">Linkpoint 오프라인</string>
+    <string name="wear_complication_offline_short">오프</string>
+    <string name="wear_presence_away">자리 비움</string>
+    <string name="wear_presence_busy">다른 용무 중</string>
+    <string name="wear_presence_offline">오프라인</string>
+    <string name="wear_presence_online">온라인</string>
+    <string name="wear_status_disconnected_hint">세션을 제어하려면 휴대전화에서 연결하세요</string>
+    <string name="wear_teleport_confirm_body">현재 지역을 떠나 홈으로 텔레포트할까요?</string>
+    <string name="wear_teleport_confirm_title">홈으로 텔레포트할까요?</string>
+    <string name="wear_tile_description">Second Life 상태를 확인하고 음성 음소거 또는 자리 비움을 전환합니다.</string>
+    <string name="wear_tile_label">Linkpoint 현재 상태</string>
+    <string name="wear_unread_im_count">%1$d IM</string>
+    <string name="wear_voice_live">마이크 켜짐</string>
+    <string name="wear_voice_muted">음소거됨</string>
+    <string name="wear_voice_off">음성 꺼짐</string>
+</resources>

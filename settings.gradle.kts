@@ -32,4 +32,7 @@ if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     if (!isImportBuild && file("wear/build.gradle.kts").isFile) {
         include(":wear")
     }
+    if (!isImportBuild && file("macrobenchmark/build.gradle.kts").isFile) {
+        include(":macrobenchmark")
+    }
 }
