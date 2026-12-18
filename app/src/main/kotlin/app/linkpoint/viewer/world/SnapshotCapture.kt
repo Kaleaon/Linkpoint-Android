@@ -10,11 +10,17 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorSpace
+import android.graphics.Gainmap
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -22,6 +28,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.view.PixelCopy
 import android.view.SurfaceView
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -32,6 +39,7 @@ import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +49,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -52,6 +61,7 @@ import kotlin.math.roundToInt
 
 enum class SnapshotFormat(val label: String, val mime: String, val ext: String) {
     JPEG("JPEG", "image/jpeg", "jpg"),
+    ULTRA_HDR("Ultra HDR", "image/jpeg", "jpg"),
     PNG("PNG", "image/png", "png"),
 }
 
@@ -237,6 +247,27 @@ object SnapshotCapture {
         gpanoHeight: Int? = null,
         headingDegrees: Float = 0f,
     ): String {
+        val descriptionBlock = buildSnapshotXmpDescriptionBlock(
+            metadata = metadata,
+            gpanoWidth = gpanoWidth,
+            gpanoHeight = gpanoHeight,
+            headingDegrees = headingDegrees,
+        )
+        return buildString {
+            appendLine("""<x:xmpmeta xmlns:x="adobe:ns:meta/">""")
+            appendLine("""  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">""")
+            append(descriptionBlock)
+            appendLine("  </rdf:RDF>")
+            append("</x:xmpmeta>")
+        }
+    }
+
+    private fun buildSnapshotXmpDescriptionBlock(
+        metadata: SnapshotMetadata?,
+        gpanoWidth: Int? = null,
+        gpanoHeight: Int? = null,
+        headingDegrees: Float = 0f,
+    ): String {
         val region = metadata?.effectiveRegionName()
         val parcel = metadata?.effectiveParcelName()
         val slurl = metadata?.effectiveSlurl()
@@ -246,8 +277,6 @@ object SnapshotCapture {
         val hasGpano = gpanoWidth != null && gpanoHeight != null && gpanoWidth > 0 && gpanoHeight > 0
 
         return buildString {
-            appendLine("""<x:xmpmeta xmlns:x="adobe:ns:meta/">""")
-            appendLine("""  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">""")
             append("""    <rdf:Description rdf:about="" """)
             append("""xmlns:dc="http://purl.org/dc/elements/1.1/" """)
             append("""xmlns:xmp="http://ns.adobe.com/xap/1.0/" """)
@@ -287,8 +316,6 @@ object SnapshotCapture {
                 appendLine("""      <GPano:PoseHeadingDegrees>${String.format(Locale.US, "%.1f", headingDegrees)}</GPano:PoseHeadingDegrees>""")
             }
             appendLine("    </rdf:Description>")
-            appendLine("  </rdf:RDF>")
-            append("</x:xmpmeta>")
         }
     }
 
@@ -442,8 +469,10 @@ object SnapshotCapture {
 
     /**
      * Inject EXIF APP1 and XMP APP1 metadata segments into a JPEG byte array.
-     * Preserves any leading JFIF APP0 segment (`0xFFE0`) and returns [jpegBytes] unchanged
-     * if it is not a valid JPEG or no metadata/GPano tags are requested.
+     * Preserves any leading JFIF APP0 segment (`0xFFE0`), merges Linkpoint XMP into any existing
+     * `GContainer` / `hdrgm` XMP packet, and recalculates CIPA DC-007 `MPF` secondary-image byte
+     * offsets so Ultra HDR gainmap images remain intact. Returns [jpegBytes] unchanged if it is
+     * not a valid JPEG or no metadata/GPano tags are requested.
      */
     fun injectJpegMetadata(
         jpegBytes: ByteArray,
@@ -461,55 +490,36 @@ object SnapshotCapture {
             return jpegBytes
         }
 
-        // Insert right after an existing JFIF APP0 segment if present, otherwise right after SOI.
-        var insertOffset = 2
-        if (jpegBytes.size >= 6 &&
-            jpegBytes[2] == 0xFF.toByte() &&
-            jpegBytes[3] == 0xE0.toByte()
-        ) {
-            val app0Len = ((jpegBytes[4].toInt() and 0xFF) shl 8) or (jpegBytes[5].toInt() and 0xFF)
-            if (app0Len >= 2 && 4 + app0Len <= jpegBytes.size) {
-                insertOffset = 4 + app0Len
-            }
-        }
-
         val exifSeg = if (hasAttribution) buildExifApp1Segment(metadata) else ByteArray(0)
         val xmpXml = buildSnapshotXmp(metadata, gpanoWidth, gpanoHeight, headingDegrees)
-        val xmpHeader = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.US_ASCII)
-        val xmpPayload = xmpXml.toByteArray(Charsets.UTF_8)
-        val xmpSegLen = 2 + xmpHeader.size + xmpPayload.size
-        val xmpSeg = if (xmpSegLen <= 0xFFFF) {
-            ByteArray(2 + xmpSegLen).apply {
-                this[0] = 0xFF.toByte()
-                this[1] = 0xE1.toByte()
-                this[2] = ((xmpSegLen ushr 8) and 0xFF).toByte()
-                this[3] = (xmpSegLen and 0xFF).toByte()
-                xmpHeader.copyInto(this, 4)
-                xmpPayload.copyInto(this, 4 + xmpHeader.size)
-            }
-        } else {
-            ByteArray(0)
-        }
+        val xmpDescriptionBlock = buildSnapshotXmpDescriptionBlock(metadata, gpanoWidth, gpanoHeight, headingDegrees)
+        return JpegMpfAndXmpMerger.inject(
+            jpegBytes = jpegBytes,
+            exifSegment = exifSeg,
+            fullXmpXml = xmpXml,
+            xmpDescriptionBlock = xmpDescriptionBlock,
+        )
+    }
 
-        val out = ByteArray(jpegBytes.size + exifSeg.size + xmpSeg.size)
-        jpegBytes.copyInto(out, 0, 0, insertOffset)
-        var pos = insertOffset
-        if (exifSeg.isNotEmpty()) {
-            exifSeg.copyInto(out, pos)
-            pos += exifSeg.size
+    private fun createCompatibleBitmap(
+        width: Int,
+        height: Int,
+        source: Bitmap,
+    ): Bitmap {
+        val cs = source.colorSpace
+        return if (cs != null) {
+            createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = cs)
+        } else {
+            createBitmap(width, height)
         }
-        if (xmpSeg.isNotEmpty()) {
-            xmpSeg.copyInto(out, pos)
-            pos += xmpSeg.size
-        }
-        jpegBytes.copyInto(out, pos, insertOffset, jpegBytes.size)
-        return out
     }
 
     /**
      * Composite a subtle postcard attribution footer (region, parcel, SLURL, and optional
-     * photographer credit) onto a copy of [source]. Never mutates [source]; callers must recycle
-     * the returned bitmap if `result !== source`.
+     * photographer credit) onto a copy of [source]. Preserves Display P3 [ColorSpace] and, when
+     * an Ultra HDR [Gainmap] is attached on API 34+, clamps the postcard footer region to neutral
+     * 1.0x SDR luminance so text stays legible without HDR blowout. Never mutates [source];
+     * callers must recycle the returned bitmap if `result !== source`.
      */
     fun applyPostcardBadge(
         source: Bitmap,
@@ -518,7 +528,7 @@ object SnapshotCapture {
         if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
         val width = source.width
         val height = source.height
-        val out = createBitmap(width, height)
+        val out = createCompatibleBitmap(width, height, source)
         val canvas = Canvas(out)
         canvas.drawBitmap(source, 0f, 0f, null)
 
@@ -616,6 +626,9 @@ object SnapshotCapture {
             canvas.drawText(clippedTitle, padH, titleBaseline, titlePaint)
             canvas.drawText(brandText, width - padH, titleBaseline, brandPaint)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            attachPostcardNeutralizedGainmap(source, out, barTop, height)
+        }
         return out
     }
 
@@ -670,8 +683,9 @@ object SnapshotCapture {
     }
 
     /**
-     * Render [bitmap] into encoded JPEG/PNG bytes with optional aspect-safe framing, postcard
-     * attribution footer, and EXIF/XMP SLURL (or 360° GPano) metadata. Does NOT recycle [bitmap].
+     * Render [bitmap] into encoded JPEG, Ultra HDR JPEG, or PNG bytes with optional aspect-safe
+     * framing, postcard attribution footer, and EXIF/XMP SLURL (or 360° GPano) metadata. Does NOT
+     * recycle [bitmap].
      */
     suspend fun renderSnapshotBytes(
         bitmap: Bitmap,
@@ -682,9 +696,15 @@ object SnapshotCapture {
         includePostcardBadge: Boolean = false,
         is360Panorama: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
     ): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
+        val effectiveFormat = if (is360Panorama) {
+            SnapshotFormat.JPEG
+        } else {
+            clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        }
         return withContext(Dispatchers.Default) {
             val framed = if (is360Panorama) bitmap else frameBitmap(bitmap, effectiveResolution, framingMode, deviceTier)
             val rendered = if (includePostcardBadge && !is360Panorama) {
@@ -692,25 +712,35 @@ object SnapshotCapture {
             } else {
                 framed
             }
+            val encodeBitmap = if (
+                effectiveFormat == SnapshotFormat.JPEG &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                hasGainmapCompat(rendered)
+            ) {
+                copyWithoutGainmap(rendered)
+            } else {
+                rendered
+            }
             try {
-                val baos = ByteArrayOutputStream()
-                val compressFormat = when (format) {
-                    SnapshotFormat.JPEG -> Bitmap.CompressFormat.JPEG
-                    SnapshotFormat.PNG -> Bitmap.CompressFormat.PNG
-                }
-                rendered.compress(compressFormat, if (is360Panorama) 92 else 95, baos)
-                val rawBytes = baos.toByteArray()
-                if (format == SnapshotFormat.JPEG) {
+                val rawBytes = compressSnapshotBitmap(
+                    encodeBitmap = encodeBitmap,
+                    effectiveFormat = effectiveFormat,
+                    quality = if (is360Panorama) 92 else 95,
+                ) ?: return@withContext null
+                if (effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) {
                     injectJpegMetadata(
                         jpegBytes = rawBytes,
                         metadata = metadata,
-                        gpanoWidth = if (is360Panorama) rendered.width else null,
-                        gpanoHeight = if (is360Panorama) rendered.height else null,
+                        gpanoWidth = if (is360Panorama) encodeBitmap.width else null,
+                        gpanoHeight = if (is360Panorama) encodeBitmap.height else null,
                     )
                 } else {
                     rawBytes
                 }
             } finally {
+                if (encodeBitmap !== rendered && encodeBitmap !== framed && encodeBitmap !== bitmap && !encodeBitmap.isRecycled) {
+                    encodeBitmap.recycle()
+                }
                 if (rendered !== framed && rendered !== bitmap && !rendered.isRecycled) {
                     rendered.recycle()
                 }
@@ -736,8 +766,13 @@ object SnapshotCapture {
         includePostcardBadge: Boolean = false,
         is360Panorama: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
     ): PreparedShareSnapshot? {
-        val effectiveFormat = if (is360Panorama) SnapshotFormat.JPEG else format
+        val effectiveFormat = if (is360Panorama) {
+            SnapshotFormat.JPEG
+        } else {
+            clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
             format = effectiveFormat,
@@ -747,6 +782,7 @@ object SnapshotCapture {
             includePostcardBadge = includePostcardBadge,
             is360Panorama = is360Panorama,
             deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
         ) ?: return null
 
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
@@ -820,6 +856,309 @@ object SnapshotCapture {
 
     /** Default inventory/file name for a newly captured snapshot (`Linkpoint Snapshot yyyyMMdd_HHmmss`). */
     fun defaultSnapshotName(now: Instant = Instant.now()): String = "Linkpoint Snapshot ${now.atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)}"
+
+    /** Returns true when Ultra HDR gainmap capture and export are supported for the device tier and OS. */
+    fun isUltraHdrSupported(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        deviceTier != DeviceTier.CONSTRAINED &&
+        !batterySaverEnabled
+
+    /** Returns the snapshot formats allowed for [deviceTier], [batterySaverEnabled], and [sdkInt]. */
+    fun allowedFormats(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): List<SnapshotFormat> = if (isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt)) {
+        SnapshotFormat.entries
+    } else {
+        SnapshotFormat.entries.filter { it != SnapshotFormat.ULTRA_HDR }
+    }
+
+    /** Defensively clamps [SnapshotFormat.ULTRA_HDR] to [SnapshotFormat.JPEG] when unsupported. */
+    fun clampFormatForDevice(
+        format: SnapshotFormat,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): SnapshotFormat = if (format == SnapshotFormat.ULTRA_HDR && !isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt)) {
+        SnapshotFormat.JPEG
+    } else {
+        format
+    }
+
+    /**
+     * Compute an exact per-pixel log2 luminance [Gainmap] from [hdrFrame] (`RGBA16F` linear) and
+     * [sdrBitmap] (tone-mapped Display P3 or sRGB) and attach it to [sdrBitmap] on Android 14+.
+     * Returns `true` when a [Gainmap] was attached, or `false` on pre-API 34 or invalid input.
+     */
+    fun attachUltraHdrGainmap(
+        sdrBitmap: Bitmap,
+        hdrFrame: HdrLinearFrame,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        if (sdrBitmap.isRecycled || sdrBitmap.width <= 0 || sdrBitmap.height <= 0) return false
+        return attachUltraHdrGainmapApi34(sdrBitmap, hdrFrame)
+    }
+
+    internal fun extractSdrArgbPixelsForGainmap(sdrBitmap: Bitmap): Pair<IntArray, Boolean> {
+        val w = sdrBitmap.width
+        val h = sdrBitmap.height
+        val count = w * h
+        val sdrPixels = IntArray(count)
+        val isDisplayP3 = sdrBitmap.colorSpace == ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        if (isDisplayP3 && sdrBitmap.config == Bitmap.Config.ARGB_8888) {
+            val rawBuffer = ByteBuffer.allocate(count * 4)
+            sdrBitmap.copyPixelsToBuffer(rawBuffer)
+            val bytes = rawBuffer.array()
+            val premultiplied = sdrBitmap.isPremultiplied
+            var src = 0
+            for (i in 0 until count) {
+                var r = bytes[src++].toInt() and 0xFF
+                var g = bytes[src++].toInt() and 0xFF
+                var b = bytes[src++].toInt() and 0xFF
+                val a = bytes[src++].toInt() and 0xFF
+                if (premultiplied && a in 1..254) {
+                    val halfA = a ushr 1
+                    r = ((r * 255 + halfA) / a).coerceIn(0, 255)
+                    g = ((g * 255 + halfA) / a).coerceIn(0, 255)
+                    b = ((b * 255 + halfA) / a).coerceIn(0, 255)
+                } else if (premultiplied && a == 0) {
+                    r = 0
+                    g = 0
+                    b = 0
+                }
+                sdrPixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            return sdrPixels to true
+        }
+        sdrBitmap.getPixels(sdrPixels, 0, w, 0, 0, w, h)
+        return sdrPixels to false
+    }
+
+    internal fun compressSnapshotBitmap(
+        encodeBitmap: Bitmap,
+        effectiveFormat: SnapshotFormat,
+        quality: Int,
+        compressor: (Bitmap, Bitmap.CompressFormat, Int, ByteArrayOutputStream) -> Boolean = { bmp, fmt, q, out ->
+            bmp.compress(fmt, q, out)
+        },
+    ): ByteArray? {
+        val compressFormat = when (effectiveFormat) {
+            SnapshotFormat.JPEG, SnapshotFormat.ULTRA_HDR -> Bitmap.CompressFormat.JPEG
+            SnapshotFormat.PNG -> Bitmap.CompressFormat.PNG
+        }
+        val baos = ByteArrayOutputStream()
+        val compressed = compressor(encodeBitmap, compressFormat, quality, baos)
+        val rawBytes = if (compressed) baos.toByteArray() else ByteArray(0)
+        if (rawBytes.isNotEmpty()) return rawBytes
+
+        if (
+            effectiveFormat == SnapshotFormat.ULTRA_HDR &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            hasGainmapCompat(encodeBitmap)
+        ) {
+            val sdrFallback = copyWithoutGainmap(encodeBitmap)
+            try {
+                val fallbackBaos = ByteArrayOutputStream()
+                val fallbackOk = compressor(sdrFallback, Bitmap.CompressFormat.JPEG, quality, fallbackBaos)
+                val fallbackBytes = if (fallbackOk) fallbackBaos.toByteArray() else ByteArray(0)
+                if (fallbackBytes.isNotEmpty()) return fallbackBytes
+            } finally {
+                if (!sdrFallback.isRecycled) {
+                    sdrFallback.recycle()
+                }
+            }
+        }
+        return null
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun attachUltraHdrGainmapApi34(
+        sdrBitmap: Bitmap,
+        hdrFrame: HdrLinearFrame,
+    ): Boolean {
+        val w = sdrBitmap.width
+        val h = sdrBitmap.height
+        val (sdrPixels, sdrIsDisplayP3) = extractSdrArgbPixelsForGainmap(sdrBitmap)
+        val computed = UltraHdrGainmapMath.computeLuminanceGainmap(
+            sdrArgbPixels = sdrPixels,
+            sdrWidth = w,
+            sdrHeight = h,
+            sdrIsDisplayP3 = sdrIsDisplayP3,
+            hdrFrame = hdrFrame,
+        )
+        if (!computed.hasHdrHeadroom || computed.displayRatioForFullHdr <= computed.minDisplayRatioForHdrTransition) {
+            return false
+        }
+        val gainmapBitmap = createBitmap(computed.width, computed.height, Bitmap.Config.ALPHA_8)
+        gainmapBitmap.copyPixelsFromBuffer(ByteBuffer.wrap(computed.alphaBytes))
+        val gainmap = Gainmap(gainmapBitmap).apply {
+            setRatioMin(computed.ratioMin, computed.ratioMin, computed.ratioMin)
+            setRatioMax(computed.ratioMax, computed.ratioMax, computed.ratioMax)
+            setGamma(computed.gamma, computed.gamma, computed.gamma)
+            setEpsilonSdr(computed.epsilonSdr, computed.epsilonSdr, computed.epsilonSdr)
+            setEpsilonHdr(computed.epsilonHdr, computed.epsilonHdr, computed.epsilonHdr)
+            minDisplayRatioForHdrTransition = computed.minDisplayRatioForHdrTransition
+            displayRatioForFullHdr = computed.displayRatioForFullHdr
+        }
+        sdrBitmap.gainmap = gainmap
+        return true
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun hasGainmapCompat(bitmap: Bitmap): Boolean = !bitmap.isRecycled && bitmap.hasGainmap()
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun cloneGainmapWithContents(srcGainmap: Gainmap, contents: Bitmap): Gainmap = Gainmap(contents).apply {
+        val rMin = srcGainmap.ratioMin
+        val rMax = srcGainmap.ratioMax
+        val g = srcGainmap.gamma
+        val eSdr = srcGainmap.epsilonSdr
+        val eHdr = srcGainmap.epsilonHdr
+        setRatioMin(rMin[0], rMin[1], rMin[2])
+        setRatioMax(rMax[0], rMax[1], rMax[2])
+        setGamma(g[0], g[1], g[2])
+        setEpsilonSdr(eSdr[0], eSdr[1], eSdr[2])
+        setEpsilonHdr(eHdr[0], eHdr[1], eHdr[2])
+        minDisplayRatioForHdrTransition = srcGainmap.minDisplayRatioForHdrTransition
+        displayRatioForFullHdr = srcGainmap.displayRatioForFullHdr
+    }
+
+    private fun copyWithoutGainmap(source: Bitmap): Bitmap {
+        val out = createCompatibleBitmap(source.width, source.height, source)
+        val canvas = Canvas(out)
+        canvas.drawBitmap(source, 0f, 0f, null)
+        return out
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun attachPostcardNeutralizedGainmap(
+        source: Bitmap,
+        target: Bitmap,
+        barTopPx: Float,
+        fullHeightPx: Int,
+    ) {
+        if (source.isRecycled || target.isRecycled || !source.hasGainmap()) return
+        val srcGainmap = source.gainmap ?: return
+        val srcGmBmp = srcGainmap.gainmapContents
+        if (srcGmBmp.isRecycled || srcGmBmp.width <= 0 || srcGmBmp.height <= 0) return
+
+        val gmConfig = srcGmBmp.config ?: Bitmap.Config.ALPHA_8
+        val gmCopy = srcGmBmp.copy(gmConfig, true) ?: return
+        val neutralByte = UltraHdrGainmapMath.neutralGainByte(
+            ratioMin = srcGainmap.ratioMin[0],
+            ratioMax = srcGainmap.ratioMax[0],
+            gamma = srcGainmap.gamma[0],
+        )
+        val gmBarTop = ((barTopPx / fullHeightPx.coerceAtLeast(1)) * gmCopy.height)
+            .coerceIn(0f, gmCopy.height.toFloat())
+        val canvas = Canvas(gmCopy)
+        val neutralColor = if (gmConfig == Bitmap.Config.ALPHA_8) {
+            Color.argb(neutralByte, 0, 0, 0)
+        } else {
+            Color.argb(255, neutralByte, neutralByte, neutralByte)
+        }
+        val neutralPaint = Paint().apply {
+            color = neutralColor
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+        }
+        canvas.drawRect(0f, gmBarTop, gmCopy.width.toFloat(), gmCopy.height.toFloat(), neutralPaint)
+        target.gainmap = cloneGainmapWithContents(srcGainmap, gmCopy)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun attachCroppedScaledGainmap(
+        source: Bitmap,
+        target: Bitmap,
+        crop: CropRect,
+        srcW: Int,
+        srcH: Int,
+        targetWidth: Int,
+        targetHeight: Int,
+    ) {
+        if (source.isRecycled || target.isRecycled || !source.hasGainmap()) return
+        val srcGainmap = source.gainmap ?: return
+        val srcGmBmp = srcGainmap.gainmapContents
+        if (srcGmBmp.isRecycled || srcGmBmp.width <= 0 || srcGmBmp.height <= 0) return
+
+        val gmConfig = srcGmBmp.config ?: Bitmap.Config.ALPHA_8
+        val gmSrcW = srcGmBmp.width
+        val gmSrcH = srcGmBmp.height
+        val gmLeft = ((crop.left.toLong() * gmSrcW) / srcW).toInt().coerceIn(0, gmSrcW - 1)
+        val gmTop = ((crop.top.toLong() * gmSrcH) / srcH).toInt().coerceIn(0, gmSrcH - 1)
+        val gmCropW = ((crop.width.toLong() * gmSrcW) / srcW).toInt().coerceIn(1, gmSrcW - gmLeft)
+        val gmCropH = ((crop.height.toLong() * gmSrcH) / srcH).toInt().coerceIn(1, gmSrcH - gmTop)
+        val gmTargetW = ((targetWidth.toLong() * gmSrcW) / srcW).toInt().coerceAtLeast(1)
+            .coerceAtMost(targetWidth)
+        val gmTargetH = ((targetHeight.toLong() * gmSrcH) / srcH).toInt().coerceAtLeast(1)
+            .coerceAtMost(targetHeight)
+
+        val finalGm = createBitmap(gmTargetW, gmTargetH, gmConfig)
+        val canvas = Canvas(finalGm)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+        }
+        canvas.drawBitmap(
+            srcGmBmp,
+            Rect(gmLeft, gmTop, gmLeft + gmCropW, gmTop + gmCropH),
+            Rect(0, 0, gmTargetW, gmTargetH),
+            paint,
+        )
+        target.gainmap = cloneGainmapWithContents(srcGainmap, finalGm)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun attachFittedGainmap(
+        source: Bitmap,
+        target: Bitmap,
+        fit: FitPlacement,
+        srcW: Int,
+        srcH: Int,
+        targetWidth: Int,
+        targetHeight: Int,
+    ) {
+        if (source.isRecycled || target.isRecycled || !source.hasGainmap()) return
+        val srcGainmap = source.gainmap ?: return
+        val srcGmBmp = srcGainmap.gainmapContents
+        if (srcGmBmp.isRecycled || srcGmBmp.width <= 0 || srcGmBmp.height <= 0) return
+
+        val gmConfig = srcGmBmp.config ?: Bitmap.Config.ALPHA_8
+        val gmTargetW = ((targetWidth.toLong() * srcGmBmp.width) / srcW).toInt().coerceAtLeast(1)
+            .coerceAtMost(targetWidth)
+        val gmTargetH = ((targetHeight.toLong() * srcGmBmp.height) / srcH).toInt().coerceAtLeast(1)
+            .coerceAtMost(targetHeight)
+        val gmFitW = ((fit.width.toLong() * gmTargetW) / targetWidth).toInt().coerceIn(1, gmTargetW)
+        val gmFitH = ((fit.height.toLong() * gmTargetH) / targetHeight).toInt().coerceIn(1, gmTargetH)
+        val gmFitLeft = ((fit.left.toLong() * gmTargetW) / targetWidth).toInt().coerceIn(0, gmTargetW - gmFitW)
+        val gmFitTop = ((fit.top.toLong() * gmTargetH) / targetHeight).toInt().coerceIn(0, gmTargetH - gmFitH)
+
+        val outGm = createBitmap(gmTargetW, gmTargetH, gmConfig)
+        val neutralByte = UltraHdrGainmapMath.neutralGainByte(
+            ratioMin = srcGainmap.ratioMin[0],
+            ratioMax = srcGainmap.ratioMax[0],
+            gamma = srcGainmap.gamma[0],
+        )
+        val neutralColor = if (gmConfig == Bitmap.Config.ALPHA_8) {
+            Color.argb(neutralByte, 0, 0, 0)
+        } else {
+            Color.argb(255, neutralByte, neutralByte, neutralByte)
+        }
+        outGm.eraseColor(neutralColor)
+        val canvas = Canvas(outGm)
+        val srcPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+        }
+        canvas.drawBitmap(
+            srcGmBmp,
+            Rect(0, 0, srcGmBmp.width, srcGmBmp.height),
+            Rect(gmFitLeft, gmFitTop, gmFitLeft + gmFitW, gmFitTop + gmFitH),
+            srcPaint,
+        )
+        target.gainmap = cloneGainmapWithContents(srcGainmap, outGm)
+    }
 
     /** Returns the snapshot resolution presets allowed for [deviceTier]. */
     fun allowedResolutions(deviceTier: DeviceTier): List<SnapshotResolution> = if (DeviceTierDefaults.forTier(deviceTier).allowHiRes2kSnapshot) {
@@ -970,35 +1309,35 @@ object SnapshotCapture {
         return when (framingMode) {
             SnapshotFramingMode.CROP -> {
                 val crop = computeCenterCropRect(srcW, srcH, targetWidth, targetHeight)
-                val cropped = if (crop.left == 0 && crop.top == 0 && crop.width == srcW && crop.height == srcH) {
-                    source
-                } else {
-                    Bitmap.createBitmap(source, crop.left, crop.top, crop.width, crop.height)
+                val out = createCompatibleBitmap(targetWidth, targetHeight, source)
+                val canvas = Canvas(out)
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                canvas.drawBitmap(
+                    source,
+                    Rect(crop.left, crop.top, crop.left + crop.width, crop.top + crop.height),
+                    Rect(0, 0, targetWidth, targetHeight),
+                    paint,
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    attachCroppedScaledGainmap(source, out, crop, srcW, srcH, targetWidth, targetHeight)
                 }
-                val scaled = if (cropped.width == targetWidth && cropped.height == targetHeight) {
-                    cropped
-                } else {
-                    cropped.scale(targetWidth, targetHeight)
-                }
-                if (cropped !== source && cropped !== scaled && !cropped.isRecycled) {
-                    cropped.recycle()
-                }
-                scaled
+                out
             }
 
             SnapshotFramingMode.FIT -> {
                 val fit = computeFitPlacement(srcW, srcH, targetWidth, targetHeight)
-                val scaled = if (srcW == fit.width && srcH == fit.height) {
-                    source
-                } else {
-                    source.scale(fit.width, fit.height)
-                }
-                val out = createBitmap(targetWidth, targetHeight)
+                val out = createCompatibleBitmap(targetWidth, targetHeight, source)
                 val canvas = Canvas(out)
                 canvas.drawColor(Color.BLACK)
-                canvas.drawBitmap(scaled, fit.left.toFloat(), fit.top.toFloat(), null)
-                if (scaled !== source && !scaled.isRecycled) {
-                    scaled.recycle()
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                canvas.drawBitmap(
+                    source,
+                    Rect(0, 0, srcW, srcH),
+                    Rect(fit.left, fit.top, fit.left + fit.width, fit.top + fit.height),
+                    paint,
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    attachFittedGainmap(source, out, fit, srcW, srcH, targetWidth, targetHeight)
                 }
                 out
             }
@@ -1094,7 +1433,12 @@ object SnapshotCapture {
         maxDimension: Int = 512,
     ): SnapshotJ2kPayload? = withContext(Dispatchers.Default) {
         if (jpegBytes.isEmpty()) return@withContext null
-        val bmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: return@withContext null
+        val bmp = BoundedBitmapDecoder.decodeByteArray(
+            bytes = jpegBytes,
+            maxEdgePx = maxDimension.coerceAtLeast(1),
+            preferredConfig = Bitmap.Config.ARGB_8888,
+            preserveMinimumResolution = true,
+        ) ?: return@withContext null
         try {
             encodeBitmapToJ2c(
                 bitmap = bmp,
@@ -1125,8 +1469,13 @@ object SnapshotCapture {
         includePostcardBadge: Boolean = false,
         is360Panorama: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
     ): String? {
-        val effectiveFormat = if (is360Panorama) SnapshotFormat.JPEG else format
+        val effectiveFormat = if (is360Panorama) {
+            SnapshotFormat.JPEG
+        } else {
+            clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
             format = effectiveFormat,
@@ -1136,6 +1485,7 @@ object SnapshotCapture {
             includePostcardBadge = includePostcardBadge,
             is360Panorama = is360Panorama,
             deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
@@ -1158,17 +1508,22 @@ object SnapshotCapture {
         return cleaned.ifBlank { "Linkpoint_${timestamp()}" }
     }
 
-    /** Capture one RGBA bitmap from [surfaceView] using PixelCopy, with aspect-preserving framing off the main thread. */
+    /** Capture one RGBA bitmap from [surfaceView] using PixelCopy, preserving [preferredColorSpace] when supplied. */
     suspend fun captureSurfaceBitmap(
         surfaceView: SurfaceView,
         targetWidth: Int = 0,
         targetHeight: Int = 0,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        preferredColorSpace: ColorSpace? = null,
     ): Bitmap? {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
         if (srcW <= 0 || srcH <= 0 || !surfaceView.holder.surface.isValid) return null
-        val bmp = createBitmap(srcW, srcH)
+        val bmp = if (preferredColorSpace != null) {
+            createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+        } else {
+            createBitmap(srcW, srcH)
+        }
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             try {
                 PixelCopy.request(
@@ -1197,28 +1552,42 @@ object SnapshotCapture {
         return bmp
     }
 
-    /** Capture a 2D snapshot as encoded image bytes ([SnapshotFormat.JPEG] or [SnapshotFormat.PNG]). */
+    /** Capture a 2D snapshot as encoded image bytes ([SnapshotFormat.JPEG], [SnapshotFormat.ULTRA_HDR], or [SnapshotFormat.PNG]). */
     suspend fun capture2dBytes(
         surfaceView: SurfaceView,
         format: SnapshotFormat = SnapshotFormat.JPEG,
         resolution: SnapshotResolution = SnapshotResolution.NATIVE,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        preferredColorSpace: ColorSpace? = null,
+        hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
     ): ByteArray? {
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
-        val bmp = captureSurfaceBitmap(surfaceView, effectiveResolution.width, effectiveResolution.height, framingMode) ?: return null
-        return withContext(Dispatchers.Default) {
-            try {
-                val baos = ByteArrayOutputStream()
-                val compressFormat = when (format) {
-                    SnapshotFormat.JPEG -> Bitmap.CompressFormat.JPEG
-                    SnapshotFormat.PNG -> Bitmap.CompressFormat.PNG
+        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val bmp = captureSurfaceBitmap(
+            surfaceView = surfaceView,
+            preferredColorSpace = preferredColorSpace,
+        ) ?: return null
+        return try {
+            if (effectiveFormat == SnapshotFormat.ULTRA_HDR && hdrLinearFrameProvider != null) {
+                val hdrFrame = hdrLinearFrameProvider()
+                if (hdrFrame != null) {
+                    val _ = withContext(Dispatchers.Default) {
+                        attachUltraHdrGainmap(bmp, hdrFrame)
+                    }
                 }
-                bmp.compress(compressFormat, 95, baos)
-                baos.toByteArray()
-            } finally {
-                bmp.recycle()
             }
+            renderSnapshotBytes(
+                bitmap = bmp,
+                format = effectiveFormat,
+                resolution = effectiveResolution,
+                framingMode = framingMode,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+            )
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
         }
     }
 
@@ -1280,10 +1649,13 @@ object SnapshotCapture {
         val srcW = bounds.outWidth
         val srcH = bounds.outHeight
         if (srcW <= 0 || srcH <= 0) return@withContext null
-        var sampleSize = 1
-        while (maxOf(srcW / sampleSize, srcH / sampleSize) > maxEdgePx * 2) {
-            sampleSize *= 2
-        }
+        val sampleSize = BoundedBitmapDecoder.computeInSampleSize(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            maxWidthPx = maxEdgePx,
+            maxHeightPx = maxEdgePx,
+            preserveMinimumResolution = true,
+        )
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -1403,7 +1775,7 @@ object SnapshotCapture {
         )
     }
 
-    /** Save a 2D JPEG or PNG snapshot to `Pictures/Linkpoint` via MediaStore. Returns display filename or null. */
+    /** Save a 2D JPEG, Ultra HDR, or PNG snapshot to `Pictures/Linkpoint` via MediaStore. Returns display filename or null. */
     suspend fun save2dSnapshot(
         context: Context,
         surfaceView: SurfaceView,
@@ -1411,9 +1783,21 @@ object SnapshotCapture {
         resolution: SnapshotResolution = SnapshotResolution.NATIVE,
         metadata: SnapshotMetadata? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        preferredColorSpace: ColorSpace? = null,
+        hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
     ): String? {
-        val rawBytes = capture2dBytes(surfaceView, format, resolution, deviceTier = deviceTier) ?: return null
-        val bytes = if (format == SnapshotFormat.JPEG && metadata != null) {
+        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val rawBytes = capture2dBytes(
+            surfaceView = surfaceView,
+            format = effectiveFormat,
+            resolution = resolution,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            preferredColorSpace = preferredColorSpace,
+            hdrLinearFrameProvider = hdrLinearFrameProvider,
+        ) ?: return null
+        val bytes = if ((effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) && metadata != null) {
             withContext(Dispatchers.Default) {
                 injectJpegMetadata(rawBytes, metadata)
             }
@@ -1424,8 +1808,8 @@ object SnapshotCapture {
             saveImageToMediaStore(
                 context = context,
                 imageBytes = bytes,
-                fileName = "Linkpoint_${timestamp()}.${format.ext}",
-                mimeType = format.mime,
+                fileName = "Linkpoint_${timestamp()}.${effectiveFormat.ext}",
+                mimeType = effectiveFormat.mime,
             )
         }
     }

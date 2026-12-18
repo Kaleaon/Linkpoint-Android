@@ -563,6 +563,41 @@ private fun TransformSectionHeader(
     }
 }
 
+private data class BuildHistoryUiState(
+    val canUndo: Boolean,
+    val canRedo: Boolean,
+    val nextUndoKind: BuildEditKind?,
+    val nextRedoKind: BuildEditKind?,
+)
+
+private fun resolveBuildHistoryUiState(
+    activeHistory: EditHistoryStack<BuildObjectSnapshot>?,
+): BuildHistoryUiState {
+    val canUndo = activeHistory?.canUndo == true
+    val canRedo = activeHistory?.canRedo == true
+    return BuildHistoryUiState(
+        canUndo = canUndo,
+        canRedo = canRedo,
+        nextUndoKind = if (canUndo) activeHistory.current?.kind else null,
+        nextRedoKind = activeHistory?.nextRedo?.kind,
+    )
+}
+
+private fun createBuildStudioTransformFields(
+    restoredSnapshot: BuildObjectSnapshot?,
+    baselineObject: SimObject?,
+    initialEuler: Vec3,
+): BuildStudioTransformFields = BuildStudioTransformFields(
+    initialPosition = restoredSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO,
+    initialScale = restoredSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f),
+    initialRotation = restoredSnapshot?.rotationEulerDeg ?: initialEuler,
+)
+
+private fun initialBuildStudioShapeParams(
+    restoredSnapshot: BuildObjectSnapshot?,
+    baselineObject: SimObject?,
+): PrimParams = restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams()
+
 private fun createBuildStudioExtendedFields(
     restoredSnapshot: BuildObjectSnapshot?,
     baselineObject: SimObject?,
@@ -877,39 +912,20 @@ fun BuildStudioSheet(
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
     val restoredSnapshot = remember(selectedObjectId) { activeHistory?.current }
-    val initialPosition = restoredSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO
-    val initialScale = restoredSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f)
-    val initialRotation = restoredSnapshot?.rotationEulerDeg ?: initialEuler
-    var px by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.x, decimals = 3))
+    val transformFields = remember(selectedObjectId) {
+        createBuildStudioTransformFields(
+            restoredSnapshot = restoredSnapshot,
+            baselineObject = baselineObject,
+            initialEuler = initialEuler,
+        )
     }
-    var py by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.y, decimals = 3))
-    }
-    var pz by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.z, decimals = 3))
-    }
-    var sx by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialScale.x, decimals = 3))
-    }
-    var sy by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialScale.y, decimals = 3))
-    }
-    var sz by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialScale.z, decimals = 3))
-    }
-    var rx by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.x, decimals = 1))
-    }
-    var ry by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.y, decimals = 1))
-    }
-    var rz by remember(selectedObjectId) {
-        mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.z, decimals = 1))
-    }
-    var transformErrors by remember(selectedObjectId) { mutableStateOf(BuildTransformErrors()) }
     var shapeParams by remember(selectedObjectId) {
-        mutableStateOf(restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams())
+        mutableStateOf(
+            initialBuildStudioShapeParams(
+                restoredSnapshot = restoredSnapshot,
+                baselineObject = baselineObject,
+            ),
+        )
     }
     val extendedFields = remember(selectedObjectId) {
         createBuildStudioExtendedFields(
@@ -933,16 +949,15 @@ fun BuildStudioSheet(
         }
     }
     val historyRevision = extendedFields.historyRevision
-    val canUndoBuild = remember(activeHistory, historyRevision) { activeHistory?.canUndo == true }
-    val canRedoBuild = remember(activeHistory, historyRevision) { activeHistory?.canRedo == true }
+    val historyUiState = remember(activeHistory, historyRevision) {
+        resolveBuildHistoryUiState(activeHistory)
+    }
+    val canUndoBuild = historyUiState.canUndo
+    val canRedoBuild = historyUiState.canRedo
     val canUndoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canUndo }
     val canRedoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canRedo }
-    val nextUndoKind = remember(activeHistory, historyRevision) {
-        if (activeHistory?.canUndo == true) activeHistory.current?.kind else null
-    }
-    val nextRedoKind = remember(activeHistory, historyRevision) {
-        activeHistory?.nextRedo?.kind
-    }
+    val nextUndoKind = historyUiState.nextUndoKind
+    val nextRedoKind = historyUiState.nextRedoKind
     val undoRedoUi = resolveBuildUndoRedoUiState(
         resources = resources,
         activeTab = activeTab,
@@ -976,22 +991,13 @@ fun BuildStudioSheet(
     fun syncPositionFieldsIfSelected(positionsByLocalId: Map<Long, Vec3>) {
         val currentId = selectedObjectId ?: return
         val updatedPos = positionsByLocalId[currentId] ?: return
-        px = LocaleFormatters.formatDecimal(updatedPos.x, decimals = 3)
-        py = LocaleFormatters.formatDecimal(updatedPos.y, decimals = 3)
-        pz = LocaleFormatters.formatDecimal(updatedPos.z, decimals = 3)
+        transformFields.px = LocaleFormatters.formatDecimal(updatedPos.x, decimals = 3)
+        transformFields.py = LocaleFormatters.formatDecimal(updatedPos.y, decimals = 3)
+        transformFields.pz = LocaleFormatters.formatDecimal(updatedPos.z, decimals = 3)
     }
 
     fun applySnapshotToFields(snapshot: BuildObjectSnapshot) {
-        px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
-        py = LocaleFormatters.formatDecimal(snapshot.position.y, decimals = 3)
-        pz = LocaleFormatters.formatDecimal(snapshot.position.z, decimals = 3)
-        sx = LocaleFormatters.formatDecimal(snapshot.scale.x, decimals = 3)
-        sy = LocaleFormatters.formatDecimal(snapshot.scale.y, decimals = 3)
-        sz = LocaleFormatters.formatDecimal(snapshot.scale.z, decimals = 3)
-        rx = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.x, decimals = 1)
-        ry = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.y, decimals = 1)
-        rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
-        transformErrors = BuildTransformErrors()
+        transformFields.applySnapshot(snapshot)
         shapeParams = snapshot.params
         extendedFields.applyExtended(snapshot)
     }
@@ -1099,13 +1105,14 @@ fun BuildStudioSheet(
         if (selectedObject ==
             null
         ) {
-            "Build Studio"
+            stringResource(R.string.world_build_studio_title)
         } else {
-            (inspectInfo?.name?.ifBlank { null } ?: "Prim #${selectedObject.localId}")
+            inspectInfo?.name?.ifBlank { null }
+                ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
         },
         subtitle =
         if (liveSelectedObject == null) {
-            "Create & Rez Primitives"
+            stringResource(R.string.world_build_studio_create_rez_subtitle)
         } else {
             val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
             val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
@@ -1423,973 +1430,57 @@ fun BuildStudioSheet(
         ) {
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
-                    ThemedSectionTitle(stringResource(R.string.world_build_section_rez_prim))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        for (preset in PrimPreset.entries) {
-                            ThemedHudChip(
-                                label = preset.label,
-                                icon = Icons.Filled.AddBox,
-                                enabled = isConnected,
-                                onClick = {
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { setStatus(it, isError = true) },
-                                        ) {
-                                            session.rezPrim(preset)
-                                        }
-                                    ) {
-                                        setStatus("Rezzed ${preset.label} 2m ahead")
-                                    }
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("build_rez_${preset.name.lowercase()}"),
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                    ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedHudChip(
-                            label = stringResource(R.string.world_build_studio_multi_select),
-                            icon = Icons.Filled.SelectAll,
-                            checked = multiSelectEnabled,
-                            onClick = {
-                                val next = !multiSelectEnabled
-                                onToggleMultiSelect(next)
-                                setStatus(
-                                    if (next) {
-                                        "Multi-select on: tap prims in viewport (last tapped is root)"
-                                    } else {
-                                        "Multi-select off"
-                                    },
-                                )
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
-                        )
-                        if (canLink) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_build_studio_link),
-                                icon = Icons.Filled.Link,
-                                active = true,
-                                enabled = isConnected,
-                                onClick = {
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { setStatus(it, isError = true) },
-                                        ) {
-                                            onLinkSelected()
-                                        }
-                                    ) {
-                                        setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
-                                    }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_link"),
-                            )
-                        }
-                        if (effectiveSelectedIds.size > 1) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_build_studio_clear_selection),
-                                icon = Icons.Filled.Refresh,
-                                onClick = {
-                                    onClearMultiSelect()
-                                    setStatus("Cleared multi-select")
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("build_clear_multiselect"),
-                            )
-                        }
-                    }
-                    if (selectedObject != null) {
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        ThemedSectionTitle(stringResource(R.string.world_build_section_selected_actions))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.automation_duplicate_button),
-                                icon = Icons.Filled.ContentCopy,
-                                enabled = isConnected,
-                                onClick = {
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { setStatus(it, isError = true) },
-                                        ) {
-                                            session.duplicateObject(selectedObject.localId)
-                                        }
-                                    ) {
-                                        setStatus("Duplicated object")
-                                    }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_build_studio_delink),
-                                icon = Icons.Filled.LinkOff,
-                                enabled = isConnected,
-                                onClick = {
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { setStatus(it, isError = true) },
-                                        ) {
-                                            session.delinkObjects(listOf(selectedObject.localId))
-                                        }
-                                    ) {
-                                        setStatus("Delink requested")
-                                    }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_places_action_delete),
-                                icon = Icons.Filled.Delete,
-                                accent = cs.error,
-                                enabled = isConnected,
-                                onClick = { showDeleteConfirm = true },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delete"),
-                            )
-                        }
-                    }
+                    BuildStudioCreateTab(
+                        session = session,
+                        selectedObject = selectedObject,
+                        isConnected = isConnected,
+                        disconnectedMsg = disconnectedMsg,
+                        multiSelectEnabled = multiSelectEnabled,
+                        canLink = canLink,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        rootLocalId = rootLocalId,
+                        onToggleMultiSelect = onToggleMultiSelect,
+                        onClearMultiSelect = onClearMultiSelect,
+                        onLinkSelected = onLinkSelected,
+                        onRequestDelete = { showDeleteConfirm = true },
+                        onStatus = ::setStatus,
+                    )
                 }
 
                 BuildStudioTab.OBJECT -> {
                     if (selectedObject != null) {
-                        var name by remember(selectedObject.localId, inspectInfo?.name) {
-                            mutableStateOf(inspectInfo?.name ?: "Object #${selectedObject.localId}")
-                        }
-                        var desc by remember(selectedObject.localId, inspectInfo?.description) {
-                            mutableStateOf(inspectInfo?.description.orEmpty())
-                        }
-                        val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
-                        val fixInvalidNumbersStatus =
-                            stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
-
-                        ThemedTextField(
-                            value = name,
-                            onValueChange = { name = it.take(63) },
-                            label = { Text(stringResource(R.string.world_build_studio_name)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
-                        )
-                        ThemedTextField(
-                            value = desc,
-                            onValueChange = { desc = it.take(127) },
-                            label = { Text(stringResource(R.string.world_build_studio_description)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
-                        )
-                        ThemedButton(
-                            enabled = isConnected,
-                            onClick = {
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.renameObject(selectedObject.localId, name, desc)
-                                    }
-                                ) {
-                                    setStatus("Saved object info")
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
-
-                        val transformClipboard by host.buildTransformClipboard.collectAsState()
-                        val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
-                        val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
-                        val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
-                        val pastedSizeStatus = stringResource(R.string.world_build_studio_size_pasted)
-                        val copiedRotStatus = stringResource(R.string.world_build_studio_rotation_copied)
-                        val pastedRotStatus = stringResource(R.string.world_build_studio_rotation_pasted)
-                        val lockedNoticeMsg = stringResource(R.string.world_build_studio_locked_notice)
-                        val lockedStatusMsg = stringResource(R.string.world_build_studio_locked_status)
-                        val unlockedStatusMsg = stringResource(R.string.world_build_studio_unlocked_status)
-
-                        if (isObjectLocked) {
-                            Text(
-                                text = lockedNoticeMsg,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
-                                modifier = Modifier.testTag("build_locked_notice"),
-                            )
-                        }
-
-                        TransformSectionHeader(
-                            title =
-                            stringResource(
-                                if (isChildPrim) {
-                                    R.string.world_build_studio_local_offset_section
-                                } else {
-                                    R.string.world_build_studio_region_pos_section
-                                },
-                            ),
-                            copyContentDescription = stringResource(R.string.world_build_studio_copy_position_cd),
-                            pasteContentDescription = stringResource(R.string.world_build_studio_paste_position_cd),
-                            pasteEnabled = !isObjectLocked && transformClipboard.position != null,
-                            copyTag = "build_copy_pos",
-                            pasteTag = "build_paste_pos",
-                            onCopy = {
-                                val parsedPx = LocaleFormatters.parseDecimalFloat(px)
-                                val parsedPy = LocaleFormatters.parseDecimalFloat(py)
-                                val parsedPz = LocaleFormatters.parseDecimalFloat(pz)
-                                transformErrors = transformErrors.copy(
-                                    px = if (parsedPx == null) invalidNumberMsg else null,
-                                    py = if (parsedPy == null) invalidNumberMsg else null,
-                                    pz = if (parsedPz == null) invalidNumberMsg else null,
-                                )
-                                if (parsedPx == null || parsedPy == null || parsedPz == null) {
-                                    setStatus(fixInvalidNumbersStatus, isError = true)
-                                } else {
-                                    host.buildTransformClipboard.value =
-                                        host.buildTransformClipboard.value.copy(
-                                            position = Vec3(parsedPx, parsedPy, parsedPz),
-                                        )
-                                    setStatus(copiedPosStatus)
-                                }
-                            },
-                            onPaste = {
-                                val copied = transformClipboard.position ?: return@TransformSectionHeader
-                                px = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
-                                py = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
-                                pz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
-                                transformErrors = transformErrors.copy(px = null, py = null, pz = null)
-                                setStatus(pastedPosStatus)
-                            },
-                        )
-                        ResponsiveAxisTripleRow(
-                            firstValue = px,
-                            onFirstChange = {
-                                px = it
-                                if (transformErrors.px != null) transformErrors = transformErrors.copy(px = null)
-                            },
-                            firstLabel = "X",
-                            secondValue = py,
-                            onSecondChange = {
-                                py = it
-                                if (transformErrors.py != null) transformErrors = transformErrors.copy(py = null)
-                            },
-                            secondLabel = "Y",
-                            thirdValue = pz,
-                            onThirdChange = {
-                                pz = it
-                                if (transformErrors.pz != null) transformErrors = transformErrors.copy(pz = null)
-                            },
-                            thirdLabel = "Z",
+                        BuildStudioObjectTab(
                             host = host,
-                            firstTag = "build_pos_x",
-                            secondTag = "build_pos_y",
-                            thirdTag = "build_pos_z",
-                            firstError = transformErrors.px,
-                            secondError = transformErrors.py,
-                            thirdError = transformErrors.pz,
-                            stepOptions = POSITION_SIZE_STEPS,
-                            decimals = 3,
-                            stepTagPrefix = "build_pos",
-                            enabled = !isObjectLocked,
-                        )
-                        TransformSectionHeader(
-                            title = stringResource(R.string.world_build_studio_size_section),
-                            copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
-                            pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
-                            pasteEnabled = !isObjectLocked && transformClipboard.size != null,
-                            copyTag = "build_copy_size",
-                            pasteTag = "build_paste_size",
-                            onCopy = {
-                                val parsedSx = LocaleFormatters.parseDecimalFloat(sx)
-                                val parsedSy = LocaleFormatters.parseDecimalFloat(sy)
-                                val parsedSz = LocaleFormatters.parseDecimalFloat(sz)
-                                transformErrors = transformErrors.copy(
-                                    sx = if (parsedSx == null) invalidNumberMsg else null,
-                                    sy = if (parsedSy == null) invalidNumberMsg else null,
-                                    sz = if (parsedSz == null) invalidNumberMsg else null,
-                                )
-                                if (parsedSx == null || parsedSy == null || parsedSz == null) {
-                                    setStatus(fixInvalidNumbersStatus, isError = true)
-                                } else {
-                                    host.buildTransformClipboard.value =
-                                        host.buildTransformClipboard.value.copy(
-                                            size = Vec3(parsedSx, parsedSy, parsedSz),
-                                        )
-                                    setStatus(copiedSizeStatus)
-                                }
-                            },
-                            onPaste = {
-                                val copied = transformClipboard.size ?: return@TransformSectionHeader
-                                sx = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
-                                sy = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
-                                sz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
-                                transformErrors = transformErrors.copy(sx = null, sy = null, sz = null)
-                                setStatus(pastedSizeStatus)
-                            },
-                        )
-                        ResponsiveAxisTripleRow(
-                            firstValue = sx,
-                            onFirstChange = {
-                                sx = it
-                                if (transformErrors.sx != null) transformErrors = transformErrors.copy(sx = null)
-                            },
-                            firstLabel = stringResource(R.string.world_build_studio_size_x),
-                            secondValue = sy,
-                            onSecondChange = {
-                                sy = it
-                                if (transformErrors.sy != null) transformErrors = transformErrors.copy(sy = null)
-                            },
-                            secondLabel = stringResource(R.string.world_build_studio_size_y),
-                            thirdValue = sz,
-                            onThirdChange = {
-                                sz = it
-                                if (transformErrors.sz != null) transformErrors = transformErrors.copy(sz = null)
-                            },
-                            thirdLabel = stringResource(R.string.world_build_studio_size_z),
-                            host = host,
-                            firstTag = "build_size_x",
-                            secondTag = "build_size_y",
-                            thirdTag = "build_size_z",
-                            firstError = transformErrors.sx,
-                            secondError = transformErrors.sy,
-                            thirdError = transformErrors.sz,
-                            stepOptions = POSITION_SIZE_STEPS,
-                            decimals = 3,
-                            valueRange = 0.01f..64f,
-                            stepTagPrefix = "build_size",
-                            enabled = !isObjectLocked,
-                        )
-                        TransformSectionHeader(
-                            title = stringResource(R.string.world_build_studio_rotation_section),
-                            copyContentDescription = stringResource(R.string.world_build_studio_copy_rotation_cd),
-                            pasteContentDescription = stringResource(R.string.world_build_studio_paste_rotation_cd),
-                            pasteEnabled = !isObjectLocked && transformClipboard.rotationDegrees != null,
-                            copyTag = "build_copy_rot",
-                            pasteTag = "build_paste_rot",
-                            onCopy = {
-                                val parsedRx = LocaleFormatters.parseDecimalFloat(rx)
-                                val parsedRy = LocaleFormatters.parseDecimalFloat(ry)
-                                val parsedRz = LocaleFormatters.parseDecimalFloat(rz)
-                                transformErrors = transformErrors.copy(
-                                    rx = if (parsedRx == null) invalidNumberMsg else null,
-                                    ry = if (parsedRy == null) invalidNumberMsg else null,
-                                    rz = if (parsedRz == null) invalidNumberMsg else null,
-                                )
-                                if (parsedRx == null || parsedRy == null || parsedRz == null) {
-                                    setStatus(fixInvalidNumbersStatus, isError = true)
-                                } else {
-                                    host.buildTransformClipboard.value =
-                                        host.buildTransformClipboard.value.copy(
-                                            rotationDegrees = Vec3(parsedRx, parsedRy, parsedRz),
-                                        )
-                                    setStatus(copiedRotStatus)
-                                }
-                            },
-                            onPaste = {
-                                val copied = transformClipboard.rotationDegrees ?: return@TransformSectionHeader
-                                rx = LocaleFormatters.formatDecimal(copied.x, decimals = 1)
-                                ry = LocaleFormatters.formatDecimal(copied.y, decimals = 1)
-                                rz = LocaleFormatters.formatDecimal(copied.z, decimals = 1)
-                                transformErrors = transformErrors.copy(rx = null, ry = null, rz = null)
-                                setStatus(pastedRotStatus)
-                            },
-                        )
-                        ResponsiveAxisTripleRow(
-                            firstValue = rx,
-                            onFirstChange = {
-                                rx = it
-                                if (transformErrors.rx != null) transformErrors = transformErrors.copy(rx = null)
-                            },
-                            firstLabel = stringResource(R.string.world_build_studio_rot_x),
-                            secondValue = ry,
-                            onSecondChange = {
-                                ry = it
-                                if (transformErrors.ry != null) transformErrors = transformErrors.copy(ry = null)
-                            },
-                            secondLabel = stringResource(R.string.world_build_studio_rot_y),
-                            thirdValue = rz,
-                            onThirdChange = {
-                                rz = it
-                                if (transformErrors.rz != null) transformErrors = transformErrors.copy(rz = null)
-                            },
-                            thirdLabel = stringResource(R.string.world_build_studio_rot_z),
-                            host = host,
-                            firstTag = "build_rot_x",
-                            secondTag = "build_rot_y",
-                            thirdTag = "build_rot_z",
-                            firstError = transformErrors.rx,
-                            secondError = transformErrors.ry,
-                            thirdError = transformErrors.rz,
-                            stepOptions = ROTATION_STEPS,
-                            decimals = 1,
-                            stepTagPrefix = "build_rot",
-                            enabled = !isObjectLocked,
-                        )
-                        ThemedButton(
-                            enabled = isConnected && !isObjectLocked,
-                            onClick = {
-                                if (isObjectLocked) {
-                                    setStatus(lockedNoticeMsg, isError = true)
-                                    return@ThemedButton
-                                }
-                                val parsedPx = LocaleFormatters.parseDecimalFloat(px)
-                                val parsedPy = LocaleFormatters.parseDecimalFloat(py)
-                                val parsedPz = LocaleFormatters.parseDecimalFloat(pz)
-                                val parsedSx = LocaleFormatters.parseDecimalFloat(sx)
-                                val parsedSy = LocaleFormatters.parseDecimalFloat(sy)
-                                val parsedSz = LocaleFormatters.parseDecimalFloat(sz)
-                                val parsedRx = LocaleFormatters.parseDecimalFloat(rx)
-                                val parsedRy = LocaleFormatters.parseDecimalFloat(ry)
-                                val parsedRz = LocaleFormatters.parseDecimalFloat(rz)
-
-                                transformErrors = BuildTransformErrors(
-                                    px = if (parsedPx == null) invalidNumberMsg else null,
-                                    py = if (parsedPy == null) invalidNumberMsg else null,
-                                    pz = if (parsedPz == null) invalidNumberMsg else null,
-                                    sx = if (parsedSx == null) invalidNumberMsg else null,
-                                    sy = if (parsedSy == null) invalidNumberMsg else null,
-                                    sz = if (parsedSz == null) invalidNumberMsg else null,
-                                    rx = if (parsedRx == null) invalidNumberMsg else null,
-                                    ry = if (parsedRy == null) invalidNumberMsg else null,
-                                    rz = if (parsedRz == null) invalidNumberMsg else null,
-                                )
-
-                                if (parsedPx == null || parsedPy == null || parsedPz == null ||
-                                    parsedSx == null || parsedSy == null || parsedSz == null ||
-                                    parsedRx == null || parsedRy == null || parsedRz == null
-                                ) {
-                                    setStatus(fixInvalidNumbersStatus, isError = true)
-                                    return@ThemedButton
-                                }
-
-                                val targetPos = Vec3(parsedPx, parsedPy, parsedPz)
-                                val targetEuler = Vec3(parsedRx, parsedRy, parsedRz)
-                                val targetScale = Vec3(
-                                    parsedSx.coerceIn(0.01f, 64f),
-                                    parsedSy.coerceIn(0.01f, 64f),
-                                    parsedSz.coerceIn(0.01f, 64f),
-                                )
-                                val targetRot =
-                                    Quat
-                                        .fromEulerDegrees(
-                                            xDeg = targetEuler.x,
-                                            yDeg = targetEuler.y,
-                                            zDeg = targetEuler.z,
-                                        ).toPackedXyz()
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.editObjectTransform(
-                                            selectedObject.localId,
-                                            position = targetPos,
-                                            rotationXyz = targetRot,
-                                            scale = targetScale,
-                                        )
-                                    }
-                                ) {
-                                    recordEditTransition(BuildEditKind.TRANSFORM) { base ->
-                                        base.copy(
-                                            position = targetPos,
-                                            rotationEulerDeg = targetEuler,
-                                            scale = targetScale,
-                                        )
-                                    }
-                                    setStatus("Applied transform & rotation")
-                                }
-                            },
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(
-                                    minHeight = 48.dp,
-                                ).testTag("build_apply_transform"),
-                        ) { Text(stringResource(R.string.world_build_studio_apply_transform)) }
-
-                        // Quick Permissions (Next Owner) matching approved Stitch mockup
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
-                        val curNextMask =
-                            inspectInfo?.nextOwnerMask
-                                ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedSectionTitle(stringResource(R.string.world_build_studio_quick_permissions))
-                            Text(
-                                text = stringResource(R.string.world_build_studio_perms_next_owner),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        val quickToggle: (Long) -> Unit = { bit ->
-                            val toggled =
-                                if ((curNextMask and bit) !=
-                                    0L
-                                ) {
-                                    (curNextMask and bit.inv())
-                                } else {
-                                    (curNextMask or bit)
-                                }
-                            val sanitized =
-                                ObjectPermissionsLogic.sanitizeNextOwnerMask(
-                                    ownerMask = ownerMask,
-                                    desiredNextOwnerMask = toggled,
-                                    toggledBit = bit,
-                                )
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { setStatus(it, isError = true) },
-                                ) {
-                                    session.setObjectPermissionMask(
-                                        localId = selectedObject.localId,
-                                        field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
-                                        newMask = sanitized,
-                                        previousMask = curNextMask,
-                                    )
-                                }
-                            ) {
-                                setStatus("Updated Next Owner permissions")
-                            }
-                        }
-                        val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ThemedChip(
-                                selected = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
-                                enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
-                                onClick = { quickToggle(ObjectPermissionsLogic.PERM_MODIFY) },
-                                label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_mod"),
-                            )
-                            ThemedChip(
-                                selected = (curNextMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
-                                enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
-                                onClick = { quickToggle(ObjectPermissionsLogic.PERM_COPY) },
-                                label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_copy"),
-                            )
-                            ThemedChip(
-                                selected = (curNextMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
-                                enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
-                                onClick = { quickToggle(ObjectPermissionsLogic.PERM_TRANSFER) },
-                                label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_trans"),
-                            )
-                            ThemedButton(
-                                onClick = {
-                                    host.subViews.select(
-                                        app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
-                                        BuildStudioTab.PERMISSIONS.name.lowercase(),
-                                    )
-                                    onSelectTab(BuildStudioTab.PERMISSIONS)
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.world_build_studio_open_full_perms))
-                            }
-                        }
-
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            FlagToggle(
-                                label = "Physical",
-                                checked = extendedFields.physics,
-                                enabled = isConnected,
-                                modifier = Modifier.testTag("build_flag_physical"),
-                            ) { next ->
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.updateObjectFlags(
-                                            selectedObject.localId,
-                                            next,
-                                            extendedFields.temporary,
-                                            extendedFields.phantom,
-                                            extendedFields.castShadows,
-                                        )
-                                    }
-                                ) {
-                                    val prevFlags = extendedFields.currentFlags()
-                                    extendedFields.physics = next
-                                    val nextFlags = prevFlags.copy(physics = next)
-                                    recordEditTransition(
-                                        kind = BuildEditKind.OBJECT_FLAGS,
-                                        beforeTransform = { it.copy(flags = prevFlags) },
-                                        afterTransform = { it.copy(flags = nextFlags) },
-                                    )
-                                }
-                            }
-                            FlagToggle(
-                                label = "Phantom",
-                                checked = extendedFields.phantom,
-                                enabled = isConnected,
-                                modifier = Modifier.testTag("build_flag_phantom"),
-                            ) { next ->
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.updateObjectFlags(
-                                            selectedObject.localId,
-                                            extendedFields.physics,
-                                            extendedFields.temporary,
-                                            next,
-                                            extendedFields.castShadows,
-                                        )
-                                    }
-                                ) {
-                                    val prevFlags = extendedFields.currentFlags()
-                                    extendedFields.phantom = next
-                                    val nextFlags = prevFlags.copy(phantom = next)
-                                    recordEditTransition(
-                                        kind = BuildEditKind.OBJECT_FLAGS,
-                                        beforeTransform = { it.copy(flags = prevFlags) },
-                                        afterTransform = { it.copy(flags = nextFlags) },
-                                    )
-                                }
-                            }
-                            FlagToggle(
-                                label = "Temporary",
-                                checked = extendedFields.temporary,
-                                enabled = isConnected,
-                                modifier = Modifier.testTag("build_flag_temporary"),
-                            ) { next ->
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.updateObjectFlags(
-                                            selectedObject.localId,
-                                            extendedFields.physics,
-                                            next,
-                                            extendedFields.phantom,
-                                            extendedFields.castShadows,
-                                        )
-                                    }
-                                ) {
-                                    val prevFlags = extendedFields.currentFlags()
-                                    extendedFields.temporary = next
-                                    val nextFlags = prevFlags.copy(temporary = next)
-                                    recordEditTransition(
-                                        kind = BuildEditKind.OBJECT_FLAGS,
-                                        beforeTransform = { it.copy(flags = prevFlags) },
-                                        afterTransform = { it.copy(flags = nextFlags) },
-                                    )
-                                }
-                            }
-                            FlagToggle(
-                                label = "Shadows",
-                                checked = extendedFields.castShadows,
-                                enabled = isConnected,
-                                modifier = Modifier.testTag("build_flag_shadows"),
-                            ) { next ->
-                                if (runConnectedSessionAction(
-                                        session = session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { setStatus(it, isError = true) },
-                                    ) {
-                                        session.updateObjectFlags(
-                                            selectedObject.localId,
-                                            extendedFields.physics,
-                                            extendedFields.temporary,
-                                            extendedFields.phantom,
-                                            next,
-                                        )
-                                    }
-                                ) {
-                                    val prevFlags = extendedFields.currentFlags()
-                                    extendedFields.castShadows = next
-                                    val nextFlags = prevFlags.copy(castShadows = next)
-                                    recordEditTransition(
-                                        kind = BuildEditKind.OBJECT_FLAGS,
-                                        beforeTransform = { it.copy(flags = prevFlags) },
-                                        afterTransform = { it.copy(flags = nextFlags) },
-                                    )
-                                }
-                            }
-                            BuildStudioLockedFlagToggle(
-                                session = session,
-                                localId = selectedObject.localId,
-                                inspectInfo = inspectInfo,
-                                isObjectLocked = isObjectLocked,
-                                isConnected = isConnected,
-                                disconnectedMsg = disconnectedMsg,
-                                lockedStatusMsg = lockedStatusMsg,
-                                unlockedStatusMsg = unlockedStatusMsg,
-                                onStatus = ::setStatus,
-                            )
-                        }
-
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        BuildStudioClickActionSection(
                             session = session,
-                            localId = selectedObject.localId,
-                            currentClickAction = liveSelectedObject?.clickAction ?: selectedObject.clickAction,
+                            selectedObject = selectedObject,
+                            liveSelectedObject = liveSelectedObject,
+                            inspectInfo = inspectInfo,
                             isConnected = isConnected,
+                            isChildPrim = isChildPrim,
+                            isObjectLocked = isObjectLocked,
                             disconnectedMsg = disconnectedMsg,
+                            transformFields = transformFields,
+                            extendedFields = extendedFields,
+                            onSelectTab = onSelectTab,
+                            onRecordEditTransition = ::recordEditTransition,
                             onStatus = ::setStatus,
                         )
-
-                        ThemedSectionTitle(stringResource(R.string.inventory_properties_for_sale))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                0 to "Not for sale",
-                                1 to "Original",
-                                2 to "Copy",
-                                3 to "Contents",
-                            ).forEach { (code, lbl) ->
-                                ThemedChip(
-                                    selected = extendedFields.saleType == code,
-                                    onClick = { extendedFields.saleType = code },
-                                    label = { Text(lbl) },
-                                )
-                            }
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedTextField(
-                                value = extendedFields.salePrice,
-                                onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
-                                label = { Text(stringResource(R.string.world_build_studio_price_l)) },
-                                enabled = extendedFields.saleType > 0,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
-                            )
-                            ThemedButton(
-                                enabled = isConnected,
-                                onClick = {
-                                    val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { setStatus(it, isError = true) },
-                                        ) {
-                                            session.updateObjectSale(
-                                                selectedObject.localId,
-                                                extendedFields.saleType,
-                                                nextPrice,
-                                            )
-                                        }
-                                    ) {
-                                        val nextSale = BuildSaleSnapshot(
-                                            saleType = extendedFields.saleType,
-                                            salePrice = nextPrice,
-                                        )
-                                        recordEditTransition(BuildEditKind.OBJECT_SALE) { base ->
-                                            base.copy(sale = nextSale)
-                                        }
-                                        setStatus("Updated sale settings")
-                                    }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.world_build_studio_set_sale)) }
-                        }
                     }
                 }
 
                 BuildStudioTab.PERMISSIONS -> {
                     if (selectedObject != null) {
-                        val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
-                        val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
-                        val groupMask = inspectInfo?.groupMask ?: 0L
-                        val everyoneMask = inspectInfo?.everyoneMask ?: 0L
-                        val nextOwnerMask =
-                            inspectInfo?.nextOwnerMask
-                                ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
-
-                        val shareWithGroup =
-                            (groupMask and ObjectPermissionsLogic.PERM_MOVE) != 0L ||
-                                (groupMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L ||
-                                (groupMask and ObjectPermissionsLogic.PERM_COPY) != 0L
-                        val everyoneCopy = (everyoneMask and ObjectPermissionsLogic.PERM_COPY) != 0L
-                        val everyoneMove = (everyoneMask and ObjectPermissionsLogic.PERM_MOVE) != 0L
-                        val nextMod = (nextOwnerMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L
-                        val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
-                        val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
-
-                        val ownerSummary =
-                            buildList {
-                                if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
-                                if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
-                                if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
-                            }.ifEmpty { listOf("None") }.joinToString(" · ")
-
-                        ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
-                        Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
-
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        BuildStudioGroupDeedSection(
+                        BuildStudioPermissionsTab(
+                            session = session,
+                            selectedObject = selectedObject,
                             inspectInfo = inspectInfo,
                             groups = groups,
                             knownNames = knownNames,
                             isConnected = isConnected,
+                            disconnectedMsg = disconnectedMsg,
                             onOpenGroupPicker = { showGroupPickerState.value = true },
                             onOpenDeedConfirm = { showDeedConfirmState.value = true },
-                        )
-                        PermissionSwitchRow(
-                            label = stringResource(R.string.world_build_studio_perms_share_group),
-                            checked = shareWithGroup,
-                            enabled = isConnected,
-                            testTag = "build_perm_group_share",
-                        ) { enabled ->
-                            val nextGroupMask = ObjectPermissionsLogic.sanitizeGroupMask(ownerMask, enabled)
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { setStatus(it, isError = true) },
-                                ) {
-                                    session.setObjectPermissionMask(
-                                        localId = selectedObject.localId,
-                                        field = ObjectPermissionsLogic.FIELD_GROUP,
-                                        newMask = nextGroupMask,
-                                        previousMask = groupMask,
-                                    )
-                                }
-                            ) {
-                                setStatus("Updated Group permissions")
-                            }
-                        }
-
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_everyone))
-                        PermissionSwitchRow(
-                            label = stringResource(R.string.world_build_studio_perms_everyone_copy),
-                            checked = everyoneCopy,
-                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
-                            testTag = "build_perm_everyone_copy",
-                        ) { allowCopy ->
-                            val nextEveryone =
-                                ObjectPermissionsLogic.sanitizeEveryoneMask(
-                                    ownerMask,
-                                    allowCopy,
-                                    everyoneMove,
-                                )
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { setStatus(it, isError = true) },
-                                ) {
-                                    session.setObjectPermissionMask(
-                                        localId = selectedObject.localId,
-                                        field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                                        newMask = nextEveryone,
-                                        previousMask = everyoneMask,
-                                    )
-                                }
-                            ) {
-                                setStatus("Updated Everyone permissions")
-                            }
-                        }
-                        PermissionSwitchRow(
-                            label = stringResource(R.string.world_build_studio_perms_everyone_move),
-                            checked = everyoneMove,
-                            enabled = isConnected,
-                            testTag = "build_perm_everyone_move",
-                        ) { allowMove ->
-                            val nextEveryone =
-                                ObjectPermissionsLogic.sanitizeEveryoneMask(
-                                    ownerMask,
-                                    everyoneCopy,
-                                    allowMove,
-                                )
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { setStatus(it, isError = true) },
-                                ) {
-                                    session.setObjectPermissionMask(
-                                        localId = selectedObject.localId,
-                                        field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                                        newMask = nextEveryone,
-                                        previousMask = everyoneMask,
-                                    )
-                                }
-                            ) {
-                                setStatus("Updated Everyone permissions")
-                            }
-                        }
-
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_next_owner))
-                        val updateNextOwner: (Long, Boolean) -> Unit = { bit, checked ->
-                            val desired = if (checked) (nextOwnerMask or bit) else (nextOwnerMask and bit.inv())
-                            val sanitized =
-                                ObjectPermissionsLogic.sanitizeNextOwnerMask(
-                                    ownerMask = ownerMask,
-                                    desiredNextOwnerMask = desired,
-                                    toggledBit = bit,
-                                )
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { setStatus(it, isError = true) },
-                                ) {
-                                    session.setObjectPermissionMask(
-                                        localId = selectedObject.localId,
-                                        field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
-                                        newMask = sanitized,
-                                        previousMask = nextOwnerMask,
-                                    )
-                                }
-                            ) {
-                                setStatus("Updated Next Owner permissions")
-                            }
-                        }
-                        PermissionSwitchRow(
-                            label = stringResource(R.string.world_build_studio_perm_modify),
-                            checked = nextMod,
-                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
-                            testTag = "build_perm_next_modify",
-                        ) { updateNextOwner(ObjectPermissionsLogic.PERM_MODIFY, it) }
-                        PermissionSwitchRow(
-                            label = stringResource(R.string.world_build_studio_perm_copy),
-                            checked = nextCopy,
-                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
-                            testTag = "build_perm_next_copy",
-                        ) { updateNextOwner(ObjectPermissionsLogic.PERM_COPY, it) }
-                        PermissionSwitchRow(
-                            label = stringResource(R.string.world_build_studio_perm_transfer),
-                            checked = nextTrans,
-                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
-                            testTag = "build_perm_next_transfer",
-                        ) { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) }
-                        Text(
-                            text = stringResource(R.string.world_build_studio_perms_rule_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            onStatus = ::setStatus,
                         )
                     }
                 }
@@ -2775,126 +1866,23 @@ fun BuildStudioSheet(
     }
 
     if (showAddItemDialog && selectedObject != null) {
-        var filter by remember { mutableStateOf("") }
-        val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
-        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-        val defaultLocale = Locale.getDefault()
-        var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
-        var hasLoadedCandidates by remember { mutableStateOf(false) }
-        var lastCandidatesQuery by remember { mutableStateOf(filter) }
-        LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale) {
-            val queryChanged = filter != lastCandidatesQuery
-            lastCandidatesQuery = filter
-            val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-                queryChanged = queryChanged,
-                isCrawling = crawlProgress.isCrawling,
-                hasPreviousResult = hasLoadedCandidates,
-            )
-            if (debounceMs > 0L) {
-                delay(debounceMs)
-            }
-            candidates = filterAddToTaskInventoryCandidatesOffMainThread(
-                inventoryState = inventoryState,
-                query = filter,
-                dispatcher = Dispatchers.Default,
-                locale = defaultLocale,
-            )
-            hasLoadedCandidates = true
-        }
-        ThemedDialog(
-            title = stringResource(R.string.world_build_studio_add_item_title),
-            onDismissRequest = { showAddItemDialog = false },
-            scrollableBody = false,
-            confirmButton = {
-                ThemedButton(
-                    onClick = { showAddItemDialog = false },
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_build_studio_close))
-                }
+        BuildStudioAddItemDialog(
+            host = host,
+            session = session,
+            selectedObject = selectedObject,
+            inventoryState = inventoryState,
+            isCrawling = crawlProgress.isCrawling,
+            canMutateContents = canMutateContents,
+            canModifyObject = canModifyObject,
+            readOnlyObjectMsg = readOnlyObjectMsg,
+            disconnectedMsg = disconnectedMsg,
+            onDismiss = { showAddItemDialog = false },
+            onRequestNoCopyMove = { invItem ->
+                pendingNoCopyAddItem = invItem
+                showAddItemDialog = false
             },
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedTextField(
-                    value = filter,
-                    onValueChange = { filter = it },
-                    label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("contents_add_item_filter"),
-                )
-                if (candidates.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.world_build_studio_add_item_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        for (invItem in candidates) {
-                            val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType)
-                            val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
-                            Surface(
-                                color = cs.surfaceContainerLow,
-                                shape = MaterialTheme.shapes.small,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(enabled = canMutateContents, role = Role.Button) {
-                                        if (!canModifyObject) {
-                                            setStatus(readOnlyObjectMsg, isError = true)
-                                            showAddItemDialog = false
-                                        } else if (!invItem.canOwnerCopy) {
-                                            pendingNoCopyAddItem = invItem
-                                            showAddItemDialog = false
-                                        } else {
-                                            try {
-                                                if (runConnectedSessionAction(
-                                                        session = session,
-                                                        disconnectedMessage = disconnectedMsg,
-                                                        onDisconnected = { setStatus(it, isError = true) },
-                                                    ) {
-                                                        session.copyInventoryToTask(selectedObject.localId, invItem)
-                                                    }
-                                                ) {
-                                                    setStatus("Added ${invItem.name}")
-                                                }
-                                            } catch (e: IllegalArgumentException) {
-                                                setStatus(e.message ?: readOnlyObjectMsg, isError = true)
-                                            }
-                                            showAddItemDialog = false
-                                        }
-                                    },
-                            ) {
-                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                    Text(
-                                        invItem.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (invItem.canOwnerCopy) cs.onSurfaceVariant else cs.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            onStatus = ::setStatus,
+        )
     }
 
     val noCopyTarget = pendingNoCopyAddItem
@@ -2942,6 +1930,1226 @@ fun BuildStudioSheet(
             },
         ) {
             Text(stringResource(R.string.world_build_studio_move_no_copy_body, noCopyTarget.name))
+        }
+    }
+}
+
+private class BuildStudioTransformFields(
+    initialPosition: Vec3,
+    initialScale: Vec3,
+    initialRotation: Vec3,
+) {
+    var px by mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.x, decimals = 3))
+    var py by mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.y, decimals = 3))
+    var pz by mutableStateOf(LocaleFormatters.formatDecimal(initialPosition.z, decimals = 3))
+    var sx by mutableStateOf(LocaleFormatters.formatDecimal(initialScale.x, decimals = 3))
+    var sy by mutableStateOf(LocaleFormatters.formatDecimal(initialScale.y, decimals = 3))
+    var sz by mutableStateOf(LocaleFormatters.formatDecimal(initialScale.z, decimals = 3))
+    var rx by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.x, decimals = 1))
+    var ry by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.y, decimals = 1))
+    var rz by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.z, decimals = 1))
+    var errors by mutableStateOf(BuildTransformErrors())
+
+    fun applySnapshot(snapshot: BuildObjectSnapshot) {
+        px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
+        py = LocaleFormatters.formatDecimal(snapshot.position.y, decimals = 3)
+        pz = LocaleFormatters.formatDecimal(snapshot.position.z, decimals = 3)
+        sx = LocaleFormatters.formatDecimal(snapshot.scale.x, decimals = 3)
+        sy = LocaleFormatters.formatDecimal(snapshot.scale.y, decimals = 3)
+        sz = LocaleFormatters.formatDecimal(snapshot.scale.z, decimals = 3)
+        rx = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.x, decimals = 1)
+        ry = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.y, decimals = 1)
+        rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
+        errors = BuildTransformErrors()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BuildStudioCreateTab(
+    session: ViewerSession,
+    selectedObject: SimObject?,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    multiSelectEnabled: Boolean,
+    canLink: Boolean,
+    effectiveSelectedIds: List<Long>,
+    rootLocalId: Long?,
+    onToggleMultiSelect: (Boolean) -> Unit,
+    onClearMultiSelect: () -> Unit,
+    onLinkSelected: () -> Unit,
+    onRequestDelete: () -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_build_section_rez_prim))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (preset in PrimPreset.entries) {
+            ThemedHudChip(
+                label = preset.label,
+                icon = Icons.Filled.AddBox,
+                enabled = isConnected,
+                onClick = {
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { onStatus(it, true) },
+                        ) {
+                            session.rezPrim(preset)
+                        }
+                    ) {
+                        onStatus("Rezzed ${preset.label} 2m ahead", false)
+                    }
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minHeight = 48.dp,
+                    ).testTag("build_rez_${preset.name.lowercase()}"),
+            )
+        }
+    }
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_build_studio_multi_select),
+            icon = Icons.Filled.SelectAll,
+            checked = multiSelectEnabled,
+            onClick = {
+                val next = !multiSelectEnabled
+                onToggleMultiSelect(next)
+                onStatus(
+                    if (next) {
+                        "Multi-select on: tap prims in viewport (last tapped is root)"
+                    } else {
+                        "Multi-select off"
+                    },
+                    false,
+                )
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
+        )
+        if (canLink) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_link),
+                icon = Icons.Filled.Link,
+                active = true,
+                enabled = isConnected,
+                onClick = {
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { onStatus(it, true) },
+                        ) {
+                            onLinkSelected()
+                        }
+                    ) {
+                        onStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)", false)
+                    }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_link"),
+            )
+        }
+        if (effectiveSelectedIds.size > 1) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_clear_selection),
+                icon = Icons.Filled.Refresh,
+                onClick = {
+                    onClearMultiSelect()
+                    onStatus("Cleared multi-select", false)
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minHeight = 48.dp,
+                    ).testTag("build_clear_multiselect"),
+            )
+        }
+    }
+    if (selectedObject != null) {
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        ThemedSectionTitle(stringResource(R.string.world_build_section_selected_actions))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.automation_duplicate_button),
+                icon = Icons.Filled.ContentCopy,
+                enabled = isConnected,
+                onClick = {
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { onStatus(it, true) },
+                        ) {
+                            session.duplicateObject(selectedObject.localId)
+                        }
+                    ) {
+                        onStatus("Duplicated object", false)
+                    }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_delink),
+                icon = Icons.Filled.LinkOff,
+                enabled = isConnected,
+                onClick = {
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { onStatus(it, true) },
+                        ) {
+                            session.delinkObjects(listOf(selectedObject.localId))
+                        }
+                    ) {
+                        onStatus("Delink requested", false)
+                    }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_places_action_delete),
+                icon = Icons.Filled.Delete,
+                accent = cs.error,
+                enabled = isConnected,
+                onClick = onRequestDelete,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delete"),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BuildStudioObjectTab(
+    host: ViewerHost,
+    session: ViewerSession,
+    selectedObject: SimObject,
+    liveSelectedObject: SimObject?,
+    inspectInfo: ObjectInspectInfo?,
+    isConnected: Boolean,
+    isChildPrim: Boolean,
+    isObjectLocked: Boolean,
+    disconnectedMsg: String,
+    transformFields: BuildStudioTransformFields,
+    extendedFields: BuildStudioExtendedFields,
+    onSelectTab: (BuildStudioTab) -> Unit,
+    onRecordEditTransition: (
+        BuildEditKind,
+        (BuildObjectSnapshot) -> BuildObjectSnapshot,
+        (BuildObjectSnapshot) -> BuildObjectSnapshot,
+    ) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val inspectName = inspectInfo?.name
+    val inspectDescription = inspectInfo?.description
+    var name by remember(selectedObject.localId, inspectName) {
+        mutableStateOf(inspectName ?: "Object #${selectedObject.localId}")
+    }
+    var desc by remember(selectedObject.localId, inspectDescription) {
+        mutableStateOf(inspectDescription.orEmpty())
+    }
+    val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
+    val fixInvalidNumbersStatus = stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
+
+    ThemedTextField(
+        value = name,
+        onValueChange = { name = it.take(63) },
+        label = { Text(stringResource(R.string.world_build_studio_name)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+    )
+    ThemedTextField(
+        value = desc,
+        onValueChange = { desc = it.take(127) },
+        label = { Text(stringResource(R.string.world_build_studio_description)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+    )
+    ThemedButton(
+        enabled = isConnected,
+        onClick = {
+            if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { onStatus(it, true) },
+                ) {
+                    session.renameObject(selectedObject.localId, name, desc)
+                }
+            ) {
+                onStatus("Saved object info", false)
+            }
+        },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
+        variant = ThemedButtonVariant.OUTLINED,
+    ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
+
+    val transformClipboard by host.buildTransformClipboard.collectAsState()
+    val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
+    val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
+    val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
+    val pastedSizeStatus = stringResource(R.string.world_build_studio_size_pasted)
+    val copiedRotStatus = stringResource(R.string.world_build_studio_rotation_copied)
+    val pastedRotStatus = stringResource(R.string.world_build_studio_rotation_pasted)
+    val lockedNoticeMsg = stringResource(R.string.world_build_studio_locked_notice)
+    val lockedStatusMsg = stringResource(R.string.world_build_studio_locked_status)
+    val unlockedStatusMsg = stringResource(R.string.world_build_studio_unlocked_status)
+
+    if (isObjectLocked) {
+        Text(
+            text = lockedNoticeMsg,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.error,
+            modifier = Modifier.testTag("build_locked_notice"),
+        )
+    }
+
+    TransformSectionHeader(
+        title =
+        stringResource(
+            if (isChildPrim) {
+                R.string.world_build_studio_local_offset_section
+            } else {
+                R.string.world_build_studio_region_pos_section
+            },
+        ),
+        copyContentDescription = stringResource(R.string.world_build_studio_copy_position_cd),
+        pasteContentDescription = stringResource(R.string.world_build_studio_paste_position_cd),
+        pasteEnabled = !isObjectLocked && transformClipboard.position != null,
+        copyTag = "build_copy_pos",
+        pasteTag = "build_paste_pos",
+        onCopy = {
+            val parsedPx = LocaleFormatters.parseDecimalFloat(transformFields.px)
+            val parsedPy = LocaleFormatters.parseDecimalFloat(transformFields.py)
+            val parsedPz = LocaleFormatters.parseDecimalFloat(transformFields.pz)
+            transformFields.errors = transformFields.errors.copy(
+                px = if (parsedPx == null) invalidNumberMsg else null,
+                py = if (parsedPy == null) invalidNumberMsg else null,
+                pz = if (parsedPz == null) invalidNumberMsg else null,
+            )
+            if (parsedPx == null || parsedPy == null || parsedPz == null) {
+                onStatus(fixInvalidNumbersStatus, true)
+            } else {
+                host.buildTransformClipboard.value =
+                    host.buildTransformClipboard.value.copy(
+                        position = Vec3(parsedPx, parsedPy, parsedPz),
+                    )
+                onStatus(copiedPosStatus, false)
+            }
+        },
+        onPaste = {
+            val copied = transformClipboard.position ?: return@TransformSectionHeader
+            transformFields.px = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
+            transformFields.py = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
+            transformFields.pz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
+            transformFields.errors = transformFields.errors.copy(px = null, py = null, pz = null)
+            onStatus(pastedPosStatus, false)
+        },
+    )
+    ResponsiveAxisTripleRow(
+        firstValue = transformFields.px,
+        onFirstChange = {
+            transformFields.px = it
+            if (transformFields.errors.px != null) transformFields.errors = transformFields.errors.copy(px = null)
+        },
+        firstLabel = "X",
+        secondValue = transformFields.py,
+        onSecondChange = {
+            transformFields.py = it
+            if (transformFields.errors.py != null) transformFields.errors = transformFields.errors.copy(py = null)
+        },
+        secondLabel = "Y",
+        thirdValue = transformFields.pz,
+        onThirdChange = {
+            transformFields.pz = it
+            if (transformFields.errors.pz != null) transformFields.errors = transformFields.errors.copy(pz = null)
+        },
+        thirdLabel = "Z",
+        host = host,
+        firstTag = "build_pos_x",
+        secondTag = "build_pos_y",
+        thirdTag = "build_pos_z",
+        firstError = transformFields.errors.px,
+        secondError = transformFields.errors.py,
+        thirdError = transformFields.errors.pz,
+        stepOptions = POSITION_SIZE_STEPS,
+        decimals = 3,
+        stepTagPrefix = "build_pos",
+        enabled = !isObjectLocked,
+    )
+    TransformSectionHeader(
+        title = stringResource(R.string.world_build_studio_size_section),
+        copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
+        pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
+        pasteEnabled = !isObjectLocked && transformClipboard.size != null,
+        copyTag = "build_copy_size",
+        pasteTag = "build_paste_size",
+        onCopy = {
+            val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
+            val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
+            val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
+            transformFields.errors = transformFields.errors.copy(
+                sx = if (parsedSx == null) invalidNumberMsg else null,
+                sy = if (parsedSy == null) invalidNumberMsg else null,
+                sz = if (parsedSz == null) invalidNumberMsg else null,
+            )
+            if (parsedSx == null || parsedSy == null || parsedSz == null) {
+                onStatus(fixInvalidNumbersStatus, true)
+            } else {
+                host.buildTransformClipboard.value =
+                    host.buildTransformClipboard.value.copy(
+                        size = Vec3(parsedSx, parsedSy, parsedSz),
+                    )
+                onStatus(copiedSizeStatus, false)
+            }
+        },
+        onPaste = {
+            val copied = transformClipboard.size ?: return@TransformSectionHeader
+            transformFields.sx = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
+            transformFields.sy = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
+            transformFields.sz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
+            transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
+            onStatus(pastedSizeStatus, false)
+        },
+    )
+    ResponsiveAxisTripleRow(
+        firstValue = transformFields.sx,
+        onFirstChange = {
+            transformFields.sx = it
+            if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
+        },
+        firstLabel = stringResource(R.string.world_build_studio_size_x),
+        secondValue = transformFields.sy,
+        onSecondChange = {
+            transformFields.sy = it
+            if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
+        },
+        secondLabel = stringResource(R.string.world_build_studio_size_y),
+        thirdValue = transformFields.sz,
+        onThirdChange = {
+            transformFields.sz = it
+            if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
+        },
+        thirdLabel = stringResource(R.string.world_build_studio_size_z),
+        host = host,
+        firstTag = "build_size_x",
+        secondTag = "build_size_y",
+        thirdTag = "build_size_z",
+        firstError = transformFields.errors.sx,
+        secondError = transformFields.errors.sy,
+        thirdError = transformFields.errors.sz,
+        stepOptions = POSITION_SIZE_STEPS,
+        decimals = 3,
+        valueRange = 0.01f..64f,
+        stepTagPrefix = "build_size",
+        enabled = !isObjectLocked,
+    )
+    TransformSectionHeader(
+        title = stringResource(R.string.world_build_studio_rotation_section),
+        copyContentDescription = stringResource(R.string.world_build_studio_copy_rotation_cd),
+        pasteContentDescription = stringResource(R.string.world_build_studio_paste_rotation_cd),
+        pasteEnabled = !isObjectLocked && transformClipboard.rotationDegrees != null,
+        copyTag = "build_copy_rot",
+        pasteTag = "build_paste_rot",
+        onCopy = {
+            val parsedRx = LocaleFormatters.parseDecimalFloat(transformFields.rx)
+            val parsedRy = LocaleFormatters.parseDecimalFloat(transformFields.ry)
+            val parsedRz = LocaleFormatters.parseDecimalFloat(transformFields.rz)
+            transformFields.errors = transformFields.errors.copy(
+                rx = if (parsedRx == null) invalidNumberMsg else null,
+                ry = if (parsedRy == null) invalidNumberMsg else null,
+                rz = if (parsedRz == null) invalidNumberMsg else null,
+            )
+            if (parsedRx == null || parsedRy == null || parsedRz == null) {
+                onStatus(fixInvalidNumbersStatus, true)
+            } else {
+                host.buildTransformClipboard.value =
+                    host.buildTransformClipboard.value.copy(
+                        rotationDegrees = Vec3(parsedRx, parsedRy, parsedRz),
+                    )
+                onStatus(copiedRotStatus, false)
+            }
+        },
+        onPaste = {
+            val copied = transformClipboard.rotationDegrees ?: return@TransformSectionHeader
+            transformFields.rx = LocaleFormatters.formatDecimal(copied.x, decimals = 1)
+            transformFields.ry = LocaleFormatters.formatDecimal(copied.y, decimals = 1)
+            transformFields.rz = LocaleFormatters.formatDecimal(copied.z, decimals = 1)
+            transformFields.errors = transformFields.errors.copy(rx = null, ry = null, rz = null)
+            onStatus(pastedRotStatus, false)
+        },
+    )
+    ResponsiveAxisTripleRow(
+        firstValue = transformFields.rx,
+        onFirstChange = {
+            transformFields.rx = it
+            if (transformFields.errors.rx != null) transformFields.errors = transformFields.errors.copy(rx = null)
+        },
+        firstLabel = stringResource(R.string.world_build_studio_rot_x),
+        secondValue = transformFields.ry,
+        onSecondChange = {
+            transformFields.ry = it
+            if (transformFields.errors.ry != null) transformFields.errors = transformFields.errors.copy(ry = null)
+        },
+        secondLabel = stringResource(R.string.world_build_studio_rot_y),
+        thirdValue = transformFields.rz,
+        onThirdChange = {
+            transformFields.rz = it
+            if (transformFields.errors.rz != null) transformFields.errors = transformFields.errors.copy(rz = null)
+        },
+        thirdLabel = stringResource(R.string.world_build_studio_rot_z),
+        host = host,
+        firstTag = "build_rot_x",
+        secondTag = "build_rot_y",
+        thirdTag = "build_rot_z",
+        firstError = transformFields.errors.rx,
+        secondError = transformFields.errors.ry,
+        thirdError = transformFields.errors.rz,
+        stepOptions = ROTATION_STEPS,
+        decimals = 1,
+        stepTagPrefix = "build_rot",
+        enabled = !isObjectLocked,
+    )
+    ThemedButton(
+        enabled = isConnected && !isObjectLocked,
+        onClick = {
+            if (isObjectLocked) {
+                onStatus(lockedNoticeMsg, true)
+                return@ThemedButton
+            }
+            val parsedPx = LocaleFormatters.parseDecimalFloat(transformFields.px)
+            val parsedPy = LocaleFormatters.parseDecimalFloat(transformFields.py)
+            val parsedPz = LocaleFormatters.parseDecimalFloat(transformFields.pz)
+            val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
+            val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
+            val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
+            val parsedRx = LocaleFormatters.parseDecimalFloat(transformFields.rx)
+            val parsedRy = LocaleFormatters.parseDecimalFloat(transformFields.ry)
+            val parsedRz = LocaleFormatters.parseDecimalFloat(transformFields.rz)
+
+            transformFields.errors = BuildTransformErrors(
+                px = if (parsedPx == null) invalidNumberMsg else null,
+                py = if (parsedPy == null) invalidNumberMsg else null,
+                pz = if (parsedPz == null) invalidNumberMsg else null,
+                sx = if (parsedSx == null) invalidNumberMsg else null,
+                sy = if (parsedSy == null) invalidNumberMsg else null,
+                sz = if (parsedSz == null) invalidNumberMsg else null,
+                rx = if (parsedRx == null) invalidNumberMsg else null,
+                ry = if (parsedRy == null) invalidNumberMsg else null,
+                rz = if (parsedRz == null) invalidNumberMsg else null,
+            )
+
+            if (parsedPx == null || parsedPy == null || parsedPz == null ||
+                parsedSx == null || parsedSy == null || parsedSz == null ||
+                parsedRx == null || parsedRy == null || parsedRz == null
+            ) {
+                onStatus(fixInvalidNumbersStatus, true)
+                return@ThemedButton
+            }
+
+            val targetPos = Vec3(parsedPx, parsedPy, parsedPz)
+            val targetEuler = Vec3(parsedRx, parsedRy, parsedRz)
+            val targetScale = Vec3(
+                parsedSx.coerceIn(0.01f, 64f),
+                parsedSy.coerceIn(0.01f, 64f),
+                parsedSz.coerceIn(0.01f, 64f),
+            )
+            val targetRot =
+                Quat
+                    .fromEulerDegrees(
+                        xDeg = targetEuler.x,
+                        yDeg = targetEuler.y,
+                        zDeg = targetEuler.z,
+                    ).toPackedXyz()
+            if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { onStatus(it, true) },
+                ) {
+                    session.editObjectTransform(
+                        selectedObject.localId,
+                        position = targetPos,
+                        rotationXyz = targetRot,
+                        scale = targetScale,
+                    )
+                }
+            ) {
+                onRecordEditTransition(BuildEditKind.TRANSFORM, { it }) { base ->
+                    base.copy(
+                        position = targetPos,
+                        rotationEulerDeg = targetEuler,
+                        scale = targetScale,
+                    )
+                }
+                onStatus("Applied transform & rotation", false)
+            }
+        },
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(
+                minHeight = 48.dp,
+            ).testTag("build_apply_transform"),
+    ) { Text(stringResource(R.string.world_build_studio_apply_transform)) }
+
+    // Quick Permissions (Next Owner) matching approved Stitch mockup
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
+    val curNextMask =
+        inspectInfo?.nextOwnerMask
+            ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_build_studio_quick_permissions))
+        Text(
+            text = stringResource(R.string.world_build_studio_perms_next_owner),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+    }
+    val quickToggle: (Long) -> Unit = { bit ->
+        val toggled =
+            if ((curNextMask and bit) != 0L) {
+                (curNextMask and bit.inv())
+            } else {
+                (curNextMask or bit)
+            }
+        val sanitized =
+            ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                ownerMask = ownerMask,
+                desiredNextOwnerMask = toggled,
+                toggledBit = bit,
+            )
+        if (runConnectedSessionAction(
+                session = session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { onStatus(it, true) },
+            ) {
+                session.setObjectPermissionMask(
+                    localId = selectedObject.localId,
+                    field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                    newMask = sanitized,
+                    previousMask = curNextMask,
+                )
+            }
+        ) {
+            onStatus("Updated Next Owner permissions", false)
+        }
+    }
+    val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedChip(
+            selected = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+            onClick = { quickToggle(ObjectPermissionsLogic.PERM_MODIFY) },
+            label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_mod"),
+        )
+        ThemedChip(
+            selected = (curNextMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
+            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+            onClick = { quickToggle(ObjectPermissionsLogic.PERM_COPY) },
+            label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_copy"),
+        )
+        ThemedChip(
+            selected = (curNextMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+            onClick = { quickToggle(ObjectPermissionsLogic.PERM_TRANSFER) },
+            label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_trans"),
+        )
+        ThemedButton(
+            onClick = {
+                host.subViews.select(
+                    app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                    BuildStudioTab.PERMISSIONS.name.lowercase(),
+                )
+                onSelectTab(BuildStudioTab.PERMISSIONS)
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Text(stringResource(R.string.world_build_studio_open_full_perms))
+        }
+    }
+
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    BuildStudioPrimFlagsSection(
+        session = session,
+        selectedObject = selectedObject,
+        inspectInfo = inspectInfo,
+        extendedFields = extendedFields,
+        isObjectLocked = isObjectLocked,
+        isConnected = isConnected,
+        disconnectedMsg = disconnectedMsg,
+        lockedStatusMsg = lockedStatusMsg,
+        unlockedStatusMsg = unlockedStatusMsg,
+        onRecordEditTransition = onRecordEditTransition,
+        onStatus = onStatus,
+    )
+
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    BuildStudioClickActionSection(
+        session = session,
+        localId = selectedObject.localId,
+        currentClickAction = liveSelectedObject?.clickAction ?: selectedObject.clickAction,
+        isConnected = isConnected,
+        disconnectedMsg = disconnectedMsg,
+        onStatus = onStatus,
+    )
+
+    ThemedSectionTitle(stringResource(R.string.inventory_properties_for_sale))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            0 to "Not for sale",
+            1 to "Original",
+            2 to "Copy",
+            3 to "Contents",
+        ).forEach { (code, lbl) ->
+            ThemedChip(
+                selected = extendedFields.saleType == code,
+                onClick = { extendedFields.saleType = code },
+                label = { Text(lbl) },
+            )
+        }
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedTextField(
+            value = extendedFields.salePrice,
+            onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
+            label = { Text(stringResource(R.string.world_build_studio_price_l)) },
+            enabled = extendedFields.saleType > 0,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
+        )
+        ThemedButton(
+            enabled = isConnected,
+            onClick = {
+                val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
+                if (runConnectedSessionAction(
+                        session = session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { onStatus(it, true) },
+                    ) {
+                        session.updateObjectSale(
+                            selectedObject.localId,
+                            extendedFields.saleType,
+                            nextPrice,
+                        )
+                    }
+                ) {
+                    val nextSale = BuildSaleSnapshot(
+                        saleType = extendedFields.saleType,
+                        salePrice = nextPrice,
+                    )
+                    onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
+                        base.copy(sale = nextSale)
+                    }
+                    onStatus("Updated sale settings", false)
+                }
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(R.string.world_build_studio_set_sale)) }
+    }
+}
+
+@Composable
+private fun BuildStudioPrimFlagsSection(
+    session: ViewerSession,
+    selectedObject: SimObject,
+    inspectInfo: ObjectInspectInfo?,
+    extendedFields: BuildStudioExtendedFields,
+    isObjectLocked: Boolean,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    lockedStatusMsg: String,
+    unlockedStatusMsg: String,
+    onRecordEditTransition: (
+        kind: BuildEditKind,
+        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+    ) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FlagToggle(
+            label = "Physical",
+            checked = extendedFields.physics,
+            enabled = isConnected,
+            modifier = Modifier.testTag("build_flag_physical"),
+        ) { next ->
+            if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { onStatus(it, true) },
+                ) {
+                    session.updateObjectFlags(
+                        selectedObject.localId,
+                        next,
+                        extendedFields.temporary,
+                        extendedFields.phantom,
+                        extendedFields.castShadows,
+                    )
+                }
+            ) {
+                val prevFlags = extendedFields.currentFlags()
+                extendedFields.physics = next
+                val nextFlags = prevFlags.copy(physics = next)
+                onRecordEditTransition(
+                    BuildEditKind.OBJECT_FLAGS,
+                    { it.copy(flags = prevFlags) },
+                    { it.copy(flags = nextFlags) },
+                )
+            }
+        }
+        FlagToggle(
+            label = "Phantom",
+            checked = extendedFields.phantom,
+            enabled = isConnected,
+            modifier = Modifier.testTag("build_flag_phantom"),
+        ) { next ->
+            if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { onStatus(it, true) },
+                ) {
+                    session.updateObjectFlags(
+                        selectedObject.localId,
+                        extendedFields.physics,
+                        extendedFields.temporary,
+                        next,
+                        extendedFields.castShadows,
+                    )
+                }
+            ) {
+                val prevFlags = extendedFields.currentFlags()
+                extendedFields.phantom = next
+                val nextFlags = prevFlags.copy(phantom = next)
+                onRecordEditTransition(
+                    BuildEditKind.OBJECT_FLAGS,
+                    { it.copy(flags = prevFlags) },
+                    { it.copy(flags = nextFlags) },
+                )
+            }
+        }
+        FlagToggle(
+            label = "Temporary",
+            checked = extendedFields.temporary,
+            enabled = isConnected,
+            modifier = Modifier.testTag("build_flag_temporary"),
+        ) { next ->
+            if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { onStatus(it, true) },
+                ) {
+                    session.updateObjectFlags(
+                        selectedObject.localId,
+                        extendedFields.physics,
+                        next,
+                        extendedFields.phantom,
+                        extendedFields.castShadows,
+                    )
+                }
+            ) {
+                val prevFlags = extendedFields.currentFlags()
+                extendedFields.temporary = next
+                val nextFlags = prevFlags.copy(temporary = next)
+                onRecordEditTransition(
+                    BuildEditKind.OBJECT_FLAGS,
+                    { it.copy(flags = prevFlags) },
+                    { it.copy(flags = nextFlags) },
+                )
+            }
+        }
+        FlagToggle(
+            label = "Shadows",
+            checked = extendedFields.castShadows,
+            enabled = isConnected,
+            modifier = Modifier.testTag("build_flag_shadows"),
+        ) { next ->
+            if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { onStatus(it, true) },
+                ) {
+                    session.updateObjectFlags(
+                        selectedObject.localId,
+                        extendedFields.physics,
+                        extendedFields.temporary,
+                        extendedFields.phantom,
+                        next,
+                    )
+                }
+            ) {
+                val prevFlags = extendedFields.currentFlags()
+                extendedFields.castShadows = next
+                val nextFlags = prevFlags.copy(castShadows = next)
+                onRecordEditTransition(
+                    BuildEditKind.OBJECT_FLAGS,
+                    { it.copy(flags = prevFlags) },
+                    { it.copy(flags = nextFlags) },
+                )
+            }
+        }
+        BuildStudioLockedFlagToggle(
+            session = session,
+            localId = selectedObject.localId,
+            inspectInfo = inspectInfo,
+            isObjectLocked = isObjectLocked,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            lockedStatusMsg = lockedStatusMsg,
+            unlockedStatusMsg = unlockedStatusMsg,
+            onStatus = onStatus,
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioPermissionsTab(
+    session: ViewerSession,
+    selectedObject: SimObject,
+    inspectInfo: ObjectInspectInfo?,
+    groups: List<GroupInfo>,
+    knownNames: Map<UUID, String>,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    onOpenGroupPicker: () -> Unit,
+    onOpenDeedConfirm: () -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
+    val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
+    val groupMask = inspectInfo?.groupMask ?: 0L
+    val everyoneMask = inspectInfo?.everyoneMask ?: 0L
+    val nextOwnerMask =
+        inspectInfo?.nextOwnerMask
+            ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
+
+    val shareWithGroup =
+        (groupMask and ObjectPermissionsLogic.PERM_MOVE) != 0L ||
+            (groupMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L ||
+            (groupMask and ObjectPermissionsLogic.PERM_COPY) != 0L
+    val everyoneCopy = (everyoneMask and ObjectPermissionsLogic.PERM_COPY) != 0L
+    val everyoneMove = (everyoneMask and ObjectPermissionsLogic.PERM_MOVE) != 0L
+    val nextMod = (nextOwnerMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L
+    val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
+    val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
+
+    val ownerSummary =
+        buildList {
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
+        }.ifEmpty { listOf("None") }.joinToString(" · ")
+
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
+    Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    BuildStudioGroupDeedSection(
+        inspectInfo = inspectInfo,
+        groups = groups,
+        knownNames = knownNames,
+        isConnected = isConnected,
+        onOpenGroupPicker = onOpenGroupPicker,
+        onOpenDeedConfirm = onOpenDeedConfirm,
+    )
+    PermissionSwitchRow(
+        label = stringResource(R.string.world_build_studio_perms_share_group),
+        checked = shareWithGroup,
+        enabled = isConnected,
+        testTag = "build_perm_group_share",
+    ) { enabled ->
+        val nextGroupMask = ObjectPermissionsLogic.sanitizeGroupMask(ownerMask, enabled)
+        if (runConnectedSessionAction(
+                session = session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { onStatus(it, true) },
+            ) {
+                session.setObjectPermissionMask(
+                    localId = selectedObject.localId,
+                    field = ObjectPermissionsLogic.FIELD_GROUP,
+                    newMask = nextGroupMask,
+                    previousMask = groupMask,
+                )
+            }
+        ) {
+            onStatus("Updated Group permissions", false)
+        }
+    }
+
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_everyone))
+    PermissionSwitchRow(
+        label = stringResource(R.string.world_build_studio_perms_everyone_copy),
+        checked = everyoneCopy,
+        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+        testTag = "build_perm_everyone_copy",
+    ) { allowCopy ->
+        val nextEveryone =
+            ObjectPermissionsLogic.sanitizeEveryoneMask(
+                ownerMask,
+                allowCopy,
+                everyoneMove,
+            )
+        if (runConnectedSessionAction(
+                session = session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { onStatus(it, true) },
+            ) {
+                session.setObjectPermissionMask(
+                    localId = selectedObject.localId,
+                    field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                    newMask = nextEveryone,
+                    previousMask = everyoneMask,
+                )
+            }
+        ) {
+            onStatus("Updated Everyone permissions", false)
+        }
+    }
+    PermissionSwitchRow(
+        label = stringResource(R.string.world_build_studio_perms_everyone_move),
+        checked = everyoneMove,
+        enabled = isConnected,
+        testTag = "build_perm_everyone_move",
+    ) { allowMove ->
+        val nextEveryone =
+            ObjectPermissionsLogic.sanitizeEveryoneMask(
+                ownerMask,
+                everyoneCopy,
+                allowMove,
+            )
+        if (runConnectedSessionAction(
+                session = session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { onStatus(it, true) },
+            ) {
+                session.setObjectPermissionMask(
+                    localId = selectedObject.localId,
+                    field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                    newMask = nextEveryone,
+                    previousMask = everyoneMask,
+                )
+            }
+        ) {
+            onStatus("Updated Everyone permissions", false)
+        }
+    }
+
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_next_owner))
+    val updateNextOwner: (Long, Boolean) -> Unit = { bit, checked ->
+        val desired = if (checked) (nextOwnerMask or bit) else (nextOwnerMask and bit.inv())
+        val sanitized =
+            ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                ownerMask = ownerMask,
+                desiredNextOwnerMask = desired,
+                toggledBit = bit,
+            )
+        if (runConnectedSessionAction(
+                session = session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { onStatus(it, true) },
+            ) {
+                session.setObjectPermissionMask(
+                    localId = selectedObject.localId,
+                    field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                    newMask = sanitized,
+                    previousMask = nextOwnerMask,
+                )
+            }
+        ) {
+            onStatus("Updated Next Owner permissions", false)
+        }
+    }
+    PermissionSwitchRow(
+        label = stringResource(R.string.world_build_studio_perm_modify),
+        checked = nextMod,
+        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+        testTag = "build_perm_next_modify",
+    ) { updateNextOwner(ObjectPermissionsLogic.PERM_MODIFY, it) }
+    PermissionSwitchRow(
+        label = stringResource(R.string.world_build_studio_perm_copy),
+        checked = nextCopy,
+        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+        testTag = "build_perm_next_copy",
+    ) { updateNextOwner(ObjectPermissionsLogic.PERM_COPY, it) }
+    PermissionSwitchRow(
+        label = stringResource(R.string.world_build_studio_perm_transfer),
+        checked = nextTrans,
+        enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+        testTag = "build_perm_next_transfer",
+    ) { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) }
+    Text(
+        text = stringResource(R.string.world_build_studio_perms_rule_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun BuildStudioAddItemDialog(
+    host: ViewerHost,
+    session: ViewerSession,
+    selectedObject: SimObject,
+    inventoryState: InventoryState,
+    isCrawling: Boolean,
+    canMutateContents: Boolean,
+    canModifyObject: Boolean,
+    readOnlyObjectMsg: String,
+    disconnectedMsg: String,
+    onDismiss: () -> Unit,
+    onRequestNoCopyMove: (InventoryItem) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var filter by remember { mutableStateOf("") }
+    val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedCandidates by remember { mutableStateOf(false) }
+    var lastCandidatesQuery by remember { mutableStateOf(filter) }
+    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale) {
+        val queryChanged = filter != lastCandidatesQuery
+        lastCandidatesQuery = filter
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = isCrawling,
+            hasPreviousResult = hasLoadedCandidates,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        candidates = filterAddToTaskInventoryCandidatesOffMainThread(
+            inventoryState = inventoryState,
+            query = filter,
+            dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
+        )
+        hasLoadedCandidates = true
+    }
+    ThemedDialog(
+        title = stringResource(R.string.world_build_studio_add_item_title),
+        onDismissRequest = onDismiss,
+        scrollableBody = false,
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.world_build_studio_close))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("contents_add_item_filter"),
+            )
+            if (candidates.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_add_item_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (invItem in candidates) {
+                        val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType)
+                        val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
+                        Surface(
+                            color = cs.surfaceContainerLow,
+                            shape = MaterialTheme.shapes.small,
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(enabled = canMutateContents, role = Role.Button) {
+                                    if (!canModifyObject) {
+                                        onStatus(readOnlyObjectMsg, true)
+                                        onDismiss()
+                                    } else if (!invItem.canOwnerCopy) {
+                                        onRequestNoCopyMove(invItem)
+                                    } else {
+                                        try {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { onStatus(it, true) },
+                                                ) {
+                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                }
+                                            ) {
+                                                onStatus("Added ${invItem.name}", false)
+                                            }
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(e.message ?: readOnlyObjectMsg, true)
+                                        }
+                                        onDismiss()
+                                    }
+                                },
+                        ) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Text(
+                                    invItem.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (invItem.canOwnerCopy) cs.onSurfaceVariant else cs.error,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -3835,7 +4043,9 @@ internal fun BuildStudioContentsTab(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedSectionTitle("Object Contents (${items?.size ?: "…"})")
+        ThemedSectionTitle(
+            stringResource(R.string.world_build_studio_object_contents_count, items?.size?.toString() ?: "…"),
+        )
         ThemedIconButton(
             enabled = isConnected,
             onClick = {

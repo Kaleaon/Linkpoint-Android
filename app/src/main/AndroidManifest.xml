@@ -62,7 +62,15 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Linkpoint"
+        tools:ignore="CredManMissingDal"
         tools:targetApi="33">
+
+        <!-- Credential Manager is password-only here (GetPasswordOption /
+             CreatePasswordRequest in LoginCredentialGateway): no passkeys
+             and no app-to-website credential sharing, so there is no
+             Digital Asset Links statement to declare. If passkey or web
+             sharing is ever added, remove the CredManMissingDal ignore
+             above and add a real asset_statements meta-data instead. -->
 
         <meta-data
             android:name="android.game_mode_config"
@@ -166,6 +174,7 @@
 
         <service
             android:name="app.linkpoint.viewer.appfunctions.LinkpointAppFunctionService"
+            android:enabled="@bool/enable_app_functions_service"
             android:exported="true"
             android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
             tools:targetApi="36">

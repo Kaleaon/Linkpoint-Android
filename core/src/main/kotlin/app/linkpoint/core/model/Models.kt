@@ -466,6 +466,10 @@ sealed class ViewerNotice {
         val text: String,
     ) : ViewerNotice()
 
+    data class Info(
+        val text: String,
+    ) : ViewerNotice()
+
     data class Disconnected(
         val reason: String,
         val kicked: Boolean = false,
@@ -485,6 +489,10 @@ sealed class ViewerNotice {
         /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
         val debugMessage: String get() = text
     }
+
+    companion object {
+        const val REASON_BROKEN_OUTFIT_LINKS: String = "BROKEN_OUTFIT_LINKS"
+    }
 }
 
 data class InventoryFolder(
@@ -494,6 +502,7 @@ data class InventoryFolder(
     val typeDefault: Int,
     val version: Int,
     val descendents: Int = -1,
+    val thumbnailId: UUID? = null,
 ) {
     /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
     val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
@@ -528,6 +537,8 @@ data class InventoryItemPropertiesUpdate(
     val salePrice: Int? = null,
     val groupId: UUID? = null,
     val groupOwned: Boolean? = null,
+    val thumbnailId: UUID? = null,
+    val clearThumbnail: Boolean = false,
 )
 
 /** Progress snapshot for the throttled background inventory folder crawler. */
@@ -562,6 +573,7 @@ data class InventoryItem(
     val salePrice: Int = 0,
     val creationDate: Int = 0,
     val crc32: Long = 0L,
+    val thumbnailId: UUID? = null,
 ) {
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25

@@ -1466,9 +1466,7 @@ fun AssetUploadScreen(
                         text = if (hasUploadCap) {
                             stringResource(R.string.upload_grid_ready, targetFolderName)
                         } else if (connState == ConnectionState.CONNECTED) {
-                            stringResource(R.string.upload_grid_no_cap).ifBlank {
-                                "Grid asset upload unavailable in this region"
-                            }
+                            stringResource(R.string.upload_grid_no_cap)
                         } else {
                             stringResource(R.string.upload_grid_offline)
                         },
@@ -1831,19 +1829,11 @@ internal data class QueuedUploadImage(
     val status: QueuedUploadStatus = QueuedUploadStatus.PENDING,
 )
 
-private fun decodeSmallThumbnail(filePath: String, maxDimPx: Int): Bitmap? = runCatching {
-    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(filePath, boundsOpts)
-    val srcW = boundsOpts.outWidth
-    val srcH = boundsOpts.outHeight
-    if (srcW <= 0 || srcH <= 0) return@runCatching null
-    var sampleSize = 1
-    while (srcW / (sampleSize * 2) >= maxDimPx && srcH / (sampleSize * 2) >= maxDimPx) {
-        sampleSize *= 2
-    }
-    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    BitmapFactory.decodeFile(filePath, decodeOpts)
-}.getOrNull()
+private fun decodeSmallThumbnail(filePath: String, maxDimPx: Int): Bitmap? = app.linkpoint.viewer.BoundedBitmapDecoder.decodeFile(
+    file = java.io.File(filePath),
+    maxEdgePx = maxDimPx,
+    preserveMinimumResolution = true,
+)
 
 @Composable
 internal fun SharedImageBatchQueueStrip(

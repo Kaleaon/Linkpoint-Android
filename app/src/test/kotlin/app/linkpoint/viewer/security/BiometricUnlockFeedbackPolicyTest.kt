@@ -100,6 +100,53 @@ class BiometricUnlockFeedbackPolicyTest {
     }
 
     @Test
+    fun attemptGuardRejectsDoubleLaunchAndStaleAccountCallbacks() {
+        val guard = BiometricUnlockAttemptGuard()
+        val first = guard.begin("agni|Alice Resident")
+        assertTrue(first != null)
+        assertNull("second launch while a prompt is in flight", guard.begin("agni|Alice Resident"))
+        assertFalse(
+            "callback after the form switched accounts is stale",
+            guard.complete(first!!, "agni|Bob Resident"),
+        )
+        val second = guard.begin("agni|Bob Resident")
+        assertTrue(second != null && second != first)
+        assertFalse("superseded generation cannot complete", guard.complete(first, "agni|Bob Resident"))
+        assertTrue(guard.complete(second!!, "agni|Bob Resident"))
+    }
+
+    @Test
+    fun feedbackRestoresFromPersistedMessageName() {
+        for (message in BiometricUnlockMessage.entries) {
+            val restored = BiometricUnlockFeedbackPolicy.feedbackForMessageName(message.name)
+            assertEquals(message, restored?.message)
+        }
+        assertNull(BiometricUnlockFeedbackPolicy.feedbackForMessageName(null))
+        assertNull(BiometricUnlockFeedbackPolicy.feedbackForMessageName("NOPE"))
+    }
+
+    @Test
+    fun announcementTokenIsMonotonicAndNeverZero() {
+        assertEquals(1L, BiometricUnlockFeedbackPolicy.nextAnnouncementToken(0L))
+        assertEquals(2L, BiometricUnlockFeedbackPolicy.nextAnnouncementToken(1L))
+        assertEquals(1L, BiometricUnlockFeedbackPolicy.nextAnnouncementToken(Long.MAX_VALUE))
+        assertEquals(1L, BiometricUnlockFeedbackPolicy.nextAnnouncementToken(-5L))
+    }
+
+    @Test
+    fun restoredFeedbackDoesNotReannounceButNewIdenticalFailureDoes() {
+        // Fresh start: no restored token, first failure announces.
+        assertTrue(BiometricUnlockFeedbackPolicy.shouldAnnounce(token = 1L, restoredToken = 0L))
+        // Rotation restores token 1: banner shows again, no re-announce.
+        assertFalse(BiometricUnlockFeedbackPolicy.shouldAnnounce(token = 1L, restoredToken = 1L))
+        // A genuinely new identical failure mints token 2 and announces.
+        val repeat = BiometricUnlockFeedbackPolicy.nextAnnouncementToken(1L)
+        assertTrue(BiometricUnlockFeedbackPolicy.shouldAnnounce(token = repeat, restoredToken = 1L))
+        // No feedback never announces.
+        assertFalse(BiometricUnlockFeedbackPolicy.shouldAnnounce(token = 0L, restoredToken = 0L))
+    }
+
+    @Test
     fun everyResetEventClearsFeedback() {
         val current = BiometricUnlockFeedbackPolicy.feedbackFor(BiometricUnlockOutcome.FAILED)
         for (event in BiometricUnlockResetEvent.entries) {

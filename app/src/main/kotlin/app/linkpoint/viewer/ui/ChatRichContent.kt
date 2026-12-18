@@ -577,7 +577,7 @@ internal fun ChatMessageActionSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        title = target.senderName.ifBlank { "Resident" },
+        title = target.senderName.ifBlank { stringResource(R.string.notif_fallback_resident) },
         subtitle = stringResource(R.string.social_chat_message_actions),
         onClose = onDismiss,
         modifier = modifier.testTag("chat_message_action_sheet"),

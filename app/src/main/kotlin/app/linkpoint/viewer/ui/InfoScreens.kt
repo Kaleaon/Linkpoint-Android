@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
@@ -68,6 +69,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -78,6 +80,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
@@ -92,6 +95,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -244,6 +248,7 @@ private class InventoryUiState(
 
     // Organization & item action dialogs / sheets
     var activeSheetTarget by mutableStateOf<InventoryTarget?>(null)
+    var changeThumbnailTarget by mutableStateOf<InventoryTarget?>(null)
     var sharingTarget by mutableStateOf<InventoryTarget?>(null)
     var propertiesItem by mutableStateOf<InventoryItem?>(null)
     var propertiesFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
@@ -288,6 +293,7 @@ private class InventoryUiState(
     var uploadTargetFolderId by mutableStateOf<UUID?>(null)
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
+    var linkManagerRequest by mutableStateOf<LinkManagerLaunchRequest?>(null)
     var confirmApplySettingsParcel by mutableStateOf<InventoryItem?>(null)
 
     // Multi-select & bulk action state
@@ -361,6 +367,15 @@ fun InventoryScreen(
     }
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
     with(uiState) {
+        val pendingLinkManager by host.pendingOpenLinkManager.collectAsState()
+        LaunchedEffect(pendingLinkManager) {
+            if (pendingLinkManager != null) {
+                val consumed = host.consumePendingOpenLinkManager()
+                if (consumed != null) {
+                    linkManagerRequest = consumed
+                }
+            }
+        }
         val filterState = remember(baseFilterState, activeTab) { baseFilterState.copy(tab = activeTab) }
         val root = inv.rootId
         val libraryRoot = inv.libraryRootId
@@ -879,6 +894,7 @@ fun InventoryScreen(
             isOutfitSwapBusy = isOutfitSwapBusy,
             crawlProgress = crawlProgress,
             uiScope = uiScope,
+            snack = snack,
             filterState = filterState,
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
@@ -1234,6 +1250,7 @@ private fun InventoryScreenModalsHost(
     isOutfitSwapBusy: Boolean,
     crawlProgress: InventoryCrawlProgress,
     uiScope: CoroutineScope,
+    snack: SnackbarHostState,
     filterState: InventoryFilterState,
     trashId: UUID?,
     lostAndFoundId: UUID?,
@@ -1286,6 +1303,34 @@ private fun InventoryScreenModalsHost(
             },
         )
 
+        changeThumbnailTarget?.let { target ->
+            val sheetTarget = when (target) {
+                is InventoryTarget.Folder -> {
+                    val latest = inv.folders[target.folder.id] ?: target.folder
+                    ChangeThumbnailTarget.GeneralFolder(latest)
+                }
+
+                is InventoryTarget.Item -> {
+                    val latest = inv.findItem(target.item.id) ?: target.item
+                    ChangeThumbnailTarget.Item(latest)
+                }
+            }
+            ChangeThumbnailSheet(
+                host = host,
+                target = sheetTarget,
+                onDismiss = { changeThumbnailTarget = null },
+                onStatusMessage = { msg, _ ->
+                    uiScope.launch {
+                        snack.currentSnackbarData?.dismiss()
+                        val _ = snack.showSnackbar(
+                            message = msg,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+                },
+            )
+        }
+
         InventoryContextualActionSheetHost(
             host = host,
             ctx = ctx,
@@ -1302,6 +1347,24 @@ private fun InventoryScreenModalsHost(
             folders = folders,
             items = items,
         )
+        linkManagerRequest?.let { req ->
+            InventoryLinkManagerSheet(
+                host = host,
+                request = req,
+                onJumpToLink = { linkItem ->
+                    val isLibrary = inv.isLibraryItem(linkItem) || inv.isLibraryFolder(linkItem.parentId)
+                    applyFindOriginalResolution(
+                        FindOriginalResolution.Resolved(
+                            targetId = linkItem.id,
+                            isFolder = false,
+                            isLibrary = isLibrary,
+                            navigationPath = inv.navigationPathTo(linkItem.parentId),
+                        ),
+                    )
+                },
+                onDismiss = { linkManagerRequest = null },
+            )
+        }
         InventoryOrganizeDialogsHost(
             host = host,
             ctx = ctx,
@@ -1469,17 +1532,18 @@ private fun InventoryHeaderAndBreadcrumbs(
                 ) {
                     Text(
                         text = when {
-                            visible.isRecentView -> "Recent Items"
+                            visible.isRecentView -> stringResource(R.string.social_info_recent_items)
 
                             filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
                                 currentFolder?.name ?: stringResource(R.string.inventory_section_library)
 
                             filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
-                                currentFolder?.name ?: "Inventory"
+                                currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
 
-                            visible.isGlobalSearch && filterQuery.isNotBlank() -> "Search Results"
+                            visible.isGlobalSearch && filterQuery.isNotBlank() ->
+                                stringResource(R.string.social_info_search_results)
 
-                            else -> "Inventory"
+                            else -> stringResource(R.string.social_info_inventory_title)
                         },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
@@ -1642,6 +1706,18 @@ private fun InventoryHeaderAndBreadcrumbs(
                                 )
                                 HorizontalDivider()
                                 ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                                    leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                                    onClick = {
+                                        folderActionsMenuExpanded = false
+                                        linkManagerRequest = LinkManagerLaunchRequest(
+                                            initialTab = LinkManagerTab.BROKEN_LINKS,
+                                            source = null,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("inventory_menu_broken_links"),
+                                )
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
                                     leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                                     enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
@@ -1720,7 +1796,15 @@ private fun InventoryHeaderAndBreadcrumbs(
                         )
                     }
                     Text(
-                        text = folder.name.ifBlank { if (isLibraryTab) "Library" else "My Inventory" },
+                        text = folder.name.ifBlank {
+                            stringResource(
+                                if (isLibraryTab) {
+                                    R.string.inventory_section_library
+                                } else {
+                                    R.string.social_info_my_inventory
+                                },
+                            )
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isCurrentSegment) {
@@ -2583,6 +2667,31 @@ private fun InventoryContextualActionSheetHost(
                         ),
                     )
                 },
+                onFindAllLinks = { t ->
+                    activeSheetTarget = null
+                    val src = when (t) {
+                        is InventoryTarget.Item -> linkManagerSourceForItem(inv, t.item)
+                        is InventoryTarget.Folder -> linkManagerSourceForFolder(inv, t.folder.id)
+                    }
+                    linkManagerRequest = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = src,
+                    )
+                },
+                onReplaceLinks = { item ->
+                    activeSheetTarget = null
+                    linkManagerRequest = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(inv, item),
+                    )
+                },
+                onCleanupBrokenLinks = {
+                    activeSheetTarget = null
+                    linkManagerRequest = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.BROKEN_LINKS,
+                        source = null,
+                    )
+                },
                 onProperties = { item ->
                     activeSheetTarget = null
                     propertiesFeedback = AsyncActionFeedback.Idle
@@ -2661,6 +2770,10 @@ private fun InventoryContextualActionSheetHost(
                         host.useSharedEnvironment()
                         outfitNotice = "Restored shared region/parcel environment."
                     }
+                },
+                onChangeThumbnail = { t ->
+                    activeSheetTarget = null
+                    changeThumbnailTarget = t
                 },
             )
         }
@@ -2902,7 +3015,13 @@ private fun InventoryOrganizeDialogsHost(
         renamingTarget?.let { target ->
             val isFolder = target is InventoryTarget.Folder
             ThemedDialog(
-                title = if (isFolder) "Rename Folder" else "Rename Item",
+                title = stringResource(
+                    if (isFolder) {
+                        R.string.social_info_rename_folder_title
+                    } else {
+                        R.string.social_info_rename_item_title
+                    },
+                ),
                 onDismissRequest = { renamingTarget = null },
                 confirmButton = {
                     ThemedButton(
@@ -3801,7 +3920,7 @@ private fun FolderRow(
             {
                 ThemedEntityIconButton(
                     icon = Icons.Filled.MoreVert,
-                    actionLabel = "Folder actions",
+                    actionLabel = stringResource(R.string.social_info_folder_actions),
                     entityName = folder.name,
                     enabled = !busy,
                     onClick = onOpenActions,
@@ -3997,7 +4116,7 @@ private fun ItemRow(
                     }
                     ThemedEntityIconButton(
                         icon = Icons.Filled.MoreVert,
-                        actionLabel = "Item actions",
+                        actionLabel = stringResource(R.string.social_info_item_actions),
                         entityName = item.name,
                         enabled = !busy,
                         onClick = onOpenActions,
@@ -4460,6 +4579,64 @@ private fun InventoryFilterSheet(
     }
 }
 
+@Composable
+private fun InventoryActionSheetLinkItems(
+    caps: InventoryActionCapabilities,
+    target: InventoryTarget,
+    onFindOriginal: (InventoryItem) -> Unit,
+    onFindAllLinks: (InventoryTarget) -> Unit,
+    onReplaceLinks: (InventoryItem) -> Unit,
+    onCleanupBrokenLinks: () -> Unit,
+) {
+    if (caps.canFindOriginal && target is InventoryTarget.Item) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_find_original)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_find_original_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button) { onFindOriginal(target.item) }
+                .testTag("inventory_sheet_find_original"),
+        )
+    }
+
+    if (caps.canFindAllLinks) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_find_all_links)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_find_all_links_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button) { onFindAllLinks(target) }
+                .testTag("inventory_sheet_find_all_links"),
+        )
+    }
+
+    if (caps.canReplaceLinks && target is InventoryTarget.Item) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_replace_links)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_replace_links_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button) { onReplaceLinks(target.item) }
+                .testTag("inventory_sheet_replace_links"),
+        )
+    }
+
+    if (caps.canCleanupBrokenLinks) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button) { onCleanupBrokenLinks() }
+                .testTag("inventory_sheet_cleanup_broken_links"),
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryActionBottomSheet(
@@ -4492,6 +4669,9 @@ internal fun InventoryActionBottomSheet(
     onCopy: (InventoryItem) -> Unit,
     onShare: (InventoryTarget) -> Unit,
     onFindOriginal: (InventoryItem) -> Unit = {},
+    onFindAllLinks: (InventoryTarget) -> Unit = {},
+    onReplaceLinks: (InventoryItem) -> Unit = {},
+    onCleanupBrokenLinks: () -> Unit = {},
     onProperties: (InventoryItem) -> Unit,
     onCreateLink: (InventoryItem) -> Unit,
     onRestoreFromTrash: (InventoryTarget) -> Unit,
@@ -4503,6 +4683,8 @@ internal fun InventoryActionBottomSheet(
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit = {},
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
     onUseSharedEnvironment: () -> Unit = {},
+    onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
+    aisThumbnailSupportedOverride: Boolean? = null,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
     val connectionState by host.session.state.collectAsState()
@@ -4586,23 +4768,13 @@ internal fun InventoryActionBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = headerIcon,
-                            contentDescription = null,
-                            tint = if (wornHeaderEntry != null || isAttachedItem || isActiveGesture) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
+                InventoryActionSheetHeaderThumbnail(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    headerIcon = headerIcon,
+                    isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
+                )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -5118,7 +5290,13 @@ internal fun InventoryActionBottomSheet(
                             if (caps.canUseItemActions) {
                                 SafeListItem(
                                     headlineContent = {
-                                        Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
+                                        Text(
+                                            if (wt != null) {
+                                                stringResource(R.string.social_info_wear_replace_slot, wt.label)
+                                            } else {
+                                                stringResource(R.string.social_info_wear)
+                                            },
+                                        )
                                     },
                                     supportingContent = wt?.let { slot ->
                                         { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
@@ -5503,17 +5681,14 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (caps.canFindOriginal && target is InventoryTarget.Item) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_find_original)) },
-                        supportingContent = { Text(stringResource(R.string.inventory_action_find_original_subtitle)) },
-                        leadingContent = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable(role = Role.Button) { onFindOriginal(target.item) }
-                            .testTag("inventory_sheet_find_original"),
-                    )
-                }
+                InventoryActionSheetLinkItems(
+                    caps = caps,
+                    target = target,
+                    onFindOriginal = onFindOriginal,
+                    onFindAllLinks = onFindAllLinks,
+                    onReplaceLinks = onReplaceLinks,
+                    onCleanupBrokenLinks = onCleanupBrokenLinks,
+                )
 
                 if (caps.canViewProperties && target is InventoryTarget.Item) {
                     SafeListItem(
@@ -5526,6 +5701,14 @@ internal fun InventoryActionBottomSheet(
                             .testTag("inventory_sheet_properties"),
                     )
                 }
+
+                InventoryChangeThumbnailActionRow(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    onChangeThumbnail = onChangeThumbnail,
+                    aisThumbnailSupportedOverride = aisThumbnailSupportedOverride,
+                )
 
                 if (caps.canCopy && target is InventoryTarget.Item) {
                     val copyLabelRes = if (inv.isLibraryItem(target.item)) {
@@ -5669,6 +5852,84 @@ internal fun InventoryActionBottomSheet(
 }
 
 @Composable
+private fun InventoryActionSheetHeaderThumbnail(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    headerIcon: ImageVector,
+    isHighlighted: Boolean,
+) {
+    val headerThumbnailId = when (target) {
+        is InventoryTarget.Folder -> target.folder.thumbnailId
+        is InventoryTarget.Item -> target.item.thumbnailId ?: inv.resolveItem(target.item).thumbnailId
+    }?.takeUnless { it == Messages.NULL_UUID }
+    val tint = if (isHighlighted) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .size(if (headerThumbnailId != null) 48.dp else 40.dp)
+            .testTag("inventory_sheet_header_thumbnail"),
+    ) {
+        if (headerThumbnailId != null) {
+            InventoryThumbnailPreview(
+                host = host,
+                textureId = headerThumbnailId,
+                contentDescription = target.name,
+                fallbackIcon = headerIcon,
+                fallbackTint = tint,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = headerIcon,
+                    contentDescription = null,
+                    tint = tint,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InventoryChangeThumbnailActionRow(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onChangeThumbnail: ((InventoryTarget) -> Unit)?,
+    aisThumbnailSupportedOverride: Boolean?,
+) {
+    val canEditThumbnail = onChangeThumbnail != null &&
+        (aisThumbnailSupportedOverride ?: host.session.isAisThumbnailSupported) &&
+        when (target) {
+            is InventoryTarget.Folder -> !inv.isLibraryFolder(target.folder.id) &&
+                !inv.isFolderInTrash(target.folder.id) &&
+                target.folder.id != inv.trashFolderId()
+
+            is InventoryTarget.Item -> !inv.isLibraryItem(target.item) &&
+                !target.item.isLink &&
+                !inv.isItemInTrash(target.item) &&
+                !inv.isItemInCurrentOutfit(target.item)
+        }
+    if (canEditThumbnail) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_change_thumbnail)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_change_thumbnail_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button) { onChangeThumbnail.invoke(target) }
+                .testTag("inventory_sheet_change_thumbnail"),
+        )
+    }
+}
+
+@Composable
 private fun InventoryDestinationFolderPickerDialog(
     title: String,
     inv: InventoryState,
@@ -5731,7 +5992,7 @@ private fun InventoryDestinationFolderPickerDialog(
                         SafeListItem(
                             headlineContent = {
                                 Text(
-                                    text = dest.name.ifBlank { "My Inventory" },
+                                    text = dest.name.ifBlank { stringResource(R.string.social_info_my_inventory) },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -5739,7 +6000,10 @@ private fun InventoryDestinationFolderPickerDialog(
                             supportingContent = {
                                 Text(
                                     text = if (isCurrentParent) {
-                                        "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                        stringResource(
+                                            R.string.social_info_breadcrumb_current_folder,
+                                            inv.folderBreadcrumb(dest.id),
+                                        )
                                     } else {
                                         inv.folderBreadcrumb(dest.id)
                                     },
@@ -6093,7 +6357,10 @@ private fun GroupsRolesSubView(
                     ?: roleProfile?.memberTitle?.ifBlank { null }
                     ?: stringResource(R.string.group_membership_default_title)
                 ThemedToolPanel(
-                    title = "${roleGroup.name.ifBlank { "Group" }} · Active Title",
+                    title = stringResource(
+                        R.string.social_info_group_active_title_header,
+                        roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) },
+                    ),
                     subtitle = activeTitle,
                 ) {
                     if (roleTitles.isEmpty()) {
@@ -7839,8 +8106,8 @@ private fun GroupsListAndNoticesView(
         if (groups.isNotEmpty()) {
             item(key = "groups_hdr") {
                 ThemedToolPanel(
-                    title = "Groups (${groups.size})",
-                    subtitle = "Tap a group for charter & notices, open group chat, or activate your title tag",
+                    title = stringResource(R.string.social_info_groups_panel_title, groups.size),
+                    subtitle = stringResource(R.string.social_info_groups_panel_subtitle),
                 ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -7920,7 +8187,13 @@ private fun GroupsListAndNoticesView(
                                 Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
                             ThemedHudChip(
-                                label = if (isTagActive) "Active" else "Set Tag",
+                                label = stringResource(
+                                    if (isTagActive) {
+                                        R.string.my_environments_active_badge
+                                    } else {
+                                        R.string.social_info_set_tag
+                                    },
+                                ),
                                 checked = isTagActive,
                                 onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
                             )
@@ -9120,7 +9393,7 @@ internal fun GroupNoticeCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = notice.subject.ifBlank { "Group Notice" },
+                    text = notice.subject.ifBlank { stringResource(R.string.social_info_group_notice_fallback) },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),

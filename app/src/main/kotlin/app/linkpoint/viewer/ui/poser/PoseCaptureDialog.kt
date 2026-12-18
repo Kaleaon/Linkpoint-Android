@@ -187,7 +187,11 @@ fun PoseCaptureDialog(
                 )
                 Text(
                     text = if (liveLandmarks.isNotEmpty()) {
-                        "${liveLandmarks.size} landmarks detected · ${stringResource(R.string.world_poser_capture_camera_hint)}"
+                        stringResource(
+                            R.string.world_poser_capture_landmarks_detected,
+                            liveLandmarks.size,
+                            stringResource(R.string.world_poser_capture_camera_hint),
+                        )
                     } else {
                         stringResource(R.string.world_poser_capture_camera_hint)
                     },
@@ -241,6 +245,7 @@ fun PoseCaptureDialog(
                     },
                     enabled = !isProcessing,
                     variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                    selected = isLive,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)

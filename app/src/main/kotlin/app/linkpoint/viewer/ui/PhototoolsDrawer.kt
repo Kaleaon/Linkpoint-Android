@@ -248,6 +248,12 @@ fun PhototoolsDrawer(
         VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
     }
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
+    val allowedSnapshotFormats = remember(deviceTier, batterySaverEnabled) {
+        SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled)
+    }
+    val effectiveSnapshotFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
+        SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
+    }
     val controlCap =
         remember(renderBackendStatus, deviceTier, batterySaverEnabled) {
             resolveGraphicsControlCapabilities(
@@ -329,8 +335,8 @@ fun PhototoolsDrawer(
     var showMyEnvironments by remember { mutableStateOf(false) }
 
     ThemedToolPanel(
-        title = "Phototools Studio",
-        subtitle = captureStatus ?: "EEP Lighting · Camera Rig · 2D & 360° Snapshots",
+        title = stringResource(R.string.world_phototools_panel_title),
+        subtitle = captureStatus ?: stringResource(R.string.world_phototools_panel_subtitle),
         accentColor = cs.secondary,
         onClose = onClose,
         showBody = !collapsed,
@@ -476,36 +482,14 @@ fun PhototoolsDrawer(
                         )
                     }
                     if (captureMode == PhototoolsCaptureMode.PHOTO) {
-                        ThemedFlowActionRow(
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                SnapshotFormat.entries.forEach { fmt ->
-                                    ThemedChip(
-                                        selected = selectedFormat == fmt,
-                                        onClick = { onSelectFormat(fmt) },
-                                        label = { Text(fmt.label) },
-                                        modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                allowedSnapshotResolutions.forEach { res ->
-                                    ThemedChip(
-                                        selected = effectiveSnapshotResolution == res,
-                                        onClick = { onSelectResolution(res) },
-                                        label = { Text(res.label) },
-                                        modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
-                                    )
-                                }
-                            }
-                        }
+                        PhototoolsSnapshotFormatAndResolutionRow(
+                            allowedSnapshotFormats = allowedSnapshotFormats,
+                            effectiveSnapshotFormat = effectiveSnapshotFormat,
+                            onSelectFormat = onSelectFormat,
+                            allowedSnapshotResolutions = allowedSnapshotResolutions,
+                            effectiveSnapshotResolution = effectiveSnapshotResolution,
+                            onSelectResolution = onSelectResolution,
+                        )
                     } else {
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
@@ -1030,7 +1014,7 @@ fun PhototoolsDrawer(
                             }
                         }
                         ThemedLabeledSlider(
-                            label = "Exposure",
+                            label = stringResource(R.string.world_phototools_exposure_label),
                             value = cinematicLook.exposureEv,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
                             valueRange = -2.0f..2.0f,
@@ -1039,7 +1023,7 @@ fun PhototoolsDrawer(
                             sliderModifier = Modifier.testTag("phototools_exposure"),
                         )
                         ThemedLabeledSlider(
-                            label = "Contrast",
+                            label = stringResource(R.string.world_phototools_contrast_label),
                             value = cinematicLook.contrast,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
                             valueRange = 0.5f..1.6f,
@@ -1048,7 +1032,7 @@ fun PhototoolsDrawer(
                             sliderModifier = Modifier.testTag("phototools_contrast"),
                         )
                         ThemedLabeledSlider(
-                            label = "Saturation",
+                            label = stringResource(R.string.world_phototools_saturation_label),
                             value = cinematicLook.saturation,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
                             valueRange = 0f..1.8f,
@@ -1121,7 +1105,7 @@ fun PhototoolsDrawer(
                         )
                         if (cinematicLook.dofEnabled) {
                             ThemedLabeledSlider(
-                                label = "Focus Distance",
+                                label = stringResource(R.string.world_phototools_focus_distance_label),
                                 value = cinematicLook.dofFocusDistanceMeters,
                                 onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofFocusDistanceMeters = it)) },
                                 valueRange = 0.8f..40f,
@@ -1130,7 +1114,7 @@ fun PhototoolsDrawer(
                                 sliderModifier = Modifier.testTag("phototools_dof_focus"),
                             )
                             ThemedLabeledSlider(
-                                label = "Aperture (f-stop)",
+                                label = stringResource(R.string.world_phototools_aperture_label),
                                 value = cinematicLook.dofApertureFStop,
                                 onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofApertureFStop = it)) },
                                 valueRange = 1.4f..11f,
@@ -1643,7 +1627,7 @@ fun PhototoolsDrawer(
                                         modifier = Modifier.testTag("phototools_overwrite_bookmark_${b.id}"),
                                     )
                                     ThemedEntityIconButton(
-                                        actionLabel = "Delete preset",
+                                        actionLabel = stringResource(R.string.world_phototools_delete_preset),
                                         entityName = b.name,
                                         icon = Icons.Filled.Delete,
                                         iconSize = 18.dp,
@@ -1969,3 +1953,44 @@ internal fun shouldShowStudioLightThermalCapNotice(
     studioLightEnabled: Boolean,
     thermalCapActive: Boolean,
 ): Boolean = studioLightEnabled && thermalCapActive
+
+@Composable
+private fun PhototoolsSnapshotFormatAndResolutionRow(
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    allowedSnapshotResolutions: List<SnapshotResolution>,
+    effectiveSnapshotResolution: SnapshotResolution,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+) {
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+    ) {
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            allowedSnapshotFormats.forEach { fmt ->
+                ThemedChip(
+                    selected = effectiveSnapshotFormat == fmt,
+                    onClick = { onSelectFormat(fmt) },
+                    label = { Text(fmt.label) },
+                    modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            allowedSnapshotResolutions.forEach { res ->
+                ThemedChip(
+                    selected = effectiveSnapshotResolution == res,
+                    onClick = { onSelectResolution(res) },
+                    label = { Text(res.label) },
+                    modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}

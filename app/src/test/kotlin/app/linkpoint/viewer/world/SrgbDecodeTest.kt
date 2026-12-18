@@ -76,10 +76,19 @@ class SrgbDecodeTest {
 
     @Test
     fun litMaterialsDoNotSoftwareDecodeTextureSamples() {
+        val guardedBaseDecode = Regex(
+            """if\s*\(\s*materialParams\.uUseTexture\s*>\s*1\.5\s*\)\s*\{\s*tex\.rgb\s*=\s*srgbToLinear\(tex\.rgb\);\s*\}""",
+        )
         for ((name, src) in allLitMats()) {
-            assertFalse(
-                "$name: base-colour texture must rely on hardware sRGB decode",
-                src.contains("srgbToLinear(tex.rgb)"),
+            assertEquals(
+                "$name: base-colour software sRGB decode must appear strictly inside uUseTexture > 1.5 RGB565 guard",
+                1,
+                guardedBaseDecode.findAll(src).count(),
+            )
+            assertEquals(
+                "$name: hardware SRGB8_A8 base-colour path must not apply unguarded srgbToLinear(tex.rgb)",
+                1,
+                src.split("srgbToLinear(tex.rgb)").size - 1,
             )
             assertFalse(
                 "$name: alpha must never be decoded",
@@ -87,7 +96,7 @@ class SrgbDecodeTest {
                     src.contains("tex.a = srgbToLinear"),
             )
             assertFalse(
-                "$name: emissive texture must rely on hardware sRGB decode",
+                "$name: emissive texture must not unconditionally software-decode sampler call",
                 src.contains("srgbToLinear(texture(materialParams_uEmissiveMap"),
             )
             assertFalse(
@@ -103,10 +112,22 @@ class SrgbDecodeTest {
 
     @Test
     fun emissiveTextureIsSampledDirectlyWithoutSoftwareDecode() {
+        val guardedEmissiveDecode = Regex(
+            """if\s*\(\s*materialParams\.uUseEmissiveMap\s*>\s*1\.5\s*\)\s*\{\s*emissiveTex\s*=\s*srgbToLinear\(emissiveTex\);\s*\}""",
+        )
         for ((name, src) in allLitMats()) {
             assertTrue(
-                "$name: emissive RGB must be sampled directly from hardware sRGB texture",
-                src.contains("emissive *= texture(materialParams_uEmissiveMap, euv).rgb;"),
+                "$name: emissive RGB must be sampled directly from texture before optional RGB565 guard",
+                src.contains("vec3 emissiveTex = texture(materialParams_uEmissiveMap, euv).rgb;"),
+            )
+            assertEquals(
+                "$name: emissive software sRGB decode must appear strictly inside uUseEmissiveMap > 1.5 RGB565 guard",
+                1,
+                guardedEmissiveDecode.findAll(src).count(),
+            )
+            assertTrue(
+                "$name: emissive factor must multiply sampled emissiveTex",
+                src.contains("emissive *= emissiveTex;"),
             )
         }
     }
@@ -131,8 +152,8 @@ class SrgbDecodeTest {
         for ((name, src) in allLitMats()) {
             val calls = callPattern.findAll(src).map { it.groupValues[1].trim() }.toList()
             assertEquals(
-                "$name: srgbToLinear must be called strictly for uWaterFogColor",
-                listOf("materialParams.uWaterFogColor"),
+                "$name: srgbToLinear must be called strictly for RGB565-guarded tex.rgb/emissiveTex and uWaterFogColor",
+                listOf("tex.rgb", "emissiveTex", "materialParams.uWaterFogColor"),
                 calls,
             )
         }

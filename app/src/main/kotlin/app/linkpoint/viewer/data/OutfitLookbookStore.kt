@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.graphics.scale
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.util.LocaleCollation
 import java.io.ByteArrayOutputStream
@@ -115,7 +117,64 @@ object CachedOutfitMetadataCodec {
 class OutfitLookbookStore(
     private val rootDir: File,
     private val prefs: Prefs,
+    maxTotalBytes: Long = DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
+    maxFilesPerAccount: Int = DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
 ) {
+    private val lock = Any()
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    @Volatile
+    private var effectiveMaxFilesPerAccount: Int = maxFilesPerAccount.coerceAtLeast(0)
+
+    internal val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+    internal val maxFilesPerAccount: Int get() = effectiveMaxFilesPerAccount
+
+    /**
+     * Updates the global byte ceiling and per-account thumbnail file cap in place and immediately
+     * enforces both limits across all stored account directories.
+     */
+    fun updateLimits(
+        maxTotalBytes: Long,
+        maxFilesPerAccount: Int,
+    ) {
+        val clampedBytes = maxTotalBytes.coerceAtLeast(0L)
+        val clampedFiles = maxFilesPerAccount.coerceAtLeast(0)
+        synchronized(lock) {
+            effectiveMaxTotalBytes = clampedBytes
+            effectiveMaxFilesPerAccount = clampedFiles
+            enforceLimitsLocked(targetAccountDir = null, protectedFile = null)
+        }
+    }
+
+    /** Total bytes currently occupied by persisted `.webp` outfit thumbnails across all accounts. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        collectAllThumbnailsLocked().sumOf { it.sizeBytes }
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes of cached `.webp` outfit thumbnails, evicting oldest
+     * unpinned thumbnails first and preserving pinned favorites longest.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val candidates = collectAllThumbnailsLocked().sortedWith(EVICTION_COMPARATOR)
+            if (candidates.isEmpty()) return@synchronized PurgeResult()
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (entry in candidates) {
+                if (bytesFreed >= bytesToFree) break
+                if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += entry.sizeBytes
+                    pruneEmptyAccountDirLocked(entry.file.parentFile, protectedDir = null)
+                }
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+    }
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
     fun thumbnailFile(
@@ -123,16 +182,67 @@ class OutfitLookbookStore(
         folderId: UUID,
     ): File = File(accountDirectory(accountScope), "$folderId.webp")
 
+    fun thumbnailAssetIdFile(
+        accountScope: String,
+        folderId: UUID,
+    ): File = File(accountDirectory(accountScope), "$folderId.asset_id")
+
     fun hasThumbnail(
         accountScope: String,
         folderId: UUID,
     ): Boolean = thumbnailFile(accountScope, folderId).isFile
 
+    /** Returns the remote Second Life texture asset UUID currently cached for ([accountScope], [folderId]), if any. */
+    fun loadSyncedThumbnailAssetId(
+        accountScope: String,
+        folderId: UUID,
+    ): UUID? {
+        val file = thumbnailAssetIdFile(accountScope, folderId)
+        if (!file.isFile) return null
+        return runCatching { UUID.fromString(file.readText().trim()) }.getOrNull()
+    }
+
     /**
      * Downscales [source] to at most [MAX_THUMB_WIDTH] x [MAX_THUMB_HEIGHT] pixels, encodes as
-     * WebP, and writes it atomically for ([accountScope], [folderId]).
+     * WebP, and writes it atomically for ([accountScope], [folderId]) as a local-only preview.
      */
     fun saveThumbnail(
+        accountScope: String,
+        folderId: UUID,
+        source: Bitmap,
+    ): Boolean {
+        val ok = saveEncodedThumbnail(accountScope, folderId, source)
+        if (ok) {
+            val sidecar = thumbnailAssetIdFile(accountScope, folderId)
+            if (sidecar.exists()) {
+                val _ = sidecar.delete()
+            }
+        }
+        return ok
+    }
+
+    /**
+     * Downscales [source] to at most [MAX_THUMB_WIDTH] x [MAX_THUMB_HEIGHT] pixels, encodes as
+     * WebP, and records [assetId] so future loads can reuse the local WebP cache offline and
+     * automatically refresh when the server's `thumbnail.asset_id` changes.
+     */
+    fun saveSyncedThumbnail(
+        accountScope: String,
+        folderId: UUID,
+        assetId: UUID,
+        source: Bitmap,
+    ): Boolean {
+        val ok = saveEncodedThumbnail(accountScope, folderId, source)
+        if (ok) {
+            val _ = runCatching {
+                val sidecar = thumbnailAssetIdFile(accountScope, folderId)
+                sidecar.writeText(assetId.toString())
+            }
+        }
+        return ok
+    }
+
+    private fun saveEncodedThumbnail(
         accountScope: String,
         folderId: UUID,
         source: Bitmap,
@@ -156,20 +266,26 @@ class OutfitLookbookStore(
         bytes: ByteArray,
     ): Boolean {
         if (bytes.isEmpty()) return false
-        val dir = accountDirectory(accountScope)
-        if (!dir.exists() && !dir.mkdirs()) return false
-        val target = File(dir, "$folderId.webp")
-        val tmp = File(dir, "$folderId.webp.tmp")
-        return runCatching {
-            tmp.writeBytes(bytes)
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(bytes)
+        return synchronized(lock) {
+            val dir = accountDirectory(accountScope)
+            if (!dir.exists() && !dir.mkdirs()) return@synchronized false
+            val target = File(dir, "$folderId.webp")
+            val tmp = File(dir, "$folderId.webp.tmp")
+            val written = runCatching {
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(target)) {
+                    target.writeBytes(bytes)
+                    val _ = tmp.delete()
+                }
+                true
+            }.getOrElse {
                 val _ = tmp.delete()
+                false
             }
-            true
-        }.getOrElse {
-            val _ = tmp.delete()
-            false
+            if (written) {
+                enforceLimitsLocked(targetAccountDir = dir, protectedFile = target)
+            }
+            written
         }
     }
 
@@ -195,6 +311,10 @@ class OutfitLookbookStore(
         accountScope: String,
         folderId: UUID,
     ): Boolean {
+        val sidecar = thumbnailAssetIdFile(accountScope, folderId)
+        if (sidecar.exists()) {
+            val _ = sidecar.delete()
+        }
         val file = thumbnailFile(accountScope, folderId)
         return if (file.exists()) file.delete() else false
     }
@@ -342,10 +462,113 @@ class OutfitLookbookStore(
         return deleted
     }
 
+    private data class ThumbnailEntry(
+        val file: File,
+        val sizeBytes: Long,
+        val lastModifiedMs: Long,
+        val isPinned: Boolean,
+    )
+
+    private fun collectThumbnailsInAccountDirLocked(accountDir: File): List<ThumbnailEntry> {
+        if (!accountDir.isDirectory) return emptyList()
+        val files = accountDir.listFiles() ?: return emptyList()
+        val pinnedIds = prefs.loadPinnedOutfitIds(accountDir.name)
+        val entries = ArrayList<ThumbnailEntry>()
+        for (file in files) {
+            if (!file.isFile || !file.name.endsWith(".webp", ignoreCase = true)) continue
+            val folderId = runCatching { UUID.fromString(file.name.dropLast(5)) }.getOrNull()
+            entries.add(
+                ThumbnailEntry(
+                    file = file,
+                    sizeBytes = file.length().coerceAtLeast(0L),
+                    lastModifiedMs = file.lastModified(),
+                    isPinned = folderId != null && folderId in pinnedIds,
+                ),
+            )
+        }
+        return entries
+    }
+
+    private fun collectAllThumbnailsLocked(): List<ThumbnailEntry> {
+        if (!rootDir.isDirectory) return emptyList()
+        val accountDirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        val all = ArrayList<ThumbnailEntry>()
+        for (dir in accountDirs) {
+            all.addAll(collectThumbnailsInAccountDirLocked(dir))
+        }
+        return all
+    }
+
+    private fun enforceLimitsLocked(
+        targetAccountDir: File?,
+        protectedFile: File?,
+    ) {
+        if (!rootDir.isDirectory) return
+        val protectedPath = protectedFile?.let { f ->
+            runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
+        }
+        val protectedDir = protectedFile?.parentFile
+
+        // 1. Per-account thumbnail file cap (oldest unpinned first, pinned preserved longest).
+        if (effectiveMaxFilesPerAccount > 0) {
+            val dirsToCheck = if (targetAccountDir != null) {
+                listOf(targetAccountDir)
+            } else {
+                rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+            }
+            for (dir in dirsToCheck) {
+                val entries = collectThumbnailsInAccountDirLocked(dir)
+                var remainingCount = entries.size
+                if (remainingCount <= effectiveMaxFilesPerAccount) continue
+                for (entry in entries.sortedWith(EVICTION_COMPARATOR)) {
+                    if (remainingCount <= effectiveMaxFilesPerAccount) break
+                    val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
+                    if (protectedPath != null && entryPath == protectedPath) continue
+                    if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                        remainingCount--
+                    }
+                }
+                pruneEmptyAccountDirLocked(dir, protectedDir = protectedDir)
+            }
+        }
+
+        // 2. Global byte cap across all accounts (oldest unpinned first, pinned preserved longest).
+        if (effectiveMaxTotalBytes > 0L) {
+            val allEntries = collectAllThumbnailsLocked()
+            var totalBytes = allEntries.sumOf { it.sizeBytes }
+            if (totalBytes > effectiveMaxTotalBytes) {
+                for (entry in allEntries.sortedWith(EVICTION_COMPARATOR)) {
+                    if (totalBytes <= effectiveMaxTotalBytes) break
+                    val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
+                    if (protectedPath != null && entryPath == protectedPath) continue
+                    if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                        totalBytes = (totalBytes - entry.sizeBytes).coerceAtLeast(0L)
+                        pruneEmptyAccountDirLocked(entry.file.parentFile, protectedDir = protectedDir)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun pruneEmptyAccountDirLocked(
+        dir: File?,
+        protectedDir: File?,
+    ) {
+        if (dir == null || dir == rootDir || dir == protectedDir || !dir.isDirectory) return
+        val children = dir.listFiles()
+        if (children != null && children.isEmpty()) {
+            val _ = dir.delete()
+        }
+    }
+
     companion object {
         const val MAX_THUMB_WIDTH = 256
         const val MAX_THUMB_HEIGHT = 320
         const val THUMB_QUALITY = 80
+
+        private val EVICTION_COMPARATOR = compareBy<ThumbnailEntry> { it.isPinned }
+            .thenBy { it.lastModifiedMs }
+            .thenBy { it.file.absolutePath }
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope)
 

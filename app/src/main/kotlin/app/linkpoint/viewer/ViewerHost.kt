@@ -34,6 +34,7 @@ import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -55,6 +56,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.inventory.BrokenLinkScope
 import app.linkpoint.core.isWeakOrSoftwareGpuRenderer
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
@@ -276,6 +278,8 @@ import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
+import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
@@ -947,6 +951,8 @@ class ViewerHost(
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
     private var chatTranslationControllerRef: ChatTranslationController? = null
+    private var chatLogStoreRef: ChatLogStore? = null
+    private var outfitLookbookStoreRef: OutfitLookbookStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1024,6 +1030,39 @@ class ViewerHost(
                     chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
                 },
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE,
+                purgePriority = 2,
+                bytesUsedProvider = { MobileMaterialCompiler.cacheSizeBytes(app) },
+                reclaimer = { bytesToFree ->
+                    MobileMaterialCompiler.reclaimCacheBytes(app, bytesToFree)
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK,
+                purgePriority = 3,
+                bytesUsedProvider = { outfitLookbookStoreRef?.totalBytesOnDisk() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    outfitLookbookStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 4,
+                bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
+                reclaimer = { bytesToFree ->
+                    bugReporter.reclaimBytes(bytesToFree)
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+                purgePriority = 5,
+                bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    chatLogStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -1031,6 +1070,14 @@ class ViewerHost(
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
+
+    private val _streamingCacheGeneration = MutableStateFlow(0L)
+
+    /**
+     * Monotonic generation incremented after every streaming [androidx.media3.datasource.cache.SimpleCache]
+     * reset so mounted video overlays recreate their `ExoPlayer` against the new cache instance.
+     */
+    val streamingCacheGeneration: StateFlow<Long> = _streamingCacheGeneration.asStateFlow()
 
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
@@ -1732,7 +1779,7 @@ class ViewerHost(
     private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile
-    private var logoutJob: kotlinx.coroutines.Job? = null
+    internal var logoutJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
 
@@ -1845,7 +1892,11 @@ class ViewerHost(
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
-    )
+        maxGlobalLogBytes = prefs.deviceTierDefaults.chatLogGlobalMaxBytes,
+    ).also {
+        chatLogStoreRef = it
+        MobileMaterialCompiler.updateMaxCacheBytes(prefs.deviceTierDefaults.filamatCacheMaxBytes)
+    }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
     )
@@ -1857,13 +1908,16 @@ class ViewerHost(
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
-    )
+        maxTotalBytes = prefs.deviceTierDefaults.outfitLookbookMaxBytes,
+        maxFilesPerAccount = prefs.deviceTierDefaults.outfitLookbookMaxFilesPerAccount,
+    ).also { outfitLookbookStoreRef = it }
     val appSearchIndexManager = AppSearchIndexManager(app)
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
+    private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -2153,6 +2207,12 @@ class ViewerHost(
 
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
+
+    /** Firestorm-compatible live chat auto-replace toggle (default off). */
+    val chatAutoReplaceEnabled = MutableStateFlow(prefs.chatAutoReplaceEnabled)
+
+    /** Priority-ordered chat auto-replace lists (index 0 has highest priority). */
+    val chatAutoReplaceLists = MutableStateFlow(prefs.loadChatAutoReplaceLists())
 
     val incomingVoiceCallRingtoneUri = MutableStateFlow(
         normalizeNotificationToneUri(
@@ -3469,12 +3529,12 @@ class ViewerHost(
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
-        McpRuntime.policyController = mcpPolicy
-        McpRuntime.sessionBridge = mcpBridge
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
         McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
+        McpRuntime.policyController = mcpPolicy
+        McpRuntime.sessionBridge = mcpBridge
         mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
@@ -3800,6 +3860,7 @@ class ViewerHost(
                     syncPowerWifiLock(state = st)
                 }
                 if (st == ConnectionState.CONNECTING) {
+                    groupChatHydratedForSession.set(false)
                     connectivityObserver.start()
                     syncForegroundService()
                 }
@@ -3861,13 +3922,14 @@ class ViewerHost(
                             accountKey = accountKey,
                             legacyAccount = legacyAccount,
                             selfId = selfId,
-                            includeGroupChat = true,
+                            includeGroupChat = !groupChatHydratedForSession.get(),
                         )
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
+                    groupChatHydratedForSession.set(false)
                     session.clearHistoricalChat()
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
@@ -3908,30 +3970,30 @@ class ViewerHost(
                     val wasUserInitiatedLogout = userInitiatedLogout
                     userInitiatedLogout = false
                     lastDisconnectWasKick = false
-                    hoverSyncJob?.cancel()
-                    localHoverHeight.value = 0f
-                    appearanceDraft.reset(selfId = null, appearance = null)
-                    pendingTeleportPrompt.value = null
-                    pendingCrossGridReminderTeleport.value = null
-                    pendingMapDestination.value = null
-                    pendingChatCommandPrompt.value = null
-                    groupInspectorJob?.cancel()
-                    groupInspectorState.value = null
-                    parcelInspectorJob?.cancel()
-                    parcelInspectorState.value = null
-                    paymentTarget.value = null
-                    inventoryShareTarget.value = null
-                    pendingChatDropPayload.value = null
-                    inventoryShareFeedback.value = null
-                    abuseReportTarget.value = null
-                    groupTarget.value = null
-                    conferenceTarget.value = null
-                    groupNoticeTarget.value = null
-                    peopleHubTab.value = null
-                    notificationDrawerOpen.value = false
-                    placesDrawerOpen.value = false
-                    pendingMapRegionQuery.value = null
                     if (seenNonDisconnectedState) {
+                        hoverSyncJob?.cancel()
+                        localHoverHeight.value = 0f
+                        appearanceDraft.reset(selfId = null, appearance = null)
+                        pendingTeleportPrompt.value = null
+                        pendingCrossGridReminderTeleport.value = null
+                        pendingMapDestination.value = null
+                        pendingChatCommandPrompt.value = null
+                        groupInspectorJob?.cancel()
+                        groupInspectorState.value = null
+                        parcelInspectorJob?.cancel()
+                        parcelInspectorState.value = null
+                        paymentTarget.value = null
+                        inventoryShareTarget.value = null
+                        pendingChatDropPayload.value = null
+                        inventoryShareFeedback.value = null
+                        abuseReportTarget.value = null
+                        groupTarget.value = null
+                        conferenceTarget.value = null
+                        groupNoticeTarget.value = null
+                        peopleHubTab.value = null
+                        notificationDrawerOpen.value = false
+                        placesDrawerOpen.value = false
+                        pendingMapRegionQuery.value = null
                         mcpPolicy.resetSessionState(
                             reason = if (willAutoReconnect) "disconnect_reconnecting" else "disconnect",
                             clearAuditLog = !willAutoReconnect,
@@ -3959,22 +4021,20 @@ class ViewerHost(
                     VoiceCallNotifications.dismissIncomingCall(app)
                     if (seenNonDisconnectedState) {
                         subViews.reset()
-                    }
-                    boxUnpackCoordinator.reset()
-                    miniMapState.update {
-                        it.copy(
-                            activeWaypoint = null,
-                            panOffsetX = 0f,
-                            panOffsetY = 0f,
-                            trackedAvatarId = null,
-                        )
-                    }
-                    if (miniMapTrackingBeaconOwned) {
-                        miniMapTrackingBeaconOwned = false
-                        activeBeacon.value = null
-                    }
-                    clearAccountScopedState()
-                    if (seenNonDisconnectedState) {
+                        boxUnpackCoordinator.reset()
+                        miniMapState.update {
+                            it.copy(
+                                activeWaypoint = null,
+                                panOffsetX = 0f,
+                                panOffsetY = 0f,
+                                trackedAvatarId = null,
+                            )
+                        }
+                        if (miniMapTrackingBeaconOwned) {
+                            miniMapTrackingBeaconOwned = false
+                            activeBeacon.value = null
+                        }
+                        clearAccountScopedState()
                         sharedRenderPool.clear()
                     }
                     if (canStartAutoReconnect) {
@@ -4220,7 +4280,7 @@ class ViewerHost(
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
         scope.launch {
-            session.paymentNotices.collect { notices ->
+            session.paymentNotices.drop(1).collect { notices ->
                 lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
             }
         }
@@ -4412,6 +4472,10 @@ class ViewerHost(
                     is ViewerNotice.Teleport -> {
                         playUiSound(UiSoundEffect.TELEPORT, respectDoNotDisturb = false)
                         bugReporter.recordBreadcrumb("teleport", "Teleport notice: ${notice.text}")
+                    }
+
+                    is ViewerNotice.Info -> {
+                        bugReporter.recordBreadcrumb("notice", notice.text)
                     }
                 }
             }
@@ -5351,15 +5415,28 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
     }
 
+    private val cacheOverviewRefreshGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
     @Volatile
     internal var lastCacheOverviewRefreshJob: kotlinx.coroutines.Job? = null
 
+    internal fun setCacheOverviewForTest(overview: CacheOverview) {
+        cacheOverviewRefreshGeneration.incrementAndGet()
+        lastCacheOverviewRefreshJob?.cancel()
+        cacheOverview.value = overview
+    }
+
     fun refreshCacheOverview() {
+        val generation = cacheOverviewRefreshGeneration.incrementAndGet()
+        lastCacheOverviewRefreshJob?.cancel()
         val job = scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
                 val _ = webViewStorage.refreshStorageSnapshot()
                 val _ = chatTranslationController.refreshStorageSnapshot()
-                cacheOverview.value = caches.overview()
+                val snapshot = caches.overview()
+                if (cacheOverviewRefreshGeneration.get() == generation) {
+                    cacheOverview.value = snapshot
+                }
             }
         }
         lastCacheOverviewRefreshJob = job
@@ -5369,30 +5446,79 @@ class ViewerHost(
     @Volatile
     internal var lastCacheLimitReconfigureJob: kotlinx.coroutines.Job? = null
 
+    internal enum class StreamingCacheResetAudioMode {
+        /** Releases active parcel audio players before reset and reconnects them in `finally`. */
+        RELEASE_AND_RECONNECT,
+
+        /** Permanently releases parcel audio and resets metered override before reset without reconnecting. */
+        FULL_RELEASE,
+    }
+
+    /**
+     * Coordinates main-thread teardown of active parcel audio and `VIDEO_OVERLAY` ExoPlayers
+     * before a streaming [androidx.media3.datasource.cache.SimpleCache] reset under [gridCacheMutex],
+     * then increments [streamingCacheGeneration] and (when applicable) reconnects parcel audio in `finally`.
+     */
+    internal suspend fun <T> withStreamingCacheResetLocked(
+        resetStreamingCache: Boolean,
+        audioMode: StreamingCacheResetAudioMode = StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT,
+        afterMainTeardown: () -> Unit = {},
+        block: suspend () -> T,
+    ): T {
+        if (!resetStreamingCache) {
+            return block()
+        }
+        withContext(Dispatchers.Main) {
+            when (audioMode) {
+                StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT -> parcelAudio.releaseActivePlayersForCacheReset()
+
+                StreamingCacheResetAudioMode.FULL_RELEASE -> {
+                    parcelAudio.resetMeteredAudioOverride()
+                    parcelAudio.release()
+                }
+            }
+            activeExoPlayerRegistry.releaseVideoOverlaysForCacheReset()
+            afterMainTeardown()
+        }
+        return try {
+            block()
+        } finally {
+            _streamingCacheGeneration.update { it + 1L }
+            if (audioMode == StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT) {
+                withContext(Dispatchers.Main + NonCancellable) {
+                    parcelAudio.reconnectActiveStreams()
+                }
+            }
+        }
+    }
+
     internal fun applyCacheTotalLimitMbAsync(limitMb: Int): kotlinx.coroutines.Job = scope.launch(Dispatchers.IO) {
         gridCacheMutex.withLock {
             caches.setTotalLimitMb(limitMb)
-            val needsStreamReset = streamingCache.streamingBytesUsed() > caches.bucketLimitBytes(CacheBucket.STREAMING)
-            if (needsStreamReset) {
-                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-            }
-            try {
+            val newRoot = caches.rootDirectory()
+            val newStreamingLimit = caches.bucketLimitBytes(CacheBucket.STREAMING)
+            val newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+            val needsStreamReset = streamingCache.willResetStreamingCache(
+                newRootDir = newRoot,
+                newStreamingLimitBytes = newStreamingLimit,
+                newStreamingEnabled = newStreamingEnabled,
+            )
+            withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                 streamingCache.reconfigure(
-                    newRootDir = caches.rootDirectory(),
-                    newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                    newRootDir = newRoot,
+                    newStreamingLimitBytes = newStreamingLimit,
                     newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                    newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                    newStreamingEnabled = newStreamingEnabled,
                     newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                 )
                 caches.enforceGlobalBudget()
                 cacheOverview.value = caches.overview()
-            } finally {
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
-                }
             }
         }
-    }.also { lastCacheLimitReconfigureJob = it }
+    }.also {
+        lastCacheLimitReconfigureJob = it
+        trackGridCacheJob(it)
+    }
 
     fun setCacheTotalLimitMb(limitMb: Int) {
         prefs.cacheTotalLimitMb = limitMb
@@ -5521,29 +5647,30 @@ class ViewerHost(
         voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
-        withContext(Dispatchers.Main) {
-            parcelAudio.resetMeteredAudioOverride()
-            parcelAudio.release()
-            webViewStorage.onGridSwitched(targetKey)
-        }
-        withContext(Dispatchers.IO) {
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = false)
-            caches.switchGrid(targetKey)
-            backgroundCache.resetPendingWrites()
-            val newGridRoot = caches.rootDirectory()
-            inventorySoundPreview.stop()
-            soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
-            streamingCache.reconfigure(
-                newRootDir = newGridRoot,
-                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
-                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
-            )
-            activeGridCacheKey.value = targetKey
-            cacheOverview.value = caches.overview()
-            backgroundCache.requestSweep(force = false)
+        withStreamingCacheResetLocked(
+            resetStreamingCache = true,
+            audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
+            afterMainTeardown = { webViewStorage.onGridSwitched(targetKey) },
+        ) {
+            withContext(Dispatchers.IO) {
+                backgroundCache.resetPendingWrites()
+                clearInMemoryAssetCaches(clearStagedSoundFiles = false)
+                caches.switchGrid(targetKey)
+                backgroundCache.resetPendingWrites()
+                val newGridRoot = caches.rootDirectory()
+                inventorySoundPreview.stop()
+                soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
+                streamingCache.reconfigure(
+                    newRootDir = newGridRoot,
+                    newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                    newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                    newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                    newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                )
+                activeGridCacheKey.value = targetKey
+                cacheOverview.value = caches.overview()
+                backgroundCache.requestSweep(force = false)
+            }
         }
     }
 
@@ -5602,38 +5729,38 @@ class ViewerHost(
                     val _ = runCatching { cacheOverview.value = caches.overview() }
                     return@withLock alreadyActiveMessage
                 }
-                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                try {
-                    backgroundCache.resetPendingWrites()
-                    val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
-                    val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
-                    val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
-                    val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
-                    val result = caches.configureLocation(
-                        newRootDir = newRoot,
-                        isExternal = effectiveExternal,
-                        clearOldLocation = true,
-                        onBeforeDeleteOldRoot = { nextGridRoot ->
-                            inventorySoundPreview.stop()
-                            soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
-                            streamingCache.reconfigure(
-                                newRootDir = nextGridRoot,
-                                newStreamingLimitBytes = streamingLimitBytes,
-                                newDownloadsLimitBytes = downloadsLimitBytes,
-                                newStreamingEnabled = streamingEnabled,
-                                newDownloadsEnabled = downloadsEnabled,
-                            )
-                        },
-                    )
-                    prefs.cacheLocationExternal = effectiveExternal
-                    if (result.cleanupWarnings.isEmpty()) {
-                        successMessage
-                    } else {
-                        "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
+                withStreamingCacheResetLocked(resetStreamingCache = true) {
+                    try {
+                        backgroundCache.resetPendingWrites()
+                        val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
+                        val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
+                        val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+                        val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
+                        val result = caches.configureLocation(
+                            newRootDir = newRoot,
+                            isExternal = effectiveExternal,
+                            clearOldLocation = true,
+                            onBeforeDeleteOldRoot = { nextGridRoot ->
+                                inventorySoundPreview.stop()
+                                soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
+                                streamingCache.reconfigure(
+                                    newRootDir = nextGridRoot,
+                                    newStreamingLimitBytes = streamingLimitBytes,
+                                    newDownloadsLimitBytes = downloadsLimitBytes,
+                                    newStreamingEnabled = streamingEnabled,
+                                    newDownloadsEnabled = downloadsEnabled,
+                                )
+                            },
+                        )
+                        prefs.cacheLocationExternal = effectiveExternal
+                        if (result.cleanupWarnings.isEmpty()) {
+                            successMessage
+                        } else {
+                            "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
+                        }
+                    } finally {
+                        val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
-                } finally {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
         }
@@ -5641,30 +5768,32 @@ class ViewerHost(
 
     fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
         prefs.setCacheBucketEnabled(bucket, enabled)
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                val needsStreamReset = bucket == CacheBucket.STREAMING && !enabled
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                }
-                try {
+        trackGridCacheJob(
+            scope.launch(Dispatchers.IO) {
+                gridCacheMutex.withLock {
                     caches.setBucketEnabled(bucket, enabled)
-                    streamingCache.reconfigure(
-                        newRootDir = caches.rootDirectory(),
-                        newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-                        newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                        newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
-                        newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                    val newRoot = caches.rootDirectory()
+                    val newStreamingLimit = caches.bucketLimitBytes(CacheBucket.STREAMING)
+                    val newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+                    val needsStreamReset = streamingCache.willResetStreamingCache(
+                        newRootDir = newRoot,
+                        newStreamingLimitBytes = newStreamingLimit,
+                        newStreamingEnabled = newStreamingEnabled,
                     )
-                    caches.enforceGlobalBudget()
-                    cacheOverview.value = caches.overview()
-                } finally {
-                    if (needsStreamReset) {
-                        withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
+                    withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
+                        streamingCache.reconfigure(
+                            newRootDir = newRoot,
+                            newStreamingLimitBytes = newStreamingLimit,
+                            newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                            newStreamingEnabled = newStreamingEnabled,
+                            newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                        )
+                        caches.enforceGlobalBudget()
+                        cacheOverview.value = caches.overview()
                     }
                 }
-            }
-        }
+            },
+        )
     }
 
     fun clearCacheBucket(bucket: CacheBucket) {
@@ -5678,56 +5807,52 @@ class ViewerHost(
                     return@withLock "Skipped ${bucket.label} cache clear (active grid changed)."
                 }
                 val needsStreamReset = bucket == CacheBucket.STREAMING
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                }
-                try {
-                    backgroundCache.resetPendingWrites()
-                    when (bucket) {
-                        CacheBucket.SOUNDS -> {
-                            inventorySoundPreview.stop()
-                            sounds.clear()
-                        }
+                withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
+                    try {
+                        backgroundCache.resetPendingWrites()
+                        when (bucket) {
+                            CacheBucket.SOUNDS -> {
+                                inventorySoundPreview.stop()
+                                sounds.clear()
+                            }
 
-                        CacheBucket.TEXTURES -> {
-                            textures.clear()
-                            sharedRenderPool.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
-                                flushTextures = true,
-                                flushGeometry = false,
-                                flushMedia = true,
-                            )
-                        }
+                            CacheBucket.TEXTURES -> {
+                                textures.clear()
+                                sharedRenderPool.clear()
+                                activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                                    flushTextures = true,
+                                    flushGeometry = false,
+                                    flushMedia = true,
+                                )
+                            }
 
-                        CacheBucket.MESHES_ASSETS -> {
-                            meshes.clear()
-                            sculpts.clear()
-                            animations.clear()
-                            session.settingsAssets.clear()
-                            session.clearLandmarkAssetCache()
-                            sharedRenderPool.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
-                        }
+                            CacheBucket.MESHES_ASSETS -> {
+                                meshes.clear()
+                                sculpts.clear()
+                                animations.clear()
+                                session.settingsAssets.clear()
+                                session.clearLandmarkAssetCache()
+                                sharedRenderPool.clear()
+                                activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
+                            }
 
-                        CacheBucket.GLTF_ASSETS -> {
-                            materials.clear()
-                            legacyMaterials.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
-                        }
+                            CacheBucket.GLTF_ASSETS -> {
+                                materials.clear()
+                                legacyMaterials.clear()
+                                activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
+                            }
 
-                        CacheBucket.DOWNLOADS -> {
-                            streamingCache.clearMemoryCache()
-                            _mapTileCacheTrimSignal.value += 1L
-                        }
+                            CacheBucket.DOWNLOADS -> {
+                                streamingCache.clearMemoryCache()
+                                _mapTileCacheTrimSignal.value += 1L
+                            }
 
-                        CacheBucket.STREAMING -> Unit
-                    }
-                    caches.clearBucket(bucket)
-                    "Cleared ${bucket.label} cache."
-                } finally {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    if (needsStreamReset) {
-                        withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
+                            CacheBucket.STREAMING -> Unit
+                        }
+                        caches.clearBucket(bucket)
+                        "Cleared ${bucket.label} cache."
+                    } finally {
+                        val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
                 }
             }
@@ -5751,26 +5876,24 @@ class ViewerHost(
 
     private suspend fun clearActiveGridCachesLocked() {
         val activeKey = caches.activeGridKey()
-        withContext(Dispatchers.Main) {
-            parcelAudio.releaseActivePlayersForCacheReset()
-        }
-        try {
-            withContext(Dispatchers.Main) {
-                webViewStorage.clearGridStorage(activeKey)
+        withStreamingCacheResetLocked(resetStreamingCache = true) {
+            try {
+                withContext(Dispatchers.Main) {
+                    webViewStorage.clearGridStorage(activeKey)
+                }
+                backgroundCache.resetPendingWrites()
+                clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                chatTranslationController.resetSessionState()
+                caches.clearAll()
+                prefs.clearGridSessionCaches(activeKey)
+                recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+                lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
+                cachedFavoritesRevision.value += 1L
+                refreshOutfitLookbookState()
+            } finally {
+                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                val _ = runCatching { cacheOverview.value = caches.overview() }
             }
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-            chatTranslationController.resetSessionState()
-            caches.clearAll()
-            prefs.clearGridSessionCaches(activeKey)
-            recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
-            lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
-            cachedFavoritesRevision.value += 1L
-            refreshOutfitLookbookState()
-        } finally {
-            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-            val _ = runCatching { cacheOverview.value = caches.overview() }
-            withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
         }
     }
 
@@ -5781,28 +5904,26 @@ class ViewerHost(
             failureFallback = "Could not clear all grid caches.",
         ) {
             gridCacheMutex.withLock {
-                withContext(Dispatchers.Main) {
-                    parcelAudio.releaseActivePlayersForCacheReset()
-                }
-                try {
-                    withContext(Dispatchers.Main) {
-                        webViewStorage.clearAllGridsStorage()
+                withStreamingCacheResetLocked(resetStreamingCache = true) {
+                    try {
+                        withContext(Dispatchers.Main) {
+                            webViewStorage.clearAllGridsStorage()
+                        }
+                        backgroundCache.resetPendingWrites()
+                        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        chatTranslationController.resetSessionState()
+                        caches.clearAllGrids()
+                        prefs.clearAllGridSessionCaches()
+                        val _ = chatTranslationController.clearNonTargetLanguagePacks()
+                        recentTeleportLocations.value = emptyList()
+                        lastSyncedMaturityRating.value = ""
+                        cachedFavoritesRevision.value += 1L
+                        refreshOutfitLookbookState()
+                        "Cleared all grid caches."
+                    } finally {
+                        val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                        val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
-                    backgroundCache.resetPendingWrites()
-                    clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-                    chatTranslationController.resetSessionState()
-                    caches.clearAllGrids()
-                    prefs.clearAllGridSessionCaches()
-                    val _ = chatTranslationController.clearNonTargetLanguagePacks()
-                    recentTeleportLocations.value = emptyList()
-                    lastSyncedMaturityRating.value = ""
-                    cachedFavoritesRevision.value += 1L
-                    refreshOutfitLookbookState()
-                    "Cleared all grid caches."
-                } finally {
-                    val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
         }
@@ -6245,6 +6366,7 @@ class ViewerHost(
         pendingChatCommandPrompt.value = null
         pendingEepEditorSettingsItem.value = null
         pendingOpenEepEditor.value = false
+        pendingOpenLinkManager.value = null
         lastCapturedSnapshot.value = null
         groupInspectorJob?.cancel()
         groupInspectorState.value = null
@@ -8195,6 +8317,101 @@ class ViewerHost(
         chatBarCommandLineEnabled.value = on
     }
 
+    fun setChatAutoReplaceEnabled(on: Boolean) {
+        prefs.chatAutoReplaceEnabled = on
+        chatAutoReplaceEnabled.value = on
+    }
+
+    fun setChatAutoReplaceLists(lists: List<AutoReplaceList>) {
+        prefs.saveChatAutoReplaceLists(lists)
+        chatAutoReplaceLists.value = lists
+    }
+
+    fun addAutoReplaceList(name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val current = chatAutoReplaceLists.value
+        if (current.any { it.name.equals(trimmed, ignoreCase = true) }) return false
+        setChatAutoReplaceLists(current + AutoReplaceList(name = trimmed, entries = emptyMap()))
+        return true
+    }
+
+    fun deleteAutoReplaceList(name: String) {
+        val updated = chatAutoReplaceLists.value.filterNot { it.name == name }
+        setChatAutoReplaceLists(updated)
+    }
+
+    fun moveAutoReplaceList(index: Int, delta: Int) {
+        val current = chatAutoReplaceLists.value
+        val target = index + delta
+        if (index !in current.indices || target !in current.indices || index == target) return
+        val mutable = current.toMutableList()
+        val item = mutable.removeAt(index)
+        mutable.add(target, item)
+        setChatAutoReplaceLists(mutable)
+    }
+
+    fun upsertAutoReplaceEntry(
+        listName: String,
+        originalKeyword: String?,
+        keyword: String,
+        replacement: String,
+    ) {
+        val cleanKeyword = keyword.trim()
+        if (cleanKeyword.isEmpty()) return
+        val updated = chatAutoReplaceLists.value.map { list ->
+            if (list.name != listName) {
+                list
+            } else {
+                val mutable = LinkedHashMap<String, String>(list.entries.size + 1)
+                var replacedInPlace = false
+                for ((k, v) in list.entries) {
+                    if (originalKeyword != null && k == originalKeyword) {
+                        mutable[cleanKeyword] = replacement
+                        replacedInPlace = true
+                    } else if (k != cleanKeyword) {
+                        mutable[k] = v
+                    }
+                }
+                if (!replacedInPlace) {
+                    mutable[cleanKeyword] = replacement
+                }
+                list.copy(entries = mutable)
+            }
+        }
+        setChatAutoReplaceLists(updated)
+    }
+
+    fun deleteAutoReplaceEntry(listName: String, keyword: String) {
+        val updated = chatAutoReplaceLists.value.map { list ->
+            if (list.name != listName) {
+                list
+            } else {
+                val mutable = LinkedHashMap(list.entries)
+                val _ = mutable.remove(keyword)
+                list.copy(entries = mutable)
+            }
+        }
+        setChatAutoReplaceLists(updated)
+    }
+
+    fun importAutoReplaceLists(imported: List<AutoReplaceList>) {
+        if (imported.isEmpty()) return
+        val merged = chatAutoReplaceLists.value.toMutableList()
+        for (incoming in imported) {
+            val existingIdx = merged.indexOfFirst { it.name.equals(incoming.name, ignoreCase = true) }
+            if (existingIdx >= 0) {
+                val existing = merged[existingIdx]
+                val combinedEntries = LinkedHashMap(existing.entries)
+                combinedEntries.putAll(incoming.entries)
+                merged[existingIdx] = existing.copy(entries = combinedEntries)
+            } else {
+                merged.add(incoming)
+            }
+        }
+        setChatAutoReplaceLists(merged)
+    }
+
     internal var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
     private val toneRotationLock = Any()
     private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
@@ -8495,6 +8712,23 @@ class ViewerHost(
 
     val pendingEepEditorSettingsItem = MutableStateFlow<InventoryItem?>(null)
     val pendingOpenEepEditor = MutableStateFlow(false)
+    val pendingOpenLinkManager = MutableStateFlow<LinkManagerLaunchRequest?>(null)
+
+    fun openLinkManagerBrokenLinks(scope: BrokenLinkScope = BrokenLinkScope.MY_OUTFITS) {
+        pendingOpenLinkManager.value = LinkManagerLaunchRequest(
+            initialTab = LinkManagerTab.BROKEN_LINKS,
+            source = null,
+            initialBrokenScope = scope,
+        )
+    }
+
+    fun consumePendingOpenLinkManager(): LinkManagerLaunchRequest? {
+        val current = pendingOpenLinkManager.value
+        if (current != null) {
+            pendingOpenLinkManager.value = null
+        }
+        return current
+    }
 
     fun openEepEditorWithSettingsItem(item: InventoryItem) = auroraWeatherController.openEepEditorWithSettingsItem(item)
 
@@ -8788,6 +9022,8 @@ class ViewerHost(
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
     fun setAppFunctionsEnabled(enabled: Boolean) = mcpController.setAppFunctionsEnabled(enabled)
+
+    internal fun syncAppFunctions(forcePushAll: Boolean = false) = mcpController.syncAppFunctions(forcePushAll)
 
     fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)
 
@@ -9136,7 +9372,16 @@ class ViewerHost(
         _deviceHardwareProfile.value = profile
         _deviceTier.value = newTier
         webViewStorage.updateMaxProfiles(nextDefaults.maxWebViewProfiles)
-        chatLogStore.updateMaxLogBytes(nextDefaults.chatLogMaxBytes)
+        chatLogStore.updateMaxLogBytes(
+            newMaxLogBytes = nextDefaults.chatLogMaxBytes,
+            newMaxGlobalLogBytes = nextDefaults.chatLogGlobalMaxBytes,
+        )
+        outfitLookbookStore.updateLimits(
+            maxTotalBytes = nextDefaults.outfitLookbookMaxBytes,
+            maxFilesPerAccount = nextDefaults.outfitLookbookMaxFilesPerAccount,
+        )
+        bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
+        MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         session.applyDeviceTier(newTier)
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
@@ -9968,6 +10213,7 @@ class ViewerHost(
         animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
+        lastCapturedSnapshot.value = null
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         activeExoPlayerRegistry.dispatchTrimMemory(tier)
@@ -10176,6 +10422,24 @@ class ViewerHost(
             outfitThumbnailRevision.value += 1L
         }
         return ok
+    }
+
+    fun saveSyncedOutfitThumbnail(
+        folderId: UUID,
+        assetId: UUID,
+        bitmap: android.graphics.Bitmap,
+    ): Boolean {
+        val ok = outfitLookbookStore.saveSyncedThumbnail(activeAccountKey(), folderId, assetId, bitmap)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
+    }
+
+    fun deleteOutfitThumbnail(folderId: UUID): Boolean {
+        val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
+        outfitThumbnailRevision.value += 1L
+        return deleted
     }
 
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
@@ -10409,9 +10673,12 @@ class ViewerHost(
         }
         val snapshot = liveSnap ?: lastCapturedSnapshot.value ?: return null
         return withContext(Dispatchers.Default) {
-            val decoded = runCatching {
-                android.graphics.BitmapFactory.decodeByteArray(snapshot.jpegBytes, 0, snapshot.jpegBytes.size)
-            }.getOrNull() ?: return@withContext null
+            val decoded = BoundedBitmapDecoder.decodeByteArray(
+                bytes = snapshot.jpegBytes,
+                maxWidthPx = OutfitLookbookStore.MAX_THUMB_WIDTH,
+                maxHeightPx = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+                preserveMinimumResolution = true,
+            ) ?: return@withContext null
             val scaled = OutfitLookbookStore.downscaleThumbnail(decoded)
             if (scaled !== decoded && !decoded.isRecycled) {
                 decoded.recycle()
@@ -10442,23 +10709,31 @@ class ViewerHost(
         chatHydrationJob = scope.launch(Dispatchers.IO) {
             chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
             val recent = chatLogStore.loadRecentByChannel(accountKey)
-            if (recent.isEmpty()) return@launch
             if (session.state.value != ConnectionState.CONNECTED ||
                 session.selfId != selfId ||
                 activeAccountKey() != accountKey
             ) {
                 return@launch
             }
-            val liveSnapshot = session.chat.value.filterNot { it.isHistorical }
+            if (recent.isEmpty()) {
+                if (includeGroupChat) {
+                    groupChatHydratedForSession.set(true)
+                }
+                return@launch
+            }
+            // Pass liveEntries = emptyList() here so session.hydrateChatHistory performs the single
+            // atomic one-for-one live deduplication pass inside _chat.update (avoiding double
+            // consumption of repeated historical IMs within the 120s window).
             val hydrated = ChatHistoryHydrator.hydrate(
                 recordsByChannel = recent,
                 selfId = selfId,
                 knownNames = session.knownNames.value,
                 friends = session.friends.value,
                 serverDmByPeer = emptyMap(),
-                liveEntries = liveSnapshot,
+                liveEntries = emptyList(),
             )
-            if (session.state.value != ConnectionState.CONNECTED ||
+            if (coroutineContext[Job]?.isActive != true ||
+                session.state.value != ConnectionState.CONNECTED ||
                 session.selfId != selfId ||
                 activeAccountKey() != accountKey
             ) {
@@ -10467,8 +10742,10 @@ class ViewerHost(
             if (hydrated.chatEntries.isNotEmpty()) {
                 session.hydrateChatHistory(hydrated.chatEntries)
             }
-            if (includeGroupChat && hydrated.groupEntries.isNotEmpty()) {
-                session.hydrateGroupChatHistory(hydrated.groupEntries)
+            if (includeGroupChat && groupChatHydratedForSession.compareAndSet(false, true)) {
+                if (hydrated.groupEntries.isNotEmpty()) {
+                    session.hydrateGroupChatHistory(hydrated.groupEntries)
+                }
             }
         }
     }
@@ -10484,7 +10761,7 @@ class ViewerHost(
                     accountKey = activeAccountKey(),
                     legacyAccount = legacyActiveAccountKey(),
                     selfId = selfId,
-                    includeGroupChat = false,
+                    includeGroupChat = !groupChatHydratedForSession.get(),
                 )
             }
         }
@@ -10662,6 +10939,7 @@ class ViewerHost(
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
         chatHydrationJob?.cancel()
         chatHydrationJob = null
+        groupChatHydratedForSession.set(false)
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
     }
@@ -10952,6 +11230,9 @@ class ViewerHost(
 
     // ---- Multi-Account Alt Switcher ------------------------------------------------------------
 
+    @Volatile
+    internal var lastAccountCleanupJob: Job? = null
+
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
         if (alsoClearPassword) {
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
@@ -10971,7 +11252,7 @@ class ViewerHost(
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
-        val _ = scope.launch(Dispatchers.IO) {
+        lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
         }
         refreshOutfitLookbookState()

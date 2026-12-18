@@ -486,6 +486,75 @@ class DeviceTierTest {
     }
 
     @Test
+    fun `DeviceTierDefaults defines tighter app-private disk caps on CONSTRAINED and preserves STANDARD and HIGH_END`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_BUG_REPORTS_MAX_BYTES, constrained.bugReportsMaxBytes)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_FILAMAT_CACHE_MAX_BYTES, constrained.filamatCacheMaxBytes)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES, constrained.outfitLookbookMaxBytes)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+            constrained.outfitLookbookMaxFilesPerAccount,
+        )
+        assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES, constrained.chatLogGlobalMaxBytes)
+
+        for (defaults in listOf(standard, highEnd)) {
+            assertEquals(DeviceTierDefaults.DEFAULT_BUG_REPORTS_MAX_BYTES, defaults.bugReportsMaxBytes)
+            assertEquals(DeviceTierDefaults.DEFAULT_FILAMAT_CACHE_MAX_BYTES, defaults.filamatCacheMaxBytes)
+            assertEquals(DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES, defaults.outfitLookbookMaxBytes)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+                defaults.outfitLookbookMaxFilesPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES, defaults.chatLogGlobalMaxBytes)
+            assertTrue(defaults.bugReportsMaxBytes > constrained.bugReportsMaxBytes)
+            assertTrue(defaults.filamatCacheMaxBytes > constrained.filamatCacheMaxBytes)
+            assertTrue(defaults.outfitLookbookMaxBytes > constrained.outfitLookbookMaxBytes)
+            assertTrue(defaults.outfitLookbookMaxFilesPerAccount > constrained.outfitLookbookMaxFilesPerAccount)
+            assertTrue(defaults.chatLogGlobalMaxBytes > constrained.chatLogGlobalMaxBytes)
+        }
+    }
+
+    @Test
+    fun `DeviceTierDefaults defines tier-scaled caps for live rosters, land accounting, and auxiliary session maps`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        val caps = listOf(
+            Triple(constrained.groupSessionRosterGroupsCap, standard.groupSessionRosterGroupsCap, highEnd.groupSessionRosterGroupsCap),
+            Triple(
+                constrained.groupSessionRosterMaxParticipantsPerGroup,
+                standard.groupSessionRosterMaxParticipantsPerGroup,
+                highEnd.groupSessionRosterMaxParticipantsPerGroup,
+            ),
+            Triple(
+                constrained.groupLandAccountingCacheGroupsCap,
+                standard.groupLandAccountingCacheGroupsCap,
+                highEnd.groupLandAccountingCacheGroupsCap,
+            ),
+            Triple(constrained.avatarGroupsCacheCap, standard.avatarGroupsCacheCap, highEnd.avatarGroupsCacheCap),
+            Triple(constrained.experienceSummaryCacheCap, standard.experienceSummaryCacheCap, highEnd.experienceSummaryCacheCap),
+            Triple(constrained.groupProfilesCacheCap, standard.groupProfilesCacheCap, highEnd.groupProfilesCacheCap),
+            Triple(constrained.groupTitlesCacheCap, standard.groupTitlesCacheCap, highEnd.groupTitlesCacheCap),
+            Triple(
+                constrained.groupNoticeSummariesCacheCap,
+                standard.groupNoticeSummariesCacheCap,
+                highEnd.groupNoticeSummariesCacheCap,
+            ),
+            Triple(constrained.scriptRunningStatesCacheCap, standard.scriptRunningStatesCacheCap, highEnd.scriptRunningStatesCacheCap),
+        )
+
+        for ((c, s, h) in caps) {
+            assertTrue("CONSTRAINED cap must be positive", c > 0)
+            assertTrue("Expected CONSTRAINED ($c) < STANDARD ($s)", c < s)
+            assertTrue("Expected STANDARD ($s) < HIGH_END ($h)", s < h)
+        }
+    }
+
+    @Test
     fun `DeviceTierDefaults defines tier-aware server DM prefetch and retention caps`() {
         val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
         val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)

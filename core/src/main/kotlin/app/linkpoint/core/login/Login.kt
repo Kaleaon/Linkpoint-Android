@@ -814,7 +814,7 @@ object LoginClient {
         else -> null
     }?.trim()?.takeIf { it.isNotEmpty() }
 
-    private fun parseInventorySkeleton(raw: Any?): List<InventoryFolder> = (raw as? List<*>).orEmpty().mapNotNull { f ->
+    internal fun parseInventorySkeleton(raw: Any?): List<InventoryFolder> = (raw as? List<*>).orEmpty().mapNotNull { f ->
         val fm = f as? Map<*, *> ?: return@mapNotNull null
         val id = runCatching { java.util.UUID.fromString(fm["folder_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
         val parent = runCatching { java.util.UUID.fromString(fm["parent_id"]?.toString()) }.getOrNull()
@@ -825,6 +825,7 @@ object LoginClient {
             name = fm["name"]?.toString() ?: "",
             typeDefault = (fm["type_default"] as? Number)?.toInt() ?: -1,
             version = (fm["version"] as? Number)?.toInt() ?: 0,
+            thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(fm["thumbnail"]),
         )
     }
 

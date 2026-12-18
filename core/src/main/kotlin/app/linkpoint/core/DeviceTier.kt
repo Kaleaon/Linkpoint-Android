@@ -94,6 +94,15 @@ data class DeviceTierDefaults(
     val groupRosterCacheGroupsCap: Int = DEFAULT_GROUP_ROSTER_CACHE_GROUPS_CAP,
     val groupRosterMaxMembersPerGroup: Int = DEFAULT_GROUP_ROSTER_MAX_MEMBERS_PER_GROUP,
     val groupRosterInitialNameLookupCap: Int = DEFAULT_GROUP_ROSTER_INITIAL_NAME_LOOKUP_CAP,
+    val groupSessionRosterGroupsCap: Int = DEFAULT_GROUP_SESSION_ROSTER_GROUPS_CAP,
+    val groupSessionRosterMaxParticipantsPerGroup: Int = DEFAULT_GROUP_SESSION_ROSTER_MAX_PARTICIPANTS_PER_GROUP,
+    val groupLandAccountingCacheGroupsCap: Int = DEFAULT_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP,
+    val avatarGroupsCacheCap: Int = DEFAULT_AVATAR_GROUPS_CACHE_CAP,
+    val experienceSummaryCacheCap: Int = DEFAULT_EXPERIENCE_SUMMARY_CACHE_CAP,
+    val groupProfilesCacheCap: Int = DEFAULT_GROUP_PROFILES_CACHE_CAP,
+    val groupTitlesCacheCap: Int = DEFAULT_GROUP_TITLES_CACHE_CAP,
+    val groupNoticeSummariesCacheCap: Int = DEFAULT_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
+    val scriptRunningStatesCacheCap: Int = DEFAULT_SCRIPT_RUNNING_STATES_CACHE_CAP,
     val areaSearchPrefetchMaxRequests: Int = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
     val worldMapTileBitmapCacheEntries: Int = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
     val worldMapRenderHalfSpan: Int = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
@@ -114,6 +123,11 @@ data class DeviceTierDefaults(
     val videoMinFreeDiskMb: Int = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
     val maxMediaTextureDimension: Int = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
     val mediaFrameQueueMaxBytes: Long = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
+    val bugReportsMaxBytes: Long = DEFAULT_BUG_REPORTS_MAX_BYTES,
+    val filamatCacheMaxBytes: Long = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
+    val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
+    val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+    val chatLogGlobalMaxBytes: Long = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -151,11 +165,48 @@ data class DeviceTierDefaults(
         const val DEFAULT_GROUP_ROSTER_MAX_MEMBERS_PER_GROUP = 2_500
         const val HIGH_END_GROUP_ROSTER_MAX_MEMBERS_PER_GROUP = 5_000
         const val DEFAULT_GROUP_ROSTER_INITIAL_NAME_LOOKUP_CAP = 50
+        const val CONSTRAINED_GROUP_SESSION_ROSTER_GROUPS_CAP = 4
+        const val DEFAULT_GROUP_SESSION_ROSTER_GROUPS_CAP = 8
+        const val HIGH_END_GROUP_SESSION_ROSTER_GROUPS_CAP = 16
+        const val CONSTRAINED_GROUP_SESSION_ROSTER_MAX_PARTICIPANTS_PER_GROUP = 250
+        const val DEFAULT_GROUP_SESSION_ROSTER_MAX_PARTICIPANTS_PER_GROUP = 500
+        const val HIGH_END_GROUP_SESSION_ROSTER_MAX_PARTICIPANTS_PER_GROUP = 1_000
+        const val CONSTRAINED_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP = 2
+        const val DEFAULT_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP = 4
+        const val HIGH_END_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP = 8
+        const val CONSTRAINED_AVATAR_GROUPS_CACHE_CAP = 32
+        const val DEFAULT_AVATAR_GROUPS_CACHE_CAP = 64
+        const val HIGH_END_AVATAR_GROUPS_CACHE_CAP = 128
+        const val CONSTRAINED_EXPERIENCE_SUMMARY_CACHE_CAP = 32
+        const val DEFAULT_EXPERIENCE_SUMMARY_CACHE_CAP = 64
+        const val HIGH_END_EXPERIENCE_SUMMARY_CACHE_CAP = 128
+        const val CONSTRAINED_GROUP_PROFILES_CACHE_CAP = 16
+        const val DEFAULT_GROUP_PROFILES_CACHE_CAP = 32
+        const val HIGH_END_GROUP_PROFILES_CACHE_CAP = 64
+        const val CONSTRAINED_GROUP_TITLES_CACHE_CAP = 16
+        const val DEFAULT_GROUP_TITLES_CACHE_CAP = 32
+        const val HIGH_END_GROUP_TITLES_CACHE_CAP = 64
+        const val CONSTRAINED_GROUP_NOTICE_SUMMARIES_CACHE_CAP = 8
+        const val DEFAULT_GROUP_NOTICE_SUMMARIES_CACHE_CAP = 16
+        const val HIGH_END_GROUP_NOTICE_SUMMARIES_CACHE_CAP = 32
+        const val CONSTRAINED_SCRIPT_RUNNING_STATES_CACHE_CAP = 64
+        const val DEFAULT_SCRIPT_RUNNING_STATES_CACHE_CAP = 128
+        const val HIGH_END_SCRIPT_RUNNING_STATES_CACHE_CAP = 256
         const val DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS = 160
         const val DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES = 64
         const val DEFAULT_WORLD_MAP_RENDER_HALF_SPAN = 12
         const val CONSTRAINED_CHAT_LOG_MAX_BYTES: Long = 1L * 1024L * 1024L
         const val DEFAULT_CHAT_LOG_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_BUG_REPORTS_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_BUG_REPORTS_MAX_BYTES: Long = 20L * 1024L * 1024L
+        const val CONSTRAINED_FILAMAT_CACHE_MAX_BYTES: Long = 6L * 1024L * 1024L
+        const val DEFAULT_FILAMAT_CACHE_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT: Int = 64
+        const val DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT: Int = 128
         const val CONSTRAINED_MAX_CHAT_ENTRIES: Int = 300
         const val DEFAULT_MAX_CHAT_ENTRIES: Int = 1_000
         const val CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 150
@@ -278,6 +329,15 @@ data class DeviceTierDefaults(
             groupRosterCacheGroupsCap = CONSTRAINED_GROUP_ROSTER_CACHE_GROUPS_CAP,
             groupRosterMaxMembersPerGroup = CONSTRAINED_GROUP_ROSTER_MAX_MEMBERS_PER_GROUP,
             groupRosterInitialNameLookupCap = DEFAULT_GROUP_ROSTER_INITIAL_NAME_LOOKUP_CAP,
+            groupSessionRosterGroupsCap = CONSTRAINED_GROUP_SESSION_ROSTER_GROUPS_CAP,
+            groupSessionRosterMaxParticipantsPerGroup = CONSTRAINED_GROUP_SESSION_ROSTER_MAX_PARTICIPANTS_PER_GROUP,
+            groupLandAccountingCacheGroupsCap = CONSTRAINED_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP,
+            avatarGroupsCacheCap = CONSTRAINED_AVATAR_GROUPS_CACHE_CAP,
+            experienceSummaryCacheCap = CONSTRAINED_EXPERIENCE_SUMMARY_CACHE_CAP,
+            groupProfilesCacheCap = CONSTRAINED_GROUP_PROFILES_CACHE_CAP,
+            groupTitlesCacheCap = CONSTRAINED_GROUP_TITLES_CACHE_CAP,
+            groupNoticeSummariesCacheCap = CONSTRAINED_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
+            scriptRunningStatesCacheCap = CONSTRAINED_SCRIPT_RUNNING_STATES_CACHE_CAP,
             areaSearchPrefetchMaxRequests = 48,
             worldMapTileBitmapCacheEntries = 24,
             worldMapRenderHalfSpan = 6,
@@ -298,6 +358,11 @@ data class DeviceTierDefaults(
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
             maxMediaTextureDimension = CONSTRAINED_MAX_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = CONSTRAINED_MEDIA_FRAME_QUEUE_MAX_BYTES,
+            bugReportsMaxBytes = CONSTRAINED_BUG_REPORTS_MAX_BYTES,
+            filamatCacheMaxBytes = CONSTRAINED_FILAMAT_CACHE_MAX_BYTES,
+            outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
+            outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+            chatLogGlobalMaxBytes = CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -345,6 +410,15 @@ data class DeviceTierDefaults(
             groupRosterCacheGroupsCap = DEFAULT_GROUP_ROSTER_CACHE_GROUPS_CAP,
             groupRosterMaxMembersPerGroup = DEFAULT_GROUP_ROSTER_MAX_MEMBERS_PER_GROUP,
             groupRosterInitialNameLookupCap = DEFAULT_GROUP_ROSTER_INITIAL_NAME_LOOKUP_CAP,
+            groupSessionRosterGroupsCap = DEFAULT_GROUP_SESSION_ROSTER_GROUPS_CAP,
+            groupSessionRosterMaxParticipantsPerGroup = DEFAULT_GROUP_SESSION_ROSTER_MAX_PARTICIPANTS_PER_GROUP,
+            groupLandAccountingCacheGroupsCap = DEFAULT_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP,
+            avatarGroupsCacheCap = DEFAULT_AVATAR_GROUPS_CACHE_CAP,
+            experienceSummaryCacheCap = DEFAULT_EXPERIENCE_SUMMARY_CACHE_CAP,
+            groupProfilesCacheCap = DEFAULT_GROUP_PROFILES_CACHE_CAP,
+            groupTitlesCacheCap = DEFAULT_GROUP_TITLES_CACHE_CAP,
+            groupNoticeSummariesCacheCap = DEFAULT_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
+            scriptRunningStatesCacheCap = DEFAULT_SCRIPT_RUNNING_STATES_CACHE_CAP,
             areaSearchPrefetchMaxRequests = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
@@ -365,6 +439,11 @@ data class DeviceTierDefaults(
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
             maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES,
+            bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
+            filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
+            outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
+            outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+            chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -412,6 +491,15 @@ data class DeviceTierDefaults(
             groupRosterCacheGroupsCap = HIGH_END_GROUP_ROSTER_CACHE_GROUPS_CAP,
             groupRosterMaxMembersPerGroup = HIGH_END_GROUP_ROSTER_MAX_MEMBERS_PER_GROUP,
             groupRosterInitialNameLookupCap = DEFAULT_GROUP_ROSTER_INITIAL_NAME_LOOKUP_CAP,
+            groupSessionRosterGroupsCap = HIGH_END_GROUP_SESSION_ROSTER_GROUPS_CAP,
+            groupSessionRosterMaxParticipantsPerGroup = HIGH_END_GROUP_SESSION_ROSTER_MAX_PARTICIPANTS_PER_GROUP,
+            groupLandAccountingCacheGroupsCap = HIGH_END_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP,
+            avatarGroupsCacheCap = HIGH_END_AVATAR_GROUPS_CACHE_CAP,
+            experienceSummaryCacheCap = HIGH_END_EXPERIENCE_SUMMARY_CACHE_CAP,
+            groupProfilesCacheCap = HIGH_END_GROUP_PROFILES_CACHE_CAP,
+            groupTitlesCacheCap = HIGH_END_GROUP_TITLES_CACHE_CAP,
+            groupNoticeSummariesCacheCap = HIGH_END_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
+            scriptRunningStatesCacheCap = HIGH_END_SCRIPT_RUNNING_STATES_CACHE_CAP,
             areaSearchPrefetchMaxRequests = 320,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
@@ -432,6 +520,11 @@ data class DeviceTierDefaults(
             videoMinFreeDiskMb = DEFAULT_VIDEO_MIN_FREE_DISK_MB,
             maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
             mediaFrameQueueMaxBytes = HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES,
+            bugReportsMaxBytes = DEFAULT_BUG_REPORTS_MAX_BYTES,
+            filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
+            outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
+            outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+            chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

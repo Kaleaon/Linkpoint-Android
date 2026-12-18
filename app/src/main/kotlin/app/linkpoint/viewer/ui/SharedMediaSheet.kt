@@ -1454,7 +1454,7 @@ fun SharedMediaSheet(
                     )
                 }
             }
-            val maxTouchDist = touchReach.maxDistanceMeters
+            val maxTouchDistMeters: Float = touchReach.maxDistanceMeters ?: 0f
             val touchBlockedByRlva = touchReach.blockedByRlva
             val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
@@ -1464,7 +1464,7 @@ fun SharedMediaSheet(
                     if (touchBlockedByRlva) {
                         activeStatus = SharedMediaRecovery.policyNotice(
                             R.string.world_shared_media_error_touch_rlva,
-                            maxTouchDist ?: 0f,
+                            maxTouchDistMeters,
                         )
                     } else if (runConnectedSessionAction(
                             session = session,
@@ -1493,7 +1493,7 @@ fun SharedMediaSheet(
                 },
                 label = {
                     Text(
-                        text = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch",
+                        text = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_area_search_action_touch),
                         maxLines = 1,
                     )
                 },
@@ -1940,7 +1940,9 @@ internal fun SharedMediaExoPlayerCanvas(
 ) {
     val ctx = LocalContext.current
     val videoCd = stringResource(R.string.world_shared_media_video_cd)
-    val exo = remember(url, reloadNonce) {
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsState()
+    val exo = remember(url, reloadNonce, activeGridCacheKey, streamingCacheGeneration) {
         val dsFactory = host.streamingCache.buildMediaDataSourceFactory(SharedMediaProber.USER_AGENT)
         host.mediaPlayerFactory.createPlayer(
             context = ctx,
@@ -1968,9 +1970,11 @@ internal fun SharedMediaExoPlayerCanvas(
     DisposableEffect(exo) {
         onPlayerReady(exo)
         onDispose {
-            host.mediaPlayerFactory.unregister(exo)
-            exo.stop()
-            exo.release()
+            if (host.mediaPlayerFactory.unregisterIfActive(exo)) {
+                val _ = runCatching { exo.stop() }
+                val _ = runCatching { exo.clearMediaItems() }
+                val _ = runCatching { exo.release() }
+            }
             onPlayerDisposed(exo)
         }
     }

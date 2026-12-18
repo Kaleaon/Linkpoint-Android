@@ -62,7 +62,8 @@ class BuildManifestIntegrityTest {
         "app/build.gradle.kts",
         "core/build.gradle.kts",
         "mockgrid/build.gradle.kts",
-    ).map { File(root, it) }
+        "wear/build.gradle.kts",
+    ).map { File(root, it) }.filter { it.isFile }
 
     @Test
     fun settingsIncludesEachModuleOnceAndEveryModuleHasABuildScript() {

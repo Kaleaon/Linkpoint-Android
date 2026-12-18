@@ -302,17 +302,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
     var draft by remember { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
-    LaunchedEffect(p) {
-        if (p != null) {
-            draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p)
-        }
-    }
+    LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
     val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
-
-    var autoReturnError by remember(activeDraft?.localId) { mutableStateOf<String?>(null) }
-    var passPriceErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
-    var passHoursErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
-    var selectedOwnerIds by remember(p?.localId) { mutableStateOf<Set<UUID>>(emptySet()) }
+    val activeDraftLocalId = activeDraft?.localId
+    val parcelLocalId = p?.localId
+    var autoReturnError by remember(activeDraftLocalId) { mutableStateOf<String?>(null) }
+    var passPriceErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
+    var passHoursErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
+    var selectedOwnerIds by remember(parcelLocalId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
     var showUuidFallback by remember { mutableStateOf(false) }
@@ -560,10 +557,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
-            title = p?.name?.ifBlank { "Parcel Admin" } ?: "Land & Parcel",
+            title = p?.name?.ifBlank { stringResource(R.string.settings_parcel_admin_title_fallback) }
+                ?: stringResource(R.string.settings_parcel_admin_land_and_parcel),
             subtitle =
-            "Region: ${region?.name ?: "—"} · ${p?.areaSqm ?: 0} m² · " +
-                "Prims ${p?.totalPrims ?: "—"}/${p?.maxPrims ?: "—"}",
+            stringResource(
+                R.string.settings_parcel_admin_subtitle,
+                region?.name ?: "—",
+                p?.areaSqm ?: 0,
+                p?.totalPrims?.toString() ?: "—",
+                p?.maxPrims?.toString() ?: "—",
+            ),
             modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
         ) {
             if (p == null || activeDraft == null) {
@@ -662,7 +665,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         Text(
                             text = stringResource(
                                 R.string.settings_parcel_admin_parcel_switched_notice,
-                                pendingSwitch.name.ifBlank { "Parcel #${pendingSwitch.localId}" },
+                                pendingSwitch.name.ifBlank {
+                                    stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
+                                },
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSecondaryContainer,
@@ -1793,7 +1798,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 ThemedEntityIconButton(
-                                    actionLabel = "Remove allowed",
+                                    actionLabel = stringResource(R.string.settings_parcel_admin_remove_allowed),
                                     entityName = entryLabel,
                                     icon = Icons.Filled.Delete,
                                     enabled = canManage,
@@ -1830,7 +1835,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     modifier = Modifier.testTag("parcel_ban_expiry_${entry.agentId}"),
                                 )
                                 ThemedEntityIconButton(
-                                    actionLabel = "Unban",
+                                    actionLabel = stringResource(R.string.settings_parcel_admin_unban),
                                     entityName = entryLabel,
                                     icon = Icons.Filled.Delete,
                                     enabled = canManage,
@@ -1901,9 +1906,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 stringResource(
                                     R.string.settings_parcel_admin_brush_size,
                                     when (brushSize) {
-                                        0 -> "Small"
-                                        1 -> "Medium"
-                                        else -> "Large"
+                                        0 -> stringResource(R.string.settings_parcel_admin_brush_small)
+                                        1 -> stringResource(R.string.world_build_studio_shininess_medium)
+                                        else -> stringResource(R.string.settings_parcel_admin_brush_large)
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
@@ -1921,7 +1926,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 }
                             }
                             ThemedLabeledSlider(
-                                label = "Brush Radius",
+                                label = stringResource(R.string.settings_parcel_admin_brush_radius),
                                 value = brushRadius,
                                 onValueChange = { brushRadius = it },
                                 valueRange = 2f..12f,

@@ -495,6 +495,159 @@ class OutfitMutationSerializationAndBusyGuardTest {
     }
 
     @Test
+    fun unloadedLinkWearQueuesBehindActiveOutfitOperationInsteadOfFailingBusy() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitAId = UUID.randomUUID()
+        val shapeId = UUID.randomUUID()
+        val queuedTargetId = UUID.randomUUID()
+        val queuedLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Queued Hat Link",
+            description = "",
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            flags = 0,
+            assetId = queuedTargetId,
+        )
+        val resolvedAttachment = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Resolved Sword",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val cofShapeLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Base Shape",
+            description = "",
+            assetType = 24,
+            invType = 18,
+            flags = WearableType.SHAPE.code,
+            assetId = shapeId,
+        )
+        val swapFetchEntered = CompletableDeferred<Unit>()
+        val releaseSwapFetch = CompletableDeferred<Unit>()
+
+        FakeOutfitSim().use { sim ->
+            val http = fakeHttp { method, url, _, body ->
+                when {
+                    url == "http://sim.test/seed" -> {
+                        val resp = Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "FetchInventory2" to "http://sim.test/fetch_items",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, resp)
+                    }
+
+                    url == "http://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (reqText.contains(outfitAId.toString())) {
+                            val _ = swapFetchEntered.complete(Unit)
+                            releaseSwapFetch.await()
+                            HttpResponse(200, llsdFolderResponse(outfitAId, emptyList()))
+                        } else {
+                            HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink)))
+                        }
+                    }
+
+                    url == "http://sim.test/fetch_items" -> {
+                        val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                        val reqIds = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
+                        val found = reqIds.filter { it == queuedTargetId }.map { id ->
+                            mapOf<String, Any?>(
+                                "item_id" to id,
+                                "parent_id" to rootId,
+                                "name" to "Queued Hat",
+                                "desc" to "",
+                                "type" to 6,
+                                "inv_type" to 6,
+                                "flags" to 7,
+                                "asset_id" to UUID.randomUUID(),
+                                "permissions" to mapOf(
+                                    "owner_id" to sim.agent,
+                                    "owner_mask" to 0x7FFF_FFFF,
+                                    "group_mask" to 0,
+                                    "everyone_mask" to 0,
+                                    "next_owner_mask" to 0x0008_0000,
+                                ),
+                            )
+                        }
+                        HttpResponse(200, Llsd.toXml(mapOf("items" to found)).toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                        HttpResponse(200, aisCreateLinksResponse(body))
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                        HttpResponse(200, ByteArray(0))
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        cofId = cofId,
+                        myOutfitsId = myOutfitsId,
+                        extraFolders = listOf(InventoryFolder(outfitAId, myOutfitsId, "Outfit A", 47, 1)),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { it["FetchInventory2"] != null }
+                session.fetchInventoryFolder(cofId)
+
+                val swapJob = async { session.wearOutfitFolderResult(outfitAId, replace = true) }
+                withTimeout(5_000L) { swapFetchEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+
+                // The unloaded link only needs a background prefetch; its
+                // mutation serializes behind the active operation, so it
+                // queues with Success instead of the busy error, and nothing
+                // is rezzed while the operation still holds the guard.
+                val queued = session.wearItemResult(queuedLink, replace = false)
+                assertTrue("Unloaded-link wear must queue behind the active operation, got $queued", queued is OutfitActionResult.Success)
+                assertTrue("Queued wear must not rez while the guard is held", sim.rezzedAttachments.isEmpty())
+
+                // A resolved item would mutate immediately, so the user
+                // operation guard still fails it fast.
+                val guarded = session.attachInventoryItemResult(resolvedAttachment)
+                assertTrue("Resolved attach must still fail fast while locked, got $guarded", guarded is OutfitActionResult.Failed)
+                assertTrue(
+                    "Guard reason should indicate busy, got '${(guarded as OutfitActionResult.Failed).reason}'",
+                    guarded.reason.contains("in progress", ignoreCase = true),
+                )
+
+                val _ = releaseSwapFetch.complete(Unit)
+                val _ = withTimeout(5_000L) { swapJob.await() }
+
+                // Once the active operation finishes, the queued prefetch
+                // completion runs and rezzes the fetched target.
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "queued target rezzed") {
+                    queuedTargetId in sim.rezzedAttachments
+                }
+                val _ = session.isOutfitMutationBusy.awaitState(what = "busy cleared after queued wear") { !it }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun synchronousMutationsFailFastWhenMutexIsLockedAndLeaveStateUnchanged() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()

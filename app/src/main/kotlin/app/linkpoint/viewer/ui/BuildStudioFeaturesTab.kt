@@ -294,30 +294,16 @@ internal fun BuildStudioFeaturesTab(
         physicsData = fetchedPhysics ?: ObjectPhysicsData(),
     )
 
-    var lightEnabled by remember(selectedObject.localId, initialLight != null) {
-        mutableStateOf(initialLight != null)
-    }
-    var lightR by remember(selectedObject.localId, initialLight) {
-        mutableFloatStateOf(initialLight?.colorR ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT.colorR)
-    }
-    var lightG by remember(selectedObject.localId, initialLight) {
-        mutableFloatStateOf(initialLight?.colorG ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT.colorG)
-    }
-    var lightB by remember(selectedObject.localId, initialLight) {
-        mutableFloatStateOf(initialLight?.colorB ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT.colorB)
-    }
-    var lightIntensity by remember(selectedObject.localId, initialLight) {
-        mutableFloatStateOf(initialLight?.intensity ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT.intensity)
-    }
-    var lightRadius by remember(selectedObject.localId, initialLight) {
-        mutableFloatStateOf(initialLight?.radius ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT.radius)
-    }
-    var lightFalloff by remember(selectedObject.localId, initialLight) {
-        mutableFloatStateOf(initialLight?.falloff ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT.falloff)
-    }
-    var lightCutoff by remember(selectedObject.localId, initialLight) {
-        mutableFloatStateOf(initialLight?.cutoff ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT.cutoff)
-    }
+    val selectedObjectId = selectedObject.localId
+    val resolvedLight = initialLight ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT
+    var lightEnabled by remember(selectedObjectId, initialLight != null) { mutableStateOf(initialLight != null) }
+    var lightR by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.colorR) }
+    var lightG by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.colorG) }
+    var lightB by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.colorB) }
+    var lightIntensity by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.intensity) }
+    var lightRadius by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.radius) }
+    var lightFalloff by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.falloff) }
+    var lightCutoff by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.cutoff) }
 
     fun commitLight(enabled: Boolean) {
         val nextParams = if (enabled) {
@@ -350,22 +336,22 @@ internal fun BuildStudioFeaturesTab(
     }
 
     // ---- Light Projector state ----
-    var projectorUuid by remember(selectedObject.localId, initialProjector) {
-        mutableStateOf(
-            initialProjector?.takeIf { it.isSpotlight }?.texture?.toString().orEmpty(),
-        )
+    val resolvedProjector = initialProjector ?: LightImageParams.DEFAULT
+    val initialProjectorUuid = initialProjector?.takeIf { it.isSpotlight }?.texture?.toString().orEmpty()
+    var projectorUuid by remember(selectedObjectId, initialProjector) {
+        mutableStateOf(initialProjectorUuid)
     }
-    var projectorUuidError by remember(selectedObject.localId, initialProjector) {
+    var projectorUuidError by remember(selectedObjectId, initialProjector) {
         mutableStateOf<String?>(null)
     }
-    var projectorFov by remember(selectedObject.localId, initialProjector) {
-        mutableFloatStateOf(initialProjector?.fov ?: LightImageParams.DEFAULT.fov)
+    var projectorFov by remember(selectedObjectId, initialProjector) {
+        mutableFloatStateOf(resolvedProjector.fov)
     }
-    var projectorFocus by remember(selectedObject.localId, initialProjector) {
-        mutableFloatStateOf(initialProjector?.focus ?: LightImageParams.DEFAULT.focus)
+    var projectorFocus by remember(selectedObjectId, initialProjector) {
+        mutableFloatStateOf(resolvedProjector.focus)
     }
-    var projectorAmbiance by remember(selectedObject.localId, initialProjector) {
-        mutableFloatStateOf(initialProjector?.ambiance ?: LightImageParams.DEFAULT.ambiance)
+    var projectorAmbiance by remember(selectedObjectId, initialProjector) {
+        mutableFloatStateOf(resolvedProjector.ambiance)
     }
 
     fun commitProjector(uuidOverride: String = projectorUuid) {
@@ -397,34 +383,36 @@ internal fun BuildStudioFeaturesTab(
     }
 
     // ---- Flexible Path state ----
-    var flexibleEnabled by remember(selectedObject.localId, selectedObject.hasFlexible) {
+    val resolvedFlexible = initialFlexible ?: FlexibleParams()
+    val resolvedFlexForce = resolvedFlexible.force
+    var flexibleEnabled by remember(selectedObjectId, selectedObject.hasFlexible) {
         mutableStateOf(selectedObject.hasFlexible || initialFlexible != null)
     }
-    var flexSoftness by remember(selectedObject.localId, initialFlexible) {
-        mutableIntStateOf(initialFlexible?.softness ?: FlexibleParams().softness)
+    var flexSoftness by remember(selectedObjectId, initialFlexible) {
+        mutableIntStateOf(resolvedFlexible.softness)
     }
-    var flexGravity by remember(selectedObject.localId, initialFlexible) {
-        mutableFloatStateOf(initialFlexible?.gravity ?: FlexibleParams().gravity)
+    var flexGravity by remember(selectedObjectId, initialFlexible) {
+        mutableFloatStateOf(resolvedFlexible.gravity)
     }
-    var flexDrag by remember(selectedObject.localId, initialFlexible) {
-        mutableFloatStateOf(initialFlexible?.drag ?: FlexibleParams().drag)
+    var flexDrag by remember(selectedObjectId, initialFlexible) {
+        mutableFloatStateOf(resolvedFlexible.drag)
     }
-    var flexWind by remember(selectedObject.localId, initialFlexible) {
-        mutableFloatStateOf(initialFlexible?.wind ?: FlexibleParams().wind)
+    var flexWind by remember(selectedObjectId, initialFlexible) {
+        mutableFloatStateOf(resolvedFlexible.wind)
     }
-    var flexTension by remember(selectedObject.localId, initialFlexible) {
-        mutableFloatStateOf(initialFlexible?.tension ?: FlexibleParams().tension)
+    var flexTension by remember(selectedObjectId, initialFlexible) {
+        mutableFloatStateOf(resolvedFlexible.tension)
     }
-    var flexForceX by remember(selectedObject.localId, initialFlexible) {
-        mutableStateOf(LocaleFormatters.formatTrimmedDecimal((initialFlexible?.force?.x ?: 0f).toDouble(), 2))
+    var flexForceX by remember(selectedObjectId, initialFlexible) {
+        mutableStateOf(LocaleFormatters.formatTrimmedDecimal(resolvedFlexForce.x.toDouble(), 2))
     }
-    var flexForceY by remember(selectedObject.localId, initialFlexible) {
-        mutableStateOf(LocaleFormatters.formatTrimmedDecimal((initialFlexible?.force?.y ?: 0f).toDouble(), 2))
+    var flexForceY by remember(selectedObjectId, initialFlexible) {
+        mutableStateOf(LocaleFormatters.formatTrimmedDecimal(resolvedFlexForce.y.toDouble(), 2))
     }
-    var flexForceZ by remember(selectedObject.localId, initialFlexible) {
-        mutableStateOf(LocaleFormatters.formatTrimmedDecimal((initialFlexible?.force?.z ?: 0f).toDouble(), 2))
+    var flexForceZ by remember(selectedObjectId, initialFlexible) {
+        mutableStateOf(LocaleFormatters.formatTrimmedDecimal(resolvedFlexForce.z.toDouble(), 2))
     }
-    var flexForceError by remember(selectedObject.localId, initialFlexible) { mutableStateOf(false) }
+    var flexForceError by remember(selectedObjectId, initialFlexible) { mutableStateOf(false) }
 
     fun commitFlexible(enabled: Boolean) {
         val before = currentFeaturesSnapshot()
@@ -478,42 +466,43 @@ internal fun BuildStudioFeaturesTab(
 
     // ---- Physics state ----
     val hasPhysicsCap = !capabilities["GetObjectPhysicsData"].isNullOrBlank()
-    var physicsShapeType by remember(selectedObject.localId, fetchedPhysics) {
-        mutableIntStateOf(fetchedPhysics?.physicsShapeType ?: ObjectPhysicsData.PHYSICS_SHAPE_PRIM)
+    val resolvedPhysics = fetchedPhysics ?: ObjectPhysicsData()
+    var physicsShapeType by remember(selectedObjectId, fetchedPhysics) {
+        mutableIntStateOf(resolvedPhysics.physicsShapeType)
     }
-    var densityText by remember(selectedObject.localId, fetchedPhysics) {
+    var densityText by remember(selectedObjectId, fetchedPhysics) {
         mutableStateOf(
             LocaleFormatters.formatTrimmedDecimal(
-                (fetchedPhysics?.density ?: ObjectPhysicsData.DEFAULT_DENSITY).toDouble(),
+                resolvedPhysics.density.toDouble(),
                 1,
             ),
         )
     }
-    var frictionText by remember(selectedObject.localId, fetchedPhysics) {
+    var frictionText by remember(selectedObjectId, fetchedPhysics) {
         mutableStateOf(
             LocaleFormatters.formatTrimmedDecimal(
-                (fetchedPhysics?.friction ?: ObjectPhysicsData.DEFAULT_FRICTION).toDouble(),
+                resolvedPhysics.friction.toDouble(),
                 2,
             ),
         )
     }
-    var restitutionText by remember(selectedObject.localId, fetchedPhysics) {
+    var restitutionText by remember(selectedObjectId, fetchedPhysics) {
         mutableStateOf(
             LocaleFormatters.formatTrimmedDecimal(
-                (fetchedPhysics?.restitution ?: ObjectPhysicsData.DEFAULT_RESTITUTION).toDouble(),
+                resolvedPhysics.restitution.toDouble(),
                 2,
             ),
         )
     }
-    var gravityMultText by remember(selectedObject.localId, fetchedPhysics) {
+    var gravityMultText by remember(selectedObjectId, fetchedPhysics) {
         mutableStateOf(
             LocaleFormatters.formatTrimmedDecimal(
-                (fetchedPhysics?.gravityMultiplier ?: ObjectPhysicsData.DEFAULT_GRAVITY_MULTIPLIER).toDouble(),
+                resolvedPhysics.gravityMultiplier.toDouble(),
                 2,
             ),
         )
     }
-    var physicsNumberError by remember(selectedObject.localId, fetchedPhysics) { mutableStateOf(false) }
+    var physicsNumberError by remember(selectedObjectId, fetchedPhysics) { mutableStateOf(false) }
 
     LaunchedEffect(selectedObject.localId, selectedObject.fullId, isConnected, hasPhysicsCap) {
         val fullId = selectedObject.fullId

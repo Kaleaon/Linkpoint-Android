@@ -1000,6 +1000,7 @@ private fun OutfitsAndWornTab(
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var renameTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
+    var changeThumbnailTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var deleteTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
     var actionSheetAttachmentKey by remember { mutableStateOf<String?>(null) }
@@ -1134,7 +1135,6 @@ private fun OutfitsAndWornTab(
                 pinnedIds,
             )
         }
-    val thumbUnavailableMsg = stringResource(R.string.world_outfit_lookbook_thumb_unavailable)
     val ctx = LocalContext.current
     val filteredWornWearables =
         remember(wornWearablesList, searchQuery) {
@@ -1215,8 +1215,8 @@ private fun OutfitsAndWornTab(
     ) {
         item(key = "outfits_header") {
             ThemedToolPanel(
-                title = "Outfits & Currently Worn",
-                subtitle = "Save, rename, wear saved outfits, manage BoM layers & rebake textures",
+                title = stringResource(R.string.settings_outfits_panel_title),
+                subtitle = stringResource(R.string.settings_outfits_panel_subtitle),
                 headerActions = {
                     ThemedIconButton(
                         onClick = {
@@ -1431,9 +1431,9 @@ private fun OutfitsAndWornTab(
             item(key = "no_saved_outfits") {
                 Text(
                     when {
-                        myOutfitsId == null -> "No My Outfits folder received yet."
+                        myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
                         isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
-                        else -> "No saved outfit folders found."
+                        else -> stringResource(R.string.settings_outfits_no_saved_folders)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
@@ -1532,26 +1532,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
-                    onRefreshThumbnail = {
-                        scope.launch {
-                            val captured = runCatching { host.captureOutfitCandidateBitmap() }.getOrNull()
-                            if (captured != null) {
-                                val ok = withContext(Dispatchers.IO) {
-                                    host.saveOutfitThumbnail(folder.id, captured)
-                                }
-                                status = if (ok) {
-                                    OutfitStatusMessage(
-                                        ctx.getString(R.string.world_outfit_lookbook_thumb_updated, folder.name),
-                                        isError = false,
-                                    )
-                                } else {
-                                    OutfitStatusMessage(thumbUnavailableMsg, isError = true)
-                                }
-                            } else {
-                                status = OutfitStatusMessage(thumbUnavailableMsg, isError = true)
-                            }
-                        }
-                    },
+                    onRefreshThumbnail = { changeThumbnailTarget = folder },
                     onWear = {
                         if (!isConnected || isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
@@ -1660,9 +1641,9 @@ private fun OutfitsAndWornTab(
             item(key = "no_worn_items") {
                 Text(
                     when {
-                        cofId == null -> "Current Outfit Folder not available yet."
+                        cofId == null -> stringResource(R.string.settings_outfits_no_cof_yet)
                         isSearchActive && totalCurrentlyWorn > 0 -> stringResource(R.string.outfits_no_matching_worn)
-                        else -> "No wearables or attachments currently worn."
+                        else -> stringResource(R.string.settings_outfits_no_worn_items)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
@@ -1929,6 +1910,19 @@ private fun OutfitsAndWornTab(
         },
         onStatus = { status = it },
     )
+
+    val pendingThumbnail = changeThumbnailTarget
+    if (pendingThumbnail != null) {
+        val latestFolder = inv.folders[pendingThumbnail.id] ?: pendingThumbnail
+        ChangeThumbnailSheet(
+            host = host,
+            target = ChangeThumbnailTarget.OutfitFolder(latestFolder),
+            onDismiss = { changeThumbnailTarget = null },
+            onStatusMessage = { msg, isErr ->
+                status = OutfitStatusMessage(msg, isError = isErr)
+            },
+        )
+    }
 
     val pendingRename = renameTarget
     if (pendingRename != null) {

@@ -168,12 +168,8 @@ internal class ViewerHostMcpController(
                 host.mcpPolicy.killSwitchEngaged,
             ) { masterEnabled, permissions, killEngaged ->
                 Triple(masterEnabled, permissions, killEngaged)
-            }.collect { (masterEnabled, permissions, killEngaged) ->
-                val _ = host.appFunctionsSync.sync(
-                    masterEnabled = masterEnabled,
-                    permissions = permissions,
-                    killSwitchEngaged = killEngaged,
-                )
+            }.collect {
+                syncAppFunctions()
             }
         }
     }

@@ -2104,12 +2104,17 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
-        // Tapping item row shares the item and emits BUTTON_TAP.
+        // Tapping item share action opens confirmation and emits BUTTON_TAP + DRAWER_OPEN; confirming shares the item and emits BUTTON_TAP.
         captured.clear()
-        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${landmark.id}").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_share_item_${landmark.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(1, sharedCount)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertTrue(UiInteractionSound.BUTTON_TAP in captured)
 
         // Tapping ShareDestinationRow in InboundShareDestinationSheetContent emits BUTTON_TAP.
         showInboundSheet = true

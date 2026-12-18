@@ -426,6 +426,73 @@ class AutoBugReporterTest {
         )
     }
 
+    @Test
+    fun updateMaxReportsDirBytesAndReclaimBytesPreserveUnacknowledgedCrashAndPreUiMarker() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-reclaim-test").toFile()
+        try {
+            val prefs = Prefs(InMemorySharedPreferences())
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                maxReportsDirBytes = 10L * 1024L * 1024L,
+            )
+
+            val reviewedOld = reporter.captureException(
+                throwable = IllegalStateException("old-non-crash"),
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Old Reviewed Error",
+                syncToDisk = true,
+            )!!
+            reporter.markReviewed(reviewedOld.id)
+            val reviewedOldSnap = File(reportsDir, "${reviewedOld.id}.snapshot.jpg").apply {
+                writeBytes(ByteArray(4_096) { 0x11 })
+            }
+
+            val unackCrash = reporter.captureException(
+                throwable = RuntimeException("fatal-unack-crash"),
+                severity = BugReportSeverity.FATAL_CRASH,
+                title = "Fatal Crash",
+                syncToDisk = true,
+            )!!
+            reporter.markPreUiCrash()
+            val crashSnap = File(reportsDir, "${unackCrash.id}.snapshot.jpg").apply {
+                writeBytes(ByteArray(4_096) { 0x22 })
+            }
+
+            val latestNonCrash = reporter.captureException(
+                throwable = IllegalArgumentException("latest-non-crash"),
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Latest Error",
+                syncToDisk = true,
+            )!!
+            reporter.markReviewed(latestNonCrash.id)
+
+            val orphanSnap = File(reportsDir, "orphan-report.snapshot.jpg").apply {
+                writeBytes(ByteArray(2_048) { 0x33 })
+            }
+            val preUiMarker = File(reportsDir, AutoBugReporter.PRE_UI_CRASH_MARKER_NAME)
+            assertTrue(preUiMarker.isFile)
+            assertTrue(reporter.totalReportsDirBytes() > 10_000L)
+
+            val reclaimed = reporter.reclaimBytes(100_000L)
+            assertTrue("Expected reclaimBytes to free bytes", reclaimed.bytesFreed > 0L)
+            assertFalse("Orphan snapshot must be deleted", orphanSnap.exists())
+            assertFalse("Old reviewed non-crash report must be deleted", File(reportsDir, "${reviewedOld.id}.json").exists())
+            assertFalse("Old reviewed snapshot must be deleted", reviewedOldSnap.exists())
+            assertFalse("Crash snapshot attachment may be stripped under pressure", crashSnap.exists())
+            assertTrue("Unacknowledged fatal crash JSON must be preserved", File(reportsDir, "${unackCrash.id}.json").exists())
+            assertTrue("Pre-UI crash marker must never be deleted during reclamation", preUiMarker.exists())
+            assertTrue("At least one latest report must be preserved", File(reportsDir, "${latestNonCrash.id}.json").exists())
+
+            reporter.updateMaxReportsDirBytes(4L * 1024L * 1024L)
+            assertEquals(4L * 1024L * 1024L, reporter.maxReportsDirBytes)
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
     private class QueuedDispatcher : CoroutineDispatcher() {
         private val queue = ConcurrentLinkedQueue<Runnable>()
 

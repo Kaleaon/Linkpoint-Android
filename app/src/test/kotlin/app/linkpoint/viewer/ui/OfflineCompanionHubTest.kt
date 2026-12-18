@@ -673,11 +673,22 @@ class OfflineCompanionHubTest {
 
     private fun awaitComposeCondition(predicate: () -> Boolean) {
         val mainLooper = shadowOf(app.mainLooper)
-        for (attempt in 0 until 200) {
-            mainLooper.idle()
-            composeRule.waitForIdle()
-            if (predicate()) return
-            Thread.yield()
+        val previousAutoAdvance = composeRule.mainClock.autoAdvance
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                mainLooper.idle()
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+                if (predicate()) {
+                    true
+                } else {
+                    Thread.yield()
+                    false
+                }
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = previousAutoAdvance
         }
         assertTrue("Condition was not satisfied after draining main looper and Compose frames", predicate())
     }

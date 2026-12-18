@@ -129,13 +129,31 @@ internal fun WorldPerformanceMonitorOverlay(
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurface,
             )
+            val onLabel = stringResource(R.string.world_always_run_state_on)
+            val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
             Text(
-                text = stringResource(R.string.world_world_performance_vram_mb_sync_csm_ibl, stats.vramUsedMb, vramBudgetMb, syncLabel, if (stats.sunShadowsActive) "On" else "Off", if (stats.dynamicSkyIbl) "On" else "Off"),
+                text = stringResource(
+                    R.string.world_world_performance_vram_mb_sync_csm_ibl,
+                    stats.vramUsedMb,
+                    vramBudgetMb,
+                    syncLabel,
+                    if (stats.sunShadowsActive) onLabel else offLabel,
+                    if (stats.dynamicSkyIbl) onLabel else offLabel,
+                ),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurfaceVariant,
             )
             Text(
-                text = stringResource(R.string.world_world_performance_queue_m_t_fail_ptcl, stats.meshesPending, stats.texturesPending, stats.meshesFailed, stats.particles, preloadTelemetry.totalMipsDecoded, preloadTelemetry.totalMipsUpgraded, if (diagnosticHudEnabled) "On" else "Off"),
+                text = stringResource(
+                    R.string.world_world_performance_queue_m_t_fail_ptcl,
+                    stats.meshesPending,
+                    stats.texturesPending,
+                    stats.meshesFailed,
+                    stats.particles,
+                    preloadTelemetry.totalMipsDecoded,
+                    preloadTelemetry.totalMipsUpgraded,
+                    if (diagnosticHudEnabled) onLabel else offLabel,
+                ),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurfaceVariant,
             )

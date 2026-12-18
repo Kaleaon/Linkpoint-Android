@@ -913,6 +913,7 @@ private fun LocalChat(
                 host.worldInput.textInputFocused = focused
             },
             dictationKey = ChatDraftKey.Local,
+            isLocalChat = true,
             canAutoSend = isConnected || host.canQueueOutboundChat(),
             onDictationError = { msg ->
                 commandError = msg
@@ -993,7 +994,7 @@ private fun LocalChat(
             host.session.setLocalChatTyping(false)
             val payload = if (
                 replyTranslateEnabled &&
-                outgoingText == text &&
+                (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
                 !isViewerChatBarCommandInput(outgoingText, chatBarCommandLineEnabled) &&
                 !outgoingPreview.isExcluded &&
                 !outgoingPreview.translatedText.isNullOrBlank()
@@ -1351,7 +1352,11 @@ private fun Messages(
                         } else {
                             val thread = threads[entryIndex - sortedConferences.size]
                             ThemedHudChip(
-                                label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
+                                label = if (thread.hasPendingLure) {
+                                    stringResource(R.string.social_chat_im_chip_pending_tp, thread.peerName)
+                                } else {
+                                    thread.peerName
+                                },
                                 selected = thread.peerId == id,
                                 role = Role.Tab,
                                 accent = if (thread.hasPendingLure) {
@@ -1614,7 +1619,11 @@ private fun Messages(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Text(
-                                            text = if (blocked) "$displayName · Blocked" else displayName,
+                                            text = if (blocked) {
+                                                stringResource(R.string.social_chat_peer_blocked_label, displayName)
+                                            } else {
+                                                displayName
+                                            },
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -1625,7 +1634,9 @@ private fun Messages(
                                 },
                                 supportingContent = {
                                     Text(
-                                        text = thread.preview.ifBlank { "Tap to open conversation" },
+                                        text = thread.preview.ifBlank {
+                                            stringResource(R.string.social_chat_tap_to_open_conversation)
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1990,7 +2001,11 @@ private fun Messages(
                                 .testTag("im_load_older_history_button"),
                         ) {
                             Text(
-                                text = if (loadingServerHistory) "Loading older messages…" else "Load older messages",
+                                text = if (loadingServerHistory) {
+                                    stringResource(R.string.social_chat_loading_older_messages)
+                                } else {
+                                    stringResource(R.string.social_chat_load_older_messages)
+                                },
                                 maxLines = 1,
                                 softWrap = false,
                             )
@@ -2150,7 +2165,7 @@ private fun Messages(
                     host.session.setImTyping(id, false)
                     val payload = if (
                         replyTranslateEnabled &&
-                        outgoingText == text &&
+                        (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
                         !outgoingPreview.isExcluded &&
                         !outgoingPreview.translatedText.isNullOrBlank()
                     ) {
@@ -3651,7 +3666,7 @@ private fun GroupsChat(
                     ) { outgoingText ->
                         val payload = if (
                             replyTranslateEnabled &&
-                            outgoingText == text &&
+                            (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
                             !outgoingPreview.isExcluded &&
                             !outgoingPreview.translatedText.isNullOrBlank()
                         ) {
@@ -4391,6 +4406,7 @@ private fun Composer(
     errorMessage: String? = null,
     onFocusChange: (Boolean) -> Unit = {},
     dictationKey: Any = Unit,
+    isLocalChat: Boolean = false,
     canAutoSend: Boolean = true,
     onDictationError: ((String) -> Unit)? = null,
     leadingControl: (@Composable () -> Unit)? = null,
@@ -4404,6 +4420,13 @@ private fun Composer(
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
+    val autoReplace = rememberChatAutoReplaceController(
+        host = host,
+        text = text,
+        onTextChange = onText,
+        isLocalChat = isLocalChat,
+        resetKey = dictationKey,
+    )
     val testHooks = LocalComposerDictationTestHooks.current
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
@@ -4447,7 +4470,9 @@ private fun Composer(
         if (dictationState is DictationState.Listening) {
             dictationController.cancel()
         }
-        onSend(outgoingText)
+        val expanded = autoReplace.expandForSend(outgoingText)
+        autoReplace.resetTransientState()
+        onSend(expanded)
     }
 
     LaunchedEffect(dictationState) {
@@ -4465,7 +4490,9 @@ private fun Composer(
                     onText(merged)
                     dictationController.acknowledgeOutcome()
                     if (autoSendDictatedChat && canAutoSend && merged.isNotBlank()) {
-                        onSend(merged)
+                        val expanded = autoReplace.expandForSend(merged)
+                        autoReplace.resetTransientState()
+                        onSend(expanded)
                     } else {
                         performHaptic(HapticEffect.CONFIRM)
                     }
@@ -4536,6 +4563,11 @@ private fun Composer(
                     }
                 }
             }
+            ChatAutoReplaceUndoBanner(
+                edit = autoReplace.pendingUndo,
+                onUndo = autoReplace.onUndo,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
             previewBanner?.invoke()
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
             Row(
@@ -4547,8 +4579,8 @@ private fun Composer(
             ) {
                 leadingControl?.invoke()
                 ThemedTextField(
-                    value = text,
-                    onValueChange = onText,
+                    value = autoReplace.fieldValue,
+                    onValueChange = autoReplace.onFieldValueChange,
                     placeholder = {
                         Text(
                             text = hint,

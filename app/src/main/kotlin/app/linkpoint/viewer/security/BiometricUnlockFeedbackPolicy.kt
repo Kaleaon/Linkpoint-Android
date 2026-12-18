@@ -64,6 +64,31 @@ enum class BiometricUnlockResetEvent {
 }
 
 /**
+ * Generation + in-flight guard for one saved-password unlock attempt at a time.
+ * [begin] returns null while a prompt is already in flight (double-tap cannot
+ * launch a second prompt); [complete] accepts a callback only for the current
+ * generation and only while the form still shows the attempt's account, so a
+ * stale prompt can never write another account's password or feedback.
+ */
+class BiometricUnlockAttemptGuard {
+    private var generation = 0
+    private var inFlightKey: String? = null
+
+    fun begin(accountKey: String): Int? {
+        if (inFlightKey != null) return null
+        inFlightKey = accountKey
+        return ++generation
+    }
+
+    fun complete(attemptGeneration: Int, currentAccountKey: String): Boolean {
+        if (attemptGeneration != generation) return false
+        val accepted = inFlightKey == currentAccountKey
+        inFlightKey = null
+        return accepted
+    }
+}
+
+/**
  * Pure policy for saved-password biometric unlock feedback on the login
  * screen. Selecting a saved profile only populates the form; unlock is
  * always an explicit user action, never a side effect of selection.
@@ -135,6 +160,32 @@ object BiometricUnlockFeedbackPolicy {
             shouldFocusPasswordField = true,
         )
     }
+
+    /**
+     * Restores feedback persisted across rotation/process recreation from
+     * its [BiometricUnlockMessage] name. Unknown or absent names restore
+     * to no feedback rather than guessing a message.
+     */
+    fun feedbackForMessageName(name: String?): BiometricUnlockFeedback? = BiometricUnlockMessage.entries.firstOrNull { it.name == name }?.let { message ->
+        BiometricUnlockOutcome.entries.firstNotNullOfOrNull { outcome ->
+            feedbackFor(outcome)?.takeIf { it.message == message }
+        }
+    }
+
+    /**
+     * Next announce-once token for a genuinely new feedback. Tokens are
+     * monotonic and never 0 (0 means "no feedback yet"), so a repeat of
+     * the identical failure still gets a fresh token and re-announces,
+     * while a banner restored with its old token does not.
+     */
+    fun nextAnnouncementToken(current: Long): Long = if (current == Long.MAX_VALUE || current < 0L) 1L else current + 1L
+
+    /**
+     * True only for feedback created in this composition instance: a
+     * token equal to the one restored at first composition was already
+     * announced before rotation/recreation and must not re-announce.
+     */
+    fun shouldAnnounce(token: Long, restoredToken: Long): Boolean = token != 0L && token != restoredToken
 
     /** Clears stale feedback on any reset event; feedback never survives one. */
     fun reduce(

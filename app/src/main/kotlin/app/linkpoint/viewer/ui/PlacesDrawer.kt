@@ -757,7 +757,7 @@ fun PlacesDrawer(
             accentColor = cs.primary,
             onClose = onCloseAction,
             closeTestTag = "places_drawer_close",
-            closeContentDescription = "Close Places",
+            closeContentDescription = stringResource(R.string.world_places_close_cd),
             playCloseSound = false,
             showBody = if (showCollapseToggle) !collapsed else true,
             headerActions = {

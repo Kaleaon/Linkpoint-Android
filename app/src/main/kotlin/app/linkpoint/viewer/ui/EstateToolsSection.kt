@@ -266,7 +266,13 @@ fun EstateToolsSection(
         ThemedSectionTitle(stringResource(R.string.world_estate_section_region_covenant))
         val cov = covenant
         if (cov != null) {
-            Text(stringResource(R.string.settings_estate_tools_estate, cov.estateName.ifBlank { "Unnamed Estate" }), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(
+                    R.string.settings_estate_tools_estate,
+                    cov.estateName.ifBlank { stringResource(R.string.settings_estate_unnamed) },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             val ownerLabel = host.session.knownName(cov.estateOwnerId) ?: cov.estateOwnerId.toString()
             Text(stringResource(R.string.settings_estate_tools_estate_owner, ownerLabel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (cov.timestamp > 0L) {

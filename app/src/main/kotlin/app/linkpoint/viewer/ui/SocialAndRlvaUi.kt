@@ -61,8 +61,12 @@ fun RlvaAuditSheet(
     val cs = MaterialTheme.colorScheme
 
     ThemedToolPanel(
-        title = "RLVa Status & Audit",
-        subtitle = if (!enabled) "RLVa is OFF (opt-in in Settings)" else "${restrictions.size} active restrictions",
+        title = stringResource(R.string.social_rlva_audit_panel_title),
+        subtitle = if (!enabled) {
+            stringResource(R.string.social_rlva_audit_panel_subtitle_off)
+        } else {
+            stringResource(R.string.social_rlva_audit_panel_subtitle_active, restrictions.size)
+        },
         accentColor = if (restrictions.isNotEmpty()) cs.tertiary else cs.primary,
         onClose = onClose,
         embeddedInSheet = embeddedInSheet,
@@ -193,7 +197,7 @@ fun RlvaLockedScreenPlaceholder(
     ) {
         ThemedToolPanel(
             title = title,
-            subtitle = "RLVa Restriction Active",
+            subtitle = stringResource(R.string.social_rlva_restriction_active_subtitle),
             accentColor = cs.tertiary,
             modifier = Modifier.fillMaxWidth(),
         ) {

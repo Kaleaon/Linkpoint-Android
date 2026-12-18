@@ -252,6 +252,16 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = DefaultStudioLightThermalCapState
 
     val stats: WorldStats
+    val isDisplayP3OutputActive: Boolean
+        get() = false
+
+    fun isHdrSnapshotEligible(batterySaverActive: Boolean = batterySaverEnabled): Boolean = false
+
+    suspend fun captureHdrLinearFrame(
+        maxEdgePx: Int = 2048,
+        timeoutMs: Long = 3_000L,
+    ): HdrLinearFrame? = null
+
     val supportsViewportVideoRecording: Boolean
         get() = false
     val videoRecordingState: StateFlow<VideoRecordingSnapshot>

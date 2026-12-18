@@ -1585,6 +1585,15 @@ fun WorldChatBar(
 
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
+    val autoReplace = rememberChatAutoReplaceController(
+        host = host,
+        text = text,
+        onTextChange = {
+            text = it
+            commandError = null
+        },
+        isLocalChat = true,
+    )
 
     fun sendCurrentMessage(overrideText: String = text) {
         if (dictationState is DictationState.Listening) {
@@ -1592,16 +1601,17 @@ fun WorldChatBar(
         }
         if (connState != ConnectionState.CONNECTED) return
         host.session.setLocalChatTyping(false)
+        val expandedText = autoReplace.expandForSend(overrideText)
         val payloadText = if (
             replyTranslateEnabled &&
             overrideText == text &&
-            !isViewerChatBarCommandInput(overrideText, chatBarCommandLineEnabled) &&
+            !isViewerChatBarCommandInput(expandedText, chatBarCommandLineEnabled) &&
             !outgoingPreview.isExcluded &&
             !outgoingPreview.translatedText.isNullOrBlank()
         ) {
             outgoingPreview.translatedText
         } else {
-            overrideText
+            expandedText
         }
         when (val result = dispatchChatOrSlashCommand(host, payloadText, range, scope)) {
             SlashCommandDispatchResult.Ignored -> {
@@ -1617,6 +1627,7 @@ fun WorldChatBar(
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
                 text = ""
+                autoReplace.resetTransientState()
                 focusManager.clearFocus()
                 onMessageSent()
             }
@@ -1627,6 +1638,7 @@ fun WorldChatBar(
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
                 text = ""
+                autoReplace.resetTransientState()
                 focusManager.clearFocus()
                 onMessageSent()
             }
@@ -1636,6 +1648,7 @@ fun WorldChatBar(
                 commandError = result.message
                 if (result.clearInput) {
                     text = ""
+                    autoReplace.resetTransientState()
                     focusManager.clearFocus()
                     onMessageSent()
                 }
@@ -1831,32 +1844,15 @@ fun WorldChatBar(
             }
         }
 
-        commandError?.let { err ->
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("world_chat_error")
-                    .linkpointAssertiveAlert(),
-            ) {
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        if (replyTranslateEnabled) {
-            OutgoingTranslationPreviewStrip(
-                replyLanguageCode = effectiveReplyLanguage,
-                previewState = outgoingPreview,
-                onPickLanguage = { showReplyLanguagePicker = true },
-                onClose = { replyTranslateEnabled = false },
-            )
-        }
+        WorldChatBarBanners(
+            commandError = commandError,
+            autoReplace = autoReplace,
+            replyTranslateEnabled = replyTranslateEnabled,
+            effectiveReplyLanguage = effectiveReplyLanguage,
+            outgoingPreview = outgoingPreview,
+            onPickLanguage = { showReplyLanguagePicker = true },
+            onCloseReplyTranslate = { replyTranslateEnabled = false },
+        )
 
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS ->
@@ -2097,13 +2093,12 @@ fun WorldChatBar(
                             )
                         }
                         BasicTextField(
-                            value = text,
+                            value = autoReplace.fieldValue,
                             onValueChange = {
                                 if (dictationState is DictationState.Listening) {
                                     dictationController.cancel()
                                 }
-                                text = it
-                                commandError = null
+                                autoReplace.onFieldValueChange(it)
                             },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
@@ -2597,5 +2592,49 @@ private fun WorldChatMiniFeed(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WorldChatBarBanners(
+    commandError: String?,
+    autoReplace: ChatAutoReplaceController,
+    replyTranslateEnabled: Boolean,
+    effectiveReplyLanguage: String,
+    outgoingPreview: OutgoingTranslationPreviewState,
+    onPickLanguage: () -> Unit,
+    onCloseReplyTranslate: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    commandError?.let { err ->
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = cs.errorContainer,
+            contentColor = cs.onErrorContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("world_chat_error")
+                .linkpointAssertiveAlert(),
+        ) {
+            Text(
+                text = err,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+
+    ChatAutoReplaceUndoBanner(
+        edit = autoReplace.pendingUndo,
+        onUndo = autoReplace.onUndo,
+    )
+
+    if (replyTranslateEnabled) {
+        OutgoingTranslationPreviewStrip(
+            replyLanguageCode = effectiveReplyLanguage,
+            previewState = outgoingPreview,
+            onPickLanguage = onPickLanguage,
+            onClose = onCloseReplyTranslate,
+        )
     }
 }

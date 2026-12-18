@@ -682,6 +682,8 @@ fun WorldMinimapOverlay(
     val widthModifier = Modifier.width(overlayWidthDp)
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
+    val miniMapLabel = stringResource(R.string.world_tools_minimap)
+
     if (collapsedToPill) {
         val stackCollapsedHeader = shouldStackMinimapHeader(
             containerWidthDp = overlayWidthDp,
@@ -693,7 +695,7 @@ fun WorldMinimapOverlay(
             modifier = modifier
                 .then(widthModifier)
                 .defaultMinSize(minHeight = 48.dp)
-                .semantics { paneTitle = "Mini-Map" }
+                .semantics { paneTitle = miniMapLabel }
                 .testTag("world_minimap_overlay"),
             accentColor = cs.primary,
             showTopStrip = true,
@@ -806,7 +808,7 @@ fun WorldMinimapOverlay(
     ThemedHudSurface(
         modifier = modifier
             .then(widthModifier)
-            .semantics { paneTitle = "Mini-Map" }
+            .semantics { paneTitle = miniMapLabel }
             .testTag("world_minimap_overlay"),
         accentColor = cs.primary,
         showTopStrip = true,
@@ -1568,13 +1570,14 @@ private fun MinimapCoordinateHeader(
     modifier: Modifier = Modifier,
 ) {
     LocalMinimapPerfProbe.current?.let { it.headerCompositions++ }
-    val headerText by remember(selfPosState, rlvaCanShowLocation) {
+    val miniMapLabel = stringResource(R.string.world_tools_minimap)
+    val headerText by remember(selfPosState, rlvaCanShowLocation, miniMapLabel) {
         derivedStateOf {
             if (rlvaCanShowLocation) {
                 val pos = selfPosState.value
                 "${pos.x.roundToInt()}, ${pos.y.roundToInt()}"
             } else {
-                "Mini-Map"
+                miniMapLabel
             }
         }
     }
@@ -1808,10 +1811,18 @@ private fun MinimapBottomControls(
                 .testTag("minimap_zoom_button"),
         )
         ThemedHudChip(
-            label = if (state.rotateWithCamera) "Cam" else "N↑",
+            label = if (state.rotateWithCamera) {
+                stringResource(R.string.world_minimap_rotate_cam_short)
+            } else {
+                stringResource(R.string.world_minimap_north_up_short)
+            },
             icon = Icons.Filled.Explore,
             checked = !state.rotateWithCamera,
-            stateDescription = if (state.rotateWithCamera) "Rotate with camera" else "North up",
+            stateDescription = if (state.rotateWithCamera) {
+                stringResource(R.string.world_minimap_rotate_with_camera)
+            } else {
+                stringResource(R.string.world_minimap_north_up)
+            },
             accent = cs.primary,
             onClick = onToggleRotate,
             modifier = Modifier

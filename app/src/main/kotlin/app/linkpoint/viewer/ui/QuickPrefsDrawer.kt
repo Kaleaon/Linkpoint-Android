@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.HorizontalDivider
@@ -113,7 +112,7 @@ fun QuickPrefsDrawer(
     }
 
     ThemedToolPanel(
-        title = "Quick-Prefs",
+        title = stringResource(R.string.world_quick_prefs_panel_title),
         subtitle = stringResource(R.string.world_quick_prefs_subtitle),
         accentColor = cs.primary,
         onClose = onClose,
@@ -231,7 +230,7 @@ fun QuickPrefsDrawer(
                         .testTag("quick_prefs_gyro_recenter"),
                 )
             }
-            val constraintsShape = RoundedCornerShape(12.dp)
+            val constraintsShape = MaterialTheme.shapes.medium
             val constraintsRowModifier = if (disableCameraConstraints) {
                 Modifier
                     .clip(constraintsShape)
@@ -423,7 +422,7 @@ fun QuickPrefsDrawer(
             // Graphics & Performance Sliders
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
             ThemedLabeledSlider(
-                label = "Draw Distance",
+                label = stringResource(R.string.settings_graphics_draw_distance_label),
                 value = drawDistance,
                 onValueChange = { host.setDrawDistanceMeters(it) },
                 valueRange = 64f..256f,
@@ -432,7 +431,7 @@ fun QuickPrefsDrawer(
                 sliderModifier = Modifier.testTag("quick_prefs_draw_distance"),
             )
             ThemedLabeledSlider(
-                label = "Max Avatar Complexity",
+                label = stringResource(R.string.world_quick_prefs_max_avatar_complexity_label),
                 value = maxComplexity.toFloat(),
                 onValueChange = { host.setMaxAvatarComplexity((it / 5_000f).roundToInt() * 5_000) },
                 valueRange = 20_000f..350_000f,

@@ -66,7 +66,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BodyShapeStudioTest {
 
     @get:Rule
@@ -2323,7 +2323,6 @@ class BodyShapeStudioTest {
         assertNotEquals(110.toByte(), host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
 
         var closed = false
-        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 BodyShapeStudioSheet(
@@ -2332,25 +2331,14 @@ class BodyShapeStudioTest {
                 )
             }
         }
-        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
-        ShadowLooper.idleMainLooper()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(500L)
-        composeRule.mainClock.advanceTimeByFrame()
-        ShadowLooper.idleMainLooper()
         composeRule.waitForIdle()
 
         assertFalse("Closing with dirty SHAPE must prompt before closing", closed)
         val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").performClick()
-        ShadowLooper.idleMainLooper()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(500L)
-        composeRule.mainClock.advanceTimeByFrame()
-        ShadowLooper.idleMainLooper()
         composeRule.waitForIdle()
 
         assertTrue("Confirming discard must invoke onClose", closed)

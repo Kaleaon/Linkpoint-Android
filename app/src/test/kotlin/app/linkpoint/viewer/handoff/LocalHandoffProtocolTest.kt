@@ -2,6 +2,7 @@ package app.linkpoint.viewer.handoff
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -328,13 +329,10 @@ class LocalHandoffProtocolTest {
     private suspend fun awaitServerClosed(
         server: LocalHandoffSourceServer,
         timeoutMs: Long = 1_000L,
-    ): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!server.isClosed && System.currentTimeMillis() < deadline) {
-            delay(15L)
-        }
-        return server.isClosed
-    }
+    ): Boolean = withTimeoutOrNull(timeoutMs) {
+        server.awaitClosed()
+        true
+    } ?: false
 
     private fun sendRawLine(port: Int, line: String): String {
         Socket(InetAddress.getLoopbackAddress(), port).use { socket ->

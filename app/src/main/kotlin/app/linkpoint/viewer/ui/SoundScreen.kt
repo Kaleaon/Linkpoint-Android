@@ -255,7 +255,7 @@ fun SoundScreen(host: ViewerHost) {
                 val activeUrl = audio.activeMusicUrl
                 val meta = audio.musicMeta
                 ThemedToolPanel(
-                    title = "Parcel Music & Live Radio",
+                    title = stringResource(R.string.world_sound_parcel_music_title),
                     subtitle = buildString {
                         append(statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn))
                         meta.bitrateKbps?.let { append(" · $it kbps") }
@@ -307,7 +307,7 @@ fun SoundScreen(host: ViewerHost) {
                         )
                     }
                     ThemedLabeledSlider(
-                        label = "Music stream volume",
+                        label = stringResource(R.string.world_sound_music_volume_label),
                         value = cfg.musicVolume,
                         onValueChange = { v -> host.setAudio { it.copy(musicVolume = v) } },
                         enabled = cfg.effectiveMusicOn,
@@ -365,16 +365,15 @@ fun SoundScreen(host: ViewerHost) {
                         text =
                         when {
                             audio.customMusicUrl.isNotBlank() -> {
-                                "Custom override: ${audio.customMusicUrl}"
+                                stringResource(R.string.world_sound_custom_override_url, audio.customMusicUrl)
                             }
 
                             parcelMusic != null -> {
-                                "Parcel stream: $parcelMusic"
+                                stringResource(R.string.world_sound_parcel_stream_url, parcelMusic)
                             }
 
                             else -> {
-                                "This parcel has no music stream URL. " +
-                                    "Enter a custom stream below to listen anytime."
+                                stringResource(R.string.world_sound_no_music_stream_hint)
                             }
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -443,20 +442,22 @@ fun SoundScreen(host: ViewerHost) {
 
             item(key = "local_3d_sounds") {
                 ThemedToolPanel(
-                    title = "3D In-World Local Sounds",
-                    subtitle = if (cfg.effectiveSoundOn) "$playing active channel(s) · Short & 30s loops" else "Off",
+                    title = stringResource(R.string.world_sound_local_3d_panel_title),
+                    subtitle = if (cfg.effectiveSoundOn) {
+                        stringResource(R.string.world_sound_local_3d_panel_subtitle_active, playing)
+                    } else {
+                        stringResource(R.string.settings_cellular_data_saver_mode_off)
+                    },
                 ) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_sound_3d_ambient),
-                        summary =
-                        "Distance rolloff + constant-power stereo panning; " +
-                            "hybrid engine plays both short effects and 10–30s ambient loops.",
+                        summary = stringResource(R.string.world_sound_3d_ambient_summary),
                         checked = cfg.soundOn,
                         onCheckedChange = { on -> host.setAudio { it.copy(soundOn = on) } },
                         modifier = Modifier.testTag("sound_3d_switch"),
                     )
                     ThemedLabeledSlider(
-                        label = "3D object and ambient sound volume",
+                        label = stringResource(R.string.world_sound_3d_volume_label),
                         value = cfg.soundVolume,
                         onValueChange = { v -> host.setAudio { it.copy(soundVolume = v) } },
                         enabled = cfg.effectiveSoundOn,
@@ -466,9 +467,9 @@ fun SoundScreen(host: ViewerHost) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_sound_spatialize_camera),
                         summary = if (cfg.earsAtCamera) {
-                            "3D panning follows your camera position & look direction"
+                            stringResource(R.string.world_sound_ears_camera_summary)
                         } else {
-                            "3D panning follows your avatar body position & facing"
+                            stringResource(R.string.world_sound_ears_avatar_summary)
                         },
                         checked = cfg.earsAtCamera,
                         onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
@@ -798,12 +799,12 @@ fun SoundScreen(host: ViewerHost) {
             item(key = "parcel_media") {
                 val media = audio.media
                 ThemedToolPanel(
-                    title = "Parcel Media (Audio & Video)",
+                    title = stringResource(R.string.world_sound_parcel_media_panel_title),
                     subtitle =
                     if (media ==
                         null
                     ) {
-                        "None on parcel"
+                        stringResource(R.string.world_sound_parcel_media_none_subtitle)
                     } else {
                         statusText(audio.mediaStatus, audio.mediaMessage, cfg.effectiveMediaOn)
                     },
@@ -815,7 +816,7 @@ fun SoundScreen(host: ViewerHost) {
                         modifier = Modifier.testTag("sound_media_switch"),
                     )
                     ThemedLabeledSlider(
-                        label = "Parcel media volume",
+                        label = stringResource(R.string.world_sound_parcel_media_volume_label),
                         value = cfg.mediaVolume,
                         onValueChange = { v -> host.setAudio { it.copy(mediaVolume = v) } },
                         enabled = cfg.effectiveMediaOn,
@@ -837,20 +838,24 @@ fun SoundScreen(host: ViewerHost) {
                         }
                         Text(
                             media.url.ifBlank {
-                                "(texture only, no URL)"
+                                stringResource(R.string.world_sound_texture_only_no_url)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         val kind =
                             when {
-                                media.isAudioOnly -> "Audio"
+                                media.isAudioOnly -> stringResource(R.string.world_sound_media_kind_audio)
                                 media.type.isNotBlank() -> media.type
-                                else -> "Video or web page"
+                                else -> stringResource(R.string.world_sound_media_kind_video_or_web)
                             }
                         val size = if (media.width > 0 && media.height > 0) " · ${media.width}×${media.height}" else ""
                         Text(
-                            "$kind$size" + if (media.loop) " · loops" else "",
+                            if (media.loop) {
+                                stringResource(R.string.world_sound_media_meta_loops, "$kind$size")
+                            } else {
+                                "$kind$size"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                         )
                         Text(
@@ -886,7 +891,13 @@ fun SoundScreen(host: ViewerHost) {
                                     contentDescription = null,
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (isMediaPlaying) "Stop Media" else "Play Media")
+                                Text(
+                                    if (isMediaPlaying) {
+                                        stringResource(R.string.world_sound_stop_media)
+                                    } else {
+                                        stringResource(R.string.world_sound_play_media)
+                                    },
+                                )
                             }
                         } else if (media.url.isNotBlank()) {
                             val isVideo = isLikelyVideoUrl(media.url, media.type)
@@ -945,10 +956,11 @@ fun SoundScreen(host: ViewerHost) {
                 val streamStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.STREAMING }
                 androidx.compose.runtime.LaunchedEffect(Unit) { host.refreshCacheOverview() }
                 ThemedToolPanel(
-                    title = "Sound & Streaming Disk Caches",
-                    subtitle = "Total budget: ${AssetCacheManager.formatBytes(
-                        overview.totalLimitBytes,
-                    )} (up to 100 GB in Settings)",
+                    title = stringResource(R.string.world_sound_disk_caches_panel_title),
+                    subtitle = stringResource(
+                        R.string.world_sound_disk_caches_panel_subtitle,
+                        AssetCacheManager.formatBytes(overview.totalLimitBytes),
+                    ),
                 ) {
                     Text(
                         stringResource(
@@ -1011,16 +1023,20 @@ fun SoundScreen(host: ViewerHost) {
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun ParcelVideoPlayerDialog(
+internal fun ParcelVideoPlayerDialog(
     host: ViewerHost,
     url: String,
     volume: Float,
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    var errorMessage by remember(url) { mutableStateOf<String?>(null) }
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsState()
+    var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration) {
+        mutableStateOf<String?>(null)
+    }
     val exo =
-        remember(url) {
+        remember(url, activeGridCacheKey, streamingCacheGeneration) {
             val dsFactory =
                 host.streamingCache.buildMediaDataSourceFactory(
                     "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)",
@@ -1060,12 +1076,15 @@ private fun ParcelVideoPlayerDialog(
         }
     DisposableEffect(exo) {
         onDispose {
-            host.mediaPlayerFactory.unregister(exo)
-            exo.release()
+            if (host.mediaPlayerFactory.unregisterIfActive(exo)) {
+                val _ = runCatching { exo.stop() }
+                val _ = runCatching { exo.clearMediaItems() }
+                val _ = runCatching { exo.release() }
+            }
         }
     }
     ThemedDialog(
-        title = "Parcel Video Stream",
+        title = stringResource(R.string.world_sound_parcel_video_stream_title),
         subtitle = url,
         onDismissRequest = onDismiss,
         scrollableBody = false,
@@ -1096,6 +1115,11 @@ private fun ParcelVideoPlayerDialog(
                 PlayerView(context).apply {
                     player = exo
                     useController = true
+                }
+            },
+            update = { view ->
+                if (view.player !== exo) {
+                    view.player = exo
                 }
             },
             modifier =

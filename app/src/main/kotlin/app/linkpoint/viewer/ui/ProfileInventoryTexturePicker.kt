@@ -173,6 +173,7 @@ internal fun InventoryTexturePickerDialog(
     slot: ProfilePortraitSlot,
     onSelectTexture: (UUID?) -> Unit,
     onDismiss: () -> Unit,
+    titleOverride: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -211,7 +212,7 @@ internal fun InventoryTexturePickerDialog(
         collectProfilePickerTextures(inventory, query = query, useLibrary = effectiveUseLibrary, locale = defaultLocale)
     }
 
-    val title = stringResource(
+    val title = titleOverride ?: stringResource(
         if (slot == ProfilePortraitSlot.SECOND_LIFE) {
             R.string.social_texture_picker_title_sl
         } else {
@@ -367,6 +368,7 @@ internal fun InventoryTexturePickerDialog(
                                     textureId = entry.assetId,
                                     contentDescription = entry.displayName,
                                     isAvatarPortrait = false,
+                                    previewSize = 44.dp,
                                     modifier = Modifier.size(44.dp),
                                 )
                                 Column(
@@ -631,6 +633,7 @@ internal fun ProfileGroupInspectorDialog(
                             textureId = gp.insigniaId.takeUnless { it == Messages.NULL_UUID } ?: group.insigniaId,
                             contentDescription = gp.name,
                             isAvatarPortrait = false,
+                            previewSize = 60.dp,
                             modifier = Modifier.size(60.dp),
                         )
                         val enrollment = stringResource(

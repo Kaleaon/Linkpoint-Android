@@ -675,7 +675,7 @@ class BoundedRenderCachesTest {
         )
         assertTrue(
             "ViewerHost flushes live GPU textures and media on TEXTURES bucket clear",
-            host.contains("flushTextures = true,\n                                flushGeometry = false,\n                                flushMedia = true,"),
+            Regex("""flushTextures = true,\s+flushGeometry = false,\s+flushMedia = true,""").containsMatchIn(host),
         )
         assertTrue(
             "ViewerHost flushes live GPU geometry on MESHES_ASSETS bucket clear",

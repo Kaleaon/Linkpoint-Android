@@ -1,6 +1,12 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
@@ -46,31 +52,47 @@ class ChatLogStore(
     private val rootDir: File,
     maxLogBytes: Long = DEFAULT_MAX_LOG_BYTES,
     maxSegmentBytes: Long = DEFAULT_SEGMENT_BYTES,
+    maxGlobalLogBytes: Long = DEFAULT_GLOBAL_MAX_LOG_BYTES,
 ) {
     @Volatile
     private var effectiveMaxLogBytes: Long = maxLogBytes.coerceAtLeast(0L)
+
+    @Volatile
+    private var effectiveMaxGlobalLogBytes: Long = maxGlobalLogBytes.coerceAtLeast(0L)
     private val effectiveMaxSegmentBytes: Long = maxSegmentBytes.coerceAtLeast(1L)
     private val lock = Any()
     private val activeSegments = HashMap<String, File>()
 
     internal val maxLogBytes: Long get() = effectiveMaxLogBytes
+    internal val maxGlobalLogBytes: Long get() = effectiveMaxGlobalLogBytes
+
+    private val _appendCount = MutableStateFlow(0L)
+    internal val appendCount: StateFlow<Long> = _appendCount.asStateFlow()
 
     /**
-     * Update the per-account rolling transcript byte ceiling in place and prune any tracked
-     * account directories whose segments exceed the lowered cap.
+     * Update the per-account and global rolling transcript byte ceilings in place and prune all
+     * canonical `<grid>/<accountHash>` and legacy account directories under [rootDir] whose
+     * older segments exceed the lowered caps.
      */
-    fun updateMaxLogBytes(newMaxLogBytes: Long) {
+    fun updateMaxLogBytes(
+        newMaxLogBytes: Long,
+        newMaxGlobalLogBytes: Long = effectiveMaxGlobalLogBytes,
+    ) {
         val clamped = newMaxLogBytes.coerceAtLeast(0L)
+        val clampedGlobal = newMaxGlobalLogBytes.coerceAtLeast(0L)
         synchronized(lock) {
             val previous = effectiveMaxLogBytes
+            val previousGlobal = effectiveMaxGlobalLogBytes
             effectiveMaxLogBytes = clamped
+            effectiveMaxGlobalLogBytes = clampedGlobal
             if (clamped < previous) {
-                for ((_, activeSegment) in activeSegments) {
-                    val accountDir = activeSegment.parentFile ?: continue
-                    if (accountDir.isDirectory) {
-                        pruneOldSegments(accountDir, activeSegment)
-                    }
+                for (entry in discoverAllAccountDirsLocked()) {
+                    val activeSegment = resolveActiveSegmentLocked(entry.accountDir) ?: continue
+                    pruneOldSegments(entry.accountDir, activeSegment)
                 }
+            }
+            if (clamped < previous || clampedGlobal < previousGlobal) {
+                enforceGlobalCapLocked(protectedAccountDir = null)
             }
         }
     }
@@ -112,8 +134,10 @@ class ChatLogStore(
 
             if (rotated) {
                 pruneOldSegments(accountDir, active)
+                enforceGlobalCapLocked(protectedAccountDir = accountDir)
             }
         }
+        _appendCount.update { it + 1L }
     }
 
     fun loadAll(
@@ -398,6 +422,48 @@ class ChatLogStore(
         orderedLogFiles(dirForAccount(accountKey)).sumOf { it.length() }
     }
 
+    /** Total bytes currently stored on disk across all canonical and legacy account directories. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        discoverAllAccountDirsLocked().sumOf { entry ->
+            orderedLogFiles(entry.accountDir).sumOf { it.length().coerceAtLeast(0L) }
+        }
+    }
+
+    /**
+     * Total bytes stored under legacy flat `chat_logs/<account>/` directories that cannot be
+     * attributed to a canonical `<gridCacheKey>` parent directory.
+     */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        discoverAllAccountDirsLocked()
+            .asSequence()
+            .filter { it.gridKey == null }
+            .sumOf { entry -> orderedLogFiles(entry.accountDir).sumOf { it.length().coerceAtLeast(0L) } }
+    }
+
+    /** Per-grid chat transcript bytes across canonical `chat_logs/<gridCacheKey>/<accountHash>/` dirs. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        val byGrid = LinkedHashMap<String, Long>()
+        for (entry in discoverAllAccountDirsLocked()) {
+            val gridKey = entry.gridKey ?: continue
+            val bytes = orderedLogFiles(entry.accountDir).sumOf { it.length().coerceAtLeast(0L) }
+            if (bytes > 0L) {
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes by deleting older non-active segment files, prioritizing
+     * inactive accounts first and never deleting any account's latest active segment.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            reclaimOlderSegmentsLocked(bytesToFree = bytesToFree, protectedAccountDir = null)
+        }
+    }
+
     internal fun logFilesForAccount(accountKey: String): List<File> = synchronized(lock) {
         orderedLogFiles(dirForAccount(accountKey))
     }
@@ -490,6 +556,100 @@ class ChatLogStore(
         return files
     }
 
+    private data class AccountDirEntry(
+        val accountDir: File,
+        val gridKey: String?,
+    )
+
+    private data class TrimmableSegment(
+        val file: File,
+        val sizeBytes: Long,
+        val lastModifiedMs: Long,
+        val isActiveAccount: Boolean,
+    )
+
+    private fun discoverAllAccountDirsLocked(): List<AccountDirEntry> {
+        if (!rootDir.isDirectory) return emptyList()
+        val children = rootDir.listFiles() ?: return emptyList()
+        val out = ArrayList<AccountDirEntry>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            if (orderedLogFiles(child).isNotEmpty()) {
+                out.add(AccountDirEntry(accountDir = child, gridKey = null))
+            }
+            val grandChildren = child.listFiles() ?: continue
+            val gridKey = GridCacheKey.sanitize(child.name)
+            for (grandChild in grandChildren) {
+                if (grandChild.isDirectory && orderedLogFiles(grandChild).isNotEmpty()) {
+                    out.add(AccountDirEntry(accountDir = grandChild, gridKey = gridKey))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun resolveActiveSegmentLocked(accountDir: File): File? {
+        val files = orderedLogFiles(accountDir)
+        if (files.isEmpty()) return null
+        val tracked = activeSegments[accountDir.path]
+        if (tracked != null && tracked.isFile && tracked.parentFile == accountDir) {
+            return tracked
+        }
+        return files.last()
+    }
+
+    private fun enforceGlobalCapLocked(protectedAccountDir: File?) {
+        if (effectiveMaxGlobalLogBytes <= 0L) return
+        val totalBytes = discoverAllAccountDirsLocked().sumOf { entry ->
+            orderedLogFiles(entry.accountDir).sumOf { it.length().coerceAtLeast(0L) }
+        }
+        val overflow = (totalBytes - effectiveMaxGlobalLogBytes).coerceAtLeast(0L)
+        if (overflow <= 0L) return
+        val _ = reclaimOlderSegmentsLocked(bytesToFree = overflow, protectedAccountDir = protectedAccountDir)
+    }
+
+    private fun reclaimOlderSegmentsLocked(
+        bytesToFree: Long,
+        protectedAccountDir: File?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val candidates = ArrayList<TrimmableSegment>()
+        for (entry in discoverAllAccountDirsLocked()) {
+            val files = orderedLogFiles(entry.accountDir)
+            if (files.size <= 1) continue
+            val activeSegment = resolveActiveSegmentLocked(entry.accountDir) ?: files.last()
+            val isActiveAccount = entry.accountDir.path in activeSegments ||
+                (protectedAccountDir != null && entry.accountDir.path == protectedAccountDir.path)
+            for (file in files) {
+                if (file == activeSegment) continue
+                candidates.add(
+                    TrimmableSegment(
+                        file = file,
+                        sizeBytes = file.length().coerceAtLeast(0L),
+                        lastModifiedMs = file.lastModified(),
+                        isActiveAccount = isActiveAccount,
+                    ),
+                )
+            }
+        }
+        if (candidates.isEmpty()) return PurgeResult()
+        candidates.sortWith(
+            compareBy<TrimmableSegment> { it.isActiveAccount }
+                .thenBy { it.lastModifiedMs }
+                .thenBy { it.file.absolutePath },
+        )
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (candidate in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            if (runCatching { candidate.file.delete() }.getOrDefault(false)) {
+                filesRemoved++
+                bytesFreed += candidate.sizeBytes
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
     private fun pruneOldSegments(accountDir: File, activeSegment: File) {
         val files = orderedLogFiles(accountDir)
         if (files.size <= 1) return
@@ -530,7 +690,8 @@ class ChatLogStore(
         const val DEFAULT_HYDRATION_MAX_THREADS = 20
         const val DEFAULT_DISPLAY_WINDOW = 500
         const val CONSTRAINED_DISPLAY_WINDOW = 200
-        const val DEFAULT_MAX_LOG_BYTES = 4L * 1024L * 1024L
+        const val DEFAULT_MAX_LOG_BYTES = DeviceTierDefaults.DEFAULT_CHAT_LOG_MAX_BYTES
+        const val DEFAULT_GLOBAL_MAX_LOG_BYTES = DeviceTierDefaults.DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES
         const val DEFAULT_SEGMENT_BYTES = 256L * 1024L
         internal const val LEGACY_FILENAME = "transcript.log"
         private val SEGMENT_FILE_REGEX = Regex("^segment-(\\d+)\\.log$")
