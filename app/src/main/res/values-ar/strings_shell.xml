@@ -631,6 +631,10 @@
     <string name="shell_login_before_logging_in_read_the">وقبل الدخول، يُقرأ مصطلحات الخدمة التي نشرها %1$s على موقعها الشبكي.</string>
     <string name="shell_login_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. أدخل كلمة المرور يدوياً أو حاول مجدداً.</string>
     <string name="shell_login_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
+    <string name="shell_login_biometric_failed_generic">تعذّر إكمال المصادقة. أدخل كلمة المرور يدوياً أو حاول مجدداً.</string>
+    <string name="shell_login_biometric_failed_hardware">الجهاز الحيوي غير متاح. أدخل كلمة المرور يدوياً.</string>
+    <string name="shell_login_biometric_failed_lockout">محاولات كثيرة جداً. انتظر قليلاً أو أدخل كلمة المرور يدوياً.</string>
+    <string name="shell_login_biometric_failed_timeout">انتهت مهلة المطالبة. حاول مجدداً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_not_found">لم يتم العثور على كلمة مرور محفوظة لهذا الحساب. أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_subtitle">تحقق من هويتك لملء كلمة المرور المحفوظة لـ %1$s</string>
     <string name="shell_login_biometric_title">فتح الحساب المحفوظ</string>

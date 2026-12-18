@@ -576,6 +576,10 @@
     <string name="shell_login_before_logging_in_read_the">ログインする前に、%1$s が公開するサービスの利用規約をウェブサイトでお読みください。</string>
     <string name="shell_login_biometric_cancelled">生体認証によるロック解除がキャンセルされました。パスワードを手動で入力するか、もう一度お試しください。</string>
     <string name="shell_login_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
+    <string name="shell_login_biometric_failed_generic">認証を完了できませんでした。パスワードを手動で入力するか、もう一度お試しください。</string>
+    <string name="shell_login_biometric_failed_hardware">生体認証ハードウェアを利用できません。パスワードを手動で入力してください。</string>
+    <string name="shell_login_biometric_failed_lockout">試行回数が多すぎます。少し待つか、パスワードを手動で入力してください。</string>
+    <string name="shell_login_biometric_failed_timeout">プロンプトがタイムアウトしました。もう一度試すか、パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_not_found">このアカウントの保存済みパスワードが見つかりませんでした。パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_subtitle">%1$s の保存済みパスワードを入力するため本人確認を行ってください</string>
     <string name="shell_login_biometric_title">保存済みアカウントのロックを解除</string>
