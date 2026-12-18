@@ -97,6 +97,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -606,14 +607,14 @@ fun AssetUploadScreen(
                 meshStage = MeshConversionStage.GLTF_READY
                 val conv = mesh.conversionResult
                 statusNotice = if (conv != null) {
-                    "Converted Collada (.dae) → glTF 2.0 + Multi-LOD LLMesh (${AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size)}) in ${conv.conversionMs} ms."
+                    "Converted Collada (.dae) ${LocaleFormatters.directionalArrow()} glTF 2.0 + Multi-LOD LLMesh (${AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size)}) in ${conv.conversionMs} ms."
                 } else {
                     "Converted Collada (.dae) to Multi-LOD LLMesh."
                 }
             }.onFailure { err ->
                 inspection = null
                 meshStage = MeshConversionStage.CONVERSION_FAILED
-                parseError = err.message ?: "Collada (.dae) → glTF 2.0 conversion failed."
+                parseError = err.message ?: "Collada (.dae) ${LocaleFormatters.directionalArrow()} glTF 2.0 conversion failed."
             }
         }
     }
@@ -831,7 +832,7 @@ fun AssetUploadScreen(
                                 statusNotice = if (tr.wasAlreadyOgg) {
                                     "Ogg Vorbis audio ready (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
                                 } else {
-                                    "Transcoded WAV → 44.1 kHz Mono Ogg Vorbis (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
+                                    "Transcoded WAV ${LocaleFormatters.directionalArrow()} 44.1 kHz Mono Ogg Vorbis (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
                                 }
                             }.onFailure { err ->
                                 val fallbackInfo = withContext(Dispatchers.Default) {

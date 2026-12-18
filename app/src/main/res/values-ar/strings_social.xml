@@ -90,18 +90,18 @@
     <string name="chat_im_inbox_heading">المحادثات</string>
     <string name="chat_im_new_message">رسالة جديدة</string>
     <string name="chat_im_new_message_cd">بدء رسالة فورية جديدة</string>
-    <string name="chat_inline_search_clear_cd">مسح عبارة البحث</string>
+    <string name="chat_inline_search_clear_cd">مسح نص البحث</string>
     <string name="chat_inline_search_close_cd">إغلاق البحث</string>
     <plurals name="chat_inline_search_match_announcement">
-        <item quantity="zero">المطابقة %1$d من %2$d</item>
-        <item quantity="one">المطابقة %1$d من %2$d</item>
-        <item quantity="two">المطابقة %1$d من %2$d</item>
-        <item quantity="few">المطابقة %1$d من %2$d</item>
-        <item quantity="many">المطابقة %1$d من %2$d</item>
-        <item quantity="other">المطابقة %1$d من %2$d</item>
+        <item quantity="zero">النتيجة %1$d من %2$d</item>
+        <item quantity="one">النتيجة %1$d من %2$d</item>
+        <item quantity="two">النتيجة %1$d من %2$d</item>
+        <item quantity="few">النتيجة %1$d من %2$d</item>
+        <item quantity="many">النتيجة %1$d من %2$d</item>
+        <item quantity="other">النتيجة %1$d من %2$d</item>
     </plurals>
     <string name="chat_inline_search_next_cd">النتيجة التالية</string>
-    <string name="chat_inline_search_no_matches_announcement">لم يتم العثور على نتائج مطابقة</string>
+    <string name="chat_inline_search_no_matches_announcement">لم يتم العثور على نتائج</string>
     <string name="chat_inline_search_older_logs">البحث في السجلات الأقدم</string>
     <string name="chat_inline_search_open_cd">البحث في المحادثة</string>
     <string name="chat_inline_search_placeholder">البحث في الرسائل…</string>
