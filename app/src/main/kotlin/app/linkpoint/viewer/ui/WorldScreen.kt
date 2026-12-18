@@ -531,6 +531,7 @@ fun WorldScreen(
             }
         }
 
+        val initialCoreNames = Materials.selectCoreStartupMaterialNames(host.deviceTier)
         val initialOptionalNames = RenderTierPolicy.forTier(host.deviceTier)
             .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
 
@@ -569,7 +570,13 @@ fun WorldScreen(
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
             },
-            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
+            preloadCore = {
+                MobileMaterialCompiler.prepareCoreMaterialPayloads(
+                    ctx,
+                    names = initialCoreNames,
+                    targetApi = preFlightTargetApi,
+                )
+            },
             createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
             requiresFirstFrame = { (engine, _) -> engine is WorldRenderer },
             attachFirstFrameListener = { (engine, _), onRendered ->
