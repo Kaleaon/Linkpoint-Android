@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -158,16 +159,22 @@ fun QuickRoutinesSection(
             }
         }
 
+        val context = LocalContext.current
         when (val st = status) {
             QuickRoutineStatus.Idle -> Unit
 
             is QuickRoutineStatus.Running -> {
                 val progressText = stringResource(
                     R.string.quick_routines_running_banner,
-                    st.routineName,
+                    LocalizedQuickRoutines.localizedName(context, st.routineId, st.routineName),
                     st.stepIndex,
                     st.totalSteps,
-                    st.stepLabel,
+                    LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
+                        context = context,
+                        routineId = st.routineId,
+                        oneBasedStepIndex = st.stepIndex,
+                        fallbackLabel = st.stepLabel,
+                    ),
                 )
                 Surface(
                     color = cs.primaryContainer.copy(alpha = 0.22f),
@@ -268,7 +275,7 @@ fun QuickRoutinesSection(
             is QuickRoutineStatus.Cancelled -> {
                 val cancelledText = stringResource(
                     R.string.quick_routines_cancelled_banner,
-                    st.routineName,
+                    LocalizedQuickRoutines.localizedName(context, st.routineId, st.routineName),
                     st.reason,
                 )
                 Surface(
@@ -318,9 +325,14 @@ fun QuickRoutinesSection(
             is QuickRoutineStatus.Failed -> {
                 val failedText = stringResource(
                     R.string.quick_routines_failed_banner,
-                    st.routineName,
+                    LocalizedQuickRoutines.localizedName(context, st.routineId, st.routineName),
                     st.failedStepIndex,
-                    st.failedStepLabel,
+                    LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
+                        context = context,
+                        routineId = st.routineId,
+                        oneBasedStepIndex = st.failedStepIndex,
+                        fallbackLabel = st.failedStepLabel,
+                    ),
                     st.errorMessage,
                 )
                 Surface(
@@ -425,7 +437,7 @@ private fun QuickRoutineCard(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = routine.name,
+                text = routine.localizedName(),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (enabled || isRunning) cs.onSurface else cs.onSurfaceVariant,

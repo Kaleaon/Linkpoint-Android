@@ -1357,7 +1357,7 @@ fun ProfileExtrasDialog(
                             ) {
                                 for (cat in ClassifiedCategory.entries) {
                                     ThemedHudChip(
-                                        label = cat.label,
+                                        label = stringResource(cat.labelRes),
                                         selected = adCategory == cat,
                                         role = Role.RadioButton,
                                         onClick = { adCategory = cat },
@@ -1585,19 +1585,13 @@ fun ProfileExtrasDialog(
                                 )
                                 val classifiedMetaBase = stringResource(
                                     R.string.social_profile_classified_meta_base,
-                                    ClassifiedCategory.fromId(d.category).label,
+                                    stringResource(ClassifiedCategory.fromId(d.category).labelRes),
                                     d.priceForListing,
                                 )
-                                val autoRenewSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) {
-                                    stringResource(R.string.social_profile_classified_auto_renew_suffix)
-                                } else {
-                                    ""
-                                }
-                                val matureSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) {
-                                    stringResource(R.string.social_profile_classified_mature_suffix)
-                                } else {
-                                    ""
-                                }
+                                val autoRenewSuffix =
+                                    if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) stringResource(R.string.social_profile_classified_auto_renew_suffix) else ""
+                                val matureSuffix =
+                                    if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) stringResource(R.string.social_profile_classified_mature_suffix) else ""
                                 Text(
                                     buildString {
                                         append(classifiedMetaBase)

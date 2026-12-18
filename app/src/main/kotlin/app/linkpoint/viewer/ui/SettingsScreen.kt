@@ -925,21 +925,17 @@ internal fun SettingsScreen(
     } else {
         stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
     }
-    val diagnosticsSubtitle = if (autoCapture) {
-        pluralStringResource(
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on,
-            reportCount.size,
-            reportCount.size,
-        )
-    } else {
-        pluralStringResource(
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off,
-            reportCount.size,
-            reportCount.size,
-        )
-    }
+    val diagnosticsSubtitle = pluralStringResource(
+        if (autoCapture) {
+            R.plurals.settings_diagnostics_subtitle_auto_capture_on
+        } else {
+            R.plurals.settings_diagnostics_subtitle_auto_capture_off
+        },
+        reportCount.size,
+        reportCount.size,
+    )
     val (panelSubtitles, panelCategories) = settingsPanelSearchText(
-        brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${activeGroup.label}",
+        brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
         lovenseSubtitle = lovenseSubtitle,
         advancedSubtitle = advancedSubtitle,
@@ -951,7 +947,8 @@ internal fun SettingsScreen(
             query = searchQuery,
             titleProvider = { descriptor -> panelTitles[descriptor.key].orEmpty() },
             subtitleProvider = { descriptor -> panelSubtitles[descriptor.key].orEmpty() },
-            keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() }, categoryProvider = { descriptor -> panelCategories[descriptor.key].orEmpty() },
+            keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() },
+            categoryProvider = { descriptor -> panelCategories[descriptor.key].orEmpty() },
             locale = activeLocale,
         )
     }
@@ -1273,7 +1270,7 @@ internal fun SettingsScreen(
                             SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
                                 val inputCfg by host.worldInput.config.collectAsState()
                                 val connectedPads by host.worldInput.connectedGamepads.collectAsState()
-                                val presetName = remember(inputCfg) { inputCfg.matchingGamepadPreset()?.label ?: "Custom" }
+                                val presetName = stringResource(remember(inputCfg) { inputCfg.matchingGamepadPreset()?.labelRes } ?: R.string.settings_graphics_game_mode_custom)
                                 val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
                                 val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
 

@@ -250,7 +250,7 @@ fun ReportAbuseDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = selectedCategory?.label
+                            text = selectedCategory?.let { stringResource(it.labelRes()) }
                                 ?: stringResource(R.string.report_abuse_category_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (selectedCategory != null) cs.onSurface else cs.onSurfaceVariant,
@@ -276,7 +276,7 @@ fun ReportAbuseDialog(
                         ThemedDropdownMenuItem(
                             text = {
                                 Text(
-                                    text = cat.label,
+                                    text = stringResource(cat.labelRes()),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             },

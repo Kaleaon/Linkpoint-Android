@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -130,11 +131,11 @@ import java.util.UUID
 import androidx.compose.material.icons.outlined.Person as OutlinedPerson
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
-enum class NotificationFilterTab(val label: String) {
-    ALL("All"),
-    ACTIONABLE("Actionable"),
-    LINKS("Links"),
-    ALERTS("Alerts"),
+enum class NotificationFilterTab(val label: String, @param:StringRes val labelRes: Int) {
+    ALL("All", labelRes = R.string.enum_notification_filter_tab_all),
+    ACTIONABLE("Actionable", labelRes = R.string.enum_notification_filter_tab_actionable),
+    LINKS("Links", labelRes = R.string.enum_notification_filter_tab_links),
+    ALERTS("Alerts", labelRes = R.string.enum_notification_filter_tab_alerts),
 }
 
 /**
@@ -1064,7 +1065,7 @@ fun NotificationCenterDrawer(
                                     modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.screenPadding, vertical = LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Text(
-                                        text = tab.label,
+                                        text = stringResource(tab.labelRes),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = if (active) cs.primary else cs.onSurfaceVariant,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
@@ -1081,7 +1082,7 @@ fun NotificationCenterDrawer(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = stringResource(R.string.shell_notification_center_no_notifications_in, selectedFilter.label),
+                                text = stringResource(R.string.shell_notification_center_no_notifications_in, stringResource(selectedFilter.labelRes)),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier.testTag("notification_empty_state"),

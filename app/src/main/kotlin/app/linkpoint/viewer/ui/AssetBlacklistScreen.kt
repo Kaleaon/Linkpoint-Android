@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -105,8 +106,9 @@ internal fun AssetBlacklistScreen(
             }.sortedByDescending { it.entry.timestampMs }
         }
 
+    val context = LocalContext.current
     val filtered =
-        remember(allRows, scopeFilter, typeFilter, search) {
+        remember(allRows, scopeFilter, typeFilter, search, context) {
             val q = search.trim().lowercase()
             allRows.filter { row ->
                 val scopeOk =
@@ -121,7 +123,7 @@ internal fun AssetBlacklistScreen(
                         row.entry.name.lowercase().contains(q) ||
                         row.entry.id.toString().lowercase().contains(q) ||
                         row.entry.regionName.lowercase().contains(q) ||
-                        row.entry.type.label.lowercase().contains(q)
+                        context.getString(row.entry.type.labelRes()).lowercase().contains(q)
                 scopeOk && typeOk && queryOk
             }
         }
@@ -213,7 +215,7 @@ internal fun AssetBlacklistScreen(
                         ThemedChip(
                             selected = typeFilter == t,
                             onClick = { typeFilter = t },
-                            label = { Text(t.label) },
+                            label = { Text(stringResource(t.labelRes())) },
                             modifier = Modifier.testTag("blacklist_type_${t.wireKey}"),
                         )
                     }
@@ -255,7 +257,7 @@ internal fun AssetBlacklistScreen(
                             }
                         val regionLabel = entry.regionName.ifBlank { "—" }
                         val timeLabel = formatBlacklistTimestamp(entry.timestampMs)
-                        val detail = "${entry.type.label} · $scopeLabel · $regionLabel · $timeLabel"
+                        val detail = "${stringResource(entry.type.labelRes())} · $scopeLabel · $regionLabel · $timeLabel"
                         SafeListItem(
                             headlineContent = {
                                 Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)

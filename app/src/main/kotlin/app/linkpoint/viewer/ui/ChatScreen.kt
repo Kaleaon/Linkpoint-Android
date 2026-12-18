@@ -1079,7 +1079,9 @@ private fun LocalChat(
                     LocalChatRange.WHISPER -> cs.secondary
                 }
                 val nextRange = range.next()
-                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, range.shortLabel, nextRange.shortLabel)
+                val rangeLabel = stringResource(range.shortLabelRes)
+                val nextRangeLabel = stringResource(nextRange.shortLabelRes)
+                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, rangeLabel, nextRangeLabel)
                 val isNonZeroChannel = activeChannel != 0
                 val channelBg = if (isNonZeroChannel) cs.primaryContainer else cs.surfaceContainerHighest
                 val channelFg = if (isNonZeroChannel) cs.onPrimaryContainer else cs.onSurfaceVariant
@@ -1096,7 +1098,7 @@ private fun LocalChat(
                             .clip(pillShape)
                             .audioClickable(
                                 role = Role.Button,
-                                onClickLabel = "Switch to ${nextRange.shortLabel} range",
+                                onClickLabel = "Switch to $nextRangeLabel range",
                                 onClick = { range = range.next() },
                             )
                             .semantics {
@@ -1116,7 +1118,7 @@ private fun LocalChat(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = range.shortLabel,
+                                text = rangeLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                                 color = pillFg,
