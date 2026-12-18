@@ -302,17 +302,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
     var draft by remember { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
-    LaunchedEffect(p) {
-        if (p != null) {
-            draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p)
-        }
-    }
+    LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
     val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
-
-    var autoReturnError by remember(activeDraft?.localId) { mutableStateOf<String?>(null) }
-    var passPriceErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
-    var passHoursErrorRes by remember(activeDraft?.localId) { mutableStateOf<Int?>(null) }
-    var selectedOwnerIds by remember(p?.localId) { mutableStateOf<Set<UUID>>(emptySet()) }
+    val activeDraftLocalId = activeDraft?.localId
+    val parcelLocalId = p?.localId
+    var autoReturnError by remember(activeDraftLocalId) { mutableStateOf<String?>(null) }
+    var passPriceErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
+    var passHoursErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
+    var selectedOwnerIds by remember(parcelLocalId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
     var showUuidFallback by remember { mutableStateOf(false) }
