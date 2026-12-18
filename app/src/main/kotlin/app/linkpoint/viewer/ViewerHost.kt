@@ -3605,6 +3605,7 @@ class ViewerHost(
                 avatarName = session.selfName?.takeIf { it.isNotBlank() } ?: "—",
                 regionName = session.region.value?.name ?: "—",
                 connectionState = session.state.value.name,
+                currentScreen = activeMoreSubscreen.value ?: activeAppTab.value,
                 layoutPack = layout.value,
                 palette = palette.value,
                 telemetryLines = errorRecoveryManager.telemetryLogs.value.take(20).map {
@@ -9136,6 +9137,7 @@ class ViewerHost(
 
     fun reportAppTab(tabName: String) {
         activeAppTab.value = tabName
+        bugReporter.noteCurrentScreen(tabName)
     }
 
     fun consumeTabNavigation(requestId: Long) {
@@ -9183,6 +9185,7 @@ class ViewerHost(
 
     fun reportMoreSubscreen(screenName: String?) {
         activeMoreSubscreen.value = screenName
+        if (screenName != null) bugReporter.noteCurrentScreen(screenName)
     }
 
     fun consumeMoreNavigation(requestId: Long) {

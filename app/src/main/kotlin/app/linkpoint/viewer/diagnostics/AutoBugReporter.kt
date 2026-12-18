@@ -24,6 +24,7 @@ import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.GitHubIssuePayload
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.PersistedSessionContext
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
@@ -115,6 +116,19 @@ class AutoBugReporter(
     private val uploadMutex = Mutex()
     private val autoExportedReportIds = HashSet<String>()
     private val preUiCrashMarker = File(reportsDir, PRE_UI_CRASH_MARKER_NAME)
+    private val sessionContextFile = File(reportsDir, SESSION_CONTEXT_NAME)
+
+    /**
+     * Previous run's persisted session context, loaded before this run records any
+     * breadcrumb (which overwrites the file). Attached to ApplicationExitInfo reports
+     * so native crash / ANR / LMK reports carry the dead run's breadcrumbs, screen,
+     * region and connection state. Rotated away after exit ingestion.
+     */
+    @Volatile
+    private var previousRunContext: PersistedSessionContext? = loadPersistedSessionContext()
+
+    @Volatile
+    private var currentScreen: String = "—"
 
     @Volatile private var authRejectedDuringSession = false
 
@@ -158,6 +172,10 @@ class AutoBugReporter(
 
     /** Live context & connectivity providers attached once [ViewerHost] finishes initializing. */
     @Volatile var contextProvider: (() -> SessionContextSnapshot)? = null
+        set(value) {
+            field = value
+            if (value != null) persistSessionContext()
+        }
 
     @Volatile var networkOnlineProvider: () -> Boolean = { true }
 
@@ -166,6 +184,7 @@ class AutoBugReporter(
         val avatarName: String = "—",
         val regionName: String = "—",
         val connectionState: String = "—",
+        val currentScreen: String = "—",
         val layoutPack: String = "—",
         val palette: String = "—",
         val telemetryLines: List<String> = emptyList(),
@@ -320,6 +339,53 @@ class AutoBugReporter(
             if (breadcrumbs.size >= MAX_BREADCRUMBS) breadcrumbs.removeFirst()
             breadcrumbs.addLast(BugBreadcrumb(System.currentTimeMillis(), category, sanitized))
             _breadcrumbRevision.value += 1L
+        }
+        persistSessionContext()
+    }
+
+    /** Record the visible screen/tab; persisted so exit-info reports name where the user was. */
+    fun noteCurrentScreen(screen: String) {
+        val clean = BugReportSanitizer.sanitize(screen).take(60)
+        if (clean.isBlank() || clean == currentScreen) return
+        currentScreen = clean
+        recordBreadcrumb("nav", "Screen: $clean")
+    }
+
+    private fun loadPersistedSessionContext(): PersistedSessionContext? = runCatching {
+        if (!sessionContextFile.isFile) return null
+        BugReportFormatter.persistedContextFromJson(sessionContextFile.readText())
+    }.getOrNull()
+
+    /**
+     * Persist breadcrumbs + last session snapshot atomically (tmp + fsync + rename),
+     * redacted before write. Synchronous and bounded (<=60 crumbs): breadcrumb call
+     * sites are sparse, and a queued async write is exactly what a native crash loses.
+     */
+    private fun persistSessionContext() {
+        runCatching {
+            val snap = runCatching { contextProvider?.invoke() }.getOrNull()
+            val context = PersistedSessionContext(
+                savedAtMs = System.currentTimeMillis(),
+                currentScreen = snap?.currentScreen?.takeIf { it.isNotBlank() && it != "—" } ?: currentScreen,
+                gridName = snap?.gridName ?: "—",
+                avatarName = snap?.avatarName ?: "—",
+                regionName = snap?.regionName ?: "—",
+                connectionState = snap?.connectionState ?: "—",
+                layoutPack = snap?.layoutPack ?: "—",
+                palette = snap?.palette ?: "—",
+                breadcrumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() },
+                telemetryLines = snap?.telemetryLines?.takeLast(20) ?: emptyList(),
+            )
+            reportsDir.mkdirs()
+            val tmp = File(reportsDir, "$SESSION_CONTEXT_NAME.tmp")
+            FileOutputStream(tmp).use { out ->
+                out.write(BugReportFormatter.persistedContextToJson(context).toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            if (!tmp.renameTo(sessionContextFile)) {
+                tmp.copyTo(sessionContextFile, overwrite = true)
+                tmp.delete()
+            }
         }
     }
 
@@ -1740,12 +1806,16 @@ class AutoBugReporter(
                     stackTrace = formatHistoricalExitStackTrace(info),
                     threadName = "native/system",
                     timestampMs = info.timestampMs,
+                    previousContext = previousRunContext?.forExit(info.timestampMs),
                 )
             val saved = persistAndPublish(report, syncToDisk = false)
             if (autoSaveToDownloadsEnabled.value) {
                 autoSaveReportToDownloadsAsync(saved)
             }
         }
+        // Previous run's context has served its exit reports; rotate it away so it
+        // is never attached to a later, unrelated report.
+        previousRunContext = null
         if (newestTs > lastSeenTs) {
             prefs.bugLastExitTimestampMs = newestTs
             if (shouldAutoUpload()) {
@@ -1775,14 +1845,32 @@ class AutoBugReporter(
         snapshotHeightPx: Int = 0,
         snapshotMimeType: String? = null,
         snapshotThumbnailDataUri: String? = null,
+        previousContext: PersistedSessionContext? = null,
     ): BugReport {
         val cleanTitle = BugReportSanitizer.sanitize(title).take(160)
         val cleanException = exceptionClass?.let { BugReportSanitizer.sanitize(it).take(160) }
         val cleanMsg = BugReportSanitizer.sanitize(message).take(1200)
         val cleanStack = BugReportSanitizer.sanitize(stackTrace).take(64_000)
         val cleanNotes = BugReportSanitizer.sanitize(userNotes).take(2000)
-        val snap = runCatching { contextProvider?.invoke() }.getOrNull() ?: SessionContextSnapshot()
-        val crumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() }
+        val liveSnap = runCatching { contextProvider?.invoke() }.getOrNull() ?: SessionContextSnapshot()
+        // Exit-info reports describe the dead run: prefer its persisted context over
+        // this run's live (near-empty) snapshot and breadcrumb ring.
+        val snap = if (previousContext != null) {
+            SessionContextSnapshot(
+                gridName = previousContext.gridName,
+                avatarName = previousContext.avatarName,
+                regionName = previousContext.regionName,
+                connectionState = previousContext.connectionState,
+                currentScreen = previousContext.currentScreen,
+                layoutPack = previousContext.layoutPack,
+                palette = previousContext.palette,
+                telemetryLines = previousContext.telemetryLines,
+            )
+        } else {
+            liveSnap
+        }
+        val crumbs = previousContext?.breadcrumbs
+            ?: synchronized(breadcrumbLock) { breadcrumbs.toList() }
         val materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList())
         val fp = BugReportSanitizer.fingerprint(severity, cleanException, cleanTitle, cleanStack)
 
@@ -1823,6 +1911,7 @@ class AutoBugReporter(
                 avatarName = snap.avatarName,
                 regionName = snap.regionName,
                 connectionState = snap.connectionState,
+                currentScreen = snap.currentScreen.takeIf { it.isNotBlank() && it != "—" } ?: currentScreen,
                 layoutPack = snap.layoutPack,
                 palette = snap.palette,
                 materialStatuses = materialStatuses,
@@ -2321,6 +2410,7 @@ class AutoBugReporter(
 
         /** Lightweight marker file indicating a previous launch died pre-UI with a synced report. */
         const val PRE_UI_CRASH_MARKER_NAME = ".pre_ui_crash"
+        private const val SESSION_CONTEXT_NAME = ".session_context"
 
         /** Bounded wait for the marker-gated pre-init startup flush. */
         internal const val STARTUP_FLUSH_TIMEOUT_MS = 500L

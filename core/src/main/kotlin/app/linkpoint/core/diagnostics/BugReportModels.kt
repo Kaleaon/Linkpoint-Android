@@ -33,6 +33,52 @@ data class BugBreadcrumb(
     val message: String,
 )
 
+/**
+ * Last session context persisted to disk as it changes, so a native crash / ANR / LMK
+ * report built on next launch (ApplicationExitInfo) carries the previous run's
+ * breadcrumbs, screen, region and connection state instead of the new run's empty ring.
+ * All fields are sanitized before persist and again on load.
+ */
+@Serializable
+data class PersistedSessionContext(
+    val savedAtMs: Long,
+    val currentScreen: String = "—",
+    val gridName: String = "—",
+    val avatarName: String = "—",
+    val regionName: String = "—",
+    val connectionState: String = "—",
+    val layoutPack: String = "—",
+    val palette: String = "—",
+    val breadcrumbs: List<BugBreadcrumb> = emptyList(),
+    val telemetryLines: List<String> = emptyList(),
+) {
+    fun sanitized(): PersistedSessionContext = copy(
+        currentScreen = BugReportSanitizer.sanitize(currentScreen).take(60),
+        gridName = BugReportSanitizer.sanitize(gridName).take(120),
+        avatarName = BugReportSanitizer.sanitize(avatarName).take(120),
+        regionName = BugReportSanitizer.sanitize(regionName).take(120),
+        connectionState = BugReportSanitizer.sanitize(connectionState).take(60),
+        layoutPack = BugReportSanitizer.sanitize(layoutPack).take(60),
+        palette = BugReportSanitizer.sanitize(palette).take(60),
+        breadcrumbs = breadcrumbs.takeLast(60).map { b ->
+            b.copy(
+                category = BugReportSanitizer.sanitize(b.category).take(40),
+                message = BugReportSanitizer.sanitize(b.message).take(240),
+            )
+        },
+        telemetryLines = telemetryLines.takeLast(20).map { BugReportSanitizer.sanitize(it).take(240) },
+    )
+
+    /**
+     * This context if it plausibly belongs to the run that exited at [exitTimestampMs]:
+     * saved no earlier than a day before the exit and not after it (60 s slack for clock
+     * granularity). A context persisted by the current run after relaunch is excluded,
+     * so stale context is never attached to an unrelated later report.
+     */
+    fun forExit(exitTimestampMs: Long): PersistedSessionContext? =
+        takeIf { savedAtMs in (exitTimestampMs - 24 * 60 * 60 * 1000L)..(exitTimestampMs + 60_000L) }
+}
+
 @Serializable
 data class MaterialCompileRecord(
     val name: String,
@@ -63,6 +109,7 @@ data class BugReport(
     val avatarName: String = "—",
     val regionName: String = "—",
     val connectionState: String = "—",
+    val currentScreen: String = "—",
     val layoutPack: String = "—",
     val palette: String = "—",
     val materialStatuses: List<MaterialCompileRecord> = emptyList(),
@@ -219,6 +266,7 @@ object BugReportSanitizer {
         avatarName = sanitize(report.avatarName).take(120),
         regionName = sanitize(report.regionName).take(120),
         connectionState = sanitize(report.connectionState).take(60),
+        currentScreen = sanitize(report.currentScreen).take(60),
         layoutPack = sanitize(report.layoutPack).take(60),
         palette = sanitize(report.palette).take(60),
         materialStatuses = report.materialStatuses.map { m ->
@@ -370,6 +418,12 @@ object BugReportFormatter {
 
     fun fromJson(raw: String): BugReport? = runCatching { BugReportSanitizer.sanitizeReport(json.decodeFromString<BugReport>(raw)) }.getOrNull()
 
+    fun persistedContextToJson(context: PersistedSessionContext): String =
+        json.encodeToString(context.sanitized())
+
+    fun persistedContextFromJson(raw: String): PersistedSessionContext? =
+        runCatching { json.decodeFromString<PersistedSessionContext>(raw).sanitized() }.getOrNull()
+
     fun endpointKindFor(severity: BugReportSeverity): String = when (severity) {
         BugReportSeverity.FATAL_CRASH,
         BugReportSeverity.NATIVE_OR_ANR,
@@ -462,6 +516,9 @@ object BugReportFormatter {
             if (clean.avatarName.isNotBlank() && clean.avatarName != "—") put("avatar", clean.avatarName)
             if (clean.connectionState.isNotBlank() && clean.connectionState != "—") {
                 put("connectionState", clean.connectionState)
+            }
+            if (clean.currentScreen.isNotBlank() && clean.currentScreen != "—") {
+                put("screen", clean.currentScreen)
             }
             put("severity", clean.severity.name)
             put("fingerprint", clean.fingerprint)
