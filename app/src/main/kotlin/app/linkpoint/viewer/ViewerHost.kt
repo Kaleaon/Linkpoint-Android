@@ -4416,6 +4416,10 @@ class ViewerHost(
                         playUiSound(UiSoundEffect.TELEPORT, respectDoNotDisturb = false)
                         bugReporter.recordBreadcrumb("teleport", "Teleport notice: ${notice.text}")
                     }
+
+                    is ViewerNotice.Info -> {
+                        bugReporter.recordBreadcrumb("notice", notice.text)
+                    }
                 }
             }
         }
@@ -10199,6 +10203,24 @@ class ViewerHost(
         return ok
     }
 
+    fun saveSyncedOutfitThumbnail(
+        folderId: UUID,
+        assetId: UUID,
+        bitmap: android.graphics.Bitmap,
+    ): Boolean {
+        val ok = outfitLookbookStore.saveSyncedThumbnail(activeAccountKey(), folderId, assetId, bitmap)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
+    }
+
+    fun deleteOutfitThumbnail(folderId: UUID): Boolean {
+        val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
+        outfitThumbnailRevision.value += 1L
+        return deleted
+    }
+
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
 
     fun deleteOutfitLookbookEntry(folderId: UUID) {
@@ -10973,6 +10995,9 @@ class ViewerHost(
 
     // ---- Multi-Account Alt Switcher ------------------------------------------------------------
 
+    @Volatile
+    internal var lastAccountCleanupJob: Job? = null
+
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
         if (alsoClearPassword) {
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
@@ -10992,7 +11017,7 @@ class ViewerHost(
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
-        val _ = scope.launch(Dispatchers.IO) {
+        lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
         }
         refreshOutfitLookbookState()

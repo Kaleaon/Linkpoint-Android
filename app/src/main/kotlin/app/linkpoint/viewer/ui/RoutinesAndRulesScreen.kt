@@ -1702,6 +1702,38 @@ private const val MAX_DEBOUNCE_SEC = (AutomationTriggerType.MAX_DEBOUNCE_MS / 1_
 private const val MIN_COOLDOWN_SEC = (AutomationTriggerType.MIN_COOLDOWN_MS / 1_000L).toInt()
 private const val MAX_COOLDOWN_SEC = (AutomationTriggerType.MAX_COOLDOWN_MS / 1_000L).toInt()
 
+private data class AutomationRuleEditorDefaults(
+    val name: String,
+    val triggerType: AutomationTriggerType,
+    val matchValue: String,
+    val selectedRoutineId: String,
+    val debounceMs: Long,
+    val cooldownMs: Long,
+    val enabled: Boolean,
+)
+
+private fun resolveAutomationRuleEditorDefaults(
+    initialRule: AutomationRule?,
+    allRoutines: List<QuickRoutine>,
+): AutomationRuleEditorDefaults {
+    val triggerType = initialRule?.triggerType ?: AutomationTriggerType.REGION_ENTER
+    return AutomationRuleEditorDefaults(
+        name = initialRule?.name.orEmpty(),
+        triggerType = triggerType,
+        matchValue = initialRule?.matchValue.orEmpty(),
+        selectedRoutineId = initialRule?.routineId ?: allRoutines.firstOrNull()?.id.orEmpty(),
+        debounceMs = (initialRule?.debounceMs ?: triggerType.defaultDebounceMs).coerceIn(
+            AutomationTriggerType.MIN_DEBOUNCE_MS,
+            AutomationTriggerType.MAX_DEBOUNCE_MS,
+        ),
+        cooldownMs = (initialRule?.cooldownMs ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS).coerceIn(
+            AutomationTriggerType.MIN_COOLDOWN_MS,
+            AutomationTriggerType.MAX_COOLDOWN_MS,
+        ),
+        enabled = initialRule?.enabled ?: true,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AutomationRuleEditorSheet(
@@ -1711,30 +1743,13 @@ private fun AutomationRuleEditorSheet(
     onSave: (AutomationRule) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    var name by remember(initialRule) { mutableStateOf(initialRule?.name.orEmpty()) }
-    var triggerType by remember(initialRule) {
-        mutableStateOf(initialRule?.triggerType ?: AutomationTriggerType.REGION_ENTER)
-    }
-    var matchValue by remember(initialRule) { mutableStateOf(initialRule?.matchValue.orEmpty()) }
-    var selectedRoutineId by remember(initialRule, allRoutines) {
-        mutableStateOf(initialRule?.routineId ?: allRoutines.firstOrNull()?.id.orEmpty())
-    }
-    var debounceMs by remember(initialRule) {
-        mutableLongStateOf(
-            (initialRule?.debounceMs ?: triggerType.defaultDebounceMs).coerceIn(
-                AutomationTriggerType.MIN_DEBOUNCE_MS,
-                AutomationTriggerType.MAX_DEBOUNCE_MS,
-            ),
-        )
-    }
-    var cooldownMs by remember(initialRule) {
-        mutableLongStateOf(
-            (initialRule?.cooldownMs ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS).coerceIn(
-                AutomationTriggerType.MIN_COOLDOWN_MS,
-                AutomationTriggerType.MAX_COOLDOWN_MS,
-            ),
-        )
-    }
+    val defaults = resolveAutomationRuleEditorDefaults(initialRule, allRoutines)
+    var name by remember(initialRule) { mutableStateOf(defaults.name) }
+    var triggerType by remember(initialRule) { mutableStateOf(defaults.triggerType) }
+    var matchValue by remember(initialRule) { mutableStateOf(defaults.matchValue) }
+    var selectedRoutineId by remember(initialRule, allRoutines) { mutableStateOf(defaults.selectedRoutineId) }
+    var debounceMs by remember(initialRule) { mutableLongStateOf(defaults.debounceMs) }
+    var cooldownMs by remember(initialRule) { mutableLongStateOf(defaults.cooldownMs) }
     var showCustomDebounceInput by remember(initialRule) { mutableStateOf(false) }
     var customDebounceText by remember(initialRule) {
         mutableStateOf((debounceMs / 1_000L).toString())
@@ -1743,7 +1758,7 @@ private fun AutomationRuleEditorSheet(
     var customCooldownText by remember(initialRule) {
         mutableStateOf((cooldownMs / 1_000L).toString())
     }
-    var enabled by remember(initialRule) { mutableStateOf(initialRule?.enabled ?: true) }
+    var enabled by remember(initialRule) { mutableStateOf(defaults.enabled) }
 
     val debounceSec = (debounceMs / 1_000L).toInt()
     val isCustomDebounce = debounceSec.toLong() !in DEBOUNCE_PRESET_SECONDS

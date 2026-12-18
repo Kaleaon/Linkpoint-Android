@@ -1124,4 +1124,80 @@ class AisClientTest {
         assertTrue(job.isCancelled)
         assertEquals("Cancelled retry must not issue additional transport calls", 1, cancelCalls)
     }
+
+    @Test
+    fun testUpdateCategoryThumbnailSerializesSetAndClearLlsd() = runBlocking {
+        val folderId = "11111111-1111-4111-8111-111111111111"
+        val thumbId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val recordedRequests = mutableListOf<Triple<String, String, String?>>()
+
+        val client = AisClient(
+            transport = FakeAisTransport { method, url, body, headers ->
+                assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headers["Content-Type"])
+                recordedRequests += Triple(method, url, body)
+                AisHttpResponse(200, """{"category_id":"$folderId","_updated_category_versions":{"$folderId":7}}""")
+            },
+            capabilityUrl = "http://grid.example/ais",
+        )
+
+        val setRes = client.updateCategoryThumbnailWithVersions(folderId, thumbId)
+        assertEquals(folderId, setRes.value)
+        assertEquals(mapOf(folderId to 7), setRes.categoryVersions)
+        assertTrue(setRes.usedAis)
+
+        val clearRes = client.updateCategoryThumbnailWithVersions(folderId, null)
+        assertEquals(folderId, clearRes.value)
+        assertTrue(clearRes.usedAis)
+
+        assertEquals(2, recordedRequests.size)
+        assertEquals("PATCH", recordedRequests[0].first)
+        assertEquals("http://grid.example/ais/category/$folderId", recordedRequests[0].second)
+        val setMap = Llsd.parseXml(recordedRequests[0].third!!).asLlsdMap()!!
+        assertEquals(thumbId, setMap["thumbnail"].asLlsdMap()?.get("asset_id"))
+
+        assertEquals("PATCH", recordedRequests[1].first)
+        assertEquals("http://grid.example/ais/category/$folderId", recordedRequests[1].second)
+        val clearMap = Llsd.parseXml(recordedRequests[1].third!!).asLlsdMap()!!
+        val clearedThumb = clearMap["thumbnail"].asLlsdMap()
+        assertNotNull("Clear thumbnail must serialize an empty thumbnail map", clearedThumb)
+        assertTrue("Clear thumbnail map must be empty", clearedThumb!!.isEmpty())
+    }
+
+    @Test
+    fun testUpdateItemPropertiesWithVersionsSerializesThumbnailSetAndClear() = runBlocking {
+        val itemId = "33333333-3333-4333-8333-333333333333"
+        val thumbId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val recordedBodies = mutableListOf<String>()
+
+        val client = AisClient(
+            transport = FakeAisTransport { method, url, body, headers ->
+                assertEquals("PATCH", method)
+                assertEquals("http://grid.example/ais/item/$itemId", url)
+                assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headers["Content-Type"])
+                recordedBodies += body!!
+                AisHttpResponse(200, """{"item_id":"$itemId"}""")
+            },
+            capabilityUrl = "http://grid.example/ais",
+        )
+
+        val setResult = client.updateItemPropertiesWithVersions(
+            itemId,
+            InventoryItemPropertiesUpdate(thumbnailId = thumbId),
+        )
+        assertEquals(itemId, setResult.value)
+
+        val clearResult = client.updateItemPropertiesWithVersions(
+            itemId,
+            InventoryItemPropertiesUpdate(clearThumbnail = true),
+        )
+        assertEquals(itemId, clearResult.value)
+
+        val setMap = Llsd.parseXml(recordedBodies[0]).asLlsdMap()!!
+        assertEquals(thumbId, setMap["thumbnail"].asLlsdMap()?.get("asset_id"))
+
+        val clearMap = Llsd.parseXml(recordedBodies[1]).asLlsdMap()!!
+        val clearedThumb = clearMap["thumbnail"].asLlsdMap()
+        assertNotNull("Clear item thumbnail must serialize an empty thumbnail map", clearedThumb)
+        assertTrue("Clear item thumbnail map must be empty", clearedThumb!!.isEmpty())
+    }
 }
