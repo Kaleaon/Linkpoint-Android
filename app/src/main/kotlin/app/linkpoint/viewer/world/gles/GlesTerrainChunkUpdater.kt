@@ -7,6 +7,7 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.TerrainChunkGrid
 import app.linkpoint.viewer.world.TerrainLodPolicy
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 /**
  * GPU resource sink for [GlesTerrainChunkUpdater], allowing pure-Kotlin unit tests to exercise
@@ -56,6 +57,9 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         }
 
     private val pendingDirtyChunks = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
+    private val appliedSteps = IntArray(TerrainChunkGrid.CHUNK_COUNT)
+    private val chunkMinZ = FloatArray(TerrainChunkGrid.CHUNK_COUNT) { Float.NaN }
+    private val chunkMaxZ = FloatArray(TerrainChunkGrid.CHUNK_COUNT) { Float.NaN }
     private var pendingDirtyCount = 0
     private var drainCursor = 0
     private var builtChunkCount = 0
@@ -81,6 +85,8 @@ internal class GlesTerrainChunkUpdater<T : Any>(
     val pendingChunkCount: Int get() = pendingDirtyCount
     val currentStep: Int get() = appliedStep
 
+    fun appliedStepForChunk(idx: Int): Int = appliedSteps[idx]
+
     /**
      * Advance dirty terrain chunk rebuilds and composition texture uploads.
      *
@@ -95,10 +101,23 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         nowNanos: Long,
         step: Int = defaultStep,
         maxChunksPerFrame: Int = defaultMaxChunksPerFrame,
+        camX: Float = Float.NaN,
+        camY: Float = Float.NaN,
+        camZ: Float = Float.NaN,
+        effectiveLodFactor: Float = Float.NaN,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        minStep: Int = defaultStep,
     ): Int {
         if (h.patchCount == 0) return 0
         val budget = maxChunksPerFrame.coerceAtLeast(1)
-        val effectiveStep = TerrainLodPolicy.sanitizeStep(step)
+        val hasCamera = camX.isFinite() && camY.isFinite()
+        val useDistanceLod = hasCamera && effectiveLodFactor.isFinite()
+        val effectiveStep =
+            if (useDistanceLod) {
+                TerrainLodPolicy.selectStep(effectiveLodFactor, budgetTier, minStep)
+            } else {
+                TerrainLodPolicy.sanitizeStep(step)
+            }
         val strideChanged = hasBuiltAnyChunk && effectiveStep != appliedStep
         val versionRebuild = throttle.shouldRebuild(h, nowNanos)
         val n = Heightmap.SIZE
@@ -107,6 +126,22 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         val strideAllowed =
             strideChanged &&
                 (versionRebuild || nowNanos - lastStrideRebuildNanos >= TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS)
+
+        if (!hasBuiltAnyChunk || strideAllowed) {
+            lastStrideRebuildNanos = nowNanos
+            appliedStep = effectiveStep
+        }
+
+        if (hasBuiltAnyChunk) {
+            for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                if (chunkSlots[idx] == null) continue
+                val target = targetStepForChunk(idx, useDistanceLod, camX, camY, camZ)
+                if (target != appliedSteps[idx] && !pendingDirtyChunks[idx]) {
+                    pendingDirtyChunks[idx] = true
+                    pendingDirtyCount++
+                }
+            }
+        }
 
         if (!versionRebuild && !strideAllowed && !compUploadNeeded && pendingDirtyCount == 0) {
             return 0
@@ -128,7 +163,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                 }
                 val dirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(dirtyPatches)
                 markDirtyChunks(dirtyChunks)
-                if (strideAllowed) {
+                if (strideAllowed && !useDistanceLod) {
                     markAllBuiltChunksDirty()
                 }
                 updateCompositionTexture(
@@ -147,7 +182,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                     } else {
                         latestHeights ?: h.snapshotHeights().also { latestHeights = it }
                     }
-                if (strideAllowed) {
+                if (strideAllowed && !useDistanceLod) {
                     markAllBuiltChunksDirty()
                 }
                 if (compUploadNeeded) {
@@ -163,24 +198,21 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                 snapHeights
             }
 
-        if (!hasBuiltAnyChunk || strideAllowed) {
-            lastStrideRebuildNanos = nowNanos
-            appliedStep = effectiveStep
-        }
-
         if (pendingDirtyCount == 0) return 0
 
         var rebuiltCount = 0
-        var scanned = 0
-        while (rebuiltCount < budget && scanned < TerrainChunkGrid.CHUNK_COUNT && pendingDirtyCount > 0) {
-            val idx = drainCursor
-            drainCursor = (drainCursor + 1) % TerrainChunkGrid.CHUNK_COUNT
-            scanned++
-            if (!pendingDirtyChunks[idx]) continue
+        var attempts = 0
+        while (rebuiltCount < budget && attempts < TerrainChunkGrid.CHUNK_COUNT && pendingDirtyCount > 0) {
+            val idx = pickNextDirtyChunk(hasCamera, camX, camY, camZ)
+            if (idx < 0) break
+            attempts++
 
             val cx = idx % TerrainChunkGrid.CHUNKS_PER_EDGE
             val cy = idx / TerrainChunkGrid.CHUNKS_PER_EDGE
-            if (rebuildChunk(idx, cx, cy, heights, appliedStep)) {
+            TerrainChunkGrid.computeChunkHeightRange(heights, cx, cy, chunkMinZ, chunkMaxZ, idx)
+            val targetStep = targetStepForChunk(idx, useDistanceLod, camX, camY, camZ)
+            if (rebuildChunk(idx, cx, cy, heights, targetStep)) {
+                appliedSteps[idx] = targetStep
                 pendingDirtyChunks[idx] = false
                 pendingDirtyCount--
                 rebuiltCount++
@@ -228,6 +260,9 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         builtChunkCount = 0
         hasBuiltAnyChunk = false
         pendingDirtyChunks.fill(false)
+        appliedSteps.fill(0)
+        chunkMinZ.fill(Float.NaN)
+        chunkMaxZ.fill(Float.NaN)
         pendingDirtyCount = 0
         drainCursor = 0
         latestHeights = null
@@ -242,6 +277,61 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         lastCompGridY = Int.MIN_VALUE
         lastCompStartHeights.fill(0f)
         lastCompHeightRanges.fill(0f)
+    }
+
+    private fun chunkDistance(idx: Int, camX: Float, camY: Float, camZ: Float): Float {
+        val cx = idx % TerrainChunkGrid.CHUNKS_PER_EDGE
+        val cy = idx / TerrainChunkGrid.CHUNKS_PER_EDGE
+        val bounds = TerrainChunkGrid.chunkBounds(cx, cy)
+        return TerrainLodPolicy.chunkDistance(
+            bounds = bounds,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            minZ = chunkMinZ[idx],
+            maxZ = chunkMaxZ[idx],
+        )
+    }
+
+    private fun targetStepForChunk(
+        idx: Int,
+        useDistanceLod: Boolean,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+    ): Int {
+        if (!useDistanceLod) return appliedStep
+        val dist = chunkDistance(idx, camX, camY, camZ)
+        val prev = appliedSteps[idx].takeIf { it != 0 }
+        return TerrainLodPolicy.selectChunkStepForBase(
+            distance = dist,
+            baseStep = appliedStep,
+            previousStep = prev,
+        )
+    }
+
+    private fun pickNextDirtyChunk(hasCamera: Boolean, camX: Float, camY: Float, camZ: Float): Int {
+        if (hasCamera) {
+            var bestIdx = -1
+            var bestDist = Float.POSITIVE_INFINITY
+            for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                if (!pendingDirtyChunks[idx]) continue
+                val dist = chunkDistance(idx, camX, camY, camZ)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestIdx = idx
+                }
+            }
+            return bestIdx
+        }
+        var scanned = 0
+        while (scanned < TerrainChunkGrid.CHUNK_COUNT) {
+            val idx = drainCursor
+            drainCursor = (drainCursor + 1) % TerrainChunkGrid.CHUNK_COUNT
+            scanned++
+            if (pendingDirtyChunks[idx]) return idx
+        }
+        return -1
     }
 
     private fun markDirtyChunks(dirtyChunks: BooleanArray) {
@@ -270,10 +360,10 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         step: Int,
     ): Boolean {
         val bounds = TerrainChunkGrid.chunkBounds(cx, cy)
-        val w = (bounds.xEnd - bounds.xStart + step - 1) / step + 1
-        val hSamples = (bounds.yEnd - bounds.yStart + step - 1) / step + 1
-        val vertCount = w * hSamples
-        val indexCount = (w - 1) * (hSamples - 1) * 6
+        val w = TerrainChunkGrid.chunkSampleWidth(bounds, step)
+        val hSamples = TerrainChunkGrid.chunkSampleHeight(bounds, step)
+        val vertCount = TerrainChunkGrid.chunkVertexCount(w, hSamples, includeSkirts = true)
+        val indexCount = TerrainChunkGrid.chunkIndexCount(w, hSamples, includeSkirts = true)
         val shapeKey = (w shl 16) or hSamples
         val scratch =
             chunkScratch.getOrPut(shapeKey) {
@@ -282,7 +372,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
                     FloatArray(vertCount * 3),
                     FloatArray(vertCount * 3),
                     FloatArray(vertCount * 2),
-                    TerrainChunkGrid.buildChunkIndices(w, hSamples),
+                    TerrainChunkGrid.buildChunkIndices(w, hSamples, includeSkirts = true),
                 )
             }
         TerrainChunkGrid.fillChunkVertices(
@@ -293,6 +383,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             nrm = scratch.normals,
             uv = scratch.uvs,
             step = step,
+            includeSkirts = true,
         )
 
         val existing = chunkSlots[idx]

@@ -168,6 +168,77 @@ class DeviceTierTest {
     }
 
     @Test
+    fun `budget Mali and Adreno GPUs classify 6 GiB and 8 GiB profiles as CONSTRAINED without affecting stronger GPUs`() {
+        val budgetRenderers = listOf(
+            "Mali-T720 MP2",
+            "Mali-G31",
+            "Mali-G51",
+            "Mali-G52 MC2",
+            "Adreno (TM) 308",
+            "Adreno 308",
+            "Adreno (TM) 610",
+            "Adreno 610",
+        )
+        val ramSizesGib = listOf(6L, 8L)
+        for (ramGib in ramSizesGib) {
+            for (renderer in budgetRenderers) {
+                val profile = DeviceHardwareProfile(
+                    totalRamBytes = ramGib * DeviceTierThresholds.BYTES_PER_GIB,
+                    memoryClassMb = 256,
+                    maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+                    glesMajor = 3,
+                    glesMinor = 2,
+                    vulkanSupported = true,
+                    vulkanMajor = 1,
+                    vulkanMinor = 1,
+                    gpuRenderer = renderer,
+                )
+                assertTrue("Expected weak GPU match for $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+                assertEquals(
+                    "Expected CONSTRAINED for $renderer with $ramGib GiB RAM",
+                    DeviceTier.CONSTRAINED,
+                    classifyDeviceTier(profile),
+                )
+            }
+        }
+
+        val capableRenderers = listOf(
+            "Adreno (TM) 618",
+            "Adreno (TM) 619",
+            "Adreno 619",
+            "Adreno (TM) 650",
+            "Mali-G57 MC2",
+            "Mali-G68 MC4",
+            "Mali-G76",
+        )
+        for (renderer in capableRenderers) {
+            assertFalse("Expected capable GPU not to match weak list: $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+            val sixGibProfile = DeviceHardwareProfile(
+                totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 256,
+                maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+                gpuRenderer = renderer,
+            )
+            assertEquals(
+                "Expected STANDARD for $renderer with 6 GiB RAM",
+                DeviceTier.STANDARD,
+                classifyDeviceTier(sixGibProfile),
+            )
+            val eightGibProfile = sixGibProfile.copy(totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB)
+            assertEquals(
+                "Expected HIGH_END for $renderer with 8 GiB RAM",
+                DeviceTier.HIGH_END,
+                classifyDeviceTier(eightGibProfile),
+            )
+        }
+    }
+
+    @Test
     fun `unsupported Vulkan classifies non-high-end hardware as CONSTRAINED while preserving high-end`() {
         val midRangeNoVulkan = DeviceHardwareProfile(
             totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
@@ -267,6 +338,7 @@ class DeviceTierTest {
         assertFalse(constrained.keepWorldSceneInBackground)
         assertFalse(constrained.auroraGodRaysEnabled)
         assertFalse(constrained.auroraSkyEnabled)
+        assertFalse(constrained.pbrMaterialsEnabled)
         assertFalse(constrained.crtEffectsEnabled)
         assertFalse(constrained.glassEffectsEnabled)
         assertEquals(512, constrained.cacheTotalLimitMb)
@@ -326,6 +398,7 @@ class DeviceTierTest {
             assertTrue(defaults.keepWorldSceneInBackground)
             assertTrue(defaults.auroraGodRaysEnabled)
             assertTrue(defaults.auroraSkyEnabled)
+            assertTrue(defaults.pbrMaterialsEnabled)
             assertTrue(defaults.crtEffectsEnabled)
             assertTrue(defaults.glassEffectsEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, defaults.cacheTotalLimitMb)
@@ -399,6 +472,20 @@ class DeviceTierTest {
         )
         assertTrue(DeviceTierDefaults.CONSTRAINED.minFreeDiskForModelDownloadMb > DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb)
         assertTrue(DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb > DeviceTierDefaults.HIGH_END.minFreeDiskForModelDownloadMb)
+
+        assertFalse(DeviceTierDefaults.CONSTRAINED.systemSearchIndexingEnabled)
+        assertTrue(DeviceTierDefaults.STANDARD.systemSearchIndexingEnabled)
+        assertTrue(DeviceTierDefaults.HIGH_END.systemSearchIndexingEnabled)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, DeviceTierDefaults.CONSTRAINED.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.STANDARD_APPSEARCH_MAX_LANDMARKS, DeviceTierDefaults.STANDARD.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.HIGH_END_APPSEARCH_MAX_LANDMARKS, DeviceTierDefaults.HIGH_END.appSearchMaxLandmarks)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.appSearchMaxLandmarks < DeviceTierDefaults.STANDARD.appSearchMaxLandmarks)
+        assertTrue(DeviceTierDefaults.STANDARD.appSearchMaxLandmarks < DeviceTierDefaults.HIGH_END.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, DeviceTierDefaults.CONSTRAINED.appSearchMaxFriends)
+        assertEquals(DeviceTierDefaults.STANDARD_APPSEARCH_MAX_FRIENDS, DeviceTierDefaults.STANDARD.appSearchMaxFriends)
+        assertEquals(DeviceTierDefaults.HIGH_END_APPSEARCH_MAX_FRIENDS, DeviceTierDefaults.HIGH_END.appSearchMaxFriends)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.appSearchMaxFriends < DeviceTierDefaults.STANDARD.appSearchMaxFriends)
+        assertTrue(DeviceTierDefaults.STANDARD.appSearchMaxFriends < DeviceTierDefaults.HIGH_END.appSearchMaxFriends)
     }
 
     @Test
@@ -616,28 +703,5 @@ class DeviceTierTest {
         assertEquals(constrained.maxChatEntries, constrained.maxTranslationMessageStates)
         assertEquals(standard.maxChatEntries, standard.maxTranslationMessageStates)
         assertEquals(highEnd.maxChatEntries, highEnd.maxTranslationMessageStates)
-    }
-
-    @Test
-    fun `DeviceTierDefaults disables system search indexing on CONSTRAINED and scales AppSearch caps by tier`() {
-        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
-        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
-        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
-
-        assertFalse(constrained.systemSearchIndexingEnabled)
-        assertTrue(standard.systemSearchIndexingEnabled)
-        assertTrue(highEnd.systemSearchIndexingEnabled)
-
-        assertEquals(DeviceTierDefaults.CONSTRAINED_APP_SEARCH_MAX_LANDMARKS, constrained.appSearchMaxLandmarks)
-        assertEquals(DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_LANDMARKS, standard.appSearchMaxLandmarks)
-        assertEquals(DeviceTierDefaults.HIGH_END_APP_SEARCH_MAX_LANDMARKS, highEnd.appSearchMaxLandmarks)
-        assertTrue(constrained.appSearchMaxLandmarks < standard.appSearchMaxLandmarks)
-        assertTrue(standard.appSearchMaxLandmarks < highEnd.appSearchMaxLandmarks)
-
-        assertEquals(DeviceTierDefaults.CONSTRAINED_APP_SEARCH_MAX_FRIENDS, constrained.appSearchMaxFriends)
-        assertEquals(DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_FRIENDS, standard.appSearchMaxFriends)
-        assertEquals(DeviceTierDefaults.HIGH_END_APP_SEARCH_MAX_FRIENDS, highEnd.appSearchMaxFriends)
-        assertTrue(constrained.appSearchMaxFriends < standard.appSearchMaxFriends)
-        assertTrue(standard.appSearchMaxFriends < highEnd.appSearchMaxFriends)
     }
 }

@@ -85,6 +85,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -102,6 +103,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -128,6 +130,8 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -300,12 +304,14 @@ import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -440,16 +446,30 @@ internal const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
 /**
  * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
  * (such as capability restoration probing or a UDP circuit timeout during mobile rebind) that
- * should be recorded as a breadcrumb rather than filing a `NON_FATAL_ERROR` auto-bug-report.
+ * should be recorded silently as a breadcrumb without alert sound or an auto-bug-report.
  */
-internal fun shouldSuppressSessionErrorBugReport(
+internal fun isTransientSessionRecoveryNotice(
     notice: ViewerNotice.Error,
     connectionState: ConnectionState,
 ): Boolean = notice.transientRecovery ||
     (
         connectionState == ConnectionState.RECONNECTING &&
-            notice.text == "The simulator did not answer the circuit request"
+            (
+                notice.typedReason is SessionNoticeReason.CircuitRequestUnanswered ||
+                    notice.text == "The simulator did not answer the circuit request"
+                )
         )
+
+/**
+ * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
+ * or an expected Second Life platform limit (such as exceeding the 60-wearable cap) that
+ * should be recorded as a breadcrumb rather than filing a `NON_FATAL_ERROR` auto-bug-report.
+ */
+internal fun shouldSuppressSessionErrorBugReport(
+    notice: ViewerNotice.Error,
+    connectionState: ConnectionState,
+): Boolean = isTransientSessionRecoveryNotice(notice, connectionState) ||
+    notice.typedReason is SessionNoticeReason.MaxWornWearablesExceeded
 
 internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
@@ -866,6 +886,9 @@ class ViewerHost(
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
         const val DEFAULT_BACKGROUND_WORLD_TEARDOWN_GRACE_MS: Long = 10_000L
+
+        /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
+        const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
     }
 
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
@@ -1047,14 +1070,6 @@ class ViewerHost(
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
-                purgePriority = 0,
-                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
-                reclaimer = { bytesToFree ->
-                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
-                },
-            ),
-            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
                 snapshotProvider = {
@@ -1111,6 +1126,14 @@ class ViewerHost(
                 perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     chatLogStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
+                purgePriority = 6,
+                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
+                reclaimer = { bytesToFree ->
+                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
                 },
             ),
         ),
@@ -1217,7 +1240,7 @@ class ViewerHost(
         prefs.systemSearchIndexingEnabled = enabled
         systemSearchIndexingEnabled.value = enabled
         if (!enabled) {
-            cancelPendingAppSearchFriendsSync(resetLastSynced = true)
+            cancelAppSearchFriendsSync(resetCache = true)
             scope.launch(Dispatchers.IO) {
                 val _ = appSearchIndexManager.clearAll()
                 appSearchIndexManager.close()
@@ -2043,7 +2066,7 @@ class ViewerHost(
     val outboxSyncNotice = MutableStateFlow<String?>(null)
     private var outboxLoadJob: Job? = null
     private var outboxSyncJob: Job? = null
-    var appSearchIndexManager: AppSearchIndexManager = AppSearchIndexManager(
+    var appSearchIndexManager = AppSearchIndexManager(
         context = app,
         initialMaxLandmarks = prefs.deviceTierDefaults.appSearchMaxLandmarks,
         initialMaxFriends = prefs.deviceTierDefaults.appSearchMaxFriends,
@@ -2051,9 +2074,8 @@ class ViewerHost(
         internal set
     private val appSearchFriendsSyncLock = Any()
     private var appSearchFriendsSyncJob: Job? = null
-    private var lastSyncedAppSearchFriendsScope: String? = null
-    private var lastSyncedAppSearchFriendsProjection: List<FriendIndexEntry>? = null
-    internal var appSearchFriendsSyncDebounceMs: Long = 1_500L
+    private var lastSyncedAppSearchFriends: Pair<String, List<FriendIndexEntry>>? = null
+    internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     private val recentPeoplePersistenceLock = Any()
@@ -2093,17 +2115,7 @@ class ViewerHost(
             override fun takeObject(localId: Long) = session.takeObject(localId)
             override fun wearFolderOutfitItems(folderId: UUID): Int = session.wearFolderOutfitItems(folderId)
         },
-        messages = BoxUnpackMessages(
-            folderCreateFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName)
-            },
-            folderRefreshFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName)
-            },
-            wearFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_wear_failed, boxName)
-            },
-        ),
+        messages = BoxUnpackMessages(),
         onUnpackSucceeded = {
             playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         },
@@ -2546,8 +2558,69 @@ class ViewerHost(
     /** Active 3D [WorldRenderEngine] currently mounted by WorldScreen, or null when unmounted. */
     val activeWorldRenderEngine: StateFlow<WorldRenderEngine?> = _activeWorldRenderEngine.asStateFlow()
 
+    private val _selfAvatarComplexity = MutableStateFlow<AvatarComplexityReport?>(null)
+
+    /**
+     * Live evaluated Avatar Rendering Cost (ARC) report for the local resident published by the
+     * active 3D renderer (Filament or GLES), or null when no renderer is actively publishing.
+     */
+    val selfAvatarComplexity: StateFlow<AvatarComplexityReport?> = _selfAvatarComplexity.asStateFlow()
+
+    internal fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
+        _selfAvatarComplexity.value = report
+    }
+
+    /**
+     * Resolves the local resident's [AvatarComplexityReport], preferring the live renderer report
+     * when it matches the current scene's body attachments and falling back to evaluating
+     * [AvatarComplexity.evaluate] directly against `session.scene` (using any cached decoded mesh
+     * triangle counts from [meshes]) when no 3D renderer is actively publishing or when attachments
+     * changed while the 3D view was paused.
+     */
+    fun resolveSelfAvatarComplexity(
+        rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
+    ): AvatarComplexityReport? {
+        val selfId = session.selfId
+        val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
+        if (selfAvatar == null) {
+            return rendererReport
+        }
+        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
+        if (rendererReport != null &&
+            rendererReport.localId == selfAvatar.localId &&
+            rendererReport.attachmentCount == bodyAttachments.size
+        ) {
+            return rendererReport
+        }
+        return AvatarComplexity.evaluate(
+            avatar = selfAvatar,
+            bodyAttachments = bodyAttachments,
+            triangleLookup = { obj ->
+                val sculpt = obj.sculpt
+                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+                    meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
+                } else {
+                    AvatarComplexity.defaultTriangleEstimate(obj)
+                }
+            },
+            maxComplexity = maxAvatarComplexity.value,
+            isSelf = true,
+            nameLookup = { obj -> session.objectPropertiesFor(obj.localId, obj.fullId)?.name },
+        )
+    }
+
     internal fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
+        val previous = _activeWorldRenderEngine.value
+        if (previous != null && previous !== engine) {
+            previous.onSelfComplexityUpdated = null
+        }
         _activeWorldRenderEngine.value = engine
+        if (engine != null) {
+            engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
+            _selfAvatarComplexity.value = engine.selfComplexityReport()
+        } else {
+            _selfAvatarComplexity.value = null
+        }
         if (engine == null || !engine.supportsExternalPresentationDisplay) {
             _externalPresentationState.update { current ->
                 if (current.theaterModeEnabled) {
@@ -3646,9 +3719,13 @@ class ViewerHost(
     }
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
+
+    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
+    val inventoryClipboard = MutableStateFlow<InventoryClipboardItem?>(null)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
+    val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
@@ -4002,7 +4079,13 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
             session.appearanceSyncState.collect { syncState ->
+                val wasActive = previousSyncState.isActive
+                previousSyncState = syncState
+                if (syncState is AppearanceSyncState.Idle && !wasActive) {
+                    return@collect
+                }
                 val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
                 appearanceDraft.onSyncStateChanged(
                     syncState = syncState,
@@ -4710,13 +4793,13 @@ class ViewerHost(
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
-                        if (shouldSuppressSessionErrorBugReport(notice, session.state.value)) {
+                        if (isTransientSessionRecoveryNotice(notice, session.state.value)) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient recovery notice: ${notice.text}")
                         } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.recordBreadcrumb(
                                 "session",
-                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                                "Expected session rejection (${notice.reasonCode ?: notice.typedReason::class.simpleName ?: "notice"}): ${notice.text}",
                             )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
@@ -6768,6 +6851,7 @@ class ViewerHost(
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
+        inventoryClipboard.value = null
         appearanceDraft.reset(selfId = null, appearance = null)
     }
 
@@ -9592,6 +9676,26 @@ class ViewerHost(
     }
 
     /**
+     * Queues a one-shot request to focus [wearableType] (and optional layer [itemId]) in
+     * `AppearanceEditorTab`, selects the `appearance` sub-view on `OUTFITS`, and switches the app
+     * destination to `OUTFITS`.
+     */
+    fun requestWearableEdit(wearableType: WearableType, itemId: UUID? = null) {
+        val stamp = System.nanoTime()
+        pendingWearableEdit.value = PendingWearableEditRequest(
+            requestId = stamp,
+            wearableType = wearableType,
+            itemId = itemId,
+        )
+        subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+        requestAppNavigation(tab = "OUTFITS", clearMoreScreen = true)
+    }
+
+    fun consumeWearableEdit(requestId: Long) {
+        if (pendingWearableEdit.value?.requestId == requestId) pendingWearableEdit.value = null
+    }
+
+    /**
      * Queues a one-shot request to select the live scene object [localId] in `BuildStudioSheet`
      * on [initialTab] and switches the app destination to `WORLD`.
      */
@@ -9840,6 +9944,9 @@ class ViewerHost(
             maxLandmarks = nextDefaults.appSearchMaxLandmarks,
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
+        synchronized(appSearchFriendsSyncLock) {
+            lastSyncedAppSearchFriends = null
+        }
         session.applyDeviceTier(newTier)
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
@@ -9923,22 +10030,21 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
             keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
         }
+        if (!prefs.hasPersistedKey("pbr_materials_enabled")) {
+            pbrMaterialsEnabled.value = prefs.pbrMaterialsEnabled
+        }
         if (!prefs.hasPersistedKey("crt_effects_enabled")) {
             crtEffectsEnabled.value = prefs.crtEffectsEnabled
         }
         if (!prefs.hasPersistedKey("glass_effects_enabled")) {
             glassEffectsEnabled.value = prefs.glassEffectsEnabled
         }
-        var appSearchTurnedOff = false
+        val previousSystemSearchEnabled = systemSearchIndexingEnabled.value
         if (!prefs.hasPersistedKey(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED)) {
-            val nextSystemSearchEnabled = prefs.systemSearchIndexingEnabled
-            if (systemSearchIndexingEnabled.value && !nextSystemSearchEnabled) {
-                appSearchTurnedOff = true
-            }
-            systemSearchIndexingEnabled.value = nextSystemSearchEnabled
+            systemSearchIndexingEnabled.value = prefs.systemSearchIndexingEnabled
         }
-        if (appSearchTurnedOff) {
-            cancelPendingAppSearchFriendsSync(resetLastSynced = true)
+        if (previousSystemSearchEnabled && !systemSearchIndexingEnabled.value) {
+            cancelAppSearchFriendsSync(resetCache = true)
             scope.launch(Dispatchers.IO) {
                 val _ = appSearchIndexManager.clearAll()
                 appSearchIndexManager.close()
@@ -9998,6 +10104,7 @@ class ViewerHost(
         predictiveTexturePreloading = predictiveTexturePreloading.value,
         auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
         auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
+        pbrMaterialsEnabled = pbrMaterialsEnabled.value,
     )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
@@ -10023,6 +10130,7 @@ class ViewerHost(
         setPredictiveTexturePreloading(s.predictiveTexturePreloading)
         setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
         setAuroraSkyEnabled(s.auroraSkyEnabled)
+        setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
     }
 
     fun applyGraphicsPreset(preset: GraphicsPreset) {
@@ -10741,7 +10849,7 @@ class ViewerHost(
             sounds.trimMemory()
             session.settingsAssets.trimMemory()
             session.scene.trimRecentAvatarAnimations()
-            cancelPendingAppSearchFriendsSync(resetLastSynced = false)
+            cancelAppSearchFriendsSync(resetCache = false)
             scope.launch(Dispatchers.IO) {
                 appSearchIndexManager.close()
             }
@@ -11014,6 +11122,7 @@ class ViewerHost(
         if (!systemSearchIndexingEnabled.value) return
         if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
         val favoriteItems = session.favoriteLandmarks.value
+        val maxLandmarks = appSearchIndexManager.maxLandmarks
         scope.launch(Dispatchers.IO) {
             val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
             val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
@@ -11021,7 +11130,7 @@ class ViewerHost(
                 favoriteItems = favoriteItems,
                 cachedFavorites = cachedFavorites,
                 recentTeleports = recentTeleports,
-                maxEntries = appSearchIndexManager.maxLandmarks,
+                maxEntries = maxLandmarks,
             )
             val _ = appSearchIndexManager.syncLandmarks(accountScope, entries)
         }
@@ -11045,18 +11154,12 @@ class ViewerHost(
         }
     }
 
-    private fun cancelPendingAppSearchFriendsSync(
-        resetLastSynced: Boolean,
-        scopeFilter: String? = null,
-    ) {
+    private fun cancelAppSearchFriendsSync(resetCache: Boolean) {
         synchronized(appSearchFriendsSyncLock) {
-            if (scopeFilter == null || lastSyncedAppSearchFriendsScope == scopeFilter) {
-                appSearchFriendsSyncJob?.cancel()
-                appSearchFriendsSyncJob = null
-                if (resetLastSynced) {
-                    lastSyncedAppSearchFriendsScope = null
-                    lastSyncedAppSearchFriendsProjection = null
-                }
+            appSearchFriendsSyncJob?.cancel()
+            appSearchFriendsSyncJob = null
+            if (resetCache) {
+                lastSyncedAppSearchFriends = null
             }
         }
     }
@@ -11083,37 +11186,27 @@ class ViewerHost(
         }
         val projected = AppSearchIndexManager.selectFriendEntries(
             entries = entries,
-            maxCount = appSearchIndexManager.maxFriends,
+            maxDocuments = appSearchIndexManager.maxFriends,
         )
+        val snapshotKey = accountScope to projected
+        val debounceMs = appSearchFriendsSyncDebounceMs.coerceAtLeast(0L)
         synchronized(appSearchFriendsSyncLock) {
             appSearchFriendsSyncJob?.cancel()
-            if (
-                lastSyncedAppSearchFriendsScope == accountScope &&
-                lastSyncedAppSearchFriendsProjection == projected
-            ) {
-                appSearchFriendsSyncJob = null
-                return
-            }
-            val debounceMs = appSearchFriendsSyncDebounceMs.coerceAtLeast(0L)
+            appSearchFriendsSyncJob = null
+            if (lastSyncedAppSearchFriends == snapshotKey) return
             appSearchFriendsSyncJob = scope.launch(Dispatchers.IO) {
                 if (debounceMs > 0L) {
                     delay(debounceMs)
                 }
                 if (!systemSearchIndexingEnabled.value) return@launch
-                val currentProjected = AppSearchIndexManager.selectFriendEntries(
-                    entries = entries,
-                    maxCount = appSearchIndexManager.maxFriends,
-                )
-                val unchanged = synchronized(appSearchFriendsSyncLock) {
-                    lastSyncedAppSearchFriendsScope == accountScope &&
-                        lastSyncedAppSearchFriendsProjection == currentProjected
+                val alreadySynced = synchronized(appSearchFriendsSyncLock) {
+                    lastSyncedAppSearchFriends == snapshotKey
                 }
-                if (unchanged) return@launch
-                val synced = appSearchIndexManager.syncFriends(accountScope, currentProjected)
+                if (alreadySynced) return@launch
+                val synced = appSearchIndexManager.syncFriends(accountScope, projected)
                 if (synced) {
                     synchronized(appSearchFriendsSyncLock) {
-                        lastSyncedAppSearchFriendsScope = accountScope
-                        lastSyncedAppSearchFriendsProjection = currentProjected
+                        lastSyncedAppSearchFriends = snapshotKey
                     }
                 }
             }
@@ -11122,7 +11215,7 @@ class ViewerHost(
 
     private fun scheduleAppSearchClearAccount(accountScope: String) {
         if (accountScope.isBlank()) return
-        cancelPendingAppSearchFriendsSync(resetLastSynced = true, scopeFilter = accountScope)
+        cancelAppSearchFriendsSync(resetCache = true)
         scope.launch(Dispatchers.IO) {
             val _ = appSearchIndexManager.clearAccount(accountScope)
         }
@@ -12326,9 +12419,9 @@ class ViewerHost(
         boxUnpackCoordinator.recordDelivery(
             itemName = name,
             summary = if (confirmed) {
-                "Delivered from $from ($itemCount item(s))."
+                UiText.PluralResource(R.plurals.unpack_delivered_from, itemCount, from, itemCount)
             } else {
-                "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
+                UiText.PluralResource(R.plurals.unpack_accepted_unconfirmed_from, itemCount, from, itemCount)
             },
         )
         playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
@@ -13138,6 +13231,16 @@ data class PendingInventoryRevealRequest(
     val requestId: Long,
     val itemId: UUID,
     val fallbackName: String? = null,
+)
+
+/**
+ * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
+ * [wearableType], and select layer [itemId] when present.
+ */
+data class PendingWearableEditRequest(
+    val requestId: Long,
+    val wearableType: WearableType,
+    val itemId: UUID? = null,
 )
 
 /**

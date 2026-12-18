@@ -324,6 +324,48 @@ class ReportJunitTest(unittest.TestCase):
         shared_argv = mock_shared_main.call_args[0][0]
         idx = shared_argv.index("--results-dir")
         self.assertEqual(shared_argv[idx + 1], "core/build/test-results/liveTest")
+        lat_idx = shared_argv.index("--latency-dir")
+        self.assertEqual(shared_argv[lat_idx + 1], "core/build/reports/live-latency")
+
+    def test_renders_latency_metrics_table_alongside_junit_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = os.path.join(tmp, "results")
+            latency = os.path.join(tmp, "live-latency")
+            os.makedirs(results)
+            os.makedirs(latency)
+            with open(os.path.join(results, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveTest" tests="1" skipped="0" failures="0" errors="0">\n'
+                    '  <testcase name="logsInAndStreamsTheRegion" classname="app.linkpoint.core.OpenSimLiveTest"/>\n'
+                    '</testsuite>\n'
+                )
+            with open(os.path.join(latency, "OpenSimLiveTest-logsInAndStreamsTheRegion.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "logsInAndStreamsTheRegion",\n'
+                    '  "status": "PASS",\n'
+                    '  "totalElapsedMs": 2345,\n'
+                    '  "lastPingRttMs": 22,\n'
+                    '  "packetLossRatio": 0.0,\n'
+                    '  "operations": [{"name": "login", "elapsedMs": 410}]\n'
+                    '}\n'
+                )
+            summary_path = os.path.join(tmp, "summary.md")
+            rc = report_junit.main([
+                "--results-dir", results,
+                "--latency-dir", latency,
+                "--step-outcome", "success",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("| 1 | 1 | 0 | 0 | 0 |", summary)
+            self.assertIn("### Protocol Latency & Packet-Loss Baselines", summary)
+            self.assertIn("`OpenSimLiveTest.logsInAndStreamsTheRegion`", summary)
+            self.assertIn("| 22 | 0.00% | — | `PASS` |", summary)
 
     def test_parses_failures_emits_annotations_and_writes_summary_with_log_tail(self):
         with tempfile.TemporaryDirectory() as tmp:

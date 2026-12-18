@@ -16,6 +16,8 @@ enum class ParcelDraftField {
     DESCRIPTION,
     MUSIC_URL,
     MEDIA_URL,
+    OBSCURE_MUSIC,
+    OBSCURE_MEDIA,
     FLAGS,
     LANDING_TYPE,
     LANDING_LOCATION,
@@ -40,6 +42,8 @@ data class ParcelEditDraft(
     val description: String = baseline.description,
     val musicUrl: String = baseline.musicUrl,
     val mediaUrl: String = baseline.mediaUrl,
+    val obscureMusic: Boolean = baseline.obscureMusic,
+    val obscureMedia: Boolean = baseline.obscureMedia,
     val flags: Long = baseline.parcelFlags,
     val landingType: ParcelLandingType = ParcelLandingType.fromCode(baseline.landingType),
     val landingLocation: Vec3 = baseline.userLocation,
@@ -76,6 +80,16 @@ data class ParcelEditDraft(
         field = ParcelDraftField.MEDIA_URL,
         matchesBaseline = value == baseline.mediaUrl,
     ) { copy(mediaUrl = value) }
+
+    fun withObscureMusic(value: Boolean): ParcelEditDraft = updateField(
+        field = ParcelDraftField.OBSCURE_MUSIC,
+        matchesBaseline = value == baseline.obscureMusic,
+    ) { copy(obscureMusic = value) }
+
+    fun withObscureMedia(value: Boolean): ParcelEditDraft = updateField(
+        field = ParcelDraftField.OBSCURE_MEDIA,
+        matchesBaseline = value == baseline.obscureMedia,
+    ) { copy(obscureMedia = value) }
 
     fun withFlags(value: Long): ParcelEditDraft = updateField(
         field = ParcelDraftField.FLAGS,
@@ -149,6 +163,8 @@ data class ParcelEditDraft(
             description = if (ParcelDraftField.DESCRIPTION in dirtyFields) description else incoming.description,
             musicUrl = if (ParcelDraftField.MUSIC_URL in dirtyFields) musicUrl else incoming.musicUrl,
             mediaUrl = if (ParcelDraftField.MEDIA_URL in dirtyFields) mediaUrl else incoming.mediaUrl,
+            obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in dirtyFields) obscureMusic else incoming.obscureMusic,
+            obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in dirtyFields) obscureMedia else incoming.obscureMedia,
             flags = if (ParcelDraftField.FLAGS in dirtyFields) flags else incoming.parcelFlags,
             landingType = if (ParcelDraftField.LANDING_TYPE in dirtyFields) {
                 landingType
@@ -234,6 +250,8 @@ data class ParcelEditDraft(
             description = if (ParcelDraftField.DESCRIPTION in fieldsToClear) baseline.description else description,
             musicUrl = if (ParcelDraftField.MUSIC_URL in fieldsToClear) baseline.musicUrl else musicUrl,
             mediaUrl = if (ParcelDraftField.MEDIA_URL in fieldsToClear) baseline.mediaUrl else mediaUrl,
+            obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in fieldsToClear) baseline.obscureMusic else obscureMusic,
+            obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in fieldsToClear) baseline.obscureMedia else obscureMedia,
             flags = if (ParcelDraftField.FLAGS in fieldsToClear) baseline.parcelFlags else flags,
             landingType = if (ParcelDraftField.LANDING_TYPE in fieldsToClear) {
                 ParcelLandingType.fromCode(baseline.landingType)
@@ -304,6 +322,8 @@ data class ParcelEditDraft(
         ParcelDraftField.DESCRIPTION -> description == server.description
         ParcelDraftField.MUSIC_URL -> musicUrl == server.musicUrl
         ParcelDraftField.MEDIA_URL -> mediaUrl == server.mediaUrl
+        ParcelDraftField.OBSCURE_MUSIC -> obscureMusic == server.obscureMusic
+        ParcelDraftField.OBSCURE_MEDIA -> obscureMedia == server.obscureMedia
         ParcelDraftField.FLAGS -> flags == server.parcelFlags
         ParcelDraftField.LANDING_TYPE -> landingType == ParcelLandingType.fromCode(server.landingType)
         ParcelDraftField.LANDING_LOCATION -> landingLocation == server.userLocation
@@ -319,8 +339,14 @@ data class ParcelEditDraft(
         fun fieldsForUpdateFlags(updateFlags: Long): Set<ParcelDraftField> = buildSet {
             if ((updateFlags and ParcelUpdateFlags.NAME) != 0L) add(ParcelDraftField.NAME)
             if ((updateFlags and ParcelUpdateFlags.DESC) != 0L) add(ParcelDraftField.DESCRIPTION)
-            if ((updateFlags and ParcelUpdateFlags.MUSIC_URL) != 0L) add(ParcelDraftField.MUSIC_URL)
-            if ((updateFlags and ParcelUpdateFlags.MEDIA_URL) != 0L) add(ParcelDraftField.MEDIA_URL)
+            if ((updateFlags and ParcelUpdateFlags.MUSIC_URL) != 0L) {
+                add(ParcelDraftField.MUSIC_URL)
+                add(ParcelDraftField.OBSCURE_MUSIC)
+            }
+            if ((updateFlags and ParcelUpdateFlags.MEDIA_URL) != 0L) {
+                add(ParcelDraftField.MEDIA_URL)
+                add(ParcelDraftField.OBSCURE_MEDIA)
+            }
             if ((updateFlags and ParcelUpdateFlags.PARCEL_FLAGS) != 0L) add(ParcelDraftField.FLAGS)
             if ((updateFlags and ParcelUpdateFlags.LANDING_TYPE) != 0L) add(ParcelDraftField.LANDING_TYPE)
             if ((updateFlags and ParcelUpdateFlags.USER_LOCATION) != 0L) add(ParcelDraftField.LANDING_LOCATION)
@@ -341,6 +367,10 @@ data class ParcelEditDraft(
             ParcelDraftField.MUSIC_URL -> previous.musicUrl != incoming.musicUrl
 
             ParcelDraftField.MEDIA_URL -> previous.mediaUrl != incoming.mediaUrl
+
+            ParcelDraftField.OBSCURE_MUSIC -> previous.obscureMusic != incoming.obscureMusic
+
+            ParcelDraftField.OBSCURE_MEDIA -> previous.obscureMedia != incoming.obscureMedia
 
             ParcelDraftField.FLAGS -> previous.parcelFlags != incoming.parcelFlags
 

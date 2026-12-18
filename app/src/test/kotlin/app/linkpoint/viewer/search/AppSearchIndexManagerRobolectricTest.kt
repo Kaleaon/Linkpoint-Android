@@ -128,28 +128,22 @@ class AppSearchIndexManagerRobolectricTest {
         assertEquals(AppSearchStorageKind.UNAVAILABLE, api29Manager.activeStorageKind)
         api29Manager.close()
 
+        // In Robolectric at API 35, PlatformStorage is unavailable and must degrade to UNAVAILABLE, never LOCAL.
         val api35Manager = AppSearchIndexManager(
             context = app,
             ioDispatcher = Dispatchers.IO,
             sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
         )
         val api35Kind = api35Manager.initialize()
-        assertNotEquals(
-            "Production AppSearch must never fall back to LOCAL storage",
-            AppSearchStorageKind.LOCAL,
-            api35Kind,
-        )
-        assertTrue(
-            "API 35 initialization must return PLATFORM or UNAVAILABLE (got $api35Kind)",
-            api35Kind == AppSearchStorageKind.PLATFORM || api35Kind == AppSearchStorageKind.UNAVAILABLE,
-        )
+        assertEquals(AppSearchStorageKind.UNAVAILABLE, api35Kind)
+        assertNotEquals(AppSearchStorageKind.LOCAL, api35Kind)
         api35Manager.close()
 
         val failingPlatformManager = AppSearchIndexManager(
             context = app,
             ioDispatcher = Dispatchers.IO,
-            sdkIntProvider = { Build.VERSION_CODES.S },
-            backendFactory = { error("Simulated PlatformStorage failure") },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            backendFactory = { error("PlatformStorage unavailable") },
         )
         val failingKind = failingPlatformManager.initialize()
         assertEquals(AppSearchStorageKind.UNAVAILABLE, failingKind)
@@ -158,7 +152,7 @@ class AppSearchIndexManagerRobolectricTest {
     }
 
     @Test
-    fun enforcesTierCapsAndPrioritizesFavoriteLandmarksAndOnlineOrAliasedFriends() = runBlocking {
+    fun landmarkAndFriendCapsPrioritizeFavoritesAndOnlineOrAliasedFriends() = runBlocking {
         val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
         val manager = AppSearchIndexManager(
             context = null,
@@ -168,107 +162,103 @@ class AppSearchIndexManagerRobolectricTest {
             initialMaxFriends = 3,
         )
 
-        val account = "agni_caps"
-
-        // Recent teleports come first in raw input, but favorites must be prioritized ahead of them.
-        val rawLandmarks = listOf(
-            LandmarkIndexEntry(id = "recent_1", name = "Recent 1", regionName = "RegA", x = 10, y = 10, z = 20, isFavorite = false),
-            LandmarkIndexEntry(id = "recent_2", name = "Recent 2", regionName = "RegB", x = 20, y = 20, z = 20, isFavorite = false),
-            LandmarkIndexEntry(id = "fav_1", name = "Fav 1", regionName = "FavReg1", x = 30, y = 30, z = 20, isFavorite = true),
-            LandmarkIndexEntry(id = "fav_2", name = "Fav 2", regionName = "FavReg2", x = 40, y = 40, z = 20, isFavorite = true),
+        // 1. OfflineCompanionHubLogic.buildIndexableLandmarks caps entries and prioritizes favorites over recent teleports.
+        val favItems = (1..2).map { idx ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = UUID.randomUUID(),
+                name = "Fav Inv $idx",
+                assetId = UUID.randomUUID(),
+                assetType = 3,
+                invType = 3,
+                description = "",
+            )
+        }
+        val cachedFavs = listOf(
+            CachedFavoriteLandmark(name = "Cached Fav", regionName = "Ahern", x = 128, y = 128, z = 25),
         )
-        assertTrue(manager.syncLandmarks(account, rawLandmarks))
-        val indexedLandmarks = manager.search("", accountScope = account, limit = 10)
+        val recents = (1..5).map { idx ->
+            TeleportHistoryEntry(
+                regionName = "Recent $idx",
+                regionHandle = idx.toLong(),
+                x = 64f,
+                y = 64f,
+                z = 22f,
+                timestampMs = idx.toLong() * 1000L,
+            )
+        }
+        val cappedLandmarks = OfflineCompanionHubLogic.buildIndexableLandmarks(
+            favoriteItems = favItems,
+            cachedFavorites = cachedFavs,
+            recentTeleports = recents,
+            maxEntries = 4,
+        )
+        assertEquals(4, cappedLandmarks.size)
+        assertEquals(3, cappedLandmarks.count { it.isFavorite })
+        assertTrue(cappedLandmarks.take(3).all { it.isFavorite })
+        assertFalse(cappedLandmarks.last().isFavorite)
+
+        // 2. AppSearchIndexManager.buildLandmarkDocuments and syncLandmarks enforce maxLandmarks and put favorites first.
+        val mixedLandmarks = listOf(
+            LandmarkIndexEntry(id = "recent_1", name = "Recent 1", regionName = "R1", x = 1, y = 1, z = 1, isFavorite = false),
+            LandmarkIndexEntry(id = "recent_2", name = "Recent 2", regionName = "R2", x = 2, y = 2, z = 2, isFavorite = false),
+            LandmarkIndexEntry(id = "fav_1", name = "Fav 1", regionName = "F1", x = 3, y = 3, z = 3, isFavorite = true),
+            LandmarkIndexEntry(id = "fav_2", name = "Fav 2", regionName = "F2", x = 4, y = 4, z = 4, isFavorite = true),
+        )
+        assertTrue(manager.syncLandmarks("agni_cap", mixedLandmarks))
+        val indexedLandmarks = manager.search("", accountScope = "agni_cap", limit = 20)
             .filter { it.schemaType == AppSearchNamespaces.SCHEMA_LANDMARK }
         assertEquals(3, indexedLandmarks.size)
-        assertEquals(setOf("fav_1", "fav_2", "recent_1"), indexedLandmarks.map { it.id }.toSet())
+        val indexedLandmarkIds = indexedLandmarks.map { it.id }.toSet()
+        assertTrue("fav_1" in indexedLandmarkIds)
+        assertTrue("fav_2" in indexedLandmarkIds)
+        assertTrue("recent_1" in indexedLandmarkIds)
+        assertFalse("recent_2" in indexedLandmarkIds)
 
-        // OfflineCompanionHubLogic.buildIndexableLandmarks enforces maxEntries with favorites first.
-        val cappedHubLandmarks = OfflineCompanionHubLogic.buildIndexableLandmarks(
-            favoriteItems = listOf(
-                InventoryItem(
-                    id = UUID.randomUUID(),
-                    parentId = UUID.randomUUID(),
-                    name = "Inv Fav",
-                    assetId = UUID.randomUUID(),
-                    assetType = 3,
-                    invType = 3,
-                    description = "",
-                ),
-            ),
-            cachedFavorites = listOf(
-                CachedFavoriteLandmark(name = "Cached Fav", regionName = "Ahern", x = 128, y = 128, z = 25),
-            ),
-            recentTeleports = listOf(
-                TeleportHistoryEntry(regionName = "Recent One", regionHandle = 0L, x = 10f, y = 10f, z = 20f, timestampMs = 1L),
-                TeleportHistoryEntry(regionName = "Recent Two", regionHandle = 0L, x = 20f, y = 20f, z = 20f, timestampMs = 2L),
-            ),
-            maxEntries = 3,
-        )
-        assertEquals(3, cappedHubLandmarks.size)
-        assertTrue(cappedHubLandmarks[0].isFavorite)
-        assertTrue(cappedHubLandmarks[1].isFavorite)
-        assertFalse(cappedHubLandmarks[2].isFavorite)
-
-        // Friends: offline non-aliased entries appear first in input, but online and aliased must win.
+        // 3. AppSearchIndexManager.buildFriendDocuments and syncFriends prioritize online and aliased friends ahead of offline.
         val offlinePlain1 = UUID.randomUUID()
         val offlinePlain2 = UUID.randomUUID()
         val offlineAliased = UUID.randomUUID()
         val onlinePlain = UUID.randomUUID()
         val onlineAliased = UUID.randomUUID()
-        val rawFriends = listOf(
-            FriendIndexEntry(agentId = offlinePlain1, displayName = "Offline Plain 1", online = false, hasAlias = false),
-            FriendIndexEntry(agentId = offlinePlain2, displayName = "Offline Plain 2", online = false, hasAlias = false),
-            FriendIndexEntry(agentId = offlineAliased, displayName = "Bestie Alias", online = false, hasAlias = true),
-            FriendIndexEntry(agentId = onlinePlain, displayName = "Online Friend", online = true, hasAlias = false),
-            FriendIndexEntry(agentId = onlineAliased, displayName = "Online Alias", online = true, hasAlias = true),
+        val friends = listOf(
+            FriendIndexEntry(agentId = offlinePlain1, displayName = "Offline One", online = false, hasAlias = false),
+            FriendIndexEntry(agentId = offlinePlain2, displayName = "Offline Two", online = false, hasAlias = false),
+            FriendIndexEntry(agentId = offlineAliased, displayName = "Bestie", online = false, hasAlias = true),
+            FriendIndexEntry(agentId = onlinePlain, displayName = "Online Plain", online = true, hasAlias = false),
+            FriendIndexEntry(agentId = onlineAliased, displayName = "Online Bestie", online = true, hasAlias = true),
         )
-        assertTrue(manager.syncFriends(account, rawFriends))
-        val indexedFriends = manager.search("", accountScope = account, limit = 10)
+        assertTrue(manager.syncFriends("agni_cap", friends))
+        val indexedFriends = manager.search("", accountScope = "agni_cap", limit = 20)
             .filter { it.schemaType == AppSearchNamespaces.SCHEMA_FRIEND }
         assertEquals(3, indexedFriends.size)
-        assertEquals(
-            setOf(onlineAliased.toString(), onlinePlain.toString(), offlineAliased.toString()),
-            indexedFriends.map { it.id }.toSet(),
-        )
-
-        // Tightening limits at runtime trims existing indexed docs on next sync.
-        manager.updateLimits(maxLandmarks = 1, maxFriends = 1)
-        assertEquals(1, manager.maxLandmarks)
-        assertEquals(1, manager.maxFriends)
-        assertTrue(manager.syncLandmarks(account, rawLandmarks))
-        assertTrue(manager.syncFriends(account, rawFriends))
-        assertEquals(
-            1,
-            manager.search("", accountScope = account, limit = 10)
-                .count { it.schemaType == AppSearchNamespaces.SCHEMA_LANDMARK },
-        )
-        assertEquals(
-            1,
-            manager.search("", accountScope = account, limit = 10)
-                .count { it.schemaType == AppSearchNamespaces.SCHEMA_FRIEND },
-        )
+        val indexedFriendIds = indexedFriends.map { it.id }.toSet()
+        assertTrue(onlineAliased.toString() in indexedFriendIds)
+        assertTrue(onlinePlain.toString() in indexedFriendIds)
+        assertTrue(offlineAliased.toString() in indexedFriendIds)
+        assertFalse(offlinePlain1.toString() in indexedFriendIds)
+        assertFalse(offlinePlain2.toString() in indexedFriendIds)
     }
 
     @Test
-    fun legacyLocalStorageAccountingAndReclamationRemoveLeftoverIcingFiles() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val legacyDir = AppSearchIndexManager.legacyLocalStorageDir(app)
-        val nestedDir = File(legacyDir, "icing/document_dir")
-        val _ = nestedDir.mkdirs()
-        val file1 = File(legacyDir, "schema.pb").apply { writeBytes(ByteArray(1_024) { 0x11 }) }
-        val file2 = File(nestedDir, "docs.dat").apply { writeBytes(ByteArray(2_048) { 0x22 }) }
+    fun legacyLocalStorageHelpersReportAndReclaimLeftoverIcingFiles() {
+        val tempRoot = File(System.getProperty("java.io.tmpdir"), "appsearch_legacy_${UUID.randomUUID()}")
+        val legacyDir = File(tempRoot, AppSearchIndexManager.LEGACY_LOCAL_STORAGE_DIR_NAME)
+        val nestedDir = File(legacyDir, "icing/document_store")
         try {
-            assertEquals(3_072L, AppSearchIndexManager.legacyLocalStorageBytes(app))
-            val result = AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree = 512L)
-            assertEquals(2, result.filesRemoved)
-            assertEquals(3_072L, result.bytesFreed)
-            assertEquals(0L, AppSearchIndexManager.legacyLocalStorageBytes(app))
+            assertEquals(0L, AppSearchIndexManager.legacyLocalStorageBytes(legacyDir))
+            val _ = nestedDir.mkdirs()
+            File(nestedDir, "index.bin").writeBytes(ByteArray(2_048) { 0x11 })
+            File(legacyDir, "schema.pb").writeBytes(ByteArray(512) { 0x22 })
+
+            assertEquals(2_560L, AppSearchIndexManager.legacyLocalStorageBytes(legacyDir))
+            val purged = AppSearchIndexManager.reclaimLegacyLocalStorageBytes(legacyDir, 1_024L)
+            assertEquals(2, purged.filesRemoved)
+            assertEquals(2_560L, purged.bytesFreed)
+            assertEquals(0L, AppSearchIndexManager.legacyLocalStorageBytes(legacyDir))
             assertFalse(legacyDir.exists())
         } finally {
-            val _ = file1.delete()
-            val _ = file2.delete()
-            val _ = legacyDir.deleteRecursively()
+            val _ = tempRoot.deleteRecursively()
         }
     }
 

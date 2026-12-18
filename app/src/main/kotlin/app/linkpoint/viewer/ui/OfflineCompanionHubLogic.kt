@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryItem
@@ -307,11 +306,11 @@ internal object OfflineCompanionHubLogic {
         favoriteItems: List<InventoryItem>,
         cachedFavorites: List<CachedFavoriteLandmark>,
         recentTeleports: List<TeleportHistoryEntry>,
-        maxEntries: Int = DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_LANDMARKS,
+        maxEntries: Int = app.linkpoint.core.DeviceTierDefaults.STANDARD_APPSEARCH_MAX_LANDMARKS,
     ): List<LandmarkIndexEntry> {
         val limit = maxEntries.coerceAtLeast(0)
         if (limit == 0) return emptyList()
-        val out = ArrayList<LandmarkIndexEntry>()
+        val out = ArrayList<LandmarkIndexEntry>(limit.coerceAtMost(favoriteItems.size + cachedFavorites.size + recentTeleports.size))
         val seenIds = HashSet<String>()
         val seenFavNames = HashSet<String>()
 

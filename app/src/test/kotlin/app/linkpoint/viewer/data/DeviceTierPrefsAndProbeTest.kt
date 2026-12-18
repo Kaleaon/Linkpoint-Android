@@ -26,10 +26,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.resolveDetectedTierLabelRes
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
+import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -97,6 +101,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(prefs.keepWorldSceneInBackground)
         assertFalse(prefs.auroraGodRaysEnabled)
         assertFalse(prefs.auroraSkyEnabled)
+        assertFalse(prefs.pbrMaterialsEnabled)
         assertFalse(prefs.crtEffectsEnabled)
         assertFalse(prefs.glassEffectsEnabled)
         assertFalse(prefs.systemSearchIndexingEnabled)
@@ -110,6 +115,7 @@ class DeviceTierPrefsAndProbeTest {
         assertTrue(backup.categories.values.all { it.isEmpty() })
 
         val host = ViewerHost(app, prefs)
+        assertFalse(host.pbrMaterialsEnabled.value)
         assertEquals(256, host.maxTextureDimension.value)
         assertEquals(256, host.textures.maxDimension)
         assertEquals(64, host.vramBudgetMb.value)
@@ -122,7 +128,8 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(host.auroraSettings.value.godRaysEnabled)
         assertFalse(host.auroraSettings.value.skyAuroraEnabled)
         assertFalse(host.systemSearchIndexingEnabled.value)
-        assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, host.appSearchIndexManager.maxLandmarks)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, host.appSearchIndexManager.maxFriends)
         assertFalse(sp.contains("max_texture_dimension"))
         assertFalse(sp.contains("vram_budget_mb"))
         assertFalse(sp.contains("max_drawn_objects"))
@@ -133,6 +140,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(sp.contains("frame_rate_cap"))
         assertFalse(sp.contains("aurora_god_rays_enabled"))
         assertFalse(sp.contains("aurora_sky_enabled"))
+        assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
     }
 
     @Test
@@ -177,8 +185,6 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(AntiAliasingMode.FXAA, host.antiAliasingMode.value)
             assertTrue(host.auroraSettings.value.godRaysEnabled)
             assertTrue(host.auroraSettings.value.skyAuroraEnabled)
-            assertTrue(host.systemSearchIndexingEnabled.value)
-            assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, host.lodFactor.value, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, host.maxAvatarComplexity.value)
             assertEquals(expectedShadowScale, host.shadowResolutionScale.value, 0.001f)
@@ -193,6 +199,8 @@ class DeviceTierPrefsAndProbeTest {
             assertFalse(sp.contains("max_avatar_complexity"))
             assertFalse(sp.contains("shadow_resolution_scale"))
             assertFalse(sp.contains("frame_rate_cap"))
+            assertTrue(host.systemSearchIndexingEnabled.value)
+            assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
         }
     }
 
@@ -393,6 +401,7 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(AntiAliasingMode.NONE, secondaryPrefs.antiAliasingMode)
         assertFalse(secondaryPrefs.auroraGodRaysEnabled)
         assertFalse(secondaryPrefs.auroraSkyEnabled)
+        assertFalse(secondaryPrefs.pbrMaterialsEnabled)
         assertFalse(secondaryPrefs.predictiveTexturePreloading)
         assertFalse(secondaryPrefs.keepWorldSceneInBackground)
         assertFalse(secondaryPrefs.crtEffectsEnabled)
@@ -410,6 +419,7 @@ class DeviceTierPrefsAndProbeTest {
         constrainedHost.applyGraphicsPreset(GraphicsPreset.ULTRA)
         constrainedHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.LOW, constrainedHost.recommendedGraphicsPreset)
+        assertFalse(constrainedHost.pbrMaterialsEnabled.value)
         assertTrue(constrainedHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.LOW.toSnapshot()))
 
         val standardHost = ViewerHost(app, Prefs(freshSharedPreferences("host_standard"), DeviceTierDefaults.STANDARD))
@@ -417,13 +427,16 @@ class DeviceTierPrefsAndProbeTest {
         standardHost.applyGraphicsPreset(GraphicsPreset.ULTRA)
         standardHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.MID, standardHost.recommendedGraphicsPreset)
+        assertTrue(standardHost.pbrMaterialsEnabled.value)
         assertTrue(standardHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.MID.toSnapshot()))
 
         val highEndHost = ViewerHost(app, Prefs(freshSharedPreferences("host_high_end"), DeviceTierDefaults.HIGH_END))
         assertEquals(DeviceTier.HIGH_END, highEndHost.session.deviceTier)
         highEndHost.applyGraphicsPreset(GraphicsPreset.LOW)
+        assertFalse(highEndHost.pbrMaterialsEnabled.value)
         highEndHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.HIGH, highEndHost.recommendedGraphicsPreset)
+        assertTrue(highEndHost.pbrMaterialsEnabled.value)
         assertTrue(highEndHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.HIGH.toSnapshot()))
     }
 
@@ -640,15 +653,6 @@ class DeviceTierPrefsAndProbeTest {
                     "tier=${host.deviceTier} spKeys=${sp.all.keys}",
                 host.keepWorldSceneInBackground.value,
             )
-            assertFalse(
-                "systemSearchIndexingEnabled must turn off for weakGpu=$weakGpu " +
-                    "tier=${host.deviceTier} spKeys=${sp.all.keys}",
-                host.systemSearchIndexingEnabled.value,
-            )
-            assertFalse(
-                "unset key system_search_indexing_enabled must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
-                sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED),
-            )
 
             // User-persisted keys remain untouched.
             assertEquals(
@@ -707,5 +711,77 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(GraphicsPreset.LOW, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).recommendedGraphicsPresetKey))
         assertEquals(GraphicsPreset.MID, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.STANDARD).recommendedGraphicsPresetKey))
         assertEquals(GraphicsPreset.HIGH, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.HIGH_END).recommendedGraphicsPresetKey))
+    }
+
+    @Test
+    fun `Vulkan Auto mode denylists budget Mali and Adreno GPUs while allowing stronger GPUs`() {
+        val budgetRenderers = listOf(
+            "Mali-T720 MP2",
+            "Mali-G31",
+            "Mali-G51",
+            "Mali-G52 MC2",
+            "Adreno (TM) 308",
+            "Adreno 308",
+            "Adreno (TM) 610",
+            "Adreno 610",
+        )
+        for (renderer in budgetRenderers) {
+            val capability = VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = renderer,
+            )
+            assertTrue("Expected Vulkan denylist match for $renderer", RenderBackendProbe.isVulkanDriverDenylisted(capability))
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = capability,
+            )
+            assertEquals(
+                "Expected OpenGL ES in Auto mode for denylisted $renderer",
+                FilamentBackendApi.OPENGL_ES,
+                status.activeFilamentApi,
+            )
+            assertFalse(status.fallbackOccurred)
+        }
+
+        val capableRenderers = listOf(
+            "Adreno (TM) 619",
+            "Adreno (TM) 650",
+            "Mali-G68 MC4",
+        )
+        for (renderer in capableRenderers) {
+            val capability = VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = renderer,
+            )
+            assertFalse("Expected $renderer not to be Vulkan-denylisted", RenderBackendProbe.isVulkanDriverDenylisted(capability))
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = capability,
+            )
+            assertEquals(
+                "Expected Vulkan in Auto mode for capable $renderer",
+                FilamentBackendApi.VULKAN,
+                status.activeFilamentApi,
+            )
+            assertFalse(status.fallbackOccurred)
+        }
     }
 }

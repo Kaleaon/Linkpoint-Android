@@ -146,6 +146,7 @@ internal object StagedMaterialPreloader {
         shouldPreloadCore: () -> Boolean = { needsCorePreload },
         prepareAttempt: suspend () -> Unit = {},
         optionalNames: List<String> = Materials.OPTIONAL_MATERIAL_NAMES,
+        resolveOptionalNames: () -> List<String> = { optionalNames },
         preloadCore: suspend () -> Map<String, PreparedMaterialPayload>,
         createEngine: (Map<String, PreparedMaterialPayload>?) -> E,
         requiresFirstFrame: (E) -> Boolean,
@@ -228,7 +229,7 @@ internal object StagedMaterialPreloader {
                     prepareAttempt()
                     val engine = initializeAndStageOptional(
                         needsCorePreload = shouldPreloadCore(),
-                        optionalNames = optionalNames,
+                        optionalNames = resolveOptionalNames(),
                         preloadCore = preloadCore,
                         createEngine = createEngine,
                         onEngineReady = { activeEngine ->
