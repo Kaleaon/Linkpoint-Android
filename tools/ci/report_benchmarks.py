@@ -1,0 +1,658 @@
+#!/usr/bin/env python3
+"""Parse structured JSON benchmark reports, compare against a versioned baseline,
+and publish:
+- GitHub Actions `::warning` annotations for soft threshold regressions
+- GitHub Actions `::error` annotations for hard threshold regressions, missing
+  baseline benchmark cases, or malformed JSON reports
+- Markdown summary table to `$GITHUB_STEP_SUMMARY`
+- Optional refreshed baseline JSON file via `--write-baseline`
+
+Uses only the Python standard library and works with `permissions: contents: read`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import math
+import os
+import sys
+from typing import Any
+
+DEFAULT_SOFT_THRESHOLD_PCT = 25.0
+DEFAULT_HARD_THRESHOLD_PCT = 100.0
+DEFAULT_MIN_DELTA_ABS = 0.05
+SCHEMA_VERSION = 1
+
+STATUS_OK = "OK"
+STATUS_IMPROVED = "IMPROVED"
+STATUS_NEW = "NEW"
+STATUS_WARN = "WARN"
+STATUS_FAIL = "FAIL"
+STATUS_MISSING = "MISSING"
+
+
+def escape_annotation_value(value: str) -> str:
+    return (
+        value.replace("%", "%25")
+        .replace("\r", "%0D")
+        .replace("\n", "%0A")
+    )
+
+
+def escape_annotation_property(value: str) -> str:
+    return (
+        escape_annotation_value(value)
+        .replace(":", "%3A")
+        .replace(",", "%2C")
+    )
+
+
+def discover_json_files(results_paths: Any) -> list[str]:
+    if isinstance(results_paths, (str, os.PathLike)):
+        entries = [os.fspath(results_paths)]
+    else:
+        entries = [os.fspath(p) for p in (results_paths or []) if p]
+
+    seen: dict[str, str] = {}
+    for entry in entries:
+        candidates: list[str] = []
+        if os.path.isdir(entry):
+            candidates = glob.glob(os.path.join(entry, "**", "*.json"), recursive=True)
+        elif os.path.isfile(entry):
+            candidates = [entry]
+        else:
+            for match in glob.glob(entry, recursive=True):
+                if os.path.isdir(match):
+                    candidates.extend(glob.glob(os.path.join(match, "**", "*.json"), recursive=True))
+                elif os.path.isfile(match):
+                    candidates.append(match)
+
+        for path in candidates:
+            if not os.path.isfile(path):
+                continue
+            key = os.path.abspath(path)
+            if key not in seen:
+                seen[key] = os.path.normpath(path)
+
+    return sorted(seen.values())
+
+
+def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[str, Any] | None = None) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValueError("Benchmark case entry must be a JSON object")
+
+    suite = str(raw.get("suite") or fallback_suite or "").strip()
+    metric = str(raw.get("metric") or "").strip()
+    unit = str(raw.get("unit") or "").strip()
+    direction = str(raw.get("direction") or "lower_is_better").strip()
+    if not suite:
+        raise ValueError("Benchmark case missing required 'suite' field")
+    if not metric:
+        raise ValueError(f"Benchmark case in suite {suite!r} missing required 'metric' field")
+    if not unit:
+        raise ValueError(f"Benchmark case {suite}::{metric} missing required 'unit' field")
+    if direction not in ("lower_is_better", "higher_is_better"):
+        raise ValueError(f"Benchmark case {suite}::{metric} has invalid direction {direction!r}")
+
+    sample_count = raw.get("sampleCount")
+    if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count < 1:
+        raise ValueError(f"Benchmark case {suite}::{metric} has invalid sampleCount {sample_count!r}")
+
+    median = raw.get("median")
+    p95 = raw.get("p95")
+    if not isinstance(median, (int, float)) or isinstance(median, bool) or not math.isfinite(float(median)):
+        raise ValueError(f"Benchmark case {suite}::{metric} has invalid median {median!r}")
+    if not isinstance(p95, (int, float)) or isinstance(p95, bool) or not math.isfinite(float(p95)):
+        raise ValueError(f"Benchmark case {suite}::{metric} has invalid p95 {p95!r}")
+
+    commit = raw.get("commit") if isinstance(raw.get("commit"), dict) else (fallback_commit or {})
+    return {
+        "key": f"{suite}::{metric}",
+        "suite": suite,
+        "metric": metric,
+        "unit": unit,
+        "direction": direction,
+        "sampleCount": int(sample_count),
+        "median": float(median),
+        "p95": float(p95),
+        "min": float(raw["min"]) if isinstance(raw.get("min"), (int, float)) and not isinstance(raw.get("min"), bool) else float(median),
+        "max": float(raw["max"]) if isinstance(raw.get("max"), (int, float)) and not isinstance(raw.get("max"), bool) else float(p95),
+        "commit": {
+            "sha": str(commit.get("sha") or "unknown"),
+            "ref": str(commit.get("ref") or "unknown"),
+            "timestampUtc": str(commit.get("timestampUtc") or ""),
+        },
+    }
+
+
+def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any]], list[dict[str, str]], int]:
+    """Parse JSON benchmark reports and return (records_by_key, parse_errors, file_count)."""
+    json_files = discover_json_files(results_paths)
+    records: dict[str, dict[str, Any]] = {}
+    parse_errors: list[dict[str, str]] = []
+
+    for path in json_files:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                payload = json.load(fh)
+        except (OSError, json.JSONDecodeError) as exc:
+            parse_errors.append({
+                "file": path,
+                "message": f"Failed to parse benchmark JSON: {exc}",
+            })
+            continue
+
+        try:
+            extracted: list[dict[str, Any]] = []
+            if isinstance(payload, list):
+                for item in payload:
+                    extracted.append(_normalize_case(item))
+            elif isinstance(payload, dict) and isinstance(payload.get("cases"), list):
+                fallback_suite = str(payload.get("suite") or "").strip()
+                fallback_commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
+                for item in payload["cases"]:
+                    extracted.append(_normalize_case(item, fallback_suite=fallback_suite, fallback_commit=fallback_commit))
+            elif isinstance(payload, dict) and "metric" in payload:
+                extracted.append(_normalize_case(payload))
+            else:
+                raise ValueError("Unsupported benchmark JSON structure (expected envelope with 'cases', list, or single record)")
+
+            for rec in extracted:
+                records[rec["key"]] = rec
+        except ValueError as exc:
+            parse_errors.append({
+                "file": path,
+                "message": str(exc),
+            })
+
+    return records, parse_errors, len(json_files)
+
+
+def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
+    if not baseline_path:
+        return None
+    if not os.path.isfile(baseline_path):
+        raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
+    with open(baseline_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict) or not isinstance(data.get("benchmarks"), dict):
+        raise ValueError(f"Baseline file {baseline_path!r} must be a JSON object containing a 'benchmarks' mapping")
+    return data
+
+
+def compute_regression_pct(actual: float, baseline: float, direction: str) -> float:
+    """Return regression percentage (positive = worse, negative = better)."""
+    if baseline == 0.0:
+        if actual == 0.0:
+            return 0.0
+        if direction == "higher_is_better":
+            return 100.0 if actual < 0.0 else -100.0
+        return 100.0 if actual > 0.0 else -100.0
+
+    if direction == "higher_is_better":
+        return ((baseline - actual) / abs(baseline)) * 100.0
+    return ((actual - baseline) / abs(baseline)) * 100.0
+
+
+def compare_against_baseline(
+    records: dict[str, dict[str, Any]],
+    baseline: dict[str, Any] | None,
+    *,
+    soft_threshold_pct: float | None = None,
+    hard_threshold_pct: float | None = None,
+    min_delta_abs: float | None = None,
+) -> dict[str, Any]:
+    """Compare measured benchmark records against a baseline with two-tier thresholds."""
+    defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
+    default_soft = (
+        float(soft_threshold_pct)
+        if soft_threshold_pct is not None
+        else float(defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT))
+    )
+    default_hard = (
+        float(hard_threshold_pct)
+        if hard_threshold_pct is not None
+        else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
+    )
+    default_min_abs = (
+        float(min_delta_abs)
+        if min_delta_abs is not None
+        else float(defaults.get("minDeltaAbs", DEFAULT_MIN_DELTA_ABS))
+    )
+
+    baseline_map: dict[str, dict[str, Any]] = {}
+    if isinstance(baseline, dict) and isinstance(baseline.get("benchmarks"), dict):
+        baseline_map = baseline["benchmarks"]
+
+    all_keys = sorted(set(records.keys()) | set(baseline_map.keys()))
+    rows: list[dict[str, Any]] = []
+    warnings: list[dict[str, str]] = []
+    failures: list[dict[str, str]] = []
+
+    for key in all_keys:
+        rec = records.get(key)
+        base = baseline_map.get(key)
+
+        if rec is None and base is not None:
+            suite = str(base.get("suite") or key.split("::", 1)[0])
+            metric = str(base.get("metric") or (key.split("::", 1)[1] if "::" in key else key))
+            unit = str(base.get("unit") or "")
+            direction = str(base.get("direction") or "lower_is_better")
+            base_median = float(base.get("median", 0.0))
+            msg = f"Expected benchmark case {key} (baseline={base_median:.4f} {unit}) was missing from this run."
+            rows.append({
+                "key": key,
+                "suite": suite,
+                "metric": metric,
+                "unit": unit,
+                "direction": direction,
+                "sampleCount": 0,
+                "baselineMedian": base_median,
+                "actualMedian": None,
+                "actualP95": None,
+                "deltaPct": None,
+                "status": STATUS_MISSING,
+                "softThresholdPct": float(base.get("softThresholdPct", default_soft)),
+                "hardThresholdPct": float(base.get("hardThresholdPct", default_hard)),
+            })
+            failures.append({"key": key, "kind": "missing", "message": msg})
+            continue
+
+        assert rec is not None
+        if base is None:
+            rows.append({
+                "key": key,
+                "suite": rec["suite"],
+                "metric": rec["metric"],
+                "unit": rec["unit"],
+                "direction": rec["direction"],
+                "sampleCount": rec["sampleCount"],
+                "baselineMedian": None,
+                "actualMedian": rec["median"],
+                "actualP95": rec["p95"],
+                "deltaPct": None,
+                "status": STATUS_NEW,
+                "softThresholdPct": default_soft,
+                "hardThresholdPct": default_hard,
+            })
+            continue
+
+        base_median = float(base.get("median", 0.0))
+        direction = str(base.get("direction") or rec["direction"] or "lower_is_better")
+        soft_pct = float(base.get("softThresholdPct", default_soft))
+        hard_pct = float(base.get("hardThresholdPct", default_hard))
+        min_abs = float(base.get("minDeltaAbs", default_min_abs))
+
+        actual_median = rec["median"]
+        abs_diff = abs(actual_median - base_median)
+        regression_pct = compute_regression_pct(actual_median, base_median, direction)
+
+        # Signed raw delta for display: positive means value increased.
+        raw_delta_pct = (
+            ((actual_median - base_median) / abs(base_median)) * 100.0
+            if base_median != 0.0
+            else (0.0 if actual_median == 0.0 else (100.0 if actual_median > 0 else -100.0))
+        )
+
+        if abs_diff < min_abs:
+            status = STATUS_OK
+        elif regression_pct >= hard_pct:
+            status = STATUS_FAIL
+            failures.append({
+                "key": key,
+                "kind": "regression",
+                "message": (
+                    f"Hard regression in {key}: median={actual_median:.4f} {rec['unit']} "
+                    f"vs baseline={base_median:.4f} {rec['unit']} "
+                    f"({regression_pct:+.1f}% regression, hard threshold={hard_pct:.1f}%)."
+                ),
+            })
+        elif regression_pct >= soft_pct:
+            status = STATUS_WARN
+            warnings.append({
+                "key": key,
+                "kind": "soft_regression",
+                "message": (
+                    f"Soft regression in {key}: median={actual_median:.4f} {rec['unit']} "
+                    f"vs baseline={base_median:.4f} {rec['unit']} "
+                    f"({regression_pct:+.1f}% regression, soft threshold={soft_pct:.1f}%)."
+                ),
+            })
+        elif regression_pct <= -soft_pct:
+            status = STATUS_IMPROVED
+        else:
+            status = STATUS_OK
+
+        rows.append({
+            "key": key,
+            "suite": rec["suite"],
+            "metric": rec["metric"],
+            "unit": rec["unit"],
+            "direction": direction,
+            "sampleCount": rec["sampleCount"],
+            "baselineMedian": base_median,
+            "actualMedian": actual_median,
+            "actualP95": rec["p95"],
+            "deltaPct": raw_delta_pct,
+            "regressionPct": regression_pct,
+            "status": status,
+            "softThresholdPct": soft_pct,
+            "hardThresholdPct": hard_pct,
+        })
+
+    return {
+        "rows": rows,
+        "warnings": warnings,
+        "failures": failures,
+        "defaults": {
+            "softThresholdPct": default_soft,
+            "hardThresholdPct": default_hard,
+            "minDeltaAbs": default_min_abs,
+        },
+    }
+
+
+def build_baseline_document(
+    records: dict[str, dict[str, Any]],
+    existing_baseline: dict[str, Any] | None = None,
+    *,
+    soft_threshold_pct: float | None = None,
+    hard_threshold_pct: float | None = None,
+    min_delta_abs: float | None = None,
+) -> dict[str, Any]:
+    existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
+    existing_benchmarks = existing_baseline.get("benchmarks", {}) if isinstance(existing_baseline, dict) else {}
+
+    defaults = {
+        "softThresholdPct": float(
+            soft_threshold_pct
+            if soft_threshold_pct is not None
+            else existing_defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT)
+        ),
+        "hardThresholdPct": float(
+            hard_threshold_pct
+            if hard_threshold_pct is not None
+            else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
+        ),
+        "minDeltaAbs": float(
+            min_delta_abs
+            if min_delta_abs is not None
+            else existing_defaults.get("minDeltaAbs", DEFAULT_MIN_DELTA_ABS)
+        ),
+    }
+
+    commit_meta = {"sha": "local", "ref": "local", "timestampUtc": ""}
+    for key in sorted(records.keys()):
+        commit_meta = records[key].get("commit", commit_meta)
+        break
+
+    benchmarks: dict[str, dict[str, Any]] = {}
+    for key in sorted(records.keys()):
+        rec = records[key]
+        entry: dict[str, Any] = {
+            "suite": rec["suite"],
+            "metric": rec["metric"],
+            "unit": rec["unit"],
+            "direction": rec["direction"],
+            "sampleCount": rec["sampleCount"],
+            "median": round(rec["median"], 6),
+            "p95": round(rec["p95"], 6),
+        }
+        prev = existing_benchmarks.get(key)
+        if isinstance(prev, dict):
+            for override_key in ("softThresholdPct", "hardThresholdPct", "minDeltaAbs"):
+                if override_key in prev:
+                    entry[override_key] = prev[override_key]
+        benchmarks[key] = entry
+
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "defaults": defaults,
+        "commit": commit_meta,
+        "benchmarks": benchmarks,
+    }
+
+
+def emit_annotations(
+    warnings: list[dict[str, str]],
+    failures: list[dict[str, str]],
+    parse_errors: list[dict[str, str]],
+    stream=None,
+) -> None:
+    out = stream or sys.stdout
+    for err in parse_errors:
+        title = escape_annotation_property(os.path.basename(err["file"]))
+        body = escape_annotation_value(err["message"])
+        print(f"::error title={title}::{body}", file=out)
+    for item in failures:
+        title = escape_annotation_property(item["key"])
+        body = escape_annotation_value(item["message"])
+        print(f"::error title={title}::{body}", file=out)
+    for item in warnings:
+        title = escape_annotation_property(item["key"])
+        body = escape_annotation_value(item["message"])
+        print(f"::warning title={title}::{body}", file=out)
+
+
+def _fmt_num(val: float | None, unit: str) -> str:
+    if val is None:
+        return "—"
+    if abs(val) >= 100.0:
+        return f"{val:.2f} {unit}".strip()
+    if abs(val) >= 1.0:
+        return f"{val:.3f} {unit}".strip()
+    return f"{val:.4f} {unit}".strip()
+
+
+def render_markdown(
+    comparison: dict[str, Any],
+    parse_errors: list[dict[str, str]],
+    file_count: int,
+    *,
+    title: str = "JVM Benchmark Report",
+    baseline_path: str = "",
+    write_baseline_path: str = "",
+) -> str:
+    rows = comparison["rows"]
+    warnings = comparison["warnings"]
+    failures = comparison["failures"]
+    defaults = comparison["defaults"]
+
+    lines = [f"## {title}", ""]
+
+    if parse_errors or failures:
+        overall = f"FAILED ({len(failures)} regression/missing, {len(parse_errors)} parse error(s))"
+    elif warnings:
+        overall = f"WARN ({len(warnings)} soft regression(s))"
+    elif file_count == 0:
+        overall = "FAILED (no benchmark JSON reports found)"
+    else:
+        overall = "PASSED"
+
+    lines.append(f"**Status:** `{overall}`")
+    lines.append(
+        f"**Thresholds:** soft `+{defaults['softThresholdPct']:.0f}%`, "
+        f"hard `+{defaults['hardThresholdPct']:.0f}%`, "
+        f"noise floor `±{defaults['minDeltaAbs']}`"
+    )
+    if baseline_path:
+        lines.append(f"**Baseline:** `{baseline_path}`")
+    if write_baseline_path:
+        lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
+    lines.append("")
+
+    if file_count == 0:
+        lines.append("No JSON benchmark reports were found in the configured report directories.")
+        lines.append("")
+    else:
+        lines.extend([
+            "| Suite | Metric | Samples | Baseline | Median | p95 | Delta | Status |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        for row in rows:
+            unit = row["unit"]
+            base_str = _fmt_num(row["baselineMedian"], unit)
+            med_str = _fmt_num(row["actualMedian"], unit)
+            p95_str = _fmt_num(row["actualP95"], unit)
+            delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+            lines.append(
+                f"| `{row['suite']}` | `{row['metric']}` | {row['sampleCount']} "
+                f"| {base_str} | {med_str} | {p95_str} | {delta_str} | **{row['status']}** |"
+            )
+        lines.append("")
+
+    if parse_errors:
+        lines.append("### JSON Parse Errors")
+        lines.append("")
+        for err in parse_errors:
+            lines.append(f"- `{err['file']}`: {err['message']}")
+        lines.append("")
+
+    if failures:
+        lines.append("### Hard Regressions & Missing Benchmarks")
+        lines.append("")
+        for item in failures:
+            lines.append(f"- **`{item['key']}`**: {item['message']}")
+        lines.append("")
+
+    if warnings:
+        lines.append("### Soft Threshold Warnings")
+        lines.append("")
+        for item in warnings:
+            lines.append(f"- **`{item['key']}`**: {item['message']}")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        description="Compare structured JSON JVM benchmark reports against a versioned baseline."
+    )
+    ap.add_argument(
+        "--title",
+        default="JVM Benchmark Report",
+        help="Markdown heading for the step summary section.",
+    )
+    ap.add_argument(
+        "--results-dir",
+        "--results",
+        dest="results",
+        action="append",
+        default=[],
+        help="Directory, JSON file, or glob pattern to scan (may be repeated).",
+    )
+    ap.add_argument(
+        "paths",
+        nargs="*",
+        help="Optional positional JSON report directories, files, or glob patterns.",
+    )
+    ap.add_argument(
+        "--baseline",
+        default="",
+        help="Optional path to versioned benchmark baseline JSON file.",
+    )
+    ap.add_argument(
+        "--soft-threshold-pct",
+        type=float,
+        default=None,
+        help="Override default soft warning regression threshold percentage.",
+    )
+    ap.add_argument(
+        "--hard-threshold-pct",
+        type=float,
+        default=None,
+        help="Override default hard failure regression threshold percentage.",
+    )
+    ap.add_argument(
+        "--min-delta-abs",
+        type=float,
+        default=None,
+        help="Override default minimum absolute delta required before flagging regressions.",
+    )
+    ap.add_argument(
+        "--write-baseline",
+        default="",
+        help="Write a refreshed baseline JSON document from the discovered reports to this path.",
+    )
+    ap.add_argument(
+        "--no-fail-on-regression",
+        action="store_true",
+        help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
+    )
+    ap.add_argument(
+        "--summary-file",
+        default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
+        help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
+    )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = build_arg_parser()
+    args = ap.parse_args(argv)
+
+    result_inputs = list(args.results) + list(args.paths)
+    records, parse_errors, file_count = parse_benchmark_reports(result_inputs)
+
+    baseline_data: dict[str, Any] | None = None
+    if args.baseline:
+        try:
+            baseline_data = load_baseline(args.baseline)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            parse_errors.append({"file": args.baseline, "message": str(exc)})
+
+    comparison = compare_against_baseline(
+        records,
+        baseline_data,
+        soft_threshold_pct=args.soft_threshold_pct,
+        hard_threshold_pct=args.hard_threshold_pct,
+        min_delta_abs=args.min_delta_abs,
+    )
+
+    if args.write_baseline and records:
+        out_doc = build_baseline_document(
+            records,
+            existing_baseline=baseline_data,
+            soft_threshold_pct=args.soft_threshold_pct,
+            hard_threshold_pct=args.hard_threshold_pct,
+            min_delta_abs=args.min_delta_abs,
+        )
+        out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
+        if out_parent:
+            os.makedirs(out_parent, exist_ok=True)
+        with open(args.write_baseline, "w", encoding="utf-8") as fh:
+            json.dump(out_doc, fh, indent=2, sort_keys=False)
+            fh.write("\n")
+
+    emit_annotations(comparison["warnings"], comparison["failures"], parse_errors)
+
+    markdown = render_markdown(
+        comparison,
+        parse_errors,
+        file_count,
+        title=args.title,
+        baseline_path=args.baseline,
+        write_baseline_path=args.write_baseline,
+    )
+
+    if args.summary_file:
+        summary_parent = os.path.dirname(os.path.abspath(args.summary_file))
+        if summary_parent:
+            os.makedirs(summary_parent, exist_ok=True)
+        with open(args.summary_file, "a", encoding="utf-8") as fh:
+            fh.write(markdown)
+    else:
+        print(markdown)
+
+    if file_count == 0 or parse_errors:
+        return 1
+    if comparison["failures"] and not args.no_fail_on_regression:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

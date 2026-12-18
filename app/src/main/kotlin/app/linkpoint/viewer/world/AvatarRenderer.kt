@@ -48,6 +48,12 @@ internal class AvatarRenderer(
             coordinator.selfPoserOverrides = value
         }
 
+    var selfPoserPositionOverrides: Map<String, Vec3>
+        get() = coordinator.selfPoserPositionOverrides
+        set(value) {
+            coordinator.selfPoserPositionOverrides = value
+        }
+
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
         get() = coordinator.onSelfComplexityUpdated
         set(value) {

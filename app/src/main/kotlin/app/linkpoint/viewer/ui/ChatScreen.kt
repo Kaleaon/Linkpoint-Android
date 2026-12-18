@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -137,6 +135,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1006,7 +1006,7 @@ private fun LocalChat(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(pillShape)
-                            .clickable(
+                            .audioClickable(
                                 role = Role.Button,
                                 onClickLabel = "Switch to ${nextRange.shortLabel} range",
                                 onClick = { range = range.next() },
@@ -1036,10 +1036,11 @@ private fun LocalChat(
                             )
                         }
                     }
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = channelBg,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = channelBg,
                         contentColor = channelFg,
+                        useDefaultBorder = false,
                         modifier = Modifier
                             .widthIn(max = 60.dp)
                             .semantics(mergeDescendants = true) {}
@@ -1251,9 +1252,7 @@ private fun Messages(
     }
 
     fun openImThread(peerId: UUID, peerName: String) {
-        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, peerId) } ?: peerId
         host.dismissedImThreads.reopen(peerId)
-        host.session.markImSessionRead(sessionKey)
         openConferenceId = null
         openId = peerId
         openName = peerName
@@ -1744,13 +1743,10 @@ private fun Messages(
         ) {
             Column(Modifier.fillMaxSize()) {
                 val sid = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
-                val sessionUnread = sid?.let { unreadIms[it] } ?: 0
-                LaunchedEffect(sid, sessionUnread) {
-                    if (sid != null && sessionUnread > 0) {
-                        host.session.markImSessionRead(sid)
-                    }
-                }
-                val lines = imsBySession[sid].orEmpty()
+                val imSessionKey = sid ?: id
+                val lines = imsBySession[imSessionKey].orEmpty()
+                val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
+                ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
                 val peerLures = remember(offers, id, openName) {
                     matchLuresForPeer(offers, id, openName)
                 }
@@ -1998,6 +1994,7 @@ private fun Messages(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("im_header_close_button"),
                             )
+                            ChatAiOptOutMenuItem(host, imAiThreadKey, { showImOverflowMenu = false }, "im_overflow_ai_optout_item")
                             if (id != me) {
                                 ThemedDropdownMenuItem(
                                     enabled = isConnected,
@@ -2087,6 +2084,7 @@ private fun Messages(
                     KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
                 }
                 val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
+                ChatThreadDigestHeader(host = host, threadKey = imAiThreadKey)
                 val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
                 TranscriptList(
                     messages = transcriptMessages,
@@ -2215,6 +2213,7 @@ private fun Messages(
                     },
                     replyTranslateEnabled = replyTranslateEnabled,
                     onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+                    smartReplyBanner = { ImSmartReplyBanner(host, id, openName, lines, blocked, imDraftKey, disconnectedMsg) { imError = it } },
                     previewBanner = if (replyTranslateEnabled) {
                         {
                             OutgoingTranslationPreviewStrip(
@@ -2690,7 +2689,7 @@ internal fun ConferenceConversationView(
                                 )
                             },
                             modifier = Modifier
-                                .clickable(role = Role.Button) {
+                                .audioClickable(role = Role.Button) {
                                     showRoster = false
                                     host.openProfile(pid, pname)
                                 }
@@ -3098,11 +3097,9 @@ private fun GroupsChat(
             val text = chatDrafts[groupDraftKey].orEmpty()
             var groupError by remember(gid) { mutableStateOf<String?>(null) }
             Column(Modifier.fillMaxSize()) {
-                // Lazily start the group session on demand when opened and mark its messages read.
-                val currentGroupUnread = unreadGroups[gid] ?: 0
-                LaunchedEffect(gid) {
-                    host.session.markGroupChatRead(gid)
-                }
+                val lines = groupChat[gid].orEmpty()
+                val groupAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(gid.toString())
+                GroupUnreadCaptureEffect(host, gid, resolvedGroupName, unreadGroups[gid] ?: 0, lines)
                 LaunchedEffect(gid, isConnected) {
                     if (isConnected) {
                         val _ = runConnectedSessionAction(host.session) {
@@ -3110,13 +3107,6 @@ private fun GroupsChat(
                         }
                     }
                 }
-                LaunchedEffect(gid, currentGroupUnread) {
-                    if (currentGroupUnread > 0) {
-                        host.session.markGroupChatRead(gid)
-                    }
-                }
-
-                val lines = groupChat[gid].orEmpty()
                 val sessionNotices = remember(groupNotices, gid) { groupNotices.filter { it.groupId == gid } }
                 val hasPendingNoticeAttachment = sessionNotices.any {
                     it.hasAttachment && it.attachmentState == NoticeAttachmentState.AVAILABLE
@@ -3424,6 +3414,7 @@ private fun GroupsChat(
                                             .testTag("group_overflow_logs_item"),
                                     )
                                 }
+                                ChatAiOptOutMenuItem(host, groupAiThreadKey, { showGroupOverflowMenu = false }, "group_overflow_ai_optout_item")
                                 if (gid in activeSessions) {
                                     ThemedDropdownMenuItem(
                                         enabled = isConnected,
@@ -3521,6 +3512,7 @@ private fun GroupsChat(
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ChatThreadDigestHeader(host = host, threadKey = groupAiThreadKey)
 
                     if (showNotices) {
                         Surface(
@@ -3717,6 +3709,7 @@ private fun GroupsChat(
                         onDictationError = { groupError = it },
                         replyTranslateEnabled = replyTranslateEnabled,
                         onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+                        smartReplyBanner = { GroupSmartReplyBanner(host, gid, resolvedGroupName, lines, groupDraftKey, disconnectedMsg) { groupError = it } },
                         previewBanner = if (replyTranslateEnabled) {
                             {
                                 OutgoingTranslationPreviewStrip(
@@ -4264,7 +4257,7 @@ internal fun TranscriptList(
                                     stateDescription = keywordAlertStateA11y
                                 }
                             }
-                            .combinedClickable(
+                            .audioCombinedClickable(
                                 onClick = openActions,
                                 onLongClick = openActions,
                             )
@@ -4504,6 +4497,7 @@ private fun Composer(
     leadingControl: (@Composable () -> Unit)? = null,
     replyTranslateEnabled: Boolean = false,
     onToggleReplyTranslate: (() -> Unit)? = null,
+    smartReplyBanner: (@Composable () -> Unit)? = null,
     previewBanner: (@Composable () -> Unit)? = null,
     onSend: (String) -> Unit,
 ) {
@@ -4660,6 +4654,7 @@ private fun Composer(
                 onUndo = autoReplace.onUndo,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
+            smartReplyBanner?.invoke()
             previewBanner?.invoke()
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
             Row(
