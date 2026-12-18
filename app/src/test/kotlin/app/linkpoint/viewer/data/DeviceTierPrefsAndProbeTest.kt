@@ -99,6 +99,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(prefs.auroraSkyEnabled)
         assertFalse(prefs.crtEffectsEnabled)
         assertFalse(prefs.glassEffectsEnabled)
+        assertFalse(prefs.systemSearchIndexingEnabled)
         assertEquals(512, prefs.cacheTotalLimitMb)
 
         // Reading fallbacks must never write keys into SharedPreferences.
@@ -120,6 +121,8 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
         assertFalse(host.auroraSettings.value.godRaysEnabled)
         assertFalse(host.auroraSettings.value.skyAuroraEnabled)
+        assertFalse(host.systemSearchIndexingEnabled.value)
+        assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
         assertFalse(sp.contains("max_texture_dimension"))
         assertFalse(sp.contains("vram_budget_mb"))
         assertFalse(sp.contains("max_drawn_objects"))
@@ -160,6 +163,7 @@ class DeviceTierPrefsAndProbeTest {
             assertTrue(prefs.auroraSkyEnabled)
             assertTrue(prefs.crtEffectsEnabled)
             assertTrue(prefs.glassEffectsEnabled)
+            assertTrue(prefs.systemSearchIndexingEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, prefs.cacheTotalLimitMb)
 
             assertTrue(sp.all.isEmpty())
@@ -173,6 +177,8 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(AntiAliasingMode.FXAA, host.antiAliasingMode.value)
             assertTrue(host.auroraSettings.value.godRaysEnabled)
             assertTrue(host.auroraSettings.value.skyAuroraEnabled)
+            assertTrue(host.systemSearchIndexingEnabled.value)
+            assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, host.lodFactor.value, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, host.maxAvatarComplexity.value)
             assertEquals(expectedShadowScale, host.shadowResolutionScale.value, 0.001f)
@@ -633,6 +639,15 @@ class DeviceTierPrefsAndProbeTest {
                 "keepWorldSceneInBackground must turn off for weakGpu=$weakGpu " +
                     "tier=${host.deviceTier} spKeys=${sp.all.keys}",
                 host.keepWorldSceneInBackground.value,
+            )
+            assertFalse(
+                "systemSearchIndexingEnabled must turn off for weakGpu=$weakGpu " +
+                    "tier=${host.deviceTier} spKeys=${sp.all.keys}",
+                host.systemSearchIndexingEnabled.value,
+            )
+            assertFalse(
+                "unset key system_search_indexing_enabled must not be persisted for weakGpu=$weakGpu spKeys=${sp.all.keys}",
+                sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED),
             )
 
             // User-persisted keys remain untouched.

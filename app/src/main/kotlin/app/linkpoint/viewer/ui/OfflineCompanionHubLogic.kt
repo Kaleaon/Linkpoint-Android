@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryItem
@@ -306,12 +307,16 @@ internal object OfflineCompanionHubLogic {
         favoriteItems: List<InventoryItem>,
         cachedFavorites: List<CachedFavoriteLandmark>,
         recentTeleports: List<TeleportHistoryEntry>,
+        maxEntries: Int = DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_LANDMARKS,
     ): List<LandmarkIndexEntry> {
+        val limit = maxEntries.coerceAtLeast(0)
+        if (limit == 0) return emptyList()
         val out = ArrayList<LandmarkIndexEntry>()
         val seenIds = HashSet<String>()
         val seenFavNames = HashSet<String>()
 
         for (item in favoriteItems) {
+            if (out.size >= limit) return out
             val cleanName = item.name.trim()
             val assetId = item.assetId ?: continue
             if (cleanName.isEmpty()) continue
@@ -342,6 +347,7 @@ internal object OfflineCompanionHubLogic {
         }
 
         for (cached in cachedFavorites) {
+            if (out.size >= limit) return out
             val offline = favoriteToOfflineItem(cached) ?: continue
             if (offline.title.lowercase(Locale.ROOT) in seenFavNames) continue
             val id = AppSearchIndexManager.deterministicLandmarkId(
@@ -369,6 +375,7 @@ internal object OfflineCompanionHubLogic {
         }
 
         for (recent in recentTeleports) {
+            if (out.size >= limit) return out
             val offline = recentToOfflineItem(recent) ?: continue
             val id = AppSearchIndexManager.deterministicLandmarkId(
                 assetId = null,

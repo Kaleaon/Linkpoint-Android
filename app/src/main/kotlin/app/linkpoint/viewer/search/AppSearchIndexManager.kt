@@ -8,8 +8,9 @@ import androidx.appsearch.app.PutDocumentsRequest
 import androidx.appsearch.app.RemoveByDocumentIdRequest
 import androidx.appsearch.app.SearchSpec
 import androidx.appsearch.app.SetSchemaRequest
-import androidx.appsearch.localstorage.LocalStorage
 import androidx.appsearch.platformstorage.PlatformStorage
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.LauncherShortcutActions
 import app.linkpoint.viewer.data.CachedOutfitMetadataCodec
 import com.google.common.util.concurrent.ListenableFuture
@@ -21,6 +22,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ExecutionException
@@ -46,6 +48,7 @@ data class FriendIndexEntry(
     val agentId: UUID,
     val displayName: String,
     val online: Boolean,
+    val hasAlias: Boolean = false,
 )
 
 /** Pure-Kotlin input descriptor for indexing a cached outfit folder. */
@@ -106,8 +109,9 @@ object AppSearchNamespaces {
 
 /**
  * Minimal session abstraction over [AppSearchSession] so production uses real AndroidX
- * [PlatformStorage] (API 31+) / [LocalStorage] (API < 31 or fallback), while unit tests can
- * also exercise incremental sync, namespace isolation, and privacy purge without native `libicing`.
+ * [PlatformStorage] on API 31+ (returning `null` / [AppSearchStorageKind.UNAVAILABLE] on API < 31
+ * or when [PlatformStorage] fails), while unit tests can also exercise incremental sync, namespace
+ * isolation, and privacy purge without native `libicing`.
  */
 internal interface AppSearchSessionBackend {
     val storageKind: AppSearchStorageKind
@@ -264,26 +268,33 @@ private class AndroidAppSearchSessionBackend(
  *
  * - Uses [PlatformStorage] on Android 12+ (API 31+) with `setDocumentClassDisplayedBySystem(true)`
  *   so Android system search can surface Linkpoint items.
- * - Falls back cleanly to [LocalStorage] on API < 31 or when [PlatformStorage] is unavailable.
+ * - Returns [AppSearchStorageKind.UNAVAILABLE] on API < 31 or when [PlatformStorage] fails instead
+ *   of opening an unread in-process local Icing database.
  * - All writes, diffs, and purges execute on [ioDispatcher] serialized by a [Mutex] so login and
  *   UI rendering never block.
- * - Enforces `MAX_CACHED_OUTFITS = 128` for outfits and never indexes private chat message bodies
- *   or account credentials.
+ * - Enforces tier-driven caps for landmarks and friends plus `MAX_CACHED_OUTFITS = 128` for outfits,
+ *   and never indexes private chat message bodies or account credentials.
  */
 class AppSearchIndexManager internal constructor(
     private val context: Context?,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
     private val backendFactory: (suspend () -> AppSearchSessionBackend?)? = null,
+    initialMaxLandmarks: Int = DEFAULT_MAX_INDEXED_LANDMARKS,
+    initialMaxFriends: Int = DEFAULT_MAX_INDEXED_FRIENDS,
 ) {
     constructor(
         context: Context,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        initialMaxLandmarks: Int = DEFAULT_MAX_INDEXED_LANDMARKS,
+        initialMaxFriends: Int = DEFAULT_MAX_INDEXED_FRIENDS,
     ) : this(
         context = context.applicationContext,
         ioDispatcher = ioDispatcher,
         sdkIntProvider = { Build.VERSION.SDK_INT },
         backendFactory = null,
+        initialMaxLandmarks = initialMaxLandmarks,
+        initialMaxFriends = initialMaxFriends,
     )
 
     private val mutex = Mutex()
@@ -292,8 +303,22 @@ class AppSearchIndexManager internal constructor(
     private var initialized: Boolean = false
 
     @Volatile
+    var maxLandmarks: Int = initialMaxLandmarks.coerceAtLeast(1)
+        private set
+
+    @Volatile
+    var maxFriends: Int = initialMaxFriends.coerceAtLeast(1)
+        private set
+
+    @Volatile
     var activeStorageKind: AppSearchStorageKind = AppSearchStorageKind.UNAVAILABLE
         private set
+
+    /** Updates tier-driven document caps applied to subsequent landmark and friend syncs. */
+    fun updateLimits(maxLandmarks: Int, maxFriends: Int) {
+        this.maxLandmarks = maxLandmarks.coerceAtLeast(1)
+        this.maxFriends = maxFriends.coerceAtLeast(1)
+    }
 
     /**
      * Initializes the AppSearch session (idempotent). Returns the active [AppSearchStorageKind],
@@ -313,7 +338,7 @@ class AppSearchIndexManager internal constructor(
         mutex.withLock {
             val active = ensureBackendLocked() ?: return@withContext false
             val namespace = AppSearchNamespaces.landmarkNamespace(accountScope)
-            val docs = buildLandmarkDocuments(namespace, landmarks)
+            val docs = buildLandmarkDocuments(namespace, landmarks, maxCount = maxLandmarks)
             syncNamespaceLocked(active, namespace, docs) { it.id }
             true
         }
@@ -327,7 +352,7 @@ class AppSearchIndexManager internal constructor(
         mutex.withLock {
             val active = ensureBackendLocked() ?: return@withContext false
             val namespace = AppSearchNamespaces.friendNamespace(accountScope)
-            val docs = buildFriendDocuments(namespace, friends)
+            val docs = buildFriendDocuments(namespace, friends, maxCount = maxFriends)
             syncNamespaceLocked(active, namespace, docs) { it.id }
             true
         }
@@ -448,13 +473,8 @@ class AppSearchIndexManager internal constructor(
     private suspend fun createDefaultBackend(): AppSearchSessionBackend? {
         val appContext = context ?: return null
         val sdkInt = sdkIntProvider()
-        if (sdkInt >= Build.VERSION_CODES.S) {
-            val platformSession = openPlatformSession(appContext)
-            if (platformSession != null) {
-                return platformSession
-            }
-        }
-        return openLocalSession(appContext)
+        if (sdkInt < Build.VERSION_CODES.S) return null
+        return openPlatformSession(appContext)
     }
 
     private suspend fun openPlatformSession(appContext: Context): AppSearchSessionBackend? {
@@ -479,25 +499,6 @@ class AppSearchIndexManager internal constructor(
         }
     }
 
-    private suspend fun openLocalSession(appContext: Context): AppSearchSessionBackend? = try {
-        val searchContext = LocalStorage.SearchContext.Builder(
-            appContext,
-            AppSearchNamespaces.DATABASE_NAME,
-        ).build()
-        val session = LocalStorage.createSearchSessionAsync(searchContext).awaitOn(executor)
-        val schemaRequest = AppSearchSchemaConfig.buildSetSchemaRequest(displayBySystem = false)
-        val _ = session.setSchemaAsync(schemaRequest).awaitOn(executor)
-        AndroidAppSearchSessionBackend(
-            session = session,
-            storageKind = AppSearchStorageKind.LOCAL,
-            executor = executor,
-        )
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (_: Throwable) {
-        null
-    }
-
     private inline fun runCatchingNonCancel(block: () -> Unit): Boolean = try {
         block()
         true
@@ -509,14 +510,66 @@ class AppSearchIndexManager internal constructor(
 
     companion object {
         const val MAX_INDEXED_OUTFITS: Int = CachedOutfitMetadataCodec.MAX_CACHED_OUTFITS
+        const val DEFAULT_MAX_INDEXED_LANDMARKS: Int = DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_LANDMARKS
+        const val DEFAULT_MAX_INDEXED_FRIENDS: Int = DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_FRIENDS
+        const val LEGACY_LOCAL_STORAGE_DIR_NAME: String = "appsearch"
+
+        fun legacyLocalStorageDir(context: Context): File = File(context.filesDir, LEGACY_LOCAL_STORAGE_DIR_NAME)
+
+        fun legacyLocalStorageBytes(context: Context): Long = legacyLocalStorageBytes(legacyLocalStorageDir(context))
+
+        internal fun legacyLocalStorageBytes(dir: File): Long {
+            if (!dir.exists()) return 0L
+            return runCatching {
+                dir.walkTopDown()
+                    .filter { it.isFile }
+                    .sumOf { it.length().coerceAtLeast(0L) }
+            }.getOrDefault(0L)
+        }
+
+        /**
+         * Reclaims any leftover legacy in-process `LocalStorage` Icing directory under
+         * `context.filesDir/appsearch` during disk-cache governance sweeps.
+         */
+        fun reclaimLegacyLocalStorageBytes(
+            context: Context,
+            bytesToFree: Long,
+        ): PurgeResult = reclaimLegacyLocalStorageBytes(legacyLocalStorageDir(context), bytesToFree)
+
+        internal fun reclaimLegacyLocalStorageBytes(
+            dir: File,
+            bytesToFree: Long,
+        ): PurgeResult {
+            if (bytesToFree <= 0L || !dir.exists()) return PurgeResult()
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            val entries = runCatching { dir.walkBottomUp().toList() }.getOrDefault(emptyList())
+            for (entry in entries) {
+                if (entry.isFile) {
+                    val size = entry.length().coerceAtLeast(0L)
+                    if (runCatching { entry.delete() }.getOrDefault(false)) {
+                        filesRemoved++
+                        bytesFreed += size
+                    }
+                } else {
+                    val _ = runCatching { entry.delete() }
+                }
+            }
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
 
         fun buildLandmarkDocuments(
             namespace: String,
             entries: List<LandmarkIndexEntry>,
+            maxCount: Int = DEFAULT_MAX_INDEXED_LANDMARKS,
         ): List<LandmarkAppSearchDocument> {
+            val limit = maxCount.coerceAtLeast(0)
+            if (limit == 0 || entries.isEmpty()) return emptyList()
             val seen = HashSet<String>()
-            val out = ArrayList<LandmarkAppSearchDocument>(entries.size)
-            for (entry in entries) {
+            val out = ArrayList<LandmarkAppSearchDocument>(entries.size.coerceAtMost(limit))
+            val prioritized = entries.sortedByDescending { it.isFavorite }
+            for (entry in prioritized) {
+                if (out.size >= limit) break
                 val cleanName = entry.name.trim()
                 val cleanRegion = entry.regionName.trim()
                 val cleanId = entry.id.trim()
@@ -539,21 +592,49 @@ class AppSearchIndexManager internal constructor(
             return out
         }
 
-        fun buildFriendDocuments(
-            namespace: String,
+        /**
+         * Filters, deduplicates, prioritizes (online or aliased ahead of offline), and caps
+         * [entries] to [maxCount] so callers can diff the capped friend projection before syncing.
+         */
+        fun selectFriendEntries(
             entries: List<FriendIndexEntry>,
-        ): List<FriendAppSearchDocument> {
+            maxCount: Int = DEFAULT_MAX_INDEXED_FRIENDS,
+        ): List<FriendIndexEntry> {
+            val limit = maxCount.coerceAtLeast(0)
+            if (limit == 0 || entries.isEmpty()) return emptyList()
             val seen = HashSet<UUID>()
-            val out = ArrayList<FriendAppSearchDocument>(entries.size)
-            for (entry in entries) {
+            val out = ArrayList<FriendIndexEntry>(entries.size.coerceAtMost(limit))
+            val prioritized = entries.sortedBy { entry ->
+                when {
+                    entry.online && entry.hasAlias -> 0
+                    entry.online -> 1
+                    entry.hasAlias -> 2
+                    else -> 3
+                }
+            }
+            for (entry in prioritized) {
+                if (out.size >= limit) break
                 val cleanName = entry.displayName.trim()
                 if (cleanName.isEmpty()) continue
                 if (!seen.add(entry.agentId)) continue
+                out += if (cleanName == entry.displayName) entry else entry.copy(displayName = cleanName)
+            }
+            return out
+        }
+
+        fun buildFriendDocuments(
+            namespace: String,
+            entries: List<FriendIndexEntry>,
+            maxCount: Int = DEFAULT_MAX_INDEXED_FRIENDS,
+        ): List<FriendAppSearchDocument> {
+            val selected = selectFriendEntries(entries, maxCount)
+            val out = ArrayList<FriendAppSearchDocument>(selected.size)
+            for (entry in selected) {
                 val agentIdStr = entry.agentId.toString()
                 out += FriendAppSearchDocument(
                     namespace,
                     agentIdStr,
-                    cleanName,
+                    entry.displayName,
                     agentIdStr,
                     entry.online,
                     AppSearchNamespaces.friendDeepLinkUri(entry.agentId),

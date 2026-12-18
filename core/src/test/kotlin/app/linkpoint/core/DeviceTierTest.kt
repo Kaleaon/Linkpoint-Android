@@ -617,4 +617,27 @@ class DeviceTierTest {
         assertEquals(standard.maxChatEntries, standard.maxTranslationMessageStates)
         assertEquals(highEnd.maxChatEntries, highEnd.maxTranslationMessageStates)
     }
+
+    @Test
+    fun `DeviceTierDefaults disables system search indexing on CONSTRAINED and scales AppSearch caps by tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertFalse(constrained.systemSearchIndexingEnabled)
+        assertTrue(standard.systemSearchIndexingEnabled)
+        assertTrue(highEnd.systemSearchIndexingEnabled)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APP_SEARCH_MAX_LANDMARKS, constrained.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_LANDMARKS, standard.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.HIGH_END_APP_SEARCH_MAX_LANDMARKS, highEnd.appSearchMaxLandmarks)
+        assertTrue(constrained.appSearchMaxLandmarks < standard.appSearchMaxLandmarks)
+        assertTrue(standard.appSearchMaxLandmarks < highEnd.appSearchMaxLandmarks)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APP_SEARCH_MAX_FRIENDS, constrained.appSearchMaxFriends)
+        assertEquals(DeviceTierDefaults.STANDARD_APP_SEARCH_MAX_FRIENDS, standard.appSearchMaxFriends)
+        assertEquals(DeviceTierDefaults.HIGH_END_APP_SEARCH_MAX_FRIENDS, highEnd.appSearchMaxFriends)
+        assertTrue(constrained.appSearchMaxFriends < standard.appSearchMaxFriends)
+        assertTrue(standard.appSearchMaxFriends < highEnd.appSearchMaxFriends)
+    }
 }
