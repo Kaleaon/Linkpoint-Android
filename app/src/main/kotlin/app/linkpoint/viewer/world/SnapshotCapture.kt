@@ -269,6 +269,9 @@ object SnapshotCapture {
         gpanoWidth: Int? = null,
         gpanoHeight: Int? = null,
         headingDegrees: Float = 0f,
+        motionPhotoVideoLength: Int? = null,
+        motionPhotoPresentationTimestampUs: Long = -1L,
+        includeContainerDirectory: Boolean = true,
     ): String {
         val region = metadata?.effectiveRegionName()
         val parcel = metadata?.effectiveParcelName()
@@ -277,6 +280,7 @@ object SnapshotCapture {
         val photographer = metadata?.effectivePhotographerName()
         val desc = buildMetadataSummary(metadata)
         val hasGpano = gpanoWidth != null && gpanoHeight != null && gpanoWidth > 0 && gpanoHeight > 0
+        val hasMotionPhoto = motionPhotoVideoLength != null && motionPhotoVideoLength > 0
 
         return buildString {
             append("""    <rdf:Description rdf:about="" """)
@@ -285,6 +289,16 @@ object SnapshotCapture {
             append("""xmlns:sl="http://secondlife.com/ns/snapshot/1.0/"""")
             if (hasGpano) {
                 append(""" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/"""")
+            }
+            if (hasMotionPhoto) {
+                append(""" xmlns:GCamera="http://ns.google.com/photos/1.0/camera/"""")
+                if (includeContainerDirectory) {
+                    append(""" xmlns:Container="http://ns.google.com/photos/1.0/container/"""")
+                    append(""" xmlns:Item="http://ns.google.com/photos/1.0/container/item/"""")
+                }
+                append(""" GCamera:MotionPhoto="1"""")
+                append(""" GCamera:MotionPhotoVersion="1"""")
+                append(""" GCamera:MotionPhotoPresentationTimestampUs="$motionPhotoPresentationTimestampUs"""")
             }
             appendLine(">")
             appendLine("""      <xmp:CreatorTool>$EXIF_SOFTWARE_NAME</xmp:CreatorTool>""")
@@ -317,9 +331,19 @@ object SnapshotCapture {
                 appendLine("""      <GPano:CroppedAreaTopPixels>0</GPano:CroppedAreaTopPixels>""")
                 appendLine("""      <GPano:PoseHeadingDegrees>${String.format(Locale.US, "%.1f", headingDegrees)}</GPano:PoseHeadingDegrees>""")
             }
+            if (hasMotionPhoto && includeContainerDirectory) {
+                appendLine("      <Container:Directory>")
+                appendLine("        <rdf:Seq>")
+                appendLine("""          <rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary"/></rdf:li>""")
+                appendLine(buildMotionPhotoDirectoryItemXml(motionPhotoVideoLength))
+                appendLine("        </rdf:Seq>")
+                appendLine("      </Container:Directory>")
+            }
             appendLine("    </rdf:Description>")
         }
     }
+
+    private fun buildMotionPhotoDirectoryItemXml(mp4Length: Int): String = """          <rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="$mp4Length" Item:Padding="0"/></rdf:li>"""
 
     private fun buildMetadataSummary(metadata: SnapshotMetadata?): String? {
         if (metadata == null) return null
@@ -501,6 +525,69 @@ object SnapshotCapture {
             fullXmpXml = xmpXml,
             xmpDescriptionBlock = xmpDescriptionBlock,
         )
+    }
+
+    /**
+     * Package a JPEG (standard SDR or Ultra HDR gainmap JPEG) and a trailing MP4 micro-video into
+     * a Google Motion Photo 1.0 container.
+     *
+     * Writes `GCamera:MotionPhoto="1"`, `GCamera:MotionPhotoVersion="1"`,
+     * `GCamera:MotionPhotoPresentationTimestampUs`, and a `Container:Directory` `MotionPhoto`
+     * item (`Item:Mime="video/mp4"`, `Item:Length="${mp4Bytes.size}"`, `Item:Padding="0"`),
+     * coexisting cleanly with any existing Ultra HDR `GainMap` `Container:Directory` and CIPA
+     * DC-007 MPF offsets, then appends [mp4Bytes] immediately after the JPEG EOI (`0xFF 0xD9`)
+     * marker. Respects [SnapshotMetadata.includeLocation] and [SnapshotMetadata.includePhotographer].
+     */
+    fun packageMotionPhotoJpeg(
+        jpegBytes: ByteArray,
+        mp4Bytes: ByteArray,
+        presentationTimestampUs: Long = -1L,
+        metadata: SnapshotMetadata? = null,
+    ): ByteArray {
+        if (mp4Bytes.isEmpty()) return jpegBytes
+        if (jpegBytes.size < 4 ||
+            jpegBytes[0] != 0xFF.toByte() ||
+            jpegBytes[1] != 0xD8.toByte() ||
+            jpegBytes[jpegBytes.size - 2] != 0xFF.toByte() ||
+            jpegBytes[jpegBytes.size - 1] != 0xD9.toByte()
+        ) {
+            return jpegBytes
+        }
+
+        val hasAttribution = metadata != null && metadata.hasAnyAttribution()
+        val exifSeg = if (hasAttribution) buildExifApp1Segment(metadata) else ByteArray(0)
+        val safePtsUs = if (presentationTimestampUs >= 0L) presentationTimestampUs else -1L
+        val fullDescriptionBlock = buildSnapshotXmpDescriptionBlock(
+            metadata = metadata,
+            motionPhotoVideoLength = mp4Bytes.size,
+            motionPhotoPresentationTimestampUs = safePtsUs,
+            includeContainerDirectory = true,
+        )
+        val descriptionBlockWithoutDirectory = buildSnapshotXmpDescriptionBlock(
+            metadata = metadata,
+            motionPhotoVideoLength = mp4Bytes.size,
+            motionPhotoPresentationTimestampUs = safePtsUs,
+            includeContainerDirectory = false,
+        )
+        val fullXmpXml = buildString {
+            appendLine("""<x:xmpmeta xmlns:x="adobe:ns:meta/">""")
+            appendLine("""  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">""")
+            append(fullDescriptionBlock)
+            appendLine("  </rdf:RDF>")
+            append("</x:xmpmeta>")
+        }
+        val taggedJpeg = JpegMpfAndXmpMerger.inject(
+            jpegBytes = jpegBytes,
+            exifSegment = exifSeg,
+            fullXmpXml = fullXmpXml,
+            xmpDescriptionBlock = fullDescriptionBlock,
+            containerDirectoryItemXml = buildMotionPhotoDirectoryItemXml(mp4Bytes.size),
+            xmpDescriptionBlockWithoutDirectory = descriptionBlockWithoutDirectory,
+        )
+        val combined = ByteArray(taggedJpeg.size + mp4Bytes.size)
+        taggedJpeg.copyInto(combined, destinationOffset = 0)
+        mp4Bytes.copyInto(combined, destinationOffset = taggedJpeg.size)
+        return combined
     }
 
     private fun createCompatibleBitmap(
@@ -699,6 +786,8 @@ object SnapshotCapture {
         is360Panorama: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
+        motionPhotoClip: ReplayMicroVideoClip? = null,
+        severeThermalActive: Boolean = false,
     ): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
@@ -707,6 +796,15 @@ object SnapshotCapture {
         } else {
             clampFormatForDevice(format, deviceTier, batterySaverEnabled)
         }
+        val attachMotionPhoto = motionPhotoClip != null &&
+            motionPhotoClip.mp4Bytes.isNotEmpty() &&
+            (effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) &&
+            isMotionExportSupported(
+                is360Panorama = is360Panorama,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+                severeThermalActive = severeThermalActive,
+            )
         return withContext(Dispatchers.Default) {
             val framed = if (is360Panorama) bitmap else frameBitmap(bitmap, effectiveResolution, framingMode, deviceTier)
             val rendered = if (includePostcardBadge && !is360Panorama) {
@@ -730,12 +828,21 @@ object SnapshotCapture {
                     quality = if (is360Panorama) 92 else 95,
                 ) ?: return@withContext null
                 if (effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) {
-                    injectJpegMetadata(
-                        jpegBytes = rawBytes,
-                        metadata = metadata,
-                        gpanoWidth = if (is360Panorama) encodeBitmap.width else null,
-                        gpanoHeight = if (is360Panorama) encodeBitmap.height else null,
-                    )
+                    if (attachMotionPhoto) {
+                        packageMotionPhotoJpeg(
+                            jpegBytes = rawBytes,
+                            mp4Bytes = motionPhotoClip.mp4Bytes,
+                            presentationTimestampUs = motionPhotoClip.presentationTimestampUs,
+                            metadata = metadata,
+                        )
+                    } else {
+                        injectJpegMetadata(
+                            jpegBytes = rawBytes,
+                            metadata = metadata,
+                            gpanoWidth = if (is360Panorama) encodeBitmap.width else null,
+                            gpanoHeight = if (is360Panorama) encodeBitmap.height else null,
+                        )
+                    }
                 } else {
                     rawBytes
                 }
@@ -769,6 +876,8 @@ object SnapshotCapture {
         is360Panorama: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
+        motionPhotoClip: ReplayMicroVideoClip? = null,
+        severeThermalActive: Boolean = false,
     ): PreparedShareSnapshot? {
         val effectiveFormat = if (is360Panorama) {
             SnapshotFormat.JPEG
@@ -785,6 +894,8 @@ object SnapshotCapture {
             is360Panorama = is360Panorama,
             deviceTier = deviceTier,
             batterySaverEnabled = batterySaverEnabled,
+            motionPhotoClip = motionPhotoClip,
+            severeThermalActive = severeThermalActive,
         ) ?: return null
 
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
@@ -808,6 +919,43 @@ object SnapshotCapture {
             file = outFile,
             uri = uri,
             mimeType = effectiveFormat.mime,
+            caption = caption,
+        )
+    }
+
+    /**
+     * Write an already-encoded animated WebP loop into the FileProvider `shared/` cache directory,
+     * enforce the existing retention policy via [pruneSharedSnapshotCache], and return the
+     * [PreparedShareSnapshot] with MIME type `image/webp`.
+     */
+    suspend fun prepareShareAnimatedWebpFile(
+        context: Context,
+        webpBytes: ByteArray,
+        fileNamePrefix: String? = null,
+        metadata: SnapshotMetadata? = null,
+    ): PreparedShareSnapshot? {
+        if (webpBytes.isEmpty()) return null
+        val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
+        val fileName = "${SHARED_SNAPSHOT_FILE_PREFIX}${safePrefix}_${timestamp()}.${AnimatedWebpEncoder.FILE_EXTENSION}"
+        val outFile = withContext(Dispatchers.IO) {
+            val sharedDir = File(context.cacheDir, SHARED_SNAPSHOT_DIR_NAME)
+            if (!sharedDir.exists()) {
+                val created = sharedDir.mkdirs()
+                if (!created && !sharedDir.isDirectory) return@withContext null
+            }
+            val file = File(sharedDir, fileName)
+            file.writeBytes(webpBytes)
+            val prunedCount = pruneSharedSnapshotCache(context.cacheDir)
+            if (prunedCount < 0) return@withContext null
+            file
+        } ?: return null
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", outFile)
+        val caption = buildShareCaption(metadata)
+        return PreparedShareSnapshot(
+            file = outFile,
+            uri = uri,
+            mimeType = AnimatedWebpEncoder.MIME_WEBP,
             caption = caption,
         )
     }
@@ -867,6 +1015,21 @@ object SnapshotCapture {
     ): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
         deviceTier != DeviceTier.CONSTRAINED &&
         !batterySaverEnabled
+
+    /**
+     * Returns true when Motion Photo and Animated WebP loop export are allowed.
+     * Disabled cleanly on 360-degree equirectangular panoramas, severely constrained memory tiers,
+     * Battery Saver, and severe thermal throttling states.
+     */
+    fun isMotionExportSupported(
+        is360Panorama: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        severeThermalActive: Boolean = false,
+    ): Boolean = !is360Panorama &&
+        deviceTier != DeviceTier.CONSTRAINED &&
+        !batterySaverEnabled &&
+        !severeThermalActive
 
     /** Returns the snapshot formats allowed for [deviceTier], [batterySaverEnabled], and [sdkInt]. */
     fun allowedFormats(
@@ -1472,6 +1635,8 @@ object SnapshotCapture {
         is360Panorama: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
+        motionPhotoClip: ReplayMicroVideoClip? = null,
+        severeThermalActive: Boolean = false,
     ): String? {
         val effectiveFormat = if (is360Panorama) {
             SnapshotFormat.JPEG
@@ -1488,6 +1653,8 @@ object SnapshotCapture {
             is360Panorama = is360Panorama,
             deviceTier = deviceTier,
             batterySaverEnabled = batterySaverEnabled,
+            motionPhotoClip = motionPhotoClip,
+            severeThermalActive = severeThermalActive,
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
@@ -1496,6 +1663,24 @@ object SnapshotCapture {
                 imageBytes = bytes,
                 fileName = "$safePrefix.${effectiveFormat.ext}",
                 mimeType = effectiveFormat.mime,
+            )
+        }
+    }
+
+    /** Save an already-encoded animated WebP loop (`image/webp`) to `Pictures/Linkpoint` via MediaStore. */
+    suspend fun saveAnimatedWebpToDevice(
+        context: Context,
+        webpBytes: ByteArray,
+        fileNamePrefix: String? = null,
+    ): String? {
+        if (webpBytes.isEmpty()) return null
+        val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
+        return withContext(Dispatchers.IO) {
+            saveImageToMediaStore(
+                context = context,
+                imageBytes = webpBytes,
+                fileName = "$safePrefix.${AnimatedWebpEncoder.FILE_EXTENSION}",
+                mimeType = AnimatedWebpEncoder.MIME_WEBP,
             )
         }
     }
