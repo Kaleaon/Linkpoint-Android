@@ -1346,11 +1346,38 @@ unless publish_trigger_names.include?("push")
     end
   end
 end
+verify_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["verify"] : nil
+verify_conc_group = nil
+if !verify_job.is_a?(Hash)
+  errors << "publish.yml: missing verify job"
+else
+  verify_conc = verify_job["concurrency"]
+  verify_conc_group = verify_conc.is_a?(Hash) ? verify_conc["group"] : nil
+  unless verify_conc_group.is_a?(String) && !verify_conc_group.strip.empty?
+    errors << "publish.yml (job verify): must set a non-empty concurrency.group"
+  end
+end
+
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
+build_conc_group = nil
 release_upload_names = []
 if !build_job.is_a?(Hash)
   errors << "publish.yml: missing build job"
 else
+  build_conc = build_job["concurrency"]
+  build_conc_group = build_conc.is_a?(Hash) ? build_conc["group"] : nil
+  unless build_conc_group.is_a?(String) && !build_conc_group.strip.empty?
+    errors << "publish.yml (job build): must set a non-empty concurrency.group"
+  end
+  unless build_conc.is_a?(Hash) && build_conc["cancel-in-progress"] == false
+    errors << "publish.yml (job build): must set concurrency.cancel-in-progress: false"
+  end
+  if verify_conc_group.is_a?(String) && !verify_conc_group.strip.empty? &&
+     build_conc_group.is_a?(String) && !build_conc_group.strip.empty? &&
+     verify_conc_group.strip == build_conc_group.strip
+    errors << "publish.yml: jobs verify and build must use distinct concurrency.group values (both use #{build_conc_group.strip.inspect})"
+  end
+
   raw_needs = build_job["needs"]
   needs_list = case raw_needs
                when Array then raw_needs.map(&:to_s)
