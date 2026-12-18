@@ -88,6 +88,12 @@ data class ShapeSliderSpec(
     val valueMin: Float = 0f,
     /** Maximum float value in `avatar_lad.xml` for `LLWearable` serialization. */
     val valueMax: Float = 1f,
+    /**
+     * True when changing this slider visibly affects the local 3D avatar preview (via skeleton
+     * morphs, volume morphs, driven parameters, or [VisualParams.PARAM_ID_HOVER]). Classic-morph-only
+     * shape sliders set this to false while still persisting in `LLWearable` and wire params.
+     */
+    val hasLocalVisualEffect: Boolean = true,
 )
 
 /** Editable texture entry slot exposed for a wearable type in the Appearance editor. */
@@ -828,20 +834,6 @@ object VisualParams {
         }
 
         val wireById = parsed.wireParams.associateBy { it.id }
-        val sliders = parsed.sliders.map { s ->
-            val wp = wireById[s.id]
-            ShapeSliderSpec(
-                id = s.id,
-                paramIndex = s.wireIndex,
-                label = s.label,
-                category = s.category,
-                defaultNormalized = s.defaultNormalized,
-                sex = s.sex,
-                wearableParamId = s.id,
-                valueMin = wp?.min ?: 0f,
-                valueMax = wp?.max ?: 1f,
-            )
-        }
 
         val skelMap = HashMap<Int, CompiledSkeletonMorph>(parsed.skeletonMorphs.size)
         for (sm in parsed.skeletonMorphs) {
@@ -897,6 +889,23 @@ object VisualParams {
                     drivers = drvs.toTypedArray(),
                 )
             }
+        }
+
+        val activeParamIds = activeList.mapTo(HashSet(activeList.size)) { it.wire.id }
+        val sliders = parsed.sliders.map { s ->
+            val wp = wireById[s.id]
+            ShapeSliderSpec(
+                id = s.id,
+                paramIndex = s.wireIndex,
+                label = s.label,
+                category = s.category,
+                defaultNormalized = s.defaultNormalized,
+                sex = s.sex,
+                wearableParamId = s.id,
+                valueMin = wp?.min ?: 0f,
+                valueMax = wp?.max ?: 1f,
+                hasLocalVisualEffect = s.id in activeParamIds || s.id == PARAM_ID_HOVER,
+            )
         }
 
         return CompiledShapeTable(
