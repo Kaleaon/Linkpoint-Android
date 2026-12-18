@@ -310,4 +310,165 @@ class FilamentTerrainChunkControllerTest {
             disjointSink.uploadedChunkIndices.contains(TerrainChunkGrid.chunkIndex(2, 0)),
         )
     }
+
+    @Test
+    fun clearingPopulatedHeightmapDestroysChunksOnceMarksShadowDirtyAndRebuildsNewRegion() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingFilamentTerrainSink()
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+        )
+
+        val initial = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 0L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, initial.rebuiltChunks)
+        assertTrue(controller.hasBuiltChunks)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveChunks.size)
+        assertEquals(1, sink.compositionUploadCount)
+
+        // Clearing heightmap (e.g. region transition / session reset) destroys all chunks once and dirties shadows.
+        h.clear()
+        sink.resetFrameCounters()
+        val cleared = controller.update(
+            h = h,
+            info = info,
+            gridX = 1001,
+            gridY = 1000,
+            nowNanos = 16_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(0, cleared.rebuiltChunks)
+        assertTrue("Clearing active terrain chunks must report shadowDirty", cleared.shadowDirty)
+        assertFalse(controller.hasBuiltChunks)
+        assertEquals(0, controller.pendingChunkCount)
+        assertTrue(sink.liveChunks.isEmpty())
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.destroyedIds.size)
+        for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            assertEquals(0, controller.appliedStepForChunk(idx))
+        }
+
+        // Subsequent empty frames must stay no-ops without invalidating shadows again.
+        val emptyRepeat = controller.update(
+            h = h,
+            info = info,
+            gridX = 1001,
+            gridY = 1000,
+            nowNanos = 32_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(0, emptyRepeat.rebuiltChunks)
+        assertFalse("Repeated zero-patch frame must not report shadowDirty", emptyRepeat.shadowDirty)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.destroyedIds.size)
+
+        // Incoming patches from the new region must rebuild immediately even within the old throttle cooldown.
+        // Heightmap.clear() marks all patches dirty, so the full grid rebuilds cleanly on the next region.
+        h.put(TerrainPatch(0, 0, FloatArray(256) { 30f }))
+        sink.resetFrameCounters()
+        val rebuilt = controller.update(
+            h = h,
+            info = info,
+            gridX = 1001,
+            gridY = 1000,
+            nowNanos = 48_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals("New region must rebuild cleanly after clear", TerrainChunkGrid.CHUNK_COUNT, rebuilt.rebuiltChunks)
+        assertTrue(rebuilt.shadowDirty)
+        assertTrue(controller.hasBuiltChunks)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveChunks.size)
+        assertEquals(2, sink.compositionUploadCount)
+    }
+
+    @Test
+    fun clearingHeightmapMidDrainResetsPendingDirtyStateAndThrottle() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingFilamentTerrainSink()
+        val budget = 6
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = budget,
+        )
+
+        val partial = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 0L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(budget, partial.rebuiltChunks)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT - budget, controller.pendingChunkCount)
+
+        h.clear()
+        val cleared = controller.update(
+            h = h,
+            info = info,
+            gridX = 1002,
+            gridY = 1000,
+            nowNanos = 16_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(0, cleared.rebuiltChunks)
+        assertTrue(cleared.shadowDirty)
+        assertFalse(controller.hasBuiltChunks)
+        assertEquals(0, controller.pendingChunkCount)
+        assertTrue(sink.liveChunks.isEmpty())
+        assertEquals(budget, sink.destroyedIds.size)
+
+        // New region patch arrives within the prior cooldown: consume clear's full-dirty mask so only
+        // patch (0, 0) is dirty, proving both throttle reset and absence of stale pending chunks.
+        val _ = h.consumeDirtyPatches()
+        h.put(TerrainPatch(0, 0, FloatArray(256) { 28f }))
+        val rebuilt = controller.update(
+            h = h,
+            info = info,
+            gridX = 1002,
+            gridY = 1000,
+            nowNanos = 32_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertTrue(rebuilt.rebuiltChunks in 1..4)
+        assertEquals(0, controller.pendingChunkCount)
+        assertEquals(rebuilt.rebuiltChunks, sink.liveChunks.size)
+    }
 }

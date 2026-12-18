@@ -141,7 +141,7 @@ internal fun ChatTranslationSettingsPanel(
         )
 
         if (downloadedModels.isNotEmpty()) {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

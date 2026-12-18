@@ -1075,6 +1075,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        contentPadding = PaddingValues(0.dp),
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1362,8 +1363,6 @@ private fun OutfitsAndWornTab(
     ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "outfits_header") {
             ThemedToolPanel(
@@ -1415,8 +1414,8 @@ private fun OutfitsAndWornTab(
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedHudChip(
@@ -1524,7 +1523,7 @@ private fun OutfitsAndWornTab(
                 if (loading) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
                     ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
@@ -1735,7 +1734,7 @@ private fun OutfitsAndWornTab(
             items(rows, key = { pair -> "outfit_row_${pair.first().id}" }) { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.Top,
                 ) {
                     pair.forEach { folder ->
@@ -1843,7 +1842,7 @@ private fun OutfitsAndWornTab(
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("outfits_diagnostics_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.HealthAndSafety,
@@ -1891,11 +1890,9 @@ private fun OutfitsAndWornTab(
             item(key = "avatar_health_shortcut") {
                 ThemedCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.HealthAndSafety,
@@ -2211,13 +2208,14 @@ private fun CurrentlyWornHeaderSection(
     canDetachAll: Boolean,
     onDetachAll: () -> Unit,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val wornTitle =
         if (isSearchActive) {
             "Currently Worn ($filteredCurrentlyWornCount/$totalCurrentlyWorn)"
         } else {
             "Currently Worn ($totalCurrentlyWorn)"
         }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
         ThemedSectionTitle(wornTitle)
         SelfAvatarComplexitySummaryCard(
             report = selfComplexity,
@@ -2225,8 +2223,8 @@ private fun CurrentlyWornHeaderSection(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_arc_sort),
@@ -2291,7 +2289,7 @@ private fun WornAttachmentRowCard(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2567,7 +2565,7 @@ private fun CurrentlyWornWearableRow(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2668,10 +2666,11 @@ internal fun SavedOutfitLookbookCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
         border = if (isActiveOutfit) BorderStroke(2.dp, cs.primary) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             OutfitLookbookThumbnailBox(
                 host = host,
@@ -2685,8 +2684,8 @@ internal fun SavedOutfitLookbookCard(
                 activeBadgeTestTag = "outfit_active_badge_${folder.id}",
             )
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier =
@@ -2696,7 +2695,7 @@ internal fun SavedOutfitLookbookCard(
                         .clickable(role = Role.Button, onClick = onToggleExpand)
                         .testTag("outfit_expand_${folder.id}"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = folder.name,
@@ -3253,13 +3252,13 @@ internal fun AppearanceEditorTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("appearance_editor_list"),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Horizontal Wearable Slot Chips
             item(key = "appearance_slot_chips") {
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     contentPadding = PaddingValues(horizontal = 2.dp),
                     modifier = Modifier.fillMaxWidth().testTag("appearance_slot_chips"),
                 ) {
@@ -3305,7 +3304,7 @@ internal fun AppearanceEditorTab(
                 item(key = "appearance_layer_chips_${selectedSlot.code}") {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
@@ -3330,7 +3329,7 @@ internal fun AppearanceEditorTab(
                             )
                         }
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             modifier = Modifier.fillMaxWidth().testTag("appearance_layer_chips"),
                         ) {
@@ -3372,8 +3371,8 @@ internal fun AppearanceEditorTab(
                     modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.screenPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -3425,7 +3424,7 @@ internal fun AppearanceEditorTab(
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
                                         Icons.Filled.ErrorOutline,
@@ -3478,7 +3477,7 @@ internal fun AppearanceEditorTab(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                         ) {
                             ThemedButton(
                                 enabled = canSaveInPlace,
@@ -3666,7 +3665,7 @@ internal fun AppearanceEditorTab(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedButton(
@@ -3788,11 +3787,11 @@ internal fun AppearanceEditorTab(
                 item(key = "shape_category_chips") {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth().testTag("appearance_shape_category_row"),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             items(shapeCategories, key = { it }) { category ->
                                 val count = groupedSliders[category]?.size ?: 0
@@ -3888,7 +3887,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
                                     val value =
@@ -4006,7 +4005,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
                                     val value =
@@ -4066,7 +4065,7 @@ internal fun AppearanceEditorTab(
                                         .defaultMinSize(minHeight = 72.dp)
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,
@@ -4280,7 +4279,7 @@ internal fun AppearanceEditorTab(
                 }
             },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 if (inventoryTextures.isEmpty()) {
                     Text(
                         text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
@@ -4369,7 +4368,7 @@ private fun AppearanceEditorSyncStatusBanner(
                             mergeDescendants = true,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
@@ -4399,7 +4398,7 @@ private fun AppearanceEditorSyncStatusBanner(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.ErrorOutline,
@@ -4452,7 +4451,7 @@ private fun AppearanceEditorSyncStatusBanner(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.ErrorOutline,
@@ -4484,7 +4483,7 @@ private fun AppearanceEditorSyncStatusBanner(
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .linkpointPoliteStatus(syncState.message, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.CloudDone,

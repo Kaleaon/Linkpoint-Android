@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.saveable.SaverScope
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelLandingType
@@ -352,5 +353,90 @@ class ParcelEditDraftTest {
         assertFalse(cleared.isDirty(ParcelDraftField.OBSCURE_MUSIC))
         assertFalse(cleared.isDirty(ParcelDraftField.OBSCURE_MEDIA))
         assertFalse(cleared.hasDirtyFields)
+    }
+
+    @Test
+    fun parcelEditDraftSaverRoundTripsAllDirtyTrackedFieldsAndLocalId() {
+        val baseline = parcel(localId = 42).copy(obscureMusic = false, obscureMedia = false)
+        val edited = ParcelEditDraft.fromParcel(baseline)
+            .withName("Custom Marina")
+            .withDescription("Updated parcel bio")
+            .withMusicUrl("https://stream.example/custom.mp3")
+            .withMediaUrl("https://media.example/custom")
+            .withObscureMusic(true)
+            .withObscureMedia(true)
+            .withFlags(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT)
+            .withLandingType(ParcelLandingType.LANDING_POINT)
+            .withLandingLocation(Vec3(40f, 80f, 32f))
+            .withLandingLookAt(Vec3(0f, 0f, 1f))
+            .withAutoReturnText("90")
+            .withPassPriceText("250")
+            .withPassHoursText("6")
+            .copy(serverChangedWhileDirty = true, dismissedSwitchLocalId = 99)
+
+        val saver = parcelEditDraftSaver { baseline }
+        val scope = SaverScope { true }
+        val saved = with(saver) { scope.save(edited) }!!
+        assertTrue(saved.isNotEmpty())
+        assertTrue(
+            "Bundle payload must contain only compact primitives",
+            saved.all { it is Int || it is Long || it is Float || it is Boolean || it is String },
+        )
+
+        val restored = saver.restore(saved)!!
+        assertEquals(42, restored.localId)
+        assertEquals(baseline, restored.baseline)
+        assertEquals("Custom Marina", restored.name)
+        assertEquals("Updated parcel bio", restored.description)
+        assertEquals("https://stream.example/custom.mp3", restored.musicUrl)
+        assertEquals("https://media.example/custom", restored.mediaUrl)
+        assertTrue(restored.obscureMusic)
+        assertTrue(restored.obscureMedia)
+        assertEquals(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT, restored.flags)
+        assertEquals(ParcelLandingType.LANDING_POINT, restored.landingType)
+        assertEquals(Vec3(40f, 80f, 32f), restored.landingLocation)
+        assertEquals(Vec3(0f, 0f, 1f), restored.landingLookAt)
+        assertEquals("90", restored.autoReturnText)
+        assertEquals("250", restored.passPriceText)
+        assertEquals("6", restored.passHoursText)
+        assertEquals(ParcelDraftField.entries.toSet(), restored.dirtyFields)
+        assertTrue(restored.hasDirtyFields)
+        assertTrue(restored.serverChangedWhileDirty)
+        assertEquals(99, restored.dismissedSwitchLocalId)
+    }
+
+    @Test
+    fun parcelEditDraftSaverHandlesNullAndReconcilesBaselineOnRestore() {
+        val initial = parcel(localId = 19, name = "Old Name", description = "Old Desc", otherCleanTime = 10)
+        val edited = ParcelEditDraft.fromParcel(initial).withName("Draft Name")
+        val newerLive = initial.copy(description = "Server Updated Desc", otherCleanTime = 25)
+
+        val scope = SaverScope { true }
+        val nullSaver = parcelEditDraftSaver { null }
+        val savedNull = with(nullSaver) { scope.save(null) }!!
+        assertNull(nullSaver.restore(savedNull))
+
+        val savedDirty = with(nullSaver) { scope.save(edited) }!!
+        // Cold restore with null provider preserves dirty draft until reconcile(newerLive) arrives
+        val coldRestored = nullSaver.restore(savedDirty)!!
+        assertEquals(19, coldRestored.localId)
+        assertEquals("Draft Name", coldRestored.name)
+        assertEquals(setOf(ParcelDraftField.NAME), coldRestored.dirtyFields)
+
+        val reconciledAfterCold = coldRestored.reconcile(newerLive)
+        assertEquals(newerLive, reconciledAfterCold.baseline)
+        assertEquals("Draft Name", reconciledAfterCold.name)
+        assertEquals("Server Updated Desc", reconciledAfterCold.description)
+        assertEquals("25", reconciledAfterCold.autoReturnText)
+        assertEquals(setOf(ParcelDraftField.NAME), reconciledAfterCold.dirtyFields)
+
+        // Warm restore with live provider immediately syncs clean fields and keeps dirty fields
+        val warmSaver = parcelEditDraftSaver { newerLive }
+        val warmRestored = warmSaver.restore(savedDirty)!!
+        assertEquals(newerLive, warmRestored.baseline)
+        assertEquals("Draft Name", warmRestored.name)
+        assertEquals("Server Updated Desc", warmRestored.description)
+        assertEquals("25", warmRestored.autoReturnText)
+        assertEquals(setOf(ParcelDraftField.NAME), warmRestored.dirtyFields)
     }
 }

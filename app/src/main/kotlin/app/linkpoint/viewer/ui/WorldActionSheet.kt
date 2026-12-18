@@ -375,6 +375,7 @@ fun WorldActionSheet(
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val session = host.session
     val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsState()
@@ -534,12 +535,12 @@ fun WorldActionSheet(
         title = displayName,
         subtitle =
         if (hit.isAvatar) {
-            stringResource(R.string.world_action_sheet_resident_distance, "%.1f".format(hit.distance))
+            stringResource(R.string.world_action_sheet_resident_distance, LocaleFormatters.formatDecimal(hit.distance, decimals = 1))
         } else if (props?.isForSale == true) {
             stringResource(
                 R.string.world_action_sheet_object_subtitle_for_sale,
                 ownerName,
-                "%.1f".format(hit.distance),
+                LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
                 props.salePrice,
                 props.saleTypeLabel,
             )
@@ -547,7 +548,7 @@ fun WorldActionSheet(
             stringResource(
                 R.string.world_action_sheet_object_subtitle,
                 ownerName,
-                "%.1f".format(hit.distance),
+                LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
             )
         },
         accentColor = if (hit.isAvatar) cs.secondary else cs.primary,
@@ -843,14 +844,10 @@ fun WorldActionSheet(
                             label = touchLabel,
                             icon = Icons.Filled.TouchApp,
                             enabled = !touchBlockedByRlva,
-                            stateDescription = if (touchBlockedByRlva) {
-                                stringResource(R.string.world_action_sheet_blocked_by_rlva)
-                            } else {
-                                null
-                            },
+                            stateDescription = if (touchBlockedByRlva) stringResource(R.string.world_action_sheet_blocked_by_rlva) else null,
                             onClick = {
                                 if (touchBlockedByRlva) {
-                                    statusMsg = context.getString(R.string.world_action_status_touch_blocked_rlva, maxTouchDist)
+                                    statusMsg = context.getString(R.string.world_action_sheet_touch_blocked_rlva_max, LocaleFormatters.formatMeters(maxTouchDist ?: 0f))
                                 } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                         session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                     }
@@ -899,7 +896,7 @@ fun WorldActionSheet(
                                 onClick = {
                                     if (sitBlockedByRlva) {
                                         statusMsg = if (sitTooFarByRlva) {
-                                            "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                            ctx.getString(R.string.world_action_sheet_sit_blocked_rlva_max, LocaleFormatters.formatMeters(maxSitDist ?: 0f))
                                         } else {
                                             "Sit blocked by RLVa"
                                         }
@@ -1704,14 +1701,22 @@ internal fun ObjectDetailsSummary(
                 if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else "Not for sale",
             )
         }
-        DetailRow("Distance", "%.2f m".format(hit.distance))
+        DetailRow(
+            "Distance",
+            stringResource(
+                R.string.world_unit_meters_format,
+                LocaleFormatters.formatDecimal(hit.distance, decimals = 2),
+            ),
+        )
         DetailRow(
             "Hit Face",
-            "Face ${hit.faceIndex} · UV (%.2f, %.2f) · ST (%.2f, %.2f)".format(
-                hit.uv.x,
-                hit.uv.y,
-                hit.st.x,
-                hit.st.y,
+            stringResource(
+                R.string.world_action_sheet_hit_face_uv_st,
+                hit.faceIndex,
+                LocaleFormatters.formatDecimal(hit.uv.x, decimals = 2),
+                LocaleFormatters.formatDecimal(hit.uv.y, decimals = 2),
+                LocaleFormatters.formatDecimal(hit.st.x, decimals = 2),
+                LocaleFormatters.formatDecimal(hit.st.y, decimals = 2),
             ),
         )
         if (resolvedMedia != null) {
@@ -1721,8 +1726,25 @@ internal fun ObjectDetailsSummary(
             DetailRow("Home URL", resolvedMedia.entry.homeUrl.ifBlank { "—" })
             DetailRow("Media State", SharedMediaLogic.formatPlaybackState(mediaImpl?.state))
         }
-        DetailRow("Geometry", "$kind · %.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
-        DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
+        DetailRow(
+            "Geometry",
+            stringResource(
+                R.string.world_action_sheet_geometry_dimensions,
+                kind,
+                LocaleFormatters.formatDecimal(obj.scale.x, decimals = 2),
+                LocaleFormatters.formatDecimal(obj.scale.y, decimals = 2),
+                LocaleFormatters.formatDecimal(obj.scale.z, decimals = 2),
+            ),
+        )
+        DetailRow(
+            "Position",
+            LocaleFormatters.format(
+                "(%1\$s, %2\$s, %3\$s)",
+                LocaleFormatters.formatDecimal(hit.worldPoint.x, decimals = 1),
+                LocaleFormatters.formatDecimal(hit.worldPoint.y, decimals = 1),
+                LocaleFormatters.formatDecimal(hit.worldPoint.z, decimals = 1),
+            ),
+        )
         DetailRow("Traits", traits)
         val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
         if (effectiveCostState != null) {
@@ -1968,11 +1990,19 @@ fun ObjectDetailsDialog(
             ) {
                 val detailsContext = LocalContext.current
                 val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
+                val dialogTouchBlockedMaxMsg = stringResource(
+                    R.string.world_action_sheet_touch_blocked_rlva_max,
+                    LocaleFormatters.formatMeters(maxTouchDist ?: 0f),
+                )
+                val dialogSitBlockedMaxMsg = stringResource(
+                    R.string.world_action_sheet_sit_blocked_rlva_max,
+                    LocaleFormatters.formatMeters(maxSitDist ?: 0f),
+                )
                 ThemedButton(
                     enabled = !touchBlockedByRlva,
                     onClick = {
                         if (touchBlockedByRlva) {
-                            feedback = detailsContext.getString(R.string.world_action_status_touch_blocked_rlva, maxTouchDist)
+                            feedback = dialogTouchBlockedMaxMsg
                         } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
                                 val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                             }
@@ -2024,7 +2054,7 @@ fun ObjectDetailsDialog(
                         onClick = {
                             if (sitBlockedByRlva) {
                                 feedback = if (sitTooFarByRlva) {
-                                    "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                    dialogSitBlockedMaxMsg
                                 } else {
                                     "Sit blocked by RLVa"
                                 }
