@@ -518,7 +518,6 @@ fun MoreScreen(
             }
         }
 
-        val hubSpacing = look.listSpacing
         val profileShape = look.cardShape
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
@@ -540,8 +539,6 @@ fun MoreScreen(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("more_menu_list"),
             maxWidth = 760.dp,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(hubSpacing.coerceAtLeast(10.dp)),
         ) {
             item(key = "my_profile") {
                 val dotColor =

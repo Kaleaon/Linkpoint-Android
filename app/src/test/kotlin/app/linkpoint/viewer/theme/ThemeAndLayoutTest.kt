@@ -982,6 +982,12 @@ class ThemeAndLayoutTest {
         assertTrue(standard.rowVerticalPadding < comfortable.rowVerticalPadding)
         assertTrue(compact.listSpacing < standard.listSpacing)
         assertTrue(standard.listSpacing < comfortable.listSpacing)
+        assertTrue(compact.screenPadding < standard.screenPadding)
+        assertTrue(standard.screenPadding < comfortable.screenPadding)
+        assertTrue(compact.cardPadding < standard.cardPadding)
+        assertTrue(standard.cardPadding < comfortable.cardPadding)
+        assertTrue(compact.sectionSpacing < standard.sectionSpacing)
+        assertTrue(standard.sectionSpacing < comfortable.sectionSpacing)
 
         val palette = Palettes.ALL.first()
         val byProfile = mutableMapOf<DensityProfile, Int>()

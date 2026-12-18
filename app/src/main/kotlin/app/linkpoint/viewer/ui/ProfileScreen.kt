@@ -293,6 +293,7 @@ internal fun ProfileScreen(
             .padding(12.dp)
             .testTag("profile_screen"),
         maxWidth = 760.dp,
+        contentPadding = PaddingValues(0.dp),
     ) {
         ThemedToolPanel(
             title = host.activeAccountLabel(),

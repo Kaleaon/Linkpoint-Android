@@ -198,7 +198,6 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
@@ -293,7 +292,6 @@ fun McpControlCenterScreen(
                     .testTag("mcp_quick_routines_card"),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -329,7 +327,6 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
@@ -919,6 +916,7 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -958,6 +956,7 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1041,7 +1040,6 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
@@ -1234,6 +1232,7 @@ private fun AppFunctionsControlCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_app_functions_card"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

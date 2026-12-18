@@ -376,6 +376,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
         modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("blocked_list_screen_content"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
             Column(

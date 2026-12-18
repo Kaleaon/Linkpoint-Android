@@ -1557,6 +1557,7 @@ private fun Messages(
                                 openId = null
                                 openConferenceId = conf.sessionId
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1607,9 +1608,8 @@ private fun Messages(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("im_thread_row_${thread.peerId}"),
-                            onClick = {
-                                openImThread(thread.peerId, displayName)
-                            },
+                            onClick = { openImThread(thread.peerId, displayName) },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -2480,6 +2480,7 @@ internal fun ConferenceConversationView(
                                 else -> null
                             },
                             border = if (isKeywordMatch) BorderStroke(1.dp, keywordAlertStyle.bubbleBorder) else null,
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2928,13 +2929,12 @@ private fun GroupsChat(
                             else -> stringResource(R.string.chat_group_tap_to_join_preview)
                         }
                         ThemedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("group_chat_item_${g.id}"),
+                            modifier = Modifier.fillMaxWidth().testTag("group_chat_item_${g.id}"),
                             onClick = {
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,

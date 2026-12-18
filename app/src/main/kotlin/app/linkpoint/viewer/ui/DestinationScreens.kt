@@ -495,7 +495,6 @@ fun TransactionsScreen(
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
             .testTag("transactions_screen"),
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("transactions_screen_content"),
@@ -579,9 +578,7 @@ fun TransactionsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
@@ -1079,7 +1076,6 @@ fun TransactionsScreen(
                         text = formattedReceipt,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurface,
-                        modifier = Modifier.padding(12.dp),
                     )
                 }
             },
@@ -1384,7 +1380,6 @@ fun OfflineGridScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Text(
@@ -1995,6 +1990,7 @@ fun GridConsoleScreen(
             .padding(12.dp)
             .testTag("grid_console_screen"),
         maxWidth = 760.dp,
+        contentPadding = PaddingValues(0.dp),
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
@@ -2143,6 +2139,7 @@ fun GridConsoleScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 if (filtered.isEmpty()) {
                     val isErrorsSubView = activeSubView == "errors"
