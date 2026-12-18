@@ -1596,7 +1596,14 @@ internal class FilamentTerrainChunkController<T : Any>(
         minStep: Int = TerrainLodPolicy.STEP_FULL,
         maxChunksPerFrame: Int = defaultMaxChunksPerFrame,
     ): TerrainUpdateResult {
-        if (h.patchCount == 0) return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = false)
+        if (h.patchCount == 0) {
+            if (hasBuiltAnyChunk || pendingDirtyCount > 0) {
+                val hadBuiltChunks = hasBuiltAnyChunk
+                reset()
+                return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = hadBuiltChunks)
+            }
+            return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = false)
+        }
 
         val budget = maxChunksPerFrame.coerceAtLeast(1)
         val hasCamera = camX.isFinite() && camY.isFinite()

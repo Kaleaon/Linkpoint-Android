@@ -142,8 +142,9 @@ class UiSemanticTokenGuardrailTest {
                 "MultiChoiceSegmentedButtonRow",
                 "Badge",
                 "BadgedBox",
+                "ListItem",
             ).joinToString("|") +
-            """)\s*\(""",
+            """)\s*[({]""",
     )
     private val circleShapeRegex = Regex("""\bCircleShape\b""")
     private val circleShapeGuardedControlRegex = Regex(
@@ -157,6 +158,9 @@ class UiSemanticTokenGuardrailTest {
     private val rawSnackbarHostCallRegex = Regex("""(?<![A-Za-z0-9_])SnackbarHost\s*\(""")
     private val rawSurfaceCallRegex = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
     private val materialThemeShapeArgRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\b""")
+    private val declarationLineRegex = Regex(
+        """^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b""",
+    )
     private val midAlphaContainerCopyRegex = Regex(
         """\b(primary|secondary|tertiary|error)Container\.copy\(\s*(?:alpha\s*=\s*)?([0-9]*\.?[0-9]+)f?\s*\)""",
     )
@@ -637,9 +641,9 @@ class UiSemanticTokenGuardrailTest {
             if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
             var match = roundedCornerShapeCallRegex.find(line)
             while (match != null) {
-                val callArgs = extractCallArgs(lines, idx, match.range.first, maxLines = 12)
-                val hasNamedPercent = roundedCornerPercentNamedParamRegex.find(callArgs) != null
-                val hasIntPercentArg = callArgs.split(',').any { rawArg ->
+                val topLevelArgs = extractTopLevelCallArgs(lines, idx, match.range.first, maxLines = 12)
+                val hasNamedPercent = roundedCornerPercentNamedParamRegex.find(topLevelArgs) != null
+                val hasIntPercentArg = topLevelArgs.split(',').any { rawArg ->
                     val arg = rawArg.trim()
                     arg.isNotEmpty() && roundedCornerIntPercentArgRegex.find(arg) != null
                 }
@@ -656,6 +660,7 @@ class UiSemanticTokenGuardrailTest {
     private fun findAdHocCircleShapeViolations(
         relPath: String,
         lines: List<String>,
+        allowFileAllowlist: Boolean = true,
     ): List<String> {
         // Legitimate circular non-control visual markers: map pins (MapScreen.kt) and circular
         // radar markers (PeopleScreens.kt).
@@ -670,7 +675,7 @@ class UiSemanticTokenGuardrailTest {
                 val controlName = match.groupValues[1]
                 val callArgs = extractCallArgs(lines, idx, match.range.first)
                 if (circleShapeRegex.find(callArgs) != null) {
-                    val isAllowed = when (controlName) {
+                    val isAllowed = allowFileAllowlist && when (controlName) {
                         "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
                         "Surface" -> relPath in circularSurfaceAllowlist
                         "Box" -> relPath in circularBoxAllowlist
@@ -696,14 +701,7 @@ class UiSemanticTokenGuardrailTest {
         lines.forEachIndexed { idx, line ->
             val trimmed = line.trim()
             if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-            if (
-                trimmed.startsWith("fun ") ||
-                trimmed.startsWith("private fun ") ||
-                trimmed.startsWith("internal fun ") ||
-                trimmed.startsWith("class ")
-            ) {
-                return@forEachIndexed
-            }
+            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
             var match = rawMaterial3ControlCallRegex.find(line)
             while (match != null) {
                 violations += "$relPath:${idx + 1} (raw ${match.groupValues[1]}): $trimmed"
@@ -941,8 +939,10 @@ class UiSemanticTokenGuardrailTest {
             "SnackbarHost(hostState)",
             "CircularProgressIndicator(modifier = Modifier.size(18.dp))",
             "Switch(checked = true, onCheckedChange = {})",
+            "Card { Text(\"Hello\") }",
             "ThemedButton(onClick = {}) {}",
             "LinkpointSnackbarHost(hostState)",
+            "CrystalLoader(size = 18.dp, variant = CrystalLoaderVariant.Inline)",
             "// Button(onClick = {}) in comment",
         )
         val rawControlViolations = findRawMaterial3ControlViolations(
@@ -951,8 +951,8 @@ class UiSemanticTokenGuardrailTest {
             allowFileExemption = true,
         )
         assertTrue(
-            "Expected exactly 6 raw Material 3 control violations, got: $rawControlViolations",
-            rawControlViolations.size == 6,
+            "Expected exactly 7 raw Material 3 control violations, got: $rawControlViolations",
+            rawControlViolations.size == 7,
         )
         val wrapperExemptViolations = findRawMaterial3ControlViolations(
             relPath = "components/ThemedControls.kt",

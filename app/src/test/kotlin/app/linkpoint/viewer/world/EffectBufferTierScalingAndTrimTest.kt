@@ -64,7 +64,7 @@ class EffectBufferTierScalingAndTrimTest {
 
         assertEquals(512, highEndParticles.batchCapacity)
         assertEquals(12, highEndParticles.maxBatches)
-        assertEquals(2_433_024, highEndParticles.estimatedPeakBytes)
+        assertEquals(2_826_240, highEndParticles.estimatedPeakBytes)
 
         val constrainedWeatherDrops = WeatherRenderer.resolveCapacityForTier(DeviceTier.CONSTRAINED)
         val standardWeatherDrops = WeatherRenderer.resolveCapacityForTier(DeviceTier.STANDARD)

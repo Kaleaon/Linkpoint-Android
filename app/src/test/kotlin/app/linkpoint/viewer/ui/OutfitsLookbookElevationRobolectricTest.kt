@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,6 +28,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -152,6 +155,27 @@ class OutfitsLookbookElevationRobolectricTest {
         val _ = composeRule.onNodeWithTag("outfit_card_$outfitAId").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("outfit_card_$outfitBId").assertIsDisplayed()
 
+        // Saved outfit accordion row exposes localized stateDescription across toggle transitions.
+        val expandedState = app.getString(R.string.a11y_state_expanded)
+        val collapsedState = app.getString(R.string.a11y_state_collapsed)
+        val outfitExpandNode = composeRule.onNodeWithTag("outfit_expand_$outfitAId")
+        assertEquals(
+            collapsedState,
+            outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = outfitExpandNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            expandedState,
+            outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = outfitExpandNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            collapsedState,
+            outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
         // Secondary diagnostics (BoM rebake and Avatar Health) are collapsed by default.
         composeRule.onNodeWithTag("outfits_rebake_button").assertDoesNotExist()
         composeRule.onNodeWithTag("outfits_open_avatar_health_button").assertDoesNotExist()
@@ -160,10 +184,19 @@ class OutfitsLookbookElevationRobolectricTest {
         val _ = composeRule.onNode(hasScrollToNodeAction())
             .performScrollToNode(hasTestTag("outfits_diagnostics_toggle"))
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("outfits_diagnostics_toggle")
+        val diagnosticsToggle = composeRule.onNodeWithTag("outfits_diagnostics_toggle")
+        assertEquals(
+            collapsedState,
+            diagnosticsToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = diagnosticsToggle
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
+        assertEquals(
+            expandedState,
+            diagnosticsToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
 
         val _ = composeRule.onNode(hasScrollToNodeAction())
             .performScrollToNode(hasTestTag("outfits_rebake_button"))

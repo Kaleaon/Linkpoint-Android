@@ -510,6 +510,14 @@
         <item quantity="other">取得済みコントロール</item>
     </plurals>
     <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
+    <string name="world_avatar_health_complexity_detach">取り外す</string>
+    <string name="world_avatar_health_complexity_empty">装着中のボディ用アタッチメントは検出されませんでした。</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s 三角形</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s 三角形</string>
+    <string name="world_avatar_health_complexity_show_all">すべて表示 (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">上位5件を表示</string>
+    <string name="world_avatar_health_complexity_title">アバター複雑度</string>
+    <string name="world_avatar_health_complexity_unavailable">リージョンのシーンが読み込まれるまでアバター複雑度は利用できません。</string>
     <string name="world_avatar_health_experiences_subtitle">アバターをアニメーションまたはテレポートさせる許可済みエクスペリエンスを確認・取り消し</string>
     <string name="world_avatar_health_experiences_title">エクスペリエンスを管理</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh レイヤーとクラシックウェアラブルを再ベイクします</string>
@@ -1648,6 +1656,7 @@
     <string name="world_poser_capture_camera_hint">全身または上半身をフレームに収め、フレームを取得をタップしてください。</string>
     <string name="world_poser_capture_camera_live">ライブカメラ</string>
     <string name="world_poser_capture_camera_unavailable">このデバイスではカメラハードウェアを利用できません。代わりに写真を選択してください。</string>
+    <string name="world_poser_capture_detection_failed">ポーズ検出に失敗しました。明るさを調整するかカメラの位置を変えてください。</string>
     <string name="world_poser_capture_dialog_subtitle">ポーズ検出はすべてデバイス上で完結します。カメラ映像やランドマークがネットワークに送信されることはありません。</string>
     <string name="world_poser_capture_dialog_title">ポーズを取得</string>
     <string name="world_poser_capture_face_hint">明るい場所で顔を中央に合わせ、表情を保ってフレームをキャプチャをタップしてください。</string>
@@ -1698,12 +1707,22 @@
     <string name="world_poser_publish_confirm_action">確認してアップロード (%1$s)</string>
     <string name="world_poser_publish_confirm_body">「%1$s」を %2$s でインベントリのアニメーションフォルダにアップロードしますか？</string>
     <string name="world_poser_publish_confirm_title">アニメーションアップロード料金の確認</string>
+    <string name="world_poser_publish_default_name">カスタムポーズ</string>
     <string name="world_poser_publish_dialog_title">ポーズアニメーションを公開</string>
     <string name="world_poser_publish_ease_in_label">イーズイン (秒)</string>
     <string name="world_poser_publish_ease_out_label">イーズアウト (秒)</string>
     <string name="world_poser_publish_emote_label">クラシック表情フォールバック（任意）</string>
     <string name="world_poser_publish_emote_none">なし</string>
+    <string name="world_poser_publish_error_compile">.anim ペイロードのコンパイルに失敗しました。</string>
+    <string name="world_poser_publish_error_quote">グリッドからアップロード料金の見積もりを取得できませんでした。</string>
+    <string name="world_poser_publish_error_upload">アニメーションのアップロードに失敗しました。</string>
+    <string name="world_poser_publish_hand_pose_fist">グー</string>
     <string name="world_poser_publish_hand_pose_label">手のポーズ</string>
+    <string name="world_poser_publish_hand_pose_open_palm">パー</string>
+    <string name="world_poser_publish_hand_pose_peace">ピース</string>
+    <string name="world_poser_publish_hand_pose_point">指差し</string>
+    <string name="world_poser_publish_hand_pose_relaxed">リラックス</string>
+    <string name="world_poser_publish_hand_pose_spread">広げた手</string>
     <string name="world_poser_publish_loop_summary">インワールドで静止ポーズを継続的に維持します。</string>
     <string name="world_poser_publish_loop_title">静止ポーズをループ</string>
     <string name="world_poser_publish_looping">ループ</string>

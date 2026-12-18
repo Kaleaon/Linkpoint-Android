@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -81,7 +82,17 @@ class PresenceSettingsComposeRobolectricTest {
         // Save is disabled until edits are made
         val _ = composeRule.onNodeWithTag("presence_settings_save").assertIsNotEnabled()
 
-        val _ = composeRule.onNodeWithTag("presence_away_busy_messages_toggle").performScrollTo().performClick()
+        val awayBusyToggle = composeRule.onNodeWithTag("presence_away_busy_messages_toggle").performScrollTo()
+        assertEquals(
+            app.getString(R.string.a11y_state_collapsed),
+            awayBusyToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = awayBusyToggle.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            app.getString(R.string.a11y_state_expanded),
+            awayBusyToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
         val awayInput = composeRule.onNodeWithTag("presence_away_message_input").performScrollTo()
         awayInput.performTextClearance()
         awayInput.performTextInput("Stepped away briefly")
