@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.appfunctions
 
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
+import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpExecutionResult
@@ -12,13 +15,19 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStep
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.McpRuntime
 import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
@@ -35,6 +44,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.w3c.dom.Element
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
@@ -262,6 +273,7 @@ class AppFunctionsBridgeTest {
     @Test
     fun runQuickRoutineExecutesSavedRoutineByNameThroughQuickRoutineRunner() = runTest {
         val policy = McpPolicyController()
+        policy.setPermission("set_weather", McpToolPermission.ALLOW)
         val bridge = RecordingBridge()
         val runner = QuickRoutineRunner(policy, bridge)
         val customRoutine = QuickRoutine(
@@ -303,6 +315,294 @@ class AppFunctionsBridgeTest {
         assertEquals("completed", payload["status"]?.jsonPrimitive?.content)
         assertEquals("sunset_photo", payload["routineId"]?.jsonPrimitive?.content)
         assertEquals(2, payload["stepsExecuted"]?.jsonPrimitive?.intOrNull)
+        assertTrue(
+            "Expected audit log to record calling AppFunctions clientName",
+            policy.auditLog.value.any { it.clientName == "AppFunctions (com.android.agent)" && it.action == "set_weather" },
+        )
+    }
+
+    @Test
+    fun runQuickRoutineRejectsDisallowedStepToolsAndEnforcesAskApprovalPrompts() = runTest {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy, bridge)
+
+        val routineWithTestSuite = QuickRoutine(
+            id = "bad_suite",
+            name = "Bad Suite",
+            summary = "Contains excluded run_app_test_suite step",
+            icon = QuickRoutineIcon.TUNE,
+            steps = listOf(
+                QuickRoutineStep(label = "Status", toolName = "get_avatar_status"),
+                QuickRoutineStep(label = "Suite", toolName = "run_app_test_suite"),
+            ),
+            isBuiltIn = false,
+        )
+        val routineWithAskStep = QuickRoutine(
+            id = "ask_weather",
+            name = "Ask Weather",
+            summary = "Invokes ASK-permission set_weather",
+            icon = QuickRoutineIcon.WB_SUNNY,
+            steps = listOf(
+                QuickRoutineStep(
+                    label = "Clear Weather",
+                    toolName = "set_weather",
+                    arguments = buildJsonObject { put("preset", "clear") },
+                ),
+            ),
+            isBuiltIn = false,
+        )
+        val execContext = AppFunctionsExecutionContext(
+            policyController = policy,
+            sessionBridge = bridge,
+            quickRoutineRunner = runner,
+            routinesProvider = { listOf(routineWithTestSuite, routineWithAskStep) },
+            isAppFunctionsEnabled = { true },
+        )
+
+        // 1. Custom routine containing run_app_test_suite must be rejected with DENIED before any step runs.
+        val blocked = AppFunctionsDispatcher.dispatch(
+            functionIdentifier = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_FUNCTION_ID,
+            arguments = buildJsonObject { put("routineId", "bad_suite") },
+            callingPackage = "com.android.agent",
+            execContext = execContext,
+        )
+        assertTrue(blocked is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DENIED, (blocked as AppFunctionDispatchResult.Error).kind)
+        assertTrue("No step should execute when routine contains a disallowed tool", bridge.calls.isEmpty())
+
+        // 2. ASK step must prompt for approval (userInitiated = false) with AppFunctions clientName;
+        // approving once allows completion.
+        val approveDeferred = async {
+            AppFunctionsDispatcher.dispatch(
+                functionIdentifier = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_FUNCTION_ID,
+                arguments = buildJsonObject { put("routineId", "ask_weather") },
+                callingPackage = "com.google.android.googlequicksearchbox",
+                execContext = execContext,
+            )
+        }
+        val pendingApprove = policy.pendingApprovals.first { it.isNotEmpty() }.first()
+        assertEquals("set_weather", pendingApprove.toolName)
+        assertEquals("AppFunctions (com.google.android.googlequicksearchbox)", pendingApprove.clientName)
+        assertTrue(policy.resolveApproval(pendingApprove.id, McpApprovalChoice.APPROVE_ONCE))
+        val approvedResult = approveDeferred.await()
+        assertTrue("Expected routine to succeed after approval, got $approvedResult", approvedResult is AppFunctionDispatchResult.Success)
+        assertEquals(listOf("set_weather"), bridge.calls.map { it.first })
+
+        // 3. Denying an ASK step inside a routine must map to AppFunctionErrorKind.DENIED.
+        val denyDeferred = async {
+            AppFunctionsDispatcher.dispatch(
+                functionIdentifier = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_FUNCTION_ID,
+                arguments = buildJsonObject { put("routineId", "ask_weather") },
+                callingPackage = "com.android.agent",
+                execContext = execContext,
+            )
+        }
+        val pendingDeny = policy.pendingApprovals.first { it.isNotEmpty() }.first()
+        assertTrue(policy.resolveApproval(pendingDeny.id, McpApprovalChoice.DENY))
+        val deniedResult = denyDeferred.await()
+        assertTrue(deniedResult is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DENIED, (deniedResult as AppFunctionDispatchResult.Error).kind)
+    }
+
+    @Test
+    fun userDeniedAndTimedOutApprovalsMapToDeniedErrorKind() = runTest {
+        var fakeNow = 10_000L
+        val policy = McpPolicyController(
+            approvalTimeoutMs = 15_000L,
+            clock = { fakeNow },
+        )
+        val bridge = RecordingBridge()
+        val execContext = AppFunctionsExecutionContext(
+            policyController = policy,
+            sessionBridge = bridge,
+            quickRoutineRunner = QuickRoutineRunner(policy, bridge),
+            routinesProvider = { BuiltInRoutines.ALL },
+            isAppFunctionsEnabled = { true },
+        )
+
+        // Direct tool call denied by user -> DENIED
+        val denyDeferred = async {
+            AppFunctionsDispatcher.dispatch(
+                functionIdentifier = McpAppFunctionsSchema.functionIdForTool("set_weather"),
+                arguments = buildJsonObject { put("preset", "clear") },
+                callingPackage = "com.android.agent",
+                execContext = execContext,
+            )
+        }
+        val pendingDeny = policy.pendingApprovals.first { it.isNotEmpty() }.first()
+        assertTrue(policy.resolveApproval(pendingDeny.id, McpApprovalChoice.DENY))
+        val denyResult = denyDeferred.await()
+        assertTrue(denyResult is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DENIED, (denyResult as AppFunctionDispatchResult.Error).kind)
+
+        // Direct tool call approval timed out -> DENIED
+        val timeoutDeferred = async {
+            AppFunctionsDispatcher.dispatch(
+                functionIdentifier = McpAppFunctionsSchema.functionIdForTool("set_weather"),
+                arguments = buildJsonObject { put("preset", "clear") },
+                callingPackage = "com.android.agent",
+                execContext = execContext,
+            )
+        }
+        val _ = policy.pendingApprovals.first { it.isNotEmpty() }
+        fakeNow += 20_000L
+        val timeoutResult = timeoutDeferred.await()
+        assertTrue(timeoutResult is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DENIED, (timeoutResult as AppFunctionDispatchResult.Error).kind)
+        assertTrue(bridge.calls.isEmpty())
+    }
+
+    @Test
+    fun marshalerOmitsEmptyArraysAndListsForNonArrayParameters() {
+        val weatherSchema = McpCatalog.TOOLS_BY_NAME.getValue("set_weather").inputSchema
+        val weatherJson = AppFunctionsMarshaler.mapToJsonObject(
+            rawParams = mapOf(
+                "preset" to emptyArray<String>(),
+                "intensity" to doubleArrayOf(),
+            ),
+            inputSchema = weatherSchema,
+        )
+        assertTrue("Empty arrays for scalar fields must be omitted, got $weatherJson", weatherJson.isEmpty())
+
+        val untypedJson = AppFunctionsMarshaler.mapToJsonObject(
+            rawParams = mapOf(
+                "routineId" to emptyList<String>(),
+                "routineName" to arrayOf<String>(),
+                "count" to intArrayOf(),
+                "flags" to booleanArrayOf(),
+                "longs" to longArrayOf(),
+                "floats" to floatArrayOf(),
+            ),
+            inputSchema = null,
+        )
+        assertTrue("Empty arrays/lists for non-array fields must be omitted, got $untypedJson", untypedJson.isEmpty())
+
+        // Explicit array schema property preserves empty arrays.
+        val arraySchema = buildJsonObject {
+            put(
+                "properties",
+                buildJsonObject {
+                    put("tags", buildJsonObject { put("type", "array") })
+                },
+            )
+        }
+        val arrayJson = AppFunctionsMarshaler.mapToJsonObject(
+            rawParams = mapOf("tags" to emptyList<String>()),
+            inputSchema = arraySchema,
+        )
+        assertEquals(JsonArray(emptyList()), arrayJson["tags"])
+    }
+
+    @Test
+    fun runQuickRoutineReturnsInvalidArgumentForNonPrimitiveRoutineIds() = runTest {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val execContext = AppFunctionsExecutionContext(
+            policyController = policy,
+            sessionBridge = bridge,
+            quickRoutineRunner = QuickRoutineRunner(policy, bridge),
+            routinesProvider = { BuiltInRoutines.ALL },
+            isAppFunctionsEnabled = { true },
+        )
+
+        val result = AppFunctionsDispatcher.dispatch(
+            functionIdentifier = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_FUNCTION_ID,
+            arguments = buildJsonObject {
+                put("routineId", buildJsonArray {})
+                put("routineName", buildJsonObject { put("nested", "photo_studio") })
+            },
+            callingPackage = "com.android.agent",
+            execContext = execContext,
+        )
+
+        assertTrue(result is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.INVALID_ARGUMENT, (result as AppFunctionDispatchResult.Error).kind)
+        assertTrue(bridge.calls.isEmpty())
+    }
+
+    @Test
+    fun manifestServiceIsDisabledBelowApi36ViaBoolResource() {
+        val app = RuntimeEnvironment.getApplication()
+        assertFalse(
+            "enable_app_functions_service must be false on API < 36",
+            app.resources.getBoolean(R.bool.enable_app_functions_service),
+        )
+        val serviceInfo = app.packageManager.getServiceInfo(
+            ComponentName(app, LinkpointAppFunctionService::class.java),
+            PackageManager.MATCH_DISABLED_COMPONENTS,
+        )
+        assertFalse(
+            "LinkpointAppFunctionService must be disabled in manifest on API < 36",
+            serviceInfo.enabled,
+        )
+    }
+
+    @Test
+    fun syncControllerSerializesStateUpdatesInsideLockUnderConcurrency() {
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val states = LinkedHashMap<String, Boolean>()
+        val backend = object : AppFunctionStateBackend {
+            override val isSupported: Boolean = true
+            override fun setFunctionEnabled(functionId: String, enabled: Boolean) {
+                if (firstEntered.count > 0) {
+                    firstEntered.countDown()
+                    val _ = releaseFirst.await(5, TimeUnit.SECONDS)
+                }
+                states[functionId] = enabled
+            }
+        }
+        val controller = AppFunctionsSyncController(backend = backend, initialMasterEnabled = true)
+        val policy = McpPolicyController()
+
+        val firstThread = Thread {
+            val _ = controller.sync(
+                masterEnabled = true,
+                permissions = policy.permissions.value,
+                killSwitchEngaged = false,
+                forcePushAll = true,
+            )
+        }
+        firstThread.start()
+        assertTrue(firstEntered.await(5, TimeUnit.SECONDS))
+
+        val secondThread = Thread {
+            val _ = controller.sync(
+                masterEnabled = false,
+                permissions = policy.permissions.value,
+                killSwitchEngaged = false,
+                forcePushAll = true,
+            )
+        }
+        secondThread.start()
+        releaseFirst.countDown()
+        firstThread.join(5_000)
+        secondThread.join(5_000)
+
+        assertFalse("Final snapshot must reflect second (disabled) sync, never stale first snapshot", controller.state.value.masterEnabled)
+        assertEquals(0, controller.state.value.enabledFunctionCount)
+        assertTrue("Backend must match final disabled state", states.values.all { !it })
+    }
+
+    @Test
+    fun settingsBackupReloadUpdatesAppFunctionsMasterToggleAndSyncState() {
+        val app = RuntimeEnvironment.getApplication() as LinkpointApp
+        val host = app.host
+        host.setAppFunctionsEnabled(true)
+        assertTrue(host.mcpAppFunctionsEnabled.value)
+        assertTrue(host.appFunctionsSyncState.value.masterEnabled)
+
+        // Simulate settings backup import/reset mutating prefs directly before reloadPreferencesFromStore().
+        host.prefs.mcpAppFunctionsEnabled = false
+        host.reloadPreferencesFromStore()
+
+        assertFalse(host.mcpAppFunctionsEnabled.value)
+        assertFalse(host.appFunctionsSyncState.value.masterEnabled)
+        assertEquals(0, host.appFunctionsSyncState.value.enabledFunctionCount)
+
+        // Restore default for subsequent tests.
+        host.setAppFunctionsEnabled(true)
     }
 
     @Test
