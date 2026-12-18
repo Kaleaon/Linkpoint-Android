@@ -1590,4 +1590,271 @@ class SharedFramePacingCoordinatorTest {
         assertFalse(steady.preferPowerEfficiency)
         assertFalse(steady.preferPowerEfficiencyChanged)
     }
+
+    @Test
+    fun `rendered frames above 250 ms clamp into EMA, count as overloaded, never increment healthyFrames, and step down to CONSERVE`() {
+        val gov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 3,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        // Drive EMA low first so a single >250 ms frame at 24 FPS would still leave EMA below pressureThresholdMs
+        // if severe stalls were not explicitly classified as overloaded.
+        repeat(15) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 4_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+
+        // Repeated 300 ms frames must clamp into EMA, never count as healthy, and step FULL -> BALANCED -> CONSERVE.
+        var previousEma = gov.currentSnapshot.emaFrameTimeMs
+        repeat(3) {
+            val snap = gov.recordFrameTimeNanos(
+                frameDurationNanos = 300_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+            assertTrue("EMA must increase on clamped >250 ms stall", snap.emaFrameTimeMs > previousEma)
+            assertTrue("EMA must remain bounded at 250 ms", snap.emaFrameTimeMs <= AdaptiveFrameGovernor.MAX_FRAME_SAMPLE_MS)
+            previousEma = snap.emaFrameTimeMs
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+
+        // Sustained >250 ms stalls transition BALANCED -> CONSERVE.
+        repeat(3) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 350_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+
+        // Intermittent >250 ms stall while in low-EMA BALANCED must reset healthyFrames and prevent premature step-up.
+        val intermittentGov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 3,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val _ = intermittentGov.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 24f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(BudgetTier.BALANCED, intermittentGov.currentSnapshot.tier)
+
+        // Two healthy frames at 24 FPS (ema < relaxThresholdMs = 32.5 ms) leave healthyFrames one short of step-up.
+        repeat(2) {
+            val _ = intermittentGov.recordFrameTimeNanos(
+                frameDurationNanos = 4_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, intermittentGov.currentSnapshot.tier)
+
+        // A single 320 ms stall must be classified as overloaded (never healthy) and reset healthyFrames to 0.
+        val stallSnap = intermittentGov.recordFrameTimeNanos(
+            frameDurationNanos = 320_000_000L,
+            targetFps = 24f,
+            batterySaverEnabled = false,
+        )
+        assertEquals(BudgetTier.BALANCED, stallSnap.tier)
+
+        // Two more fast frames after the stall cannot reach stepUpThresholdFrames = 3 because healthyFrames was reset.
+        repeat(2) {
+            val _ = intermittentGov.recordFrameTimeNanos(
+                frameDurationNanos = 4_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(
+            "Intermittent >250 ms stall must reset healthyFrames and prevent premature step-up",
+            BudgetTier.BALANCED,
+            intermittentGov.currentSnapshot.tier,
+        )
+    }
+
+    @Test
+    fun `Filament CPU deadline misses trigger V-Sync and budget step-down even when explicitGpuFallenBehind is false`() {
+        val coordinator = createCoordinator(
+            stepDownBehindFrames = 3,
+            stepUpHealthyFrames = 5,
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 5,
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+        assertFalse(coordinator.isGpuOverloaded)
+
+        // Baseline frame establishes presentation timestamp.
+        var nowNs = 1_000_000_000L
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+        )
+
+        // Sustained Filament CPU-bound frames (25 ms work > 16.67 ms + 2 ms tolerance) with explicitGpuFallenBehind = false.
+        var sawVsyncStepDown = false
+        var sawBalanced = false
+        repeat(8) {
+            nowNs += 25_000_000L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 25_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+            )
+            assertTrue("CPU work above 60 Hz deadline must flag deadlineMissed", result.deadlineMissed)
+            if (result.vsyncDirty && coordinator.isGpuOverloaded) {
+                sawVsyncStepDown = true
+            }
+            if (result.budget.tier == BudgetTier.BALANCED) {
+                sawBalanced = true
+            }
+        }
+        assertTrue("CPU deadline misses must step down AdaptiveVSyncController even when explicitGpuFallenBehind is false", sawVsyncStepDown)
+        assertTrue("Expected isGpuOverloaded to be true after sustained Filament CPU misses", coordinator.isGpuOverloaded)
+        assertTrue("Expected governor to step through BALANCED", sawBalanced)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `multi-second stalls keep EMA bounded at 250 ms and recover cleanly to FULL after healthy frames`() {
+        val coordinator = createCoordinator(
+            stepDownBehindFrames = 3,
+            stepUpHealthyFrames = 5,
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 5,
+        )
+        val fixed60Hz = DisplayPowerTelemetry(refreshRateHz = 60f)
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var nowNs = 1_000_000_000L
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+        )
+
+        // Repeated 5-second stalls drive governor to CONSERVE while keeping emaFrameTimeMs <= 250 ms.
+        repeat(40) {
+            nowNs += 5_000_000_000L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+            )
+            assertTrue(
+                "EMA must stay clamped at or below 250 ms during multi-second stalls (was ${result.budget.emaFrameTimeMs})",
+                result.budget.emaFrameTimeMs <= AdaptiveFrameGovernor.MAX_FRAME_SAMPLE_MS,
+            )
+        }
+        assertTrue(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+
+        // Healthy 60 Hz frames decay the bounded 250 ms EMA and recover both V-Sync and BudgetTier.FULL.
+        repeat(45) {
+            nowNs += 16_666_667L
+            val _ = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+            )
+        }
+        assertFalse("V-Sync load step-down should recover after sustained healthy frames", coordinator.isGpuOverloaded)
+        assertEquals("Governor should recover to FULL without unbounded EMA decay delay", BudgetTier.FULL, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `lifecycle reset and cubemap capture prevent multi-second pause gaps from triggering false stall overloads`() {
+        val coordinator = createCoordinator(
+            stepDownBehindFrames = 1,
+            stepUpHealthyFrames = 5,
+            stepDownThresholdFrames = 1,
+            stepUpThresholdFrames = 5,
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        // 1. Lifecycle reset before a 2-second pause suppresses false stall on the first resumed frame.
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        val _ = coordinator.resetOnLifecycleTransition(
+            resetRenderedTimestamp = true,
+            resetLoadState = true,
+        )
+        assertEquals(0L, coordinator.lastPresentedFrameNanos)
+
+        val resumedAfterPause = coordinator.recordRenderedFrame(
+            frameTimeNanos = 3_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertEquals(0L, resumedAfterPause.presentedIntervalNanos)
+        assertFalse(resumedAfterPause.deadlineMissed)
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        // 2. Cubemap capture clears lastPresentedFrameNanos so the next normal frame after a 1-second gap is not a stall.
+        val cubemapFrame = coordinator.recordRenderedFrame(
+            frameTimeNanos = 4_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            capturingCubemap = true,
+        )
+        assertEquals(0L, cubemapFrame.presentedIntervalNanos)
+        assertEquals(0L, coordinator.lastPresentedFrameNanos)
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        val resumedAfterCubemap = coordinator.recordRenderedFrame(
+            frameTimeNanos = 5_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertEquals(0L, resumedAfterCubemap.presentedIntervalNanos)
+        assertFalse(resumedAfterCubemap.deadlineMissed)
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+    }
 }
