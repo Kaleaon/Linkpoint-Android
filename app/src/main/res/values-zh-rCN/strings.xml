@@ -661,6 +661,10 @@
     <string name="inventory_clipboard_copied">已复制“%1$s”——打开文件夹并选择粘贴。</string>
     <string name="inventory_clipboard_pasted">已将“%1$s”粘贴到%2$s。</string>
     <string name="inventory_clipboard_pasted_link">已将指向“%1$s”的链接粘贴到%2$s。</string>
+    <string name="inventory_clipboard_copied_many">已复制%1$d件物品——打开文件夹并选择粘贴。</string>
+    <string name="inventory_clipboard_pasted_many">已将%1$d件物品粘贴到%2$s。</string>
+    <string name="inventory_clipboard_pasted_link_many">已将指向%1$d件物品的链接粘贴到%2$s。</string>
+    <string name="inventory_clipboard_count">%1$d件物品</string>
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
     <string name="inventory_empty_inbox">尚未收到任何物品。</string>
     <string name="inventory_empty_library">此网格未提供库。</string>
@@ -1365,6 +1369,14 @@
     <string name="system_dialog_unblock_object">取消屏蔽物体</string>
     <string name="system_dialog_unblock_owner">取消屏蔽所有者</string>
     <string name="system_dialog_unknown_fallback">未知</string>
+    <string name="thumbnail_clear_confirm_action">清除缩略图</string>
+    <string name="thumbnail_clear_confirm_body">确定要移除 %1$s 的当前缩略图吗？此操作无法撤销。</string>
+    <string name="thumbnail_clear_confirm_title">清除缩略图？</string>
+    <string name="thumbnail_error_invalid_target">当前无法更新此项目或文件夹。</string>
+    <string name="thumbnail_error_network">发生网络或服务器错误，请重试。</string>
+    <string name="thumbnail_error_quote_expired">上传报价已过期，请重新拍摄或选择图片。</string>
+    <string name="thumbnail_error_unavailable">缩略图服务当前不可用，请稍后再试。</string>
+    <string name="thumbnail_error_unknown">操作失败，请重试。</string>
     <string name="thumbnail_picker_dialog_title">选择缩略图纹理</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">此网格不支持 AISv3 缩略图同步 · 仅本地预览</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D 视口或设备照片 · L$10 上传费用</string>

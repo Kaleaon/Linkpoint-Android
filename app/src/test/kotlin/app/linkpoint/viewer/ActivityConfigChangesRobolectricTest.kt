@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
 import android.os.PowerManager
 import android.view.Display
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,10 +47,12 @@ class ActivityConfigChangesRobolectricTest {
             Shadows.shadowOf(defaultDisplay).setRefreshRate(120f)
             Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
             activity.window.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            activity.window.setBackgroundDrawable(ColorDrawable(Color.RED))
 
             val updatedConfig = Configuration(activity.resources.configuration).apply {
                 densityDpi = if (densityDpi == 480) 320 else 480
                 fontScale = 1.3f
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
                 keyboard = Configuration.KEYBOARD_QWERTY
                 navigation = Configuration.NAVIGATION_DPAD
             }
@@ -70,6 +75,11 @@ class ActivityConfigChangesRobolectricTest {
                 "MainActivity.onConfigurationChanged must re-evaluate window colorMode for the active display",
                 ActivityInfo.COLOR_MODE_DEFAULT,
                 activity.window.colorMode,
+            )
+            assertEquals(
+                "MainActivity.onConfigurationChanged must re-resolve the window background for the new uiMode",
+                ContextCompat.getColor(activity, R.color.window_background),
+                (activity.window.decorView.background as ColorDrawable).color,
             )
         } finally {
             val _ = controller.pause().stop().destroy()
@@ -95,10 +105,12 @@ class ActivityConfigChangesRobolectricTest {
 
             Shadows.shadowOf(defaultDisplay).setRefreshRate(90f)
             Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
+            activity.window.setBackgroundDrawable(ColorDrawable(Color.RED))
 
             val updatedConfig = Configuration(activity.resources.configuration).apply {
                 densityDpi = if (densityDpi == 480) 320 else 480
                 fontScale = 1.25f
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
                 keyboard = Configuration.KEYBOARD_QWERTY
                 navigation = Configuration.NAVIGATION_DPAD
             }
@@ -116,6 +128,11 @@ class ActivityConfigChangesRobolectricTest {
             assertTrue(
                 "BubbleChatActivity.onConfigurationChanged must refresh displayPowerMonitor OS power save state",
                 app.host.displayPowerMonitor.telemetry.value.powerState.osPowerSaveMode,
+            )
+            assertEquals(
+                "BubbleChatActivity.onConfigurationChanged must re-resolve the window background for the new uiMode",
+                ContextCompat.getColor(activity, R.color.window_background),
+                (activity.window.decorView.background as ColorDrawable).color,
             )
         } finally {
             val _ = controller.pause().stop().destroy()
