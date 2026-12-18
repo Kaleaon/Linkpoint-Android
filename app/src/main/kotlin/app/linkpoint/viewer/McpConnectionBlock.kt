@@ -49,6 +49,44 @@ object McpConnectionBlock {
     }
 
     /**
+     * True when [endpointUrl] can only be reached from this device or
+     * the home Wi-Fi (loopback / private LAN / .local), never from
+     * the internet. Joe, Dec 18, 2026: phone-only, reachable from
+     * anywhere, no PC - so a LAN-only block is NOT READY, with the
+     * relay named as the fix, instead of looking connectable.
+     */
+    fun isLocalOnlyEndpoint(endpointUrl: String): Boolean {
+        val host = endpointUrl.trim().lowercase()
+            .substringAfter("://", "")
+            .substringBefore("/")
+            .substringBefore(":")
+            .removeSurrounding("[", "]")
+        if (host.isBlank()) return false
+        if (host == "localhost" || host.endsWith(".local")) return true
+        val parts = host.split(".").mapNotNull { it.toIntOrNull() }
+        if (parts.size != 4) return false
+        return parts[0] == 127 || parts[0] == 10 ||
+            (parts[0] == 192 && parts[1] == 168) ||
+            (parts[0] == 172 && parts[1] in 16..31) ||
+            (parts[0] == 169 && parts[1] == 254)
+    }
+
+    /**
+     * The internet address an agent dials for a stored app relay URL:
+     * same relay room, client role. The phone dials out to the relay
+     * (role=app), so no inbound port, PC, or bridge is involved.
+     */
+    fun clientRelayEndpoint(appRelayUrl: String): String {
+        val url = appRelayUrl.trim()
+        return when {
+            "role=app" in url -> url.replace("role=app", "role=client")
+            "role=client" in url -> url
+            "?" in url -> "$url&role=client"
+            else -> "$url?role=client"
+        }
+    }
+
+    /**
      * Builds the paste-ready block. [relayToken] is included only for
      * the relay transport; [tlsFingerprintSha256] only when present.
      */
@@ -59,6 +97,7 @@ object McpConnectionBlock {
         relayToken: String? = null,
         tlsFingerprintSha256: String? = null,
         serverRunning: Boolean,
+        extraProblem: String? = null,
     ): String {
         val endpoint = endpointUrl.trim()
         val token = bearerToken.trim()
@@ -76,54 +115,82 @@ object McpConnectionBlock {
             if (token.isBlank()) {
                 add("no Bearer token is loaded yet - reopen the MCP Control Center")
             }
-            if (isRelay && relay.isBlank()) {
-                add("no relay registration token is loaded yet - reopen the MCP Control Center")
-            }
             if (!serverRunning) {
                 add("the MCP server is not started yet - start it in the MCP Control Center")
+            }
+            if (isLocalOnlyEndpoint(endpoint)) {
+                add(
+                    "this endpoint is only reachable on this phone or home Wi-Fi, " +
+                        "not over the internet - select the Internet WSS Relay " +
+                        "scope (phone dials out to the relay, no PC needed) or a " +
+                        "public https tunnel",
+                )
+            }
+            if (!extraProblem.isNullOrBlank()) {
+                add(extraProblem)
             }
         }
 
         return buildString {
+            if (isRelay) {
+                // Shared FlipPipe/TeleFlip/Linkpoint block shape
+                // (MCP-RELAY-BLOCK-SPEC.md, Dec 18, 2026): internet
+                // relay address + per-enable client token, phone-only.
+                appendLine("MCP connection \u2014 Linkpoint")
+                appendLine("Relay: ${endpoint.substringBefore("?")}")
+                if (token.isNotBlank()) {
+                    appendLine("Token: $token")
+                }
+                appendLine(
+                    "Protocol: MCP JSON-RPC 2.0 over WebSocket. Connect with " +
+                        "?role=client and Authorization: Bearer <Token>. Valid " +
+                        "only while MCP controls are switched on in Linkpoint " +
+                        "on Joe's phone; switching off revokes it.",
+                )
+                if (problems.isEmpty()) {
+                    appendLine("Status: READY")
+                } else {
+                    appendLine("Status: NOT READY YET - " + problems.joinToString("; "))
+                }
+                appendLine(
+                    "Send initialize first, then tools/list. Per-tool " +
+                        "permissions and approval prompts on the phone still " +
+                        "apply; the Emergency Kill Switch stops everything. " +
+                        "Treat the token like a password: do not share or log it.",
+                )
+                return@buildString
+            }
             appendLine("Linkpoint MCP connection - paste this whole block to any agent")
             if (problems.isEmpty()) {
                 appendLine("Status: READY")
             } else {
                 appendLine("Status: NOT READY YET - " + problems.joinToString("; "))
             }
-            appendLine("Transport: $transport")
+            appendLine("Transport: Streamable HTTP MCP")
             appendLine("Endpoint: $endpoint")
             if (token.isNotBlank()) {
                 appendLine("Authorization: Bearer $token")
             }
-            if (isRelay && relay.isNotBlank()) {
-                appendLine("Relay registration token: $relay")
-            }
             if (fingerprint.isNotBlank()) {
                 appendLine("TLS certificate SHA-256: $fingerprint")
             }
-            appendLine()
-            if (isRelay) {
-                appendLine(
-                    "How to connect: open the websocket relay endpoint with header " +
-                        "\"Authorization: Bearer <relay registration token>\", then send " +
-                        "MCP JSON-RPC frames in the relay envelope carrying the Bearer " +
-                        "token above. Start with initialize, then tools/list.",
-                )
-            } else {
-                appendLine(
-                    "How to connect: POST MCP JSON-RPC (Streamable HTTP, protocol " +
-                        "2025-03-26) to the endpoint with the Authorization header " +
-                        "above. Start with initialize, then tools/list.",
-                )
-            }
+            appendLine(
+                "How to connect: POST JSON-RPC 2.0 to the endpoint with the " +
+                    "Authorization header above. Send an MCP initialize " +
+                    "request first (protocol 2025-03-26), then tools/list.",
+            )
+            appendLine(
+                "The Bearer token is fresh every time MCP is switched on; " +
+                    "switching MCP off revokes this block.",
+            )
             appendLine(
                 "Rules: this only works while MCP is enabled in Linkpoint. Tool " +
-                    "calls follow the on-phone permission settings and may wait for " +
-                    "Joe to approve them on the device; the kill switch stops " +
-                    "everything immediately. Treat the tokens as passwords - do " +
-                    "not share or log them.",
+                    "permissions and approval prompts on the phone may apply; " +
+                    "the Emergency Kill Switch stops everything. Treat the " +
+                    "token like a password: do not share or log it.",
             )
         }.trimEnd()
     }
+
+
 }
