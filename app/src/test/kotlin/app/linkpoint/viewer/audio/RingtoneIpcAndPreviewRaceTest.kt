@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.audio
 
+import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Looper
+import android.provider.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,17 +22,26 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SettingsBackupCodec
+import app.linkpoint.viewer.data.SettingsBackupParseResult
+import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.KeywordAlertsSettingsPanel
 import app.linkpoint.viewer.ui.KeywordAlertsUiTest
+import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
+import app.linkpoint.viewer.ui.NotificationsSettingsPanel
 import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.rememberResolvedNotificationToneTitle
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -286,5 +302,198 @@ class RingtoneIpcAndPreviewRaceTest {
         assertFalse(host.audioFocusCoordinator.isTonePreviewFocusActive)
         assertFalse(host.audioFocusCoordinator.isMediaFocusHeld)
         assertFalse(host.audioFocusCoordinator.isVoiceFocusActive)
+    }
+
+    @Test
+    fun backupRestoreResetAndRollbackSerializeToneRotationsWithConcurrentInteractiveEdits() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val host = createHost("backup_serialized_tone_rotation_test")
+        host.backgroundNotifications.ensureChannelsRegistered()
+
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "backup-tone-rotation-io-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        host.toneRotationDispatcher = ioDispatcher
+
+        try {
+            val backupImTone = "content://media/internal/audio/media/701"
+            val backupRingTone = "content://media/internal/audio/media/702"
+            val backupMissedTone = "content://media/internal/audio/media/703"
+            val backupUpdatesTone = "content://media/internal/audio/media/704"
+
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, backupImTone)
+            host.setIncomingVoiceCallRingtone(backupRingTone)
+            host.setMissedVoiceCallTone(backupMissedTone)
+            host.setAppUpdatesTone(backupUpdatesTone)
+            runBlocking { host.awaitPendingToneRotations() }
+
+            val exportedJson = host.exportSettingsBackupJson(setOf(SettingsCategory.SOCIAL_AO))
+            val backupDoc = (SettingsBackupCodec.decode(exportedJson) as SettingsBackupParseResult.Success).document
+
+            // Reset SOCIAL_AO: optimistic UI flows clear immediately while IO rotations serialize off Main.
+            val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+            assertNull(host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertNull(host.incomingVoiceCallRingtoneUri.value)
+            assertNull(host.missedVoiceCallToneUri.value)
+            assertNull(host.appUpdatesToneUri.value)
+            runBlocking { host.awaitPendingToneRotations() }
+
+            assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(4, host.incomingVoiceCallChannelRevision.value)
+            assertEquals(3, host.missedVoiceCallChannelRevision.value)
+            assertEquals(3, host.appUpdatesChannelRevision.value)
+
+            // Interleave an interactive edit immediately followed by backup restore without awaiting in between.
+            val interactiveImTone = "content://media/internal/audio/media/799"
+            val interactiveRingTone = "content://media/internal/audio/media/798"
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, interactiveImTone)
+            host.setIncomingVoiceCallRingtone(interactiveRingTone)
+            val _ = host.importSettingsBackup(backupDoc, setOf(SettingsCategory.SOCIAL_AO))
+
+            // Optimistic UI immediately reflects the latest backup restore values.
+            assertEquals(backupImTone, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(backupRingTone, host.incomingVoiceCallRingtoneUri.value)
+            assertEquals(backupMissedTone, host.missedVoiceCallToneUri.value)
+            assertEquals(backupUpdatesTone, host.appUpdatesToneUri.value)
+
+            runBlocking { host.awaitPendingToneRotations() }
+
+            // Strict revision order:
+            // PRIVATE_IM: rev 3 -> rev 4 (interactive) -> rev 5 (backup restore)
+            // INCOMING_VOICE_CALL: rev 4 -> rev 5 (interactive) -> rev 6 (backup restore)
+            // MISSED_VOICE_CALL: rev 3 -> rev 4 (backup restore)
+            // APP_UPDATES: rev 3 -> rev 4 (backup restore)
+            assertEquals(5, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(backupImTone, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(backupImTone, host.prefs.notificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId))
+            assertNull(nm.getNotificationChannel("private_im_v4"))
+            assertNotNull(nm.getNotificationChannel("private_im_v5"))
+
+            assertEquals(6, host.incomingVoiceCallChannelRevision.value)
+            assertEquals(backupRingTone, host.incomingVoiceCallRingtoneUri.value)
+            assertEquals(backupRingTone, host.prefs.incomingVoiceCallRingtoneUri)
+            assertNull(nm.getNotificationChannel("voice_incoming_call_v5"))
+            assertNotNull(nm.getNotificationChannel("voice_incoming_call_v6"))
+
+            assertEquals(4, host.missedVoiceCallChannelRevision.value)
+            assertEquals(backupMissedTone, host.missedVoiceCallToneUri.value)
+            assertNull(nm.getNotificationChannel("voice_missed_call_v3"))
+            assertNotNull(nm.getNotificationChannel("voice_missed_call_v4"))
+
+            assertEquals(4, host.appUpdatesChannelRevision.value)
+            assertEquals(backupUpdatesTone, host.appUpdatesToneUri.value)
+            assertNull(nm.getNotificationChannel("app_updates_v3"))
+            assertNotNull(nm.getNotificationChannel("app_updates_v4"))
+
+            // Rollback of the earlier reset restores the pre-reset backup tones (already active -> no extra rotation).
+            host.restoreSettingsRollback(rollback)
+            runBlocking { host.awaitPendingToneRotations() }
+            assertEquals(5, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+            assertEquals(6, host.incomingVoiceCallChannelRevision.value)
+        } finally {
+            host.scope.cancel()
+            ioDispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun tonePickersUseNonBlockingSystemDefaultUriConstants() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("tone_picker_default_uri_constants_test")
+        host.setKeywordAlertsEnabled(true)
+
+        composeRule.setContent {
+            val palette = Palettes.byKey("ink")
+            LinkpointTheme(palette = palette) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NotificationAlertsAndTonesPanel(host = host)
+                    KeywordAlertsSettingsPanel(host = host, presetGroup = PaletteFamily.entries.first())
+                }
+            }
+        }
+
+        // Standard notification channel picker uses Settings.System.DEFAULT_NOTIFICATION_URI.
+        val _ = composeRule.onNodeWithTag("sound_notif_private_im_choose_tone").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val imIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(imIntent)
+        assertEquals(
+            Settings.System.DEFAULT_NOTIFICATION_URI,
+            IntentCompat.getParcelableExtra(imIntent, RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Uri::class.java),
+        )
+
+        // Incoming voice call picker uses Settings.System.DEFAULT_RINGTONE_URI.
+        val _ = composeRule.onNodeWithTag("sound_notif_voice_incoming_call_choose_tone").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val ringIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(ringIntent)
+        assertEquals(
+            Settings.System.DEFAULT_RINGTONE_URI,
+            IntentCompat.getParcelableExtra(ringIntent, RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Uri::class.java),
+        )
+
+        // Keyword alerts picker in Settings uses Settings.System.DEFAULT_NOTIFICATION_URI.
+        val _ = composeRule.onNodeWithTag("settings_keyword_alerts_choose_tone").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val keywordIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(keywordIntent)
+        assertEquals(
+            Settings.System.DEFAULT_NOTIFICATION_URI,
+            IntentCompat.getParcelableExtra(keywordIntent, RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Uri::class.java),
+        )
+        host.scope.cancel()
+    }
+
+    @Test
+    fun notificationsSettingsPanelCountsAllTwelveCategoriesAndTracksVoiceAndUpdateToggles() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = createHost("notifications_panel_twelve_channels_test")
+
+        // Enable all 12 notification categories explicitly.
+        host.setNotifyPrivateIm(true)
+        host.setNotifyGroupChat(true)
+        host.setNotifyLocalChat(true)
+        host.setNotifyInventoryOffers(true)
+        host.setNotifyWorldAlerts(true)
+        host.setNotifyRadarAlerts(true)
+        host.setKeywordAlertsEnabled(true)
+        host.setNotifyMcpApprovals(true)
+        host.setNotifyEventReminders(true)
+        host.setNotifyIncomingVoiceCalls(true)
+        host.setNotifyMissedVoiceCalls(true)
+        host.setNotifyAppUpdates(true)
+
+        composeRule.setContent {
+            val palette = Palettes.byKey("ink")
+            LinkpointTheme(palette = palette) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NotificationsSettingsPanel(host = host, presetGroup = PaletteFamily.entries.first())
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("settings_notifications_panel").assertExists()
+        val _ = composeRule.onNodeWithText("12 of 12 channels active", substring = true).assertExists()
+
+        composeRule.runOnUiThread { host.setNotifyIncomingVoiceCalls(false) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("11 of 12 channels active", substring = true).assertExists()
+
+        composeRule.runOnUiThread { host.setNotifyMissedVoiceCalls(false) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("10 of 12 channels active", substring = true).assertExists()
+
+        composeRule.runOnUiThread { host.setNotifyAppUpdates(false) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("9 of 12 channels active", substring = true).assertExists()
+
+        composeRule.runOnUiThread { host.setNotifyAppUpdates(true) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("10 of 12 channels active", substring = true).assertExists()
+        host.scope.cancel()
     }
 }

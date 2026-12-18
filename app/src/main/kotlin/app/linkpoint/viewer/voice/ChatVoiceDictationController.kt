@@ -426,14 +426,17 @@ class AndroidSpeechRecognizerClient internal constructor(
 class ChatVoiceDictationController(
     private val clientFactory: () -> SpeechRecognizerClient,
     private val voiceMicCoordinator: VoiceMicCoordinator? = null,
+    private val onListeningStateChanged: (Boolean) -> Unit = {},
 ) : DefaultLifecycleObserver {
 
     constructor(
         context: Context,
         voiceController: VoiceController? = null,
+        onListeningStateChanged: (Boolean) -> Unit = {},
     ) : this(
         clientFactory = { AndroidSpeechRecognizerClient(context) },
         voiceMicCoordinator = voiceController?.let { VoiceControllerMicCoordinator(it) },
+        onListeningStateChanged = onListeningStateChanged,
     )
 
     private val _state = MutableStateFlow<DictationState>(DictationState.Idle)
@@ -441,8 +444,15 @@ class ChatVoiceDictationController(
 
     private var client: SpeechRecognizerClient? = null
     private var voiceMicTemporarilyMuted = false
+    private var notifiedListening = false
     private var stopRequested = false
     private var sequenceCounter = 0L
+
+    private fun notifyListeningState(listening: Boolean) {
+        if (notifiedListening == listening) return
+        notifiedListening = listening
+        onListeningStateChanged(listening)
+    }
 
     private val callback = object : SpeechRecognitionCallback {
         override fun onReadyForSpeech() {
@@ -463,6 +473,7 @@ class ChatVoiceDictationController(
             if (_state.value !is DictationState.Listening) return
             stopRequested = false
             restoreVoiceMicIfNeeded()
+            notifyListeningState(false)
             val trimmed = text.trim()
             if (trimmed.isEmpty()) {
                 _state.value = DictationState.Error(
@@ -483,6 +494,7 @@ class ChatVoiceDictationController(
             if (_state.value !is DictationState.Listening) return
             stopRequested = false
             restoreVoiceMicIfNeeded()
+            notifyListeningState(false)
             _state.value = DictationState.Error(
                 errorCode = errorCode,
                 message = mapErrorMessage(errorCode),
@@ -508,12 +520,14 @@ class ChatVoiceDictationController(
             partialText = "",
             voiceMicTemporarilyMuted = voiceMicTemporarilyMuted,
         )
+        notifyListeningState(true)
 
         try {
             val activeClient = ensureClient()
             activeClient.startListening(languageTag)
         } catch (_: RuntimeException) {
             restoreVoiceMicIfNeeded()
+            notifyListeningState(false)
             _state.value = DictationState.Error(
                 errorCode = SpeechRecognizer.ERROR_CLIENT,
                 message = mapErrorMessage(SpeechRecognizer.ERROR_CLIENT),
@@ -548,6 +562,7 @@ class ChatVoiceDictationController(
         stopRequested = false
         _state.value = DictationState.Idle
         restoreVoiceMicIfNeeded()
+        notifyListeningState(false)
         if (wasListening) {
             try {
                 client?.cancel()
@@ -568,6 +583,7 @@ class ChatVoiceDictationController(
         stopRequested = false
         _state.value = DictationState.Idle
         restoreVoiceMicIfNeeded()
+        notifyListeningState(false)
         val active = client
         client = null
         if (active != null) {

@@ -85,6 +85,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -193,6 +194,8 @@ import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncController
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
+import app.linkpoint.viewer.audio.AndroidHeadsetRouteDetector
+import app.linkpoint.viewer.audio.AndroidSpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.HeadTrackingHub
@@ -202,6 +205,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -233,6 +237,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -302,6 +307,7 @@ import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -1634,6 +1640,25 @@ class ViewerHost(
 
     val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
 
+    /** Commute spoken readout coordinator with priority queueing, audio focus, and locale routing. */
+    val spokenReadout = SpokenReadoutCoordinator(
+        engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
+        audioFocusCoordinator = audioFocusCoordinator,
+        settingsProvider = { audioSettings.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
+        isDoNotDisturb = { session.doNotDisturb.value },
+        mutedIdsProvider = { session.mutedIds.value },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        isHeadsetConnected = {
+            AndroidHeadsetRouteDetector.isHeadsetOutputConnected(app, voiceEngine.audioRoutingState)
+        },
+        translationStatesProvider = { chatTranslationControllerRef?.messageStates?.value ?: emptyMap() },
+        detectedLanguagesProvider = { chatTranslationControllerRef?.conversationDetectedLanguages?.value ?: emptyMap() },
+        radarStringsProvider = { RadarAlertStrings.fromContext(LocalizedContextProvider.wrap(app)) },
+        canShowRadarNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
+        canShowRadarLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
+    )
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1672,6 +1697,16 @@ class ViewerHost(
         isInPictureInPictureMode = { isInPictureInPictureMode.value },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         experiencePermissions = session.experiencePermissions,
+        onSpokenAlert = spokenReadout::onAlertEvent,
+        shouldSpeakRadarPresence = { event ->
+            !RadarAlertFormatter.shouldSuppress(
+                event = event,
+                mutedIds = session.mutedIds.value,
+                chatRangeEnabled = radarAlertChatRange.value,
+                drawDistanceEnabled = radarAlertDrawDistance.value,
+                regionEnabled = radarAlertRegion.value,
+            )
+        },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1969,6 +2004,11 @@ class ViewerHost(
         chatLogStoreRef = it
         MobileMaterialCompiler.updateMaxCacheBytes(prefs.deviceTierDefaults.filamatCacheMaxBytes)
     }
+
+    /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
+    val notecardDraftStore = NotecardDraftStore(
+        rootDir = File(app.filesDir, "notecard_drafts"),
+    )
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
     )
@@ -2035,17 +2075,7 @@ class ViewerHost(
             override fun takeObject(localId: Long) = session.takeObject(localId)
             override fun wearFolderOutfitItems(folderId: UUID): Int = session.wearFolderOutfitItems(folderId)
         },
-        messages = BoxUnpackMessages(
-            folderCreateFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName)
-            },
-            folderRefreshFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName)
-            },
-            wearFailed = { boxName ->
-                app.getString(R.string.world_build_studio_copy_wear_failed, boxName)
-            },
-        ),
+        messages = BoxUnpackMessages(),
         onUnpackSucceeded = {
             playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         },
@@ -2336,11 +2366,12 @@ class ViewerHost(
     /** True while the foreground incoming-call ringtone is actively playing. */
     val isIncomingCallRinging: StateFlow<Boolean> = incomingCallRingtone.isRinging
 
-    /** True when WebRTC voice is connecting/connected or an incoming call ringtone/focus is active. */
+    /** True when WebRTC voice is connecting/connected, Telecom voice is active, or an incoming call ringtone/focus is active. */
     internal fun isVoiceOrRingingActive(): Boolean {
         val vs = session.voice.state.value
         return vs == VoiceSessionState.CONNECTING ||
             vs == VoiceSessionState.CONNECTED ||
+            voiceTelecomCoordinator.hasActiveTelecomCall.value ||
             incomingCallRingtone.isRinging.value ||
             audioFocusCoordinator.isRingtoneFocusActive
     }
@@ -3107,6 +3138,8 @@ class ViewerHost(
     @Volatile private var retainedRemember: Boolean = false
 
     @Volatile private var wasConnected = false
+    private val _observedConnected = MutableStateFlow(false)
+    internal val observedConnectedForTesting: StateFlow<Boolean> = _observedConnected.asStateFlow()
 
     @Volatile private var lastDisconnectWasKick = false
 
@@ -3588,6 +3621,7 @@ class ViewerHost(
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
+    val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
@@ -3604,6 +3638,7 @@ class ViewerHost(
             systemAudioPolicyGate.stopObserving()
             soundController.release()
             uiSounds.release()
+            spokenReadout.release()
             notificationTonePreview.release()
             inventorySoundPreview.release()
             incomingCallRingtone.release()
@@ -3622,6 +3657,23 @@ class ViewerHost(
                     syncFavoriteLandmarkOrderFromPrefs()
                 } else {
                     inventorySoundPreview.stop()
+                    spokenReadout.clearQueue()
+                }
+            }
+        }
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged(),
+                spokenReadout.state.map { it.isMuted }.distinctUntilChanged(),
+            ) { enabled, muted ->
+                enabled to muted
+            }.collect { (enabled, muted) ->
+                withContext(Dispatchers.Main) {
+                    val _ = ViewerService.syncSpokenReadout(
+                        context = app,
+                        active = enabled,
+                        muted = muted,
+                    )
                 }
             }
         }
@@ -3923,7 +3975,13 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
             session.appearanceSyncState.collect { syncState ->
+                val wasActive = previousSyncState.isActive
+                previousSyncState = syncState
+                if (syncState is AppearanceSyncState.Idle && !wasActive) {
+                    return@collect
+                }
                 val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
                 appearanceDraft.onSyncStateChanged(
                     syncState = syncState,
@@ -4019,6 +4077,7 @@ class ViewerHost(
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
                         autoReconnectController.cancel()
+                        _observedConnected.value = true
                         lastDisconnectNotice.value = null
                         bugReporter.onLoginCompleted()
                         val selfId = session.selfId
@@ -4204,6 +4263,7 @@ class ViewerHost(
                             syncActiveGridSelection()
                         }
                         wasConnected = false
+                        _observedConnected.value = false
                     }
                 } catch (ce: CancellationException) {
                     throw ce
@@ -4866,6 +4926,7 @@ class ViewerHost(
                     uiSounds.stop()
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
+                    spokenReadout.onVoiceOrRingtoneBecameActive()
                 }
                 val telecomPromotionPending = backgroundTelecomPromotionPending
                 val voiceEndedAfterTelecomAccept = telecomPromotionPending &&
@@ -4947,49 +5008,64 @@ class ViewerHost(
                     silencedCallId = snap.silencedCallId,
                     audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
                 )
-                withContext(Dispatchers.Main) {
-                    when (mode) {
-                        IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
+                when (mode) {
+                    IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
+                        withContext(Dispatchers.IO) {
                             VoiceCallNotifications.dismissIncomingCall(app)
-                            if (incoming != null) {
+                        }
+                        if (incoming != null) {
+                            withContext(Dispatchers.Main) {
                                 soundController.cancelStereoPanTest()
                                 uiSounds.stop()
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
+                                spokenReadout.onVoiceOrRingtoneBecameActive()
                                 incomingCallRingtone.start(incoming.callId)
                             }
                         }
+                    }
 
-                        IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                    IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                        withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
                         }
+                    }
 
-                        IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                        withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
-                            if (incoming != null) {
-                                val posted = VoiceCallNotifications.showIncomingCall(
+                        }
+                        if (incoming != null) {
+                            val revision = incomingVoiceCallChannelRevision.value
+                            val toneUri = incomingVoiceCallRingtoneUri.value
+                            val posted = withContext(Dispatchers.IO) {
+                                VoiceCallNotifications.showIncomingCall(
                                     context = app,
                                     call = incoming,
-                                    channelRevision = incomingVoiceCallChannelRevision.value,
-                                    toneUri = incomingVoiceCallRingtoneUri.value,
+                                    channelRevision = revision,
+                                    toneUri = toneUri,
                                 )
-                                if (!posted) {
-                                    bugReporter.recordBreadcrumb(
-                                        "voice",
+                            }
+                            if (!posted) {
+                                bugReporter.recordBreadcrumb(
+                                    "voice",
+                                    "Failed to post incoming call notification for callId=${incoming.callId}",
+                                )
+                                val _ = runCatching {
+                                    android.util.Log.w(
+                                        "ViewerHost",
                                         "Failed to post incoming call notification for callId=${incoming.callId}",
                                     )
-                                    val _ = runCatching {
-                                        android.util.Log.w(
-                                            "ViewerHost",
-                                            "Failed to post incoming call notification for callId=${incoming.callId}",
-                                        )
-                                    }
                                 }
                             }
                         }
+                    }
 
-                        IncomingCallAlertMode.NONE -> {
+                    IncomingCallAlertMode.NONE -> {
+                        withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
+                        }
+                        withContext(Dispatchers.IO) {
                             VoiceCallNotifications.dismissIncomingCall(app)
                         }
                     }
@@ -5246,15 +5322,14 @@ class ViewerHost(
     internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
         voiceTelecomCoordinator.onIncomingCallTimedOut(call.callId)
         val _ = session.recordMissedVoiceCall(call)
-        withContext(Dispatchers.Main) {
+        val shouldPostMissed = shouldPostMissedVoiceCallNotification(
+            doNotDisturb = session.doNotDisturb.value,
+            notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
+            appInForeground = appInForeground.value,
+        )
+        withContext(Dispatchers.IO) {
             VoiceCallNotifications.dismissIncomingCall(app)
-            if (
-                shouldPostMissedVoiceCallNotification(
-                    doNotDisturb = session.doNotDisturb.value,
-                    notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
-                    appInForeground = appInForeground.value,
-                )
-            ) {
+            if (shouldPostMissed) {
                 val _ = VoiceCallNotifications.showMissedCall(app, call)
             }
         }
@@ -7759,7 +7834,17 @@ class ViewerHost(
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
+        prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
+        prefs.spokenReadoutVolume = n.spokenReadoutVolume
+        prefs.spokenReadoutRate = n.spokenReadoutRate
+        prefs.spokenReadoutHeadsetOnly = n.spokenReadoutHeadsetOnly
+        prefs.spokenReadoutLocalChat = n.spokenReadoutLocalChat
+        prefs.spokenReadoutPrivateIm = n.spokenReadoutPrivateIm
+        prefs.spokenReadoutGroupChat = n.spokenReadoutGroupChat
+        prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
+        prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
+        spokenReadout.onSettingsChanged(n)
     }
 
     fun setPalette(key: String) {
@@ -8715,17 +8800,37 @@ class ViewerHost(
     private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
     private val toneRequestSeq = HashMap<String, Long>()
 
-    private fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
+    internal fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
         val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
         val _ = toneRequestSeq.put(channelKey, next)
         next
     }
 
-    private fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
+    internal fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
         toneRequestSeq[channelKey] == seq
     }
 
-    private fun enqueueToneRotation(
+    internal fun advanceAllToneRequestSeqs() {
+        synchronized(toneRotationLock) {
+            for (channel in BackgroundNotificationChannel.entries) {
+                val key = channel.channelId
+                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
+            }
+            for (
+            key in listOf(
+                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+            )
+            ) {
+                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
+            }
+        }
+    }
+
+    internal fun <T> withToneRotationLock(block: () -> T): T = synchronized(toneRotationLock, block)
+
+    internal fun enqueueToneRotation(
         channelKey: String,
         block: suspend () -> Unit,
     ) {
@@ -8802,11 +8907,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.setNotificationToneUri(channel.channelId, cleanUri)
-            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-            if (isLatestToneRequest(channelKey, seq)) {
-                notificationToneUris.update { it + (channel to cleanUri) }
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.setNotificationToneUri(channel.channelId, cleanUri)
+                    notificationToneUris.update { it + (channel to cleanUri) }
+                }
             }
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
             notificationChannelRevisions.update { it + (channel to nextRevision) }
             backgroundNotifications.rotateChannelTone(
                 channel = channel,
@@ -8859,11 +8966,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.incomingVoiceCallRingtoneUri = cleanUri
-            prefs.incomingVoiceCallChannelRevision = nextRevision
-            if (isLatestToneRequest(channelKey, seq)) {
-                incomingVoiceCallRingtoneUri.value = cleanUri
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.incomingVoiceCallRingtoneUri = cleanUri
+                    incomingVoiceCallRingtoneUri.value = cleanUri
+                }
             }
+            prefs.incomingVoiceCallChannelRevision = nextRevision
             incomingVoiceCallChannelRevision.value = nextRevision
             val _ = VoiceCallNotifications.rotateIncomingCallChannel(
                 context = app,
@@ -8916,11 +9025,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.missedVoiceCallToneUri = cleanUri
-            prefs.missedVoiceCallChannelRevision = nextRevision
-            if (isLatestToneRequest(channelKey, seq)) {
-                missedVoiceCallToneUri.value = cleanUri
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.missedVoiceCallToneUri = cleanUri
+                    missedVoiceCallToneUri.value = cleanUri
+                }
             }
+            prefs.missedVoiceCallChannelRevision = nextRevision
             missedVoiceCallChannelRevision.value = nextRevision
             val _ = VoiceCallNotifications.rotateMissedCallChannel(
                 context = app,
@@ -8973,11 +9084,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.appUpdatesToneUri = cleanUri
-            prefs.appUpdatesChannelRevision = nextRevision
-            if (isLatestToneRequest(channelKey, seq)) {
-                appUpdatesToneUri.value = cleanUri
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.appUpdatesToneUri = cleanUri
+                    appUpdatesToneUri.value = cleanUri
+                }
             }
+            prefs.appUpdatesChannelRevision = nextRevision
             appUpdatesChannelRevision.value = nextRevision
             val _ = UpdateNotifications.rotateChannel(
                 context = app,
@@ -9455,6 +9568,26 @@ class ViewerHost(
 
     fun consumeInventoryReveal(requestId: Long) {
         if (pendingInventoryReveal.value?.requestId == requestId) pendingInventoryReveal.value = null
+    }
+
+    /**
+     * Queues a one-shot request to focus [wearableType] (and optional layer [itemId]) in
+     * `AppearanceEditorTab`, selects the `appearance` sub-view on `OUTFITS`, and switches the app
+     * destination to `OUTFITS`.
+     */
+    fun requestWearableEdit(wearableType: WearableType, itemId: UUID? = null) {
+        val stamp = System.nanoTime()
+        pendingWearableEdit.value = PendingWearableEditRequest(
+            requestId = stamp,
+            wearableType = wearableType,
+            itemId = itemId,
+        )
+        subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+        requestAppNavigation(tab = "OUTFITS", clearMoreScreen = true)
+    }
+
+    fun consumeWearableEdit(requestId: Long) {
+        if (pendingWearableEdit.value?.requestId == requestId) pendingWearableEdit.value = null
     }
 
     /**
@@ -12115,9 +12248,9 @@ class ViewerHost(
         boxUnpackCoordinator.recordDelivery(
             itemName = name,
             summary = if (confirmed) {
-                "Delivered from $from ($itemCount item(s))."
+                UiText.PluralResource(R.plurals.unpack_delivered_from, itemCount, from, itemCount)
             } else {
-                "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
+                UiText.PluralResource(R.plurals.unpack_accepted_unconfirmed_from, itemCount, from, itemCount)
             },
         )
         playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
@@ -12927,6 +13060,16 @@ data class PendingInventoryRevealRequest(
     val requestId: Long,
     val itemId: UUID,
     val fallbackName: String? = null,
+)
+
+/**
+ * One-shot cross-screen request to switch to the Outfits -> Appearance editor, focus
+ * [wearableType], and select layer [itemId] when present.
+ */
+data class PendingWearableEditRequest(
+    val requestId: Long,
+    val wearableType: WearableType,
+    val itemId: UUID? = null,
 )
 
 /**

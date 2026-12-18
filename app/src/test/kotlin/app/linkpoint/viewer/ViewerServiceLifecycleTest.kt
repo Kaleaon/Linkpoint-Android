@@ -66,6 +66,9 @@ class ViewerServiceLifecycleTest {
         var cancelMediaNotificationCount = 0
         var mediaPlayPauseCount = 0
         var mediaStopCount = 0
+        var spokenReadoutSkipCount = 0
+        var spokenReadoutToggleMuteCount = 0
+        var fakeSpokenReadoutMuted = false
         var offlinePresenceCount = 0
         var scheduledFallbackDelayMs: Long? = null
         var scheduledFallbackAction: Runnable? = null
@@ -150,6 +153,18 @@ class ViewerServiceLifecycleTest {
         override fun invokeMediaStop() {
             mediaStopCount++
             events += "mediaStop"
+        }
+
+        override fun invokeSpokenReadoutSkip() {
+            spokenReadoutSkipCount++
+            events += "spokenReadoutSkip"
+        }
+
+        override fun invokeSpokenReadoutToggleMute(): Boolean {
+            spokenReadoutToggleMuteCount++
+            fakeSpokenReadoutMuted = !fakeSpokenReadoutMuted
+            events += "spokenReadoutToggleMute:$fakeSpokenReadoutMuted"
+            return fakeSpokenReadoutMuted
         }
 
         override fun publishOfflinePresence() {
@@ -2115,6 +2130,29 @@ class ViewerServiceLifecycleTest {
             coldService.events.indexOf("startForeground:${ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING}") <
                 coldService.events.indexOf("stopSelf:83"),
         )
+    }
+
+    @Test
+    fun `spoken readout skip and mute actions dispatch when active and refresh notification`() {
+        val service = FakeViewerService(fakeHasLiveHost = true)
+        ViewerService.isRunning = true
+        ViewerService.activeInstance = service
+        service.lastSpokenReadoutActive = true
+        service.lastSpokenReadoutMuted = false
+
+        assertEquals(
+            Service.START_NOT_STICKY,
+            service.onStartCommand(FakeIntent(fakeAction = ViewerService.ACTION_SPOKEN_READOUT_SKIP), 0, 10),
+        )
+        assertEquals(1, service.spokenReadoutSkipCount)
+
+        assertEquals(
+            Service.START_NOT_STICKY,
+            service.onStartCommand(FakeIntent(fakeAction = ViewerService.ACTION_SPOKEN_READOUT_TOGGLE_MUTE), 0, 11),
+        )
+        assertEquals(1, service.spokenReadoutToggleMuteCount)
+        assertTrue(service.lastSpokenReadoutMuted)
+        assertEquals(1, service.inPlaceNotifications.size)
     }
 
     private fun resolveAppFile(relativePath: String): File {

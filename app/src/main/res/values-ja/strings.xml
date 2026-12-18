@@ -1186,7 +1186,10 @@
     <string name="render_fallback_settings_action">グラフィック設定</string>
     <string name="render_fallback_title">OpenGL ES に転換される</string>
     <string name="service_action_disconnect">切断</string>
+    <string name="service_action_mute_readout">読み上げをミュート</string>
     <string name="service_action_return">戻る</string>
+    <string name="service_action_skip_readout">読み上げをスキップ</string>
+    <string name="service_action_unmute_readout">読み上げミュート解除</string>
     <string name="service_channel">コネクション</string>
     <string name="service_title">Linkpoint は接続されます</string>
     <string name="settings_backup_cancel">キャンセル</string>
@@ -1294,6 +1297,27 @@
     <string name="snapshot_preview_uploading">スナップショットをフォトアルバムにアップロード…</string>
     <string name="sound_notif_channel_radar_alerts_desc">レーダーが検出したアバターの出入り</string>
     <string name="sound_notif_channel_radar_alerts_title">レーダー在席通知</string>
+    <string name="sound_spoken_readout_channel_group_chat">グループ・会議</string>
+    <string name="sound_spoken_readout_channel_local_chat">ローカルチャット</string>
+    <string name="sound_spoken_readout_channel_private_im">プライベートIM</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">レーダー通知</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">スクリプトダイアログ</string>
+    <string name="sound_spoken_readout_channels_title">読み上げチャンネル</string>
+    <string name="sound_spoken_readout_enable_summary">受信チャット、IM、レーダー通知、スクリプトダイアログを端末の音声合成で読み上げ、土地メディアの音量を一時的に下げます。</string>
+    <string name="sound_spoken_readout_enable_title">移動中読み上げを有効化</string>
+    <string name="sound_spoken_readout_headset_only_summary">有線イヤホン、Bluetoothヘッドセット、または補聴器が接続されている場合のみ読み上げます。</string>
+    <string name="sound_spoken_readout_headset_only_title">ヘッドセット・Bluetooth のみ</string>
+    <string name="sound_spoken_readout_mute_chip">読み上げミュート</string>
+    <string name="sound_spoken_readout_panel_title">移動中読み上げ</string>
+    <string name="sound_spoken_readout_rate_label">読み上げ速度</string>
+    <string name="sound_spoken_readout_skip_chip">発話をスキップ</string>
+    <string name="sound_spoken_readout_subtitle_active">有効 · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">ミュート中</string>
+    <string name="sound_spoken_readout_subtitle_off">オフ</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">言語「%1$s」の音声データがこの端末にインストールされていません。システムの既定音声にフォールバックします。</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">端末にテキスト読み上げエンジンがありません。Android の設定で音声サービスをインストールまたは有効にしてください。</string>
+    <string name="sound_spoken_readout_unmute_chip">ミュート解除</string>
+    <string name="sound_spoken_readout_volume_label">読み上げ音量</string>
     <string name="system_dialog_anonymous_resident">ある住人</string>
     <string name="system_dialog_block_object">オブジェクトをブロック</string>
     <string name="system_dialog_block_owner">所有者をブロック</string>
@@ -1479,6 +1503,8 @@
     <string name="world_eep_editor_load_from_inventory">インベントリから読み込み</string>
     <string name="world_fire_button">ファイアー</string>
     <string name="world_fire_button_cd">火をつけて下さい</string>
+    <string name="world_quick_prefs_audio_spoken_readout">移動中読み上げ</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">受信チャット・IM・ダイアログを読み上げる</string>
     <string name="world_release_keys_cd">スクリプトをキャプチャしたコントロールを解放する</string>
     <string name="world_release_keys_chip">リリースキー</string>
 </resources>
