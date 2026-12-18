@@ -1036,10 +1036,11 @@ private fun LocalChat(
                             )
                         }
                     }
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = channelBg,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = channelBg,
                         contentColor = channelFg,
+                        useDefaultBorder = false,
                         modifier = Modifier
                             .widthIn(max = 60.dp)
                             .semantics(mergeDescendants = true) {}
