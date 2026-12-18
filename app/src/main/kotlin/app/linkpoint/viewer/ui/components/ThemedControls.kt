@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -405,6 +406,85 @@ fun ThemedButton(
 fun ThemedTextField(
     value: String,
     onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    errorMessage: String? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    shape: Shape? = null,
+    accessibilityLabel: String? = null,
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val effectiveIsError = isError || !errorMessage.isNullOrBlank()
+    val resolvedSupportingText: (@Composable () -> Unit)? =
+        supportingText
+            ?: errorMessage
+                ?.takeIf { it.isNotBlank() }
+                ?.let { message ->
+                    {
+                        Text(
+                            text = message,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+                }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .linkpointFieldLabel(accessibilityLabel)
+            .linkpointFieldError(errorMessage),
+        enabled = enabled,
+        readOnly = readOnly,
+        textStyle = textStyle,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = resolvedSupportingText,
+        isError = effectiveIsError,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        singleLine = singleLine,
+        maxLines = maxLines,
+        minLines = minLines,
+        shape = shape ?: look.inputShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = look.inputContainer,
+            unfocusedContainerColor = look.inputContainer,
+            focusedBorderColor = look.inputFocusedBorder,
+            unfocusedBorderColor = look.inputUnfocusedBorder,
+            focusedTextColor = look.inputTextColor,
+            unfocusedTextColor = look.inputTextColor,
+            focusedPlaceholderColor = look.inputPlaceholderColor,
+            unfocusedPlaceholderColor = look.inputPlaceholderColor,
+            focusedLabelColor = look.inputFocusedBorder,
+            unfocusedLabelColor = look.inputPlaceholderColor,
+            cursorColor = look.inputFocusedBorder,
+            errorBorderColor = cs.error,
+            errorLabelColor = cs.error,
+        ),
+    )
+}
+
+@Composable
+fun ThemedTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
