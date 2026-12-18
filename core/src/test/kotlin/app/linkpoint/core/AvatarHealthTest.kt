@@ -578,4 +578,64 @@ class AvatarHealthTest {
         )
         assertNotNull("Clearing history must keep active avatarAppearance intact", store.avatarAppearance(selfId))
     }
+
+    @Test
+    fun trimRecentAvatarAnimationsRetainsActiveAndEvictsInactive() {
+        val store = SceneStore()
+        val selfId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val activeAnim = UUID.randomUUID()
+        val stoppedAnim = UUID.randomUUID()
+        val otherStoppedAnim = UUID.randomUUID()
+
+        store.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(activeAnim, stoppedAnim),
+            timestampMs = 1_000L,
+        )
+        store.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(activeAnim),
+            timestampMs = 2_000L,
+        )
+        store.applyAvatarAnimation(
+            avatarId = otherId,
+            animations = listOf(otherStoppedAnim),
+            timestampMs = 1_000L,
+        )
+        store.applyAvatarAnimation(
+            avatarId = otherId,
+            animations = emptyList(),
+            timestampMs = 2_000L,
+        )
+
+        assertEquals(2, store.recentAvatarAnimations(selfId).size)
+        assertEquals(1, store.recentAvatarAnimations(otherId).size)
+
+        val revBeforeTrim = store.appearanceRevision.value
+        store.trimRecentAvatarAnimations()
+
+        val selfAfterTrim = store.recentAvatarAnimations(selfId)
+        assertEquals(1, selfAfterTrim.size)
+        assertEquals(activeAnim, selfAfterTrim.single().animationId)
+        assertTrue(selfAfterTrim.single().active)
+        assertTrue(
+            "All-inactive avatar history must be evicted on aggressive trim",
+            store.recentAvatarAnimations(otherId).isEmpty(),
+        )
+        assertTrue(
+            "trimRecentAvatarAnimations must increment appearanceRevision when inactive entries are removed",
+            store.appearanceRevision.value > revBeforeTrim,
+        )
+        assertNotNull("Trimming history must keep active avatarAppearance intact", store.avatarAppearance(selfId))
+
+        val revAfterFirstTrim = store.appearanceRevision.value
+        store.trimRecentAvatarAnimations()
+        assertEquals(
+            "trimRecentAvatarAnimations must not bump appearanceRevision when no entries are removed",
+            revAfterFirstTrim,
+            store.appearanceRevision.value,
+        )
+        assertEquals(listOf(activeAnim), store.recentAvatarAnimations(selfId).map { it.animationId })
+    }
 }

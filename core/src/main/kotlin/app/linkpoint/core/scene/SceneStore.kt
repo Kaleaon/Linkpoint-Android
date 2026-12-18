@@ -720,6 +720,29 @@ class SceneStore(
     }
 
     /**
+     * Prune inactive (stopped) animation history entries while retaining currently playing
+     * (`active == true`) entries so the Animation Explorer Active tab stays intact after
+     * aggressive memory trims.
+     */
+    fun trimRecentAvatarAnimations() {
+        var removedAny = false
+        for (avatarId in recentAvatarAnimations.keys.toList()) {
+            val _ = recentAvatarAnimations.computeIfPresent(avatarId) { _, current ->
+                val activeOnly = current.filter { it.active }
+                if (activeOnly.size == current.size) {
+                    current
+                } else {
+                    removedAny = true
+                    activeOnly.ifEmpty { null }
+                }
+            }
+        }
+        if (removedAny) {
+            _appearanceRevision.update { it + 1L }
+        }
+    }
+
+    /**
      * Optimistically mark [animationId] as stopped in both active state and recent history for [avatarId]
      * so single-item Stop / Stop & Revoke immediately updates the Animation Explorer UI before the
      * simulator's follow-up `AvatarAnimation` packet arrives.
