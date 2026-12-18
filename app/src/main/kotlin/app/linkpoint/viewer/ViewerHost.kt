@@ -1035,6 +1035,14 @@ class ViewerHost(
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
 
+    private val _streamingCacheGeneration = MutableStateFlow(0L)
+
+    /**
+     * Monotonic generation incremented after every streaming [androidx.media3.datasource.cache.SimpleCache]
+     * reset so mounted video overlays recreate their `ExoPlayer` against the new cache instance.
+     */
+    val streamingCacheGeneration: StateFlow<Long> = _streamingCacheGeneration.asStateFlow()
+
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
@@ -5390,30 +5398,79 @@ class ViewerHost(
     @Volatile
     internal var lastCacheLimitReconfigureJob: kotlinx.coroutines.Job? = null
 
+    internal enum class StreamingCacheResetAudioMode {
+        /** Releases active parcel audio players before reset and reconnects them in `finally`. */
+        RELEASE_AND_RECONNECT,
+
+        /** Permanently releases parcel audio and resets metered override before reset without reconnecting. */
+        FULL_RELEASE,
+    }
+
+    /**
+     * Coordinates main-thread teardown of active parcel audio and `VIDEO_OVERLAY` ExoPlayers
+     * before a streaming [androidx.media3.datasource.cache.SimpleCache] reset under [gridCacheMutex],
+     * then increments [streamingCacheGeneration] and (when applicable) reconnects parcel audio in `finally`.
+     */
+    internal suspend fun <T> withStreamingCacheResetLocked(
+        resetStreamingCache: Boolean,
+        audioMode: StreamingCacheResetAudioMode = StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT,
+        afterMainTeardown: () -> Unit = {},
+        block: suspend () -> T,
+    ): T {
+        if (!resetStreamingCache) {
+            return block()
+        }
+        withContext(Dispatchers.Main) {
+            when (audioMode) {
+                StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT -> parcelAudio.releaseActivePlayersForCacheReset()
+
+                StreamingCacheResetAudioMode.FULL_RELEASE -> {
+                    parcelAudio.resetMeteredAudioOverride()
+                    parcelAudio.release()
+                }
+            }
+            activeExoPlayerRegistry.releaseVideoOverlaysForCacheReset()
+            afterMainTeardown()
+        }
+        return try {
+            block()
+        } finally {
+            _streamingCacheGeneration.update { it + 1L }
+            if (audioMode == StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT) {
+                withContext(Dispatchers.Main + NonCancellable) {
+                    parcelAudio.reconnectActiveStreams()
+                }
+            }
+        }
+    }
+
     internal fun applyCacheTotalLimitMbAsync(limitMb: Int): kotlinx.coroutines.Job = scope.launch(Dispatchers.IO) {
         gridCacheMutex.withLock {
             caches.setTotalLimitMb(limitMb)
-            val needsStreamReset = streamingCache.streamingBytesUsed() > caches.bucketLimitBytes(CacheBucket.STREAMING)
-            if (needsStreamReset) {
-                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-            }
-            try {
+            val newRoot = caches.rootDirectory()
+            val newStreamingLimit = caches.bucketLimitBytes(CacheBucket.STREAMING)
+            val newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+            val needsStreamReset = streamingCache.willResetStreamingCache(
+                newRootDir = newRoot,
+                newStreamingLimitBytes = newStreamingLimit,
+                newStreamingEnabled = newStreamingEnabled,
+            )
+            withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                 streamingCache.reconfigure(
-                    newRootDir = caches.rootDirectory(),
-                    newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                    newRootDir = newRoot,
+                    newStreamingLimitBytes = newStreamingLimit,
                     newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                    newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                    newStreamingEnabled = newStreamingEnabled,
                     newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                 )
                 caches.enforceGlobalBudget()
                 cacheOverview.value = caches.overview()
-            } finally {
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
-                }
             }
         }
-    }.also { lastCacheLimitReconfigureJob = it }
+    }.also {
+        lastCacheLimitReconfigureJob = it
+        trackGridCacheJob(it)
+    }
 
     fun setCacheTotalLimitMb(limitMb: Int) {
         prefs.cacheTotalLimitMb = limitMb
@@ -5542,29 +5599,30 @@ class ViewerHost(
         voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
-        withContext(Dispatchers.Main) {
-            parcelAudio.resetMeteredAudioOverride()
-            parcelAudio.release()
-            webViewStorage.onGridSwitched(targetKey)
-        }
-        withContext(Dispatchers.IO) {
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = false)
-            caches.switchGrid(targetKey)
-            backgroundCache.resetPendingWrites()
-            val newGridRoot = caches.rootDirectory()
-            inventorySoundPreview.stop()
-            soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
-            streamingCache.reconfigure(
-                newRootDir = newGridRoot,
-                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
-                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
-            )
-            activeGridCacheKey.value = targetKey
-            cacheOverview.value = caches.overview()
-            backgroundCache.requestSweep(force = false)
+        withStreamingCacheResetLocked(
+            resetStreamingCache = true,
+            audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
+            afterMainTeardown = { webViewStorage.onGridSwitched(targetKey) },
+        ) {
+            withContext(Dispatchers.IO) {
+                backgroundCache.resetPendingWrites()
+                clearInMemoryAssetCaches(clearStagedSoundFiles = false)
+                caches.switchGrid(targetKey)
+                backgroundCache.resetPendingWrites()
+                val newGridRoot = caches.rootDirectory()
+                inventorySoundPreview.stop()
+                soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
+                streamingCache.reconfigure(
+                    newRootDir = newGridRoot,
+                    newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                    newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                    newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                    newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                )
+                activeGridCacheKey.value = targetKey
+                cacheOverview.value = caches.overview()
+                backgroundCache.requestSweep(force = false)
+            }
         }
     }
 
@@ -5623,38 +5681,38 @@ class ViewerHost(
                     val _ = runCatching { cacheOverview.value = caches.overview() }
                     return@withLock alreadyActiveMessage
                 }
-                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                try {
-                    backgroundCache.resetPendingWrites()
-                    val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
-                    val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
-                    val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
-                    val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
-                    val result = caches.configureLocation(
-                        newRootDir = newRoot,
-                        isExternal = effectiveExternal,
-                        clearOldLocation = true,
-                        onBeforeDeleteOldRoot = { nextGridRoot ->
-                            inventorySoundPreview.stop()
-                            soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
-                            streamingCache.reconfigure(
-                                newRootDir = nextGridRoot,
-                                newStreamingLimitBytes = streamingLimitBytes,
-                                newDownloadsLimitBytes = downloadsLimitBytes,
-                                newStreamingEnabled = streamingEnabled,
-                                newDownloadsEnabled = downloadsEnabled,
-                            )
-                        },
-                    )
-                    prefs.cacheLocationExternal = effectiveExternal
-                    if (result.cleanupWarnings.isEmpty()) {
-                        successMessage
-                    } else {
-                        "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
+                withStreamingCacheResetLocked(resetStreamingCache = true) {
+                    try {
+                        backgroundCache.resetPendingWrites()
+                        val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
+                        val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
+                        val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+                        val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
+                        val result = caches.configureLocation(
+                            newRootDir = newRoot,
+                            isExternal = effectiveExternal,
+                            clearOldLocation = true,
+                            onBeforeDeleteOldRoot = { nextGridRoot ->
+                                inventorySoundPreview.stop()
+                                soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
+                                streamingCache.reconfigure(
+                                    newRootDir = nextGridRoot,
+                                    newStreamingLimitBytes = streamingLimitBytes,
+                                    newDownloadsLimitBytes = downloadsLimitBytes,
+                                    newStreamingEnabled = streamingEnabled,
+                                    newDownloadsEnabled = downloadsEnabled,
+                                )
+                            },
+                        )
+                        prefs.cacheLocationExternal = effectiveExternal
+                        if (result.cleanupWarnings.isEmpty()) {
+                            successMessage
+                        } else {
+                            "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
+                        }
+                    } finally {
+                        val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
-                } finally {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
         }
@@ -5662,30 +5720,32 @@ class ViewerHost(
 
     fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
         prefs.setCacheBucketEnabled(bucket, enabled)
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                val needsStreamReset = bucket == CacheBucket.STREAMING && !enabled
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                }
-                try {
+        trackGridCacheJob(
+            scope.launch(Dispatchers.IO) {
+                gridCacheMutex.withLock {
                     caches.setBucketEnabled(bucket, enabled)
-                    streamingCache.reconfigure(
-                        newRootDir = caches.rootDirectory(),
-                        newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-                        newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                        newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
-                        newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                    val newRoot = caches.rootDirectory()
+                    val newStreamingLimit = caches.bucketLimitBytes(CacheBucket.STREAMING)
+                    val newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+                    val needsStreamReset = streamingCache.willResetStreamingCache(
+                        newRootDir = newRoot,
+                        newStreamingLimitBytes = newStreamingLimit,
+                        newStreamingEnabled = newStreamingEnabled,
                     )
-                    caches.enforceGlobalBudget()
-                    cacheOverview.value = caches.overview()
-                } finally {
-                    if (needsStreamReset) {
-                        withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
+                    withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
+                        streamingCache.reconfigure(
+                            newRootDir = newRoot,
+                            newStreamingLimitBytes = newStreamingLimit,
+                            newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                            newStreamingEnabled = newStreamingEnabled,
+                            newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                        )
+                        caches.enforceGlobalBudget()
+                        cacheOverview.value = caches.overview()
                     }
                 }
-            }
-        }
+            },
+        )
     }
 
     fun clearCacheBucket(bucket: CacheBucket) {
@@ -5699,56 +5759,52 @@ class ViewerHost(
                     return@withLock "Skipped ${bucket.label} cache clear (active grid changed)."
                 }
                 val needsStreamReset = bucket == CacheBucket.STREAMING
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                }
-                try {
-                    backgroundCache.resetPendingWrites()
-                    when (bucket) {
-                        CacheBucket.SOUNDS -> {
-                            inventorySoundPreview.stop()
-                            sounds.clear()
-                        }
+                withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
+                    try {
+                        backgroundCache.resetPendingWrites()
+                        when (bucket) {
+                            CacheBucket.SOUNDS -> {
+                                inventorySoundPreview.stop()
+                                sounds.clear()
+                            }
 
-                        CacheBucket.TEXTURES -> {
-                            textures.clear()
-                            sharedRenderPool.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
-                                flushTextures = true,
-                                flushGeometry = false,
-                                flushMedia = true,
-                            )
-                        }
+                            CacheBucket.TEXTURES -> {
+                                textures.clear()
+                                sharedRenderPool.clear()
+                                activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                                    flushTextures = true,
+                                    flushGeometry = false,
+                                    flushMedia = true,
+                                )
+                            }
 
-                        CacheBucket.MESHES_ASSETS -> {
-                            meshes.clear()
-                            sculpts.clear()
-                            animations.clear()
-                            session.settingsAssets.clear()
-                            session.clearLandmarkAssetCache()
-                            sharedRenderPool.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
-                        }
+                            CacheBucket.MESHES_ASSETS -> {
+                                meshes.clear()
+                                sculpts.clear()
+                                animations.clear()
+                                session.settingsAssets.clear()
+                                session.clearLandmarkAssetCache()
+                                sharedRenderPool.clear()
+                                activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
+                            }
 
-                        CacheBucket.GLTF_ASSETS -> {
-                            materials.clear()
-                            legacyMaterials.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
-                        }
+                            CacheBucket.GLTF_ASSETS -> {
+                                materials.clear()
+                                legacyMaterials.clear()
+                                activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
+                            }
 
-                        CacheBucket.DOWNLOADS -> {
-                            streamingCache.clearMemoryCache()
-                            _mapTileCacheTrimSignal.value += 1L
-                        }
+                            CacheBucket.DOWNLOADS -> {
+                                streamingCache.clearMemoryCache()
+                                _mapTileCacheTrimSignal.value += 1L
+                            }
 
-                        CacheBucket.STREAMING -> Unit
-                    }
-                    caches.clearBucket(bucket)
-                    "Cleared ${bucket.label} cache."
-                } finally {
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    if (needsStreamReset) {
-                        withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
+                            CacheBucket.STREAMING -> Unit
+                        }
+                        caches.clearBucket(bucket)
+                        "Cleared ${bucket.label} cache."
+                    } finally {
+                        val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
                 }
             }
@@ -5772,26 +5828,24 @@ class ViewerHost(
 
     private suspend fun clearActiveGridCachesLocked() {
         val activeKey = caches.activeGridKey()
-        withContext(Dispatchers.Main) {
-            parcelAudio.releaseActivePlayersForCacheReset()
-        }
-        try {
-            withContext(Dispatchers.Main) {
-                webViewStorage.clearGridStorage(activeKey)
+        withStreamingCacheResetLocked(resetStreamingCache = true) {
+            try {
+                withContext(Dispatchers.Main) {
+                    webViewStorage.clearGridStorage(activeKey)
+                }
+                backgroundCache.resetPendingWrites()
+                clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                chatTranslationController.resetSessionState()
+                caches.clearAll()
+                prefs.clearGridSessionCaches(activeKey)
+                recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+                lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
+                cachedFavoritesRevision.value += 1L
+                refreshOutfitLookbookState()
+            } finally {
+                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                val _ = runCatching { cacheOverview.value = caches.overview() }
             }
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-            chatTranslationController.resetSessionState()
-            caches.clearAll()
-            prefs.clearGridSessionCaches(activeKey)
-            recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
-            lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
-            cachedFavoritesRevision.value += 1L
-            refreshOutfitLookbookState()
-        } finally {
-            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-            val _ = runCatching { cacheOverview.value = caches.overview() }
-            withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
         }
     }
 
@@ -5802,28 +5856,26 @@ class ViewerHost(
             failureFallback = "Could not clear all grid caches.",
         ) {
             gridCacheMutex.withLock {
-                withContext(Dispatchers.Main) {
-                    parcelAudio.releaseActivePlayersForCacheReset()
-                }
-                try {
-                    withContext(Dispatchers.Main) {
-                        webViewStorage.clearAllGridsStorage()
+                withStreamingCacheResetLocked(resetStreamingCache = true) {
+                    try {
+                        withContext(Dispatchers.Main) {
+                            webViewStorage.clearAllGridsStorage()
+                        }
+                        backgroundCache.resetPendingWrites()
+                        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        chatTranslationController.resetSessionState()
+                        caches.clearAllGrids()
+                        prefs.clearAllGridSessionCaches()
+                        val _ = chatTranslationController.clearNonTargetLanguagePacks()
+                        recentTeleportLocations.value = emptyList()
+                        lastSyncedMaturityRating.value = ""
+                        cachedFavoritesRevision.value += 1L
+                        refreshOutfitLookbookState()
+                        "Cleared all grid caches."
+                    } finally {
+                        val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                        val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
-                    backgroundCache.resetPendingWrites()
-                    clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-                    chatTranslationController.resetSessionState()
-                    caches.clearAllGrids()
-                    prefs.clearAllGridSessionCaches()
-                    val _ = chatTranslationController.clearNonTargetLanguagePacks()
-                    recentTeleportLocations.value = emptyList()
-                    lastSyncedMaturityRating.value = ""
-                    cachedFavoritesRevision.value += 1L
-                    refreshOutfitLookbookState()
-                    "Cleared all grid caches."
-                } finally {
-                    val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
         }
