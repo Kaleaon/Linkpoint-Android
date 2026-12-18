@@ -125,7 +125,27 @@ class AutoBugReporter(
      * region and connection state. Rotated away after exit ingestion.
      */
     @Volatile
-    private var previousRunContext: PersistedSessionContext? = loadPersistedSessionContext()
+    private var previousRunContext: PersistedSessionContext? = null
+
+    @Volatile
+    private var previousRunContextLoaded = false
+
+    private val sessionContextLock = Any()
+
+    /**
+     * Loads the previous run's persisted session context exactly once. Called on
+     * [ioDispatcher] from init, and synchronously under [sessionContextLock]
+     * before any session-context write or exit-report ingestion that could
+     * otherwise overwrite or miss it -- never from the constructor.
+     */
+    private fun loadPreviousRunContextIfNeeded() {
+        if (previousRunContextLoaded) return
+        synchronized(sessionContextLock) {
+            if (previousRunContextLoaded) return
+            previousRunContext = loadPersistedSessionContext()
+            previousRunContextLoaded = true
+        }
+    }
 
     @Volatile
     private var currentScreen: String = "—"
@@ -236,8 +256,17 @@ class AutoBugReporter(
                 title = "Mobile .filamat compile failed: $name",
             )
         }
-        recordBreadcrumb("lifecycle", "AutoBugReporter initialized (v${appVersion.versionName})")
+        recordBreadcrumbInternal(
+            "lifecycle",
+            "AutoBugReporter initialized (v${appVersion.versionName})",
+            persist = false,
+        )
         scope.launch {
+            // Constructor disk work (previous-context load, session-context
+            // persist incl. mkdirs, report load) runs here on ioDispatcher,
+            // never synchronously on the constructing thread.
+            loadPreviousRunContextIfNeeded()
+            persistSessionContext()
             ensureLoadedFromDisk()
             inspectPreviousProcessExitReasons()
             // Launch flush first so any crash queue persisted by a previous run uploads in the background.
@@ -329,6 +358,14 @@ class AutoBugReporter(
         category: String,
         message: String,
     ) {
+        recordBreadcrumbInternal(category, message, persist = true)
+    }
+
+    private fun recordBreadcrumbInternal(
+        category: String,
+        message: String,
+        persist: Boolean,
+    ) {
         val sanitized = BugReportSanitizer.sanitize(message).take(240)
         synchronized(breadcrumbLock) {
             // Suppress consecutive duplicates: a repeating state emission (e.g.
@@ -340,7 +377,9 @@ class AutoBugReporter(
             breadcrumbs.addLast(BugBreadcrumb(System.currentTimeMillis(), category, sanitized))
             _breadcrumbRevision.value += 1L
         }
-        persistSessionContext()
+        if (persist) {
+            persistSessionContext()
+        }
     }
 
     /** Record the visible screen/tab; persisted so exit-info reports name where the user was. */
@@ -362,6 +401,8 @@ class AutoBugReporter(
      * sites are sparse, and a queued async write is exactly what a native crash loses.
      */
     private fun persistSessionContext() {
+        // Load-before-overwrite, serialized with the deferred init load.
+        loadPreviousRunContextIfNeeded()
         val _ = runCatching {
             val snap = runCatching { contextProvider?.invoke() }.getOrNull()
             val context = PersistedSessionContext(
@@ -1763,6 +1804,7 @@ class AutoBugReporter(
 
     @SuppressLint("InlinedApi")
     internal fun ingestHistoricalExitRecords(records: List<HistoricalExitRecord>) {
+        loadPreviousRunContextIfNeeded()
         if (!autoCaptureEnabled.value) return
         val lastSeenTs = prefs.bugLastExitTimestampMs
         var newestTs = lastSeenTs

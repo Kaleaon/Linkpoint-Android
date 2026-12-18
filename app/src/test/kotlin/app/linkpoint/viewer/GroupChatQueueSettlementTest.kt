@@ -709,7 +709,24 @@ class GroupChatQueueSettlementTest {
             host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
             host.networkMonitor.setOnlineStatus(true)
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "second capabilities settled") { it }
-            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "second ChatSessionRequest in flight") {
+            // Re-assert online after caps settle, mirroring the EventQueue
+            // sibling test: the Android connectivity observer can flip the
+            // monitor back offline (Robolectric has no validated network), and
+            // the reconnect flush is connectivity-triggered. Diagnostics in the
+            // timeout label name the stranded input if this ever times out again.
+            val onlineBeforeSecondAwait = host.networkMonitor.isOnline.value
+            host.networkMonitor.setOnlineStatus(true)
+            activitySignal.awaitCondition(
+                timeoutMs = 10_000L,
+                what = "second ChatSessionRequest in flight " +
+                    "(onlineBeforeSecondAwait=$onlineBeforeSecondAwait, " +
+                    "online=${host.networkMonitor.isOnline.value}, " +
+                    "state=${host.session.state.value}, " +
+                    "settled=${host.session.capabilitiesSettled.value}, " +
+                    "chatCap=${host.session.capabilities.value.containsKey("ChatSessionRequest")}, " +
+                    "ready=${host.session.isGroupSessionReady(groupId)}, " +
+                    "pending=${host.outboundChatQueue.pendingMessages.value.size})",
+            ) {
                 http.chatSessionRequests.count { it.first == "start session" && it.second == groupId } == 2
             }
             assertFalse(host.session.isGroupSessionReady(groupId))
