@@ -1546,6 +1546,7 @@
     <string name="world_shared_media_error_page_load_failed">无法加载此页面。请检查您的网络连接后重试。</string>
     <string name="world_shared_media_error_playback_denied">播放控制受此对象权限限制。</string>
     <string name="world_shared_media_error_touch_rlva">超过 %1$.1f 米的触碰已被 RLVa 阻止。</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">在此距离下，触碰已被 RLVa 阻止。</string>
     <string name="world_shared_media_error_unsupported_scheme">此链接使用了不受支持的地址类型，已被阻止。</string>
     <string name="world_shared_media_error_video_generic">无法播放此媒体流。请点击重试。</string>
     <string name="world_shared_media_error_video_http_auth">此媒体流需要权限或访问被拒绝（HTTP %1$d）。</string>
