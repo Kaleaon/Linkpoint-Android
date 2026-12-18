@@ -2843,6 +2843,7 @@ private fun InventoryContextualActionSheetHost(
                     if (when (t) {
                             is InventoryTarget.Item ->
                                 InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, t.item.id)
+
                             is InventoryTarget.Folder ->
                                 InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, t.folder.id)
                         }
@@ -3290,6 +3291,7 @@ private fun InventoryOrganizeDialogsHost(
                             if (when (target) {
                                     is InventoryTarget.Item ->
                                         InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, target.item.id)
+
                                     is InventoryTarget.Folder ->
                                         InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, target.folder.id)
                                 }
@@ -3647,9 +3649,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }
@@ -3693,9 +3697,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }
@@ -5350,7 +5356,6 @@ internal fun InventoryActionBottomSheet(
     aisThumbnailSupportedOverride: Boolean? = null,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
-    val inventoryClipboard by host.inventoryClipboard.collectAsState()
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
@@ -6354,47 +6359,14 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (target is InventoryTarget.Item &&
-                    InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
-                        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
-                            .testTag("inventory_sheet_copy_clipboard"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPaste(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-                        supportingContent = inventoryClipboard?.let { clipboard ->
-                            { Text(clipboard.name) }
-                        },
-                        leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAsLink(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-                        supportingContent = inventoryClipboard?.let { clipboard ->
-                            { Text(clipboard.name) }
-                        },
-                        leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste_as_link"),
-                    )
-                }
+                InventoryClipboardActionSection(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    onCopyToClipboard = onCopyToClipboard,
+                    onPasteIntoFolder = onPasteIntoFolder,
+                    onPasteLinkIntoFolder = onPasteLinkIntoFolder,
+                )
 
                 if (caps.canRestoreFromTrash) {
                     SafeListItem(
@@ -6586,6 +6558,60 @@ private fun InventoryChangeThumbnailActionRow(
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onChangeThumbnail.invoke(target) }
                 .testTag("inventory_sheet_change_thumbnail"),
+        )
+    }
+}
+
+@Composable
+private fun InventoryClipboardActionSection(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onCopyToClipboard: (InventoryItem) -> Unit,
+    onPasteIntoFolder: (InventoryFolder) -> Unit,
+    onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
+) {
+    val inventoryClipboard by host.inventoryClipboard.collectAsState()
+
+    if (target is InventoryTarget.Item &&
+        InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
+            leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
+                .testTag("inventory_sheet_copy_clipboard"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPaste(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+            supportingContent = inventoryClipboard?.let { clipboard ->
+                { Text(clipboard.name) }
+            },
+            leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAsLink(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+            supportingContent = inventoryClipboard?.let { clipboard ->
+                { Text(clipboard.name) }
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste_as_link"),
         )
     }
 }

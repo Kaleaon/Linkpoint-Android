@@ -21,7 +21,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt:TransactionsSc
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt:EstateAdminTabs 761
 app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt:GraphicsSettingsPanel 1145
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt:GridSearchScreen 2067
-app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt:InventoryActionBottomSheet 1211
+app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt:InventoryActionBottomSheet 1182
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt:LindenPaymentModal 865
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt:LslScriptEditorDialogContent 1192
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt:McpControlCenterScreen 1122
