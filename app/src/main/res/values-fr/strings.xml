@@ -1075,6 +1075,17 @@
     <string name="outfits_action_unsupported_item">Ce type d\'objet ne peut pas être porté, attaché ou rezzé.</string>
     <string name="outfits_action_wear_count">Porter (%1$d)</string>
     <string name="outfits_active_badge">Actif</string>
+    <string name="outfits_arc_above_limit">Au-dessus de la limite de %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Plafond %1$s · %2$s triangles</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s au-dessus du plafond · %2$s triangles</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Trier par ARC</string>
+    <string name="outfits_arc_sort_cd">Trier les objets attachés par complexité d\'avatar</string>
+    <string name="outfits_arc_tris_only">%1$s triangles</string>
+    <string name="outfits_arc_unavailable">La complexité d\'avatar est indisponible tant que la scène de la région n\'est pas chargée.</string>
+    <string name="outfits_arc_unlimited">Illimité</string>
+    <string name="outfits_arc_within_limit">Dans la limite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Masquer le contenu de la tenue</string>
     <string name="outfits_detach_all">Tout détacher</string>
     <string name="outfits_detach_all_confirm_body">Détache tous les attachements corporels portés en une étape. Les HUD et les attachements verrouillés par RLVa restent portés.</string>

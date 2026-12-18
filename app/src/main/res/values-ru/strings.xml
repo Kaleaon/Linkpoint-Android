@@ -1108,6 +1108,17 @@
     <string name="outfits_action_unsupported_item">Этот тип предмета нельзя надеть, прикрепить или разместить в мире.</string>
     <string name="outfits_action_wear_count">Надеть (%1$d)</string>
     <string name="outfits_active_badge">Активен</string>
+    <string name="outfits_arc_above_limit">Выше лимита %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Лимит %1$s · %2$s треуг.</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">Превышение на %1$s · %2$s треуг.</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Сортировать по ARC</string>
+    <string name="outfits_arc_sort_cd">Сортировать надетые вложения по сложности аватара</string>
+    <string name="outfits_arc_tris_only">%1$s треуг.</string>
+    <string name="outfits_arc_unavailable">Сложность аватара недоступна, пока не загрузится сцена региона.</string>
+    <string name="outfits_arc_unlimited">Без ограничений</string>
+    <string name="outfits_arc_within_limit">В пределах лимита %1$s</string>
     <string name="outfits_collapse_contents_cd">Скрыть содержимое наряда</string>
     <string name="outfits_detach_all">Снять все аксессуары</string>
     <string name="outfits_detach_all_confirm_body">Снимает все надетые аксессуары тела за один шаг. HUD и аксессуары под блокировкой RLVa останутся надетыми.</string>

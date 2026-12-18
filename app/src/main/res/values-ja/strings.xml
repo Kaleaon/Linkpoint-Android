@@ -1009,6 +1009,17 @@
     <string name="outfits_action_unsupported_item">このアイテム種別は着用・装着・Rez できません。</string>
     <string name="outfits_action_wear_count">着用 (%1$d)</string>
     <string name="outfits_active_badge">使用中</string>
+    <string name="outfits_arc_above_limit">上限 %1$s を超過</string>
+    <string name="outfits_arc_ceiling_tris">上限 %1$s · %2$s 三角形</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">上限を %1$s 超過 · %2$s 三角形</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">ARC順に並べ替え</string>
+    <string name="outfits_arc_sort_cd">装着中のアタッチメントをアバター複雑度順に並べ替え</string>
+    <string name="outfits_arc_tris_only">%1$s 三角形</string>
+    <string name="outfits_arc_unavailable">リージョンのシーンが読み込まれるまでアバター複雑度は利用できません。</string>
+    <string name="outfits_arc_unlimited">無制限</string>
+    <string name="outfits_arc_within_limit">上限 %1$s 以内</string>
     <string name="outfits_collapse_contents_cd">アウトフィットの内容を非表示</string>
     <string name="outfits_detach_all">すべて取り外す</string>
     <string name="outfits_detach_all_confirm_body">装着中のボディアタッチメントをまとめて取り外します。HUD と RLVa でロックされたアタッチメントは残ります。</string>

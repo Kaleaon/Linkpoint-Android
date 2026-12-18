@@ -500,6 +500,14 @@
         <item quantity="other">取得済みコントロール</item>
     </plurals>
     <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
+    <string name="world_avatar_health_complexity_detach">取り外す</string>
+    <string name="world_avatar_health_complexity_empty">装着中のボディ用アタッチメントは検出されませんでした。</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s 三角形</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s 三角形</string>
+    <string name="world_avatar_health_complexity_show_all">すべて表示 (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">上位5件を表示</string>
+    <string name="world_avatar_health_complexity_title">アバター複雑度</string>
+    <string name="world_avatar_health_complexity_unavailable">リージョンのシーンが読み込まれるまでアバター複雑度は利用できません。</string>
     <string name="world_avatar_health_experiences_subtitle">アバターをアニメーションまたはテレポートさせる許可済みエクスペリエンスを確認・取り消し</string>
     <string name="world_avatar_health_experiences_title">エクスペリエンスを管理</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh レイヤーとクラシックウェアラブルを再ベイクします</string>

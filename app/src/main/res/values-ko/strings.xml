@@ -1009,6 +1009,17 @@
     <string name="outfits_action_unsupported_item">이 항목 유형은 착용, 부착 또는 레즈할 수 없습니다.</string>
     <string name="outfits_action_wear_count">착용 (%1$d)</string>
     <string name="outfits_active_badge">활성</string>
+    <string name="outfits_arc_above_limit">한도 %1$s 초과</string>
+    <string name="outfits_arc_ceiling_tris">한도 %1$s · 삼각형 %2$s</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">한도 %1$s 초과 · 삼각형 %2$s</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">ARC순 정렬</string>
+    <string name="outfits_arc_sort_cd">착용 중인 부착물을 아바타 복잡도순으로 정렬</string>
+    <string name="outfits_arc_tris_only">삼각형 %1$s</string>
+    <string name="outfits_arc_unavailable">지역 장면이 로드될 때까지 아바타 복잡도를 사용할 수 없습니다.</string>
+    <string name="outfits_arc_unlimited">무제한</string>
+    <string name="outfits_arc_within_limit">한도 %1$s 이내</string>
     <string name="outfits_collapse_contents_cd">의상 구성 숨기기</string>
     <string name="outfits_detach_all">모두 분리</string>
     <string name="outfits_detach_all_confirm_body">착용 중인 모든 신체 부착물을 한 번에 분리합니다. HUD와 RLVa로 잠긴 부착물은 유지됩니다.</string>
