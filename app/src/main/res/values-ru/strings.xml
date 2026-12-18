@@ -1140,6 +1140,8 @@
     <string name="payment_notices_empty">В этом сеансе пока нет уведомлений о платежах L$.</string>
     <string name="phototools_action_2d_photo">2D-фото</string>
     <string name="phototools_action_360_pano">Панорама 360°</string>
+    <string name="phototools_action_freeze_frame">Стоп-кадр</string>
+    <string name="phototools_action_freeze_frame_on">Стоп-кадр (Вкл.)</string>
     <string name="phototools_action_full_eep_studio">Полная студия EEP</string>
     <string name="phototools_action_hide_hud">Скрыть HUD</string>
     <string name="phototools_action_locked_rlva">Заблокировано (RLVa)</string>
@@ -1383,6 +1385,8 @@
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Стоимость: расчёт при загрузке</string>
     <string name="snapshot_preview_fee_quoted">Стоимость: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
+    <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
     <string name="snapshot_preview_hide_hud_label">Скрыть HUD перед съёмкой</string>
     <string name="snapshot_preview_hide_hud_summary">Временно скрывает наложения при повторной съёмке</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
@@ -1614,6 +1618,9 @@
     <string name="world_eep_editor_load_from_inventory">Загрузить из инвентаря</string>
     <string name="world_fire_button">Огонь</string>
     <string name="world_fire_button_cd">Удерживайте для стрельбы</string>
+    <string name="world_frozen_banner_label">Мир заморожен</string>
+    <string name="world_frozen_banner_resume">Возобновить</string>
+    <string name="world_frozen_banner_resume_cd">Возобновить движение мира</string>
     <string name="world_quick_prefs_audio_spoken_readout">Голосовое чтение в пути</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Озвучивать входящий чат, IM и запросы</string>
     <string name="world_release_keys_cd">Освободить управление, перехваченное скриптом</string>

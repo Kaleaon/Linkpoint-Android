@@ -1107,6 +1107,8 @@
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
     <string name="phototools_action_2d_photo">Photo 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Arrêt sur image</string>
+    <string name="phototools_action_freeze_frame_on">Arrêt sur image (Activé)</string>
     <string name="phototools_action_full_eep_studio">Studio complet EEP</string>
     <string name="phototools_action_hide_hud">Cacher HUD</string>
     <string name="phototools_action_locked_rlva">Verrouillé (RLVa)</string>
@@ -1346,6 +1348,8 @@
     <string name="snapshot_preview_fee_paid">Payé: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Frais : Citation lors du téléchargement</string>
     <string name="snapshot_preview_fee_quoted">Frais: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
+    <string name="snapshot_preview_freeze_frame_summary">Met en pause les avatars locaux, les particules, l\'eau et la météo pendant le cadrage</string>
     <string name="snapshot_preview_hide_hud_label">Cacher HUD avant la capture</string>
     <string name="snapshot_preview_hide_hud_summary">Cache temporairement les superpositions lors de la reprise d\'un tir</string>
     <string name="snapshot_preview_image_cd">Aperçu de l\'instantané de l\'affichage 3D gelé</string>
@@ -1577,6 +1581,9 @@
     <string name="world_eep_editor_load_from_inventory">Charger depuis l\'inventaire</string>
     <string name="world_fire_button">Feu</string>
     <string name="world_fire_button_cd">Accrochez-vous au feu</string>
+    <string name="world_frozen_banner_label">Monde figé</string>
+    <string name="world_frozen_banner_resume">Reprendre</string>
+    <string name="world_frozen_banner_resume_cd">Reprendre le mouvement du monde</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lecture vocale en trajet</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Lire à voix haute les chats, IM et invitations</string>
     <string name="world_release_keys_cd">Release script-captured contrôles</string>
