@@ -544,6 +544,12 @@ internal class PreparedStaticCandidateCache<V> {
 
     fun peek(localId: Long): V? = entries[localId]?.value
 
+    fun forEachValue(action: (V) -> Unit) {
+        for (entry in entries.values) {
+            action(entry.value)
+        }
+    }
+
     fun isDirty(localId: Long): Boolean = entries[localId]?.dirty == true
 
     fun getIfValid(
@@ -3747,13 +3753,7 @@ class WorldRenderer(
                                 }
                                 localProbeCapturePass.destroyRetired()
                             } else {
-                                if (activeLocalProbeTexture != null || activeLocalProbeSh != null) {
-                                    activeLocalProbeTexture = null
-                                    activeLocalProbeSh = null
-                                    if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections, shOverride = null)) {
-                                        stats = stats.copy(iblRebuilds = ibl.rebuilds)
-                                    }
-                                }
+                                detachLocalProbeFromIbl()
                                 if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
                                         dynamicSkyIbl = dynamicSkyIbl,
                                         deviceTier = deviceTier,
@@ -7511,7 +7511,9 @@ class WorldRenderer(
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
         )
-        val cached = preparedStaticCandidateCache.getIfValid(o.localId, fingerprint) { it.faces == faces }
+        val cached = preparedStaticCandidateCache.getIfValid(o.localId, fingerprint) {
+            it.faces == faces && it.materialInstances.all { mi -> safeMaterialNativeObject(mi) != 0L }
+        }
         if (cached != null) {
             return PendingStaticInstance(
                 candidate = candidate,
@@ -9685,6 +9687,7 @@ class WorldRenderer(
     // ---- environment (sky, water, light) ------------------------------------------------------
 
     private var lastEnv = 0L
+    private var lastSyncedDynamicSkyIbl: Boolean? = null
     private val envStart = System.nanoTime()
 
     /**
@@ -9762,8 +9765,18 @@ class WorldRenderer(
     }
 
     private fun syncEnvironment(now: Long) {
-        if (now - lastEnv < 1_000_000_000L && lastEnv != 0L) return
+        val currentDynamicSkyIbl = dynamicSkyIbl
+        if (shouldThrottleEnvironmentSync(
+                nowNanos = now,
+                lastEnvNanos = lastEnv,
+                lastSyncedDynamicSkyIbl = lastSyncedDynamicSkyIbl,
+                dynamicSkyIbl = currentDynamicSkyIbl,
+            )
+        ) {
+            return
+        }
         lastEnv = now
+        lastSyncedDynamicSkyIbl = currentDynamicSkyIbl
         val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         latestEnvSample = sample
         val water = session.region.value?.waterHeight ?: 20f
@@ -9794,7 +9807,7 @@ class WorldRenderer(
         // fresh flat-colour one) and the legacy ambient/directional lighting stands
         // alone; on rebuilds on the next sync, because both managers reset their
         // fingerprints on teardown. The transition runs here, on the render thread.
-        if (!dynamicSkyIbl) {
+        if (!currentDynamicSkyIbl) {
             // Water reflection env (design §6, W-3): unbind the cubemap from both water
             // renderers BEFORE ReflectionsManager.uninstall destroys the old cubemap texture.
             bindWaterEnvironmentMap(null)
@@ -10883,6 +10896,26 @@ class WorldRenderer(
         )
     }
 
+    private fun detachLocalProbeFromIbl() {
+        detachLocalProbeBeforeRelease(
+            hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null,
+            dynamicSkyIbl = dynamicSkyIbl,
+            iblInstalled = ibl.installed,
+            clearActiveLocalProbe = {
+                activeLocalProbeTexture = null
+                activeLocalProbeSh = null
+            },
+            restoreOutdoorReflections = {
+                if (ibl.updateReflections(engine, scene, reflections.reflections, shOverride = null)) {
+                    stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                }
+            },
+            destroyIndirectLight = {
+                ibl.destroy(engine, scene)
+            },
+        )
+    }
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
@@ -10928,13 +10961,8 @@ class WorldRenderer(
                     planarMirrorFramesSinceRedraw = 0
                 },
                 releasePlanarMirrorTarget = { planarMirrorPass.releaseTarget() },
-                hasActiveLocalProbe = activeLocalProbeTexture != null,
-                restoreOutdoorReflections = {
-                    activeLocalProbeTexture = null
-                    if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
-                        stats = stats.copy(iblRebuilds = ibl.rebuilds)
-                    }
-                },
+                hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!dynamicSkyIbl && ibl.installed),
+                restoreOutdoorReflections = { detachLocalProbeFromIbl() },
                 hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
                 releaseLocalProbeTargets = { localProbeCapturePass.releaseTargets() },
             )
@@ -10987,13 +11015,7 @@ class WorldRenderer(
         forceSync = true
         val powerPolicy = currentPowerLoadPolicy()
         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, nextTier, powerPolicy)) {
-            if (activeLocalProbeTexture != null || activeLocalProbeSh != null) {
-                activeLocalProbeTexture = null
-                activeLocalProbeSh = null
-                if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections, shOverride = null)) {
-                    stats = stats.copy(iblRebuilds = ibl.rebuilds)
-                }
-            }
+            detachLocalProbeFromIbl()
             if (localProbeCapturePass.hasAllocatedTargets) {
                 localProbeCapturePass.releaseTargets()
             }
@@ -11057,6 +11079,7 @@ class WorldRenderer(
             gpuTextures.clearMediaTextures()
         }
         if (request.flushGeometry) {
+            preparedStaticCandidateCache.clear()
             staticInstancePool.destroyAll()
             hudRenderer.clearAllSlots()
             val it = drawn.entries.iterator()
@@ -11160,6 +11183,22 @@ class WorldRenderer(
         }
         hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
         staticInstancePool.collectActiveMaterialInstances(activeNativeObjects, rm)
+        preparedStaticCandidateCache.forEachValue { cached ->
+            for (mi in cached.materialInstances) {
+                val handle = safeMaterialNativeObject(mi)
+                if (handle != 0L) activeNativeObjects.add(handle)
+            }
+        }
+        for (ent in parcelOverlayEntities) {
+            val ri = rm.getInstance(ent)
+            if (ri != 0) {
+                val primCount = rm.getPrimitiveCount(ri)
+                for (i in 0 until primCount) {
+                    val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                    if (handle != 0L) activeNativeObjects.add(handle)
+                }
+            }
+        }
         if (beaconEntity != 0) {
             val beaconRi = rm.getInstance(beaconEntity)
             if (beaconRi != 0) {
@@ -12611,6 +12650,53 @@ internal fun pendingDesiredTextureId(
     isMedia: Boolean,
     isPending: Boolean,
 ): UUID? = if (textureId != null && !isMedia && isPending) textureId else null
+
+/**
+ * Pure-Kotlin local probe detachment helper executed before [LocalProbeCapturePass.releaseTargets]
+ * across frame fallback, aggressive memory trim, and device-tier downgrade teardown paths.
+ *
+ * Clears local probe texture/SH state whenever either is active, restores the outdoor sky
+ * cubemap and SH when [dynamicSkyIbl] is enabled, and destroys the scene [IndirectLight]
+ * immediately when [dynamicSkyIbl] is disabled while an `IndirectLight` is still installed so
+ * retiring cached probe cubemaps into `FilamentTextureDestroyer` (or flushing them during a
+ * stopped memory trim) can never trigger an `FTexture` use-after-free.
+ */
+internal inline fun detachLocalProbeBeforeRelease(
+    hasActiveLocalProbe: Boolean,
+    dynamicSkyIbl: Boolean,
+    iblInstalled: Boolean,
+    clearActiveLocalProbe: () -> Unit,
+    restoreOutdoorReflections: () -> Unit,
+    destroyIndirectLight: () -> Unit,
+) {
+    if (hasActiveLocalProbe) {
+        clearActiveLocalProbe()
+        if (dynamicSkyIbl) {
+            restoreOutdoorReflections()
+        }
+    }
+    if (!dynamicSkyIbl && iblInstalled) {
+        destroyIndirectLight()
+    }
+}
+
+/** 1 Hz cadence for periodic [WorldRenderer.syncEnvironment] updates when `dynamicSkyIbl` is unchanged. */
+internal const val ENVIRONMENT_SYNC_INTERVAL_NS: Long = 1_000_000_000L
+
+/**
+ * Pure-Kotlin throttle decision for [WorldRenderer.syncEnvironment]. Bypasses the 1 Hz throttle
+ * on the first sync (`lastEnvNanos == 0L`) and whenever [dynamicSkyIbl] transitions so IBL
+ * teardown or rebuild runs immediately on the next frame.
+ */
+internal fun shouldThrottleEnvironmentSync(
+    nowNanos: Long,
+    lastEnvNanos: Long,
+    lastSyncedDynamicSkyIbl: Boolean?,
+    dynamicSkyIbl: Boolean,
+    intervalNanos: Long = ENVIRONMENT_SYNC_INTERVAL_NS,
+): Boolean = lastEnvNanos != 0L &&
+    lastSyncedDynamicSkyIbl == dynamicSkyIbl &&
+    nowNanos - lastEnvNanos < intervalNanos
 
 /**
  * Pure-Kotlin teardown coordinator executed by [WorldRenderer.drainPendingTrim] under

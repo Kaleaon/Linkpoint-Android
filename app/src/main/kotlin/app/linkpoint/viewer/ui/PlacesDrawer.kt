@@ -1348,10 +1348,8 @@ fun PlacesDrawer(
                                 gridCacheKey = GridCacheKey.fromGrid(activeGrid),
                                 webViewStorage = host.webViewStorage,
                                 controller = destinationsWebController,
-                                contentDescription = stringResource(
-                                    R.string.shell_grid_destinations_webview_cd,
-                                    activeGrid.label,
-                                ),
+                                contentDescription = stringResource(R.string.shell_grid_destinations_webview_cd, activeGrid.label),
+                                appLanguageTag = host.appLanguageTag.collectAsState().value,
                                 onSlurlSelected = { dest ->
                                     host.pendingTeleportPrompt.value = dest
                                     onDismiss()

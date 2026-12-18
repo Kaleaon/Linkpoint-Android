@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -32,12 +32,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -435,21 +439,30 @@ fun Modifier.bevel3DFrame(
 )
 
 /**
- * Authentic 45-degree chamfered corner [GenericShape] used by Stargate Command panels and chips.
+ * Authentic 45-degree chamfered corner [Shape] used by Stargate Command panels and chips.
  */
-@Suppress("ktlint:standard:function-naming")
-fun ChamferedCornerShape(cut: Dp = 8.dp): GenericShape = GenericShape { size, _ ->
-    val c = minOf(size.width, size.height) * 0.25f
-    val cutPx = (cut.value * 2.5f).coerceAtMost(c)
-    moveTo(cutPx, 0f)
-    lineTo(size.width - cutPx, 0f)
-    lineTo(size.width, cutPx)
-    lineTo(size.width, size.height - cutPx)
-    lineTo(size.width - cutPx, size.height)
-    lineTo(cutPx, size.height)
-    lineTo(0f, size.height - cutPx)
-    lineTo(0f, cutPx)
-    close()
+@Immutable
+data class ChamferedCornerShape(val cut: Dp = 8.dp) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val c = minOf(size.width, size.height) * 0.25f
+        val cutPx = density.run { cut.toPx() }.coerceAtLeast(0f).coerceAtMost(c)
+        val path = Path().apply {
+            moveTo(cutPx, 0f)
+            lineTo(size.width - cutPx, 0f)
+            lineTo(size.width, cutPx)
+            lineTo(size.width, size.height - cutPx)
+            lineTo(size.width - cutPx, size.height)
+            lineTo(cutPx, size.height)
+            lineTo(0f, size.height - cutPx)
+            lineTo(0f, cutPx)
+            close()
+        }
+        return Outline.Generic(path)
+    }
 }
 
 /**
