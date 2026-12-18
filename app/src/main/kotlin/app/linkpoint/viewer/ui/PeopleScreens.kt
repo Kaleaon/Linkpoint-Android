@@ -749,16 +749,17 @@ fun AutoPilotStatusBanner(
     }
 }
 
-/** Four unified social sections hosted inside [PeopleHubScreen]. */
+/** Five unified social sections hosted inside [PeopleHubScreen]. */
 enum class PeopleHubTab(@param:androidx.annotation.StringRes val labelRes: Int) {
     FRIENDS(R.string.social_people_hub_tab_friends),
     NEARBY(R.string.social_people_hub_tab_nearby),
     GROUPS(R.string.social_people_hub_tab_groups),
+    RECENT(R.string.social_people_hub_tab_recent),
     CONTACTS(R.string.social_people_hub_tab_contacts),
 }
 
 /**
- * Unified People hub uniting Friends, Nearby (Radar), Groups, and Contacts under one navigation
+ * Unified People hub uniting Friends, Nearby (Radar), Groups, Recent, and Contacts under one navigation
  * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -767,6 +768,7 @@ fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val groups by host.session.groups.collectAsState()
+    val recentPeople by host.session.recentPeople.collectAsState()
     val unreadNotices by host.session.unreadNoticeCount.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val requestedSubTab by host.peopleHubTab.collectAsState()
@@ -824,6 +826,7 @@ fun PeopleHubScreen(host: ViewerHost) {
                     PeopleHubTab.FRIENDS -> if (friends.isNotEmpty()) " (${friends.size})" else ""
                     PeopleHubTab.NEARBY -> if (nearby.isNotEmpty()) " (${nearby.size})" else ""
                     PeopleHubTab.GROUPS -> if (groups.isNotEmpty()) " (${groups.size})" else ""
+                    PeopleHubTab.RECENT -> if (recentPeople.isNotEmpty()) " (${recentPeople.size})" else ""
                     PeopleHubTab.CONTACTS, null -> ""
                 }
                 "${entry.label}$countSuffix"
@@ -843,6 +846,7 @@ fun PeopleHubScreen(host: ViewerHost) {
                     PeopleHubTab.FRIENDS -> FriendsScreen(host)
                     PeopleHubTab.NEARBY -> RadarScreen(host)
                     PeopleHubTab.GROUPS -> GroupsScreen(host)
+                    PeopleHubTab.RECENT -> RecentPeopleScreen(host)
                     PeopleHubTab.CONTACTS -> ContactsScreen(host)
                 }
             }
