@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class InventorySharePickerSheetRobolectricTest {
 
     @get:Rule
@@ -495,6 +495,7 @@ class InventorySharePickerSheetRobolectricTest {
 
         composeRule.onNodeWithTag("inventory_share_picker_search_clear").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_share_picker_search").performTextInput("Harbor")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${landmark.id}").assertIsDisplayed()
 
         val _ = composeRule.onNodeWithTag("inventory_share_picker_search_clear")
@@ -568,6 +569,7 @@ class InventorySharePickerSheetRobolectricTest {
 
         // Searching for "Textures" hides the Library folder and its item while showing personal matches.
         composeRule.onNodeWithTag("inventory_share_picker_search").performTextInput("Textures")
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_share_picker_folder_$libTexturesId").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_share_picker_item_${libItem.id}").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_$giftsId").assertIsDisplayed()
@@ -576,17 +578,20 @@ class InventorySharePickerSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_$giftsId")
             .assertIsDisplayed()
         val _ = composeRule.onNode(hasText("Personal Textures")).performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${giftItem.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_up")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_share_picker_up").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_$giftsId").assertIsDisplayed()
 
         // Entering a detached folder (parentId == null) still shows Up and returns to My Inventory.
         composeRule.onNodeWithTag("inventory_share_picker_search").performTextInput("Detached")
+        composeRule.waitForIdle()
         val _ = composeRule.onNode(hasText("Detached Textures")).performClick()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${detachedItem.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_up")

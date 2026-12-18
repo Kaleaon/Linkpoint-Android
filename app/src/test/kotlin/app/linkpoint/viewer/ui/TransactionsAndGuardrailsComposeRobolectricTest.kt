@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class TransactionsAndGuardrailsComposeRobolectricTest {
 
     @get:Rule
@@ -48,6 +48,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     @Test
     fun transactionsScreenScrollsUnifiedLazyColumnOnCompactPortraitViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountKey = app.host.activeAccountKey()
         val now = System.currentTimeMillis()
         val notices = (1L..8L).map { id ->
             PaymentNotice(
@@ -61,9 +62,9 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
                 timestampMs = now - id * 1_000L,
             )
         }
-        app.host.lindenLedger.onSessionNoticesChanged("test-account", notices)
+        app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
         app.host.lindenLedger.updateSpendGuardrails(
-            "test-account",
+            accountKey,
             LindenSpendGuardrailConfig(
                 dailyCapLinden = 500,
                 singlePaymentThresholdLinden = 250,

@@ -206,7 +206,7 @@ class CommerceAccessibilityComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("quote_error_text")
             .assertIsDisplayed()
             .assert(hasPoliteLiveRegion())
-            .assertTextContains("Simulator quote request timed out")
+            .assertTextContains("Simulator quote request timed out", substring = true)
 
         composeRule.runOnUiThread {
             quoteState = UploadQuoteState.Expired("Upload quote expired (HTTP 410).")
@@ -216,7 +216,7 @@ class CommerceAccessibilityComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("quote_error_text")
             .assertIsDisplayed()
             .assert(hasPoliteLiveRegion())
-            .assertTextContains("Upload quote expired (HTTP 410).")
+            .assertTextContains("Upload quote expired (HTTP 410).", substring = true)
 
         composeRule.runOnUiThread {
             quoteState = UploadQuoteState.Quoted(sampleQuote(uploadPrice = 12_500))

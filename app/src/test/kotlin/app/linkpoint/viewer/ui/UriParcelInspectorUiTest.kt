@@ -30,7 +30,7 @@ import java.util.UUID
  * regionHandle teleport fallback, disabled states, and >= 48dp touch targets.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class UriParcelInspectorUiTest {
     @get:Rule
     val composeRule = createComposeRule()

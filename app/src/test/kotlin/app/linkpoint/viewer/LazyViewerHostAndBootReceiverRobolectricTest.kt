@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.LocaleList
+import androidx.glance.ExperimentalGlanceApi
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
@@ -27,6 +28,9 @@ import app.linkpoint.viewer.tiles.LinkpointVoiceMuteTileService
 import app.linkpoint.viewer.voice.VoiceCallActionReceiver
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceGlanceWidgetReceiver
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -42,6 +46,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Robolectric [LinkpointApp] subclass that tracks lazy `installNativeJ2kDecoder()` invocations
@@ -131,17 +136,27 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
         val widgetUpdate = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(1))
         }
-        PresenceGlanceWidgetReceiver().onReceive(app, widgetUpdate)
+        val widgetJob = SupervisorJob()
+        val widgetReceiver = object : PresenceGlanceWidgetReceiver() {
+            @OptIn(ExperimentalGlanceApi::class)
+            override val coroutineContext: CoroutineContext =
+                Dispatchers.Default + widgetJob + CoroutineExceptionHandler { _, _ -> }
+        }
+        try {
+            widgetReceiver.onReceive(app, widgetUpdate)
 
-        val voiceTile = Robolectric.buildService(LinkpointVoiceMuteTileService::class.java).create().get()
-        val awayTile = Robolectric.buildService(LinkpointAwayTileService::class.java).create().get()
-        voiceTile.onStartListening()
-        voiceTile.onClick()
-        awayTile.onStartListening()
-        awayTile.onClick()
+            val voiceTile = Robolectric.buildService(LinkpointVoiceMuteTileService::class.java).create().get()
+            val awayTile = Robolectric.buildService(LinkpointAwayTileService::class.java).create().get()
+            voiceTile.onStartListening()
+            voiceTile.onClick()
+            awayTile.onStartListening()
+            awayTile.onClick()
 
-        assertNull("Offline widget and Quick Settings tiles must not initialize ViewerHost", app.hostOrNull)
-        assertEquals(0, app.j2kInstallCalls.get())
+            assertNull("Offline widget and Quick Settings tiles must not initialize ViewerHost", app.hostOrNull)
+            assertEquals(0, app.j2kInstallCalls.get())
+        } finally {
+            widgetJob.cancel()
+        }
     }
 
     @Test
