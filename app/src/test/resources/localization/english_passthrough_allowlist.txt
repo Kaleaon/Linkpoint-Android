@@ -93,6 +93,7 @@ string:world_map_coord_z
 string:world_map_mini_coords
 string:world_map_mini_north
 string:world_minimap_north_up_short
+string:world_phototools_dof_distance_meters
 string:world_quick_prefs_audio_chat
 string:world_script_debug_coords
 string:world_shared_media_badge_status
@@ -130,6 +131,8 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_phototools_dof_mode_auto
+string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
@@ -173,6 +176,8 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_phototools_dof_mode_auto
+string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_shared_media_face_chip
@@ -248,6 +253,7 @@ string:world_gesture_editor_field_description
 string:world_gesture_editor_step_chat
 string:world_map_destination_label
 string:world_minimap_rotate_cam_short
+string:world_phototools_dof_mode_auto
 string:world_phototools_saturation_label
 string:world_places_tab_destinations
 string:world_quick_prefs_joystick_horizontal_section
@@ -344,6 +350,7 @@ string:world_map_hud_coords
 string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
+string:world_phototools_dof_mode_auto
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
 string:world_sound_media_kind_audio
@@ -412,6 +419,7 @@ string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
 string:world_minimap_rotate_cam_short
+string:world_phototools_dof_mode_auto
 string:world_phototools_quality_aa_label
 string:world_shared_media_chip_label
 string:world_shared_media_live

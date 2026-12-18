@@ -4,10 +4,12 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraBookmarkCodec
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookCodec
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -378,5 +380,116 @@ class PhototoolsCameraAndGradingTest {
         // Standard touch orbit still works normally after Gyro Viewfinder is disabled.
         rig.handleTouchDrag(deltaXPx = -100f, deltaYPx = 0f)
         assertTrue("Standard touch drag must remain active when gyro is disabled", rig.yaw != framedYaw)
+    }
+
+    @Test
+    fun dofFocusModeDefaultsToAutoSanitizesAndPreservesLegacyJsonPresets() {
+        // Default focus mode is AUTO when DoF is enabled.
+        val defaultDof = CinematicLookSettings(dofEnabled = true).sanitized()
+        assertEquals(DofFocusMode.AUTO, defaultDof.dofFocusMode)
+        val resolved = CinematicLook.resolve(defaultDof)
+        assertEquals(DofFocusMode.AUTO, resolved.dofFocusMode)
+
+        // All three focus modes round-trip through JSON codec and sanitize non-finite/out-of-range distances.
+        for (mode in DofFocusMode.entries) {
+            val s = CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusMode = mode,
+                dofFocusDistanceMeters = 7.25f,
+            )
+            val decoded = CinematicLookCodec.decodeSettings(CinematicLookCodec.encodeSettings(s))
+            assertEquals(mode, decoded.dofFocusMode)
+            assertEquals(7.25f, decoded.dofFocusDistanceMeters, 1e-4f)
+        }
+
+        // Legacy saved settings/presets without dofFocusMode decode safely to AUTO while keeping saved distance.
+        val legacyJson = """{"dofEnabled":true,"dofFocusDistanceMeters":6.25,"dofApertureFStop":2.0}"""
+        val decodedLegacy = CinematicLookCodec.decodeSettings(legacyJson)
+        assertTrue(decodedLegacy.dofEnabled)
+        assertEquals(DofFocusMode.AUTO, decodedLegacy.dofFocusMode)
+        assertEquals(6.25f, decodedLegacy.dofFocusDistanceMeters, 1e-4f)
+
+        val legacyPresetJson = """[{"id":"legacy-1","name":"Portrait","settings":$legacyJson}]"""
+        val decodedPresets = CinematicLookCodec.decodePresets(legacyPresetJson)
+        assertEquals(1, decodedPresets.size)
+        assertEquals(DofFocusMode.AUTO, decodedPresets[0].settings.dofFocusMode)
+        assertEquals(6.25f, decodedPresets[0].settings.dofFocusDistanceMeters, 1e-4f)
+
+        // Unknown focus mode strings fall back safely to AUTO; non-finite distances sanitize to default.
+        val unknownMode = CinematicLookCodec.decodeSettings("""{"dofEnabled":true,"dofFocusMode":"FUTURE_MODE"}""")
+        assertEquals(DofFocusMode.AUTO, unknownMode.dofFocusMode)
+        val nonFinite = CinematicLookSettings(
+            dofEnabled = true,
+            dofFocusMode = DofFocusMode.MANUAL,
+            dofFocusDistanceMeters = Float.NaN,
+        ).sanitized()
+        assertEquals(DofFocusMode.MANUAL, nonFinite.dofFocusMode)
+        assertEquals(CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS, nonFinite.dofFocusDistanceMeters, 1e-4f)
+    }
+
+    @Test
+    fun computeAutoFocusDistanceTracksTargetsAndClampsAcrossCameraModes() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+        val rig = CameraRig()
+
+        // Follow (ORBIT) mode tracks eye-to-orbit-pivot distance across zoom changes.
+        rig.mode = CameraMode.ORBIT
+        rig.distance = 3.4f
+        val orbitPose = rig.resolveMono(avatarPos)
+        assertEquals(3.4f, CinematicLook.computeAutoFocusDistanceMeters(orbitPose), 1e-3f)
+        rig.zoom(2.6f)
+        val zoomedPose = rig.resolveMono(avatarPos)
+        assertEquals(6.0f, CinematicLook.computeAutoFocusDistanceMeters(zoomedPose), 1e-3f)
+
+        // Free Orbit (FOCUS) mode tracks eye-to-focus-target distance.
+        val targetEntityPos = Vec3(135f, 130f, 27f)
+        rig.focusOn(CameraFocusTarget(fallbackPosition = targetEntityPos, localId = 42L), focusDistance = 5.2f)
+        val focusPose = rig.resolveMono(avatarPos)
+        assertEquals(5.2f, CinematicLook.computeAutoFocusDistanceMeters(focusPose), 1e-3f)
+
+        // Camera Pan (FREE_PAN) mode tracks eye-to-pan-pivot distance.
+        rig.enterCameraOnlyPan()
+        rig.distance = 8.5f
+        rig.pan(deltaRight = 2.0f, deltaUp = 1.0f)
+        val panPose = rig.resolveMono(avatarPos)
+        assertEquals(8.5f, CinematicLook.computeAutoFocusDistanceMeters(panPose), 1e-3f)
+
+        // Clamping to [0.5, 120] meters and degenerate/non-finite pose fallbacks.
+        val nearPose = CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(0.1f, 0f, 0f))
+        assertEquals(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.computeAutoFocusDistanceMeters(nearPose), 1e-4f)
+
+        val farPose = CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(500f, 0f, 0f))
+        assertEquals(CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS, CinematicLook.computeAutoFocusDistanceMeters(farPose), 1e-4f)
+
+        val degeneratePose = CameraPose(eye = Vec3(10f, 10f, 10f), center = Vec3(10f, 10f, 10f))
+        assertEquals(4.5f, CinematicLook.computeAutoFocusDistanceMeters(degeneratePose, fallbackMeters = 4.5f), 1e-4f)
+
+        val nanPose = CameraPose(eye = Vec3(Float.NaN, 0f, 0f), center = Vec3(1f, 0f, 0f))
+        assertEquals(3.2f, CinematicLook.computeAutoFocusDistanceMeters(nanPose, fallbackMeters = 3.2f), 1e-4f)
+    }
+
+    @Test
+    fun resolveLiveDofFocusDistanceRespectsModesAndUpdateThreshold() {
+        val autoGrade = CinematicLook.resolve(
+            CinematicLookSettings(dofEnabled = true, dofFocusMode = DofFocusMode.AUTO, dofFocusDistanceMeters = 4.0f),
+        )
+        assertEquals(7.8f, CinematicLook.resolveLiveDofFocusDistanceMeters(autoGrade, 7.8f), 1e-4f)
+        assertEquals(4.0f, CinematicLook.resolveLiveDofFocusDistanceMeters(autoGrade, null), 1e-4f)
+
+        val lockedGrade = CinematicLook.resolve(
+            CinematicLookSettings(dofEnabled = true, dofFocusMode = DofFocusMode.LOCKED, dofFocusDistanceMeters = 3.4f),
+        )
+        assertEquals(3.4f, CinematicLook.resolveLiveDofFocusDistanceMeters(lockedGrade, 15.0f), 1e-4f)
+
+        val manualGrade = CinematicLook.resolve(
+            CinematicLookSettings(dofEnabled = true, dofFocusMode = DofFocusMode.MANUAL, dofFocusDistanceMeters = 9.5f),
+        )
+        assertEquals(9.5f, CinematicLook.resolveLiveDofFocusDistanceMeters(manualGrade, 2.0f), 1e-4f)
+
+        // Update threshold suppresses sub-threshold jitter and triggers on first/significant changes.
+        assertTrue(CinematicLook.shouldUpdateLiveDofFocusDistance(Float.NaN, 3.4f))
+        assertFalse(CinematicLook.shouldUpdateLiveDofFocusDistance(3.4f, 3.405f))
+        assertTrue(CinematicLook.shouldUpdateLiveDofFocusDistance(3.4f, 3.42f))
+        assertFalse(CinematicLook.shouldUpdateLiveDofFocusDistance(3.4f, Float.NaN))
     }
 }
