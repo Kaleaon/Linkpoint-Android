@@ -303,6 +303,45 @@ class BugReportAndMatParserTest {
     }
 
     @Test
+    fun nativeCrashFingerprintUsesTombstoneHeadNotTitleAlone() {
+        fun tombstone(pc: String, fault: String, topSymbol: String) = """
+            signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr $fault
+            backtrace:
+                #00 pc $pc  /data/app/app.linkpoint.viewer/lib/arm64/libfilament-jni.so ($topSymbol+128)
+                #01 pc 00000000004a2b3c  /data/app/app.linkpoint.viewer/lib/arm64/libfilament-jni.so (Engine::render+64)
+                #02 pc 00000000001c4d5e  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+264)
+        """.trimIndent()
+        val title = "Native Crash (SIG11) in app.linkpoint.viewer"
+        val a = BugReportSanitizer.fingerprint(
+            BugReportSeverity.NATIVE_OR_ANR, "Native Crash (SIG11)", title,
+            tombstone("00000000003f1a2b", "0x0000000000000010", "FTexture::destroy"),
+        )
+        // Same crash, different device: different pc/fault pointer, same symbols.
+        val b = BugReportSanitizer.fingerprint(
+            BugReportSeverity.NATIVE_OR_ANR, "Native Crash (SIG11)", title,
+            tombstone("00000000009e77c0", "0x0000000000000028", "FTexture::destroy"),
+        )
+        assertEquals("same native crash must group across devices", a, b)
+        // Different top frame: different crash, different fingerprint.
+        val c = BugReportSanitizer.fingerprint(
+            BugReportSeverity.NATIVE_OR_ANR, "Native Crash (SIG11)", title,
+            tombstone("00000000003f1a2b", "0x0000000000000010", "MaterialCompiler::compile"),
+        )
+        assertFalse("different top frame must not group", a == c)
+        // Synthetic seed shape (title only, no trace) must not collide with a real tombstone.
+        val synthetic = BugReportSanitizer.fingerprint(
+            BugReportSeverity.NATIVE_OR_ANR, "Native Crash (SIG11)", title, "",
+        )
+        assertFalse("real tombstone must differ from synthetic seed", a == synthetic)
+        // Naked exit-info report (no trace stream) still seeds on the signal.
+        val naked = BugReportSanitizer.fingerprint(
+            BugReportSeverity.NATIVE_OR_ANR, "Native Crash (SIG11)", title,
+            "ApplicationExitInfo (traceInputStream: unavailable):\n  status: 11 (SIGSEGV)",
+        )
+        assertFalse("naked exit report must differ from synthetic seed", naked == synthetic)
+    }
+
+    @Test
     fun schemaV1EndpointSerializationRedactsSecretsAndCapsPayloadSize() {
         val rawSecret = "ghp_1234567890abcdef1234567890abcdef"
         val bigStack = buildString {
