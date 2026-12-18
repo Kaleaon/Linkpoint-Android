@@ -72,6 +72,7 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -374,7 +375,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             )
                         }
 
-                        val sensitivityFormatted = "${"%.2f".format(config.lookSensitivity)}×"
+                        val sensitivityFormatted = stringResource(R.string.settings_controls_unit_multiplier, LocaleFormatters.formatDecimal(config.lookSensitivity, decimals = 2))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 stringResource(
@@ -395,7 +396,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             )
                         }
 
-                        val turnSpeedFormatted = "${"%.1f".format(config.turnSpeedRadPerSec)} rad/s"
+                        val turnSpeedFormatted = stringResource(R.string.settings_controls_unit_rad_per_sec, LocaleFormatters.formatDecimal(config.turnSpeedRadPerSec, decimals = 1))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 stringResource(

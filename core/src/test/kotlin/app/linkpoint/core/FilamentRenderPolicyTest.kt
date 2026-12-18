@@ -1689,8 +1689,8 @@ class FilamentRenderPolicyTest {
         assertEquals(256, constrainedPolicy.maxUnlitMaterialInstances)
         assertEquals(256, constrainedPolicy.maxLitMaterialInstances)
         assertEquals(128, constrainedPolicy.maxLitMaskedMaterialInstances)
-        assertEquals(128, constrainedPolicy.maxLitBlendMaterialInstances)
-        assertEquals(768, constrainedPolicy.totalMaterialCacheSlots)
+        assertEquals(0, constrainedPolicy.maxLitBlendMaterialInstances)
+        assertEquals(640, constrainedPolicy.totalMaterialCacheSlots)
         assertFalse(constrainedPolicy.allowLitBlend)
         assertFalse(constrainedPolicy.allowTwoPassBlend)
 

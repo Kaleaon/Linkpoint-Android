@@ -965,6 +965,10 @@
     <string name="social_rlva_audit_panel_title">RLVa 状态与审计</string>
     <string name="social_rlva_disable">禁用 RLVa</string>
     <string name="social_rlva_emergency_clear_all">紧急清除所有限制</string>
+    <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">相机 ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">坐下 ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">触摸 ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 限制生效中</string>
     <string name="social_script_perm_deny_cd">拒绝 %2$s 的 %1$s（所有者：%3$s）</string>
     <string name="social_script_perm_grant_cd">向 %2$s 授予 %1$s（所有者：%3$s）</string>

@@ -290,6 +290,10 @@
     <string name="error_recovery_reconnecting_attempt">(%2$d의 %1$d를 제외하고) 연결 …</string>
     <string name="error_recovery_retrying">Retrying 실패 요청 …</string>
     <string name="error_recovery_waiting_network">네트워크에 대 한 대기 reconnect…</string>
+    <string name="form_discard_changes_body">저장하지 않은 변경 사항이 있습니다. 지금 닫으면 변경 사항이 사라집니다.</string>
+    <string name="form_discard_changes_confirm">변경 사항 버리기</string>
+    <string name="form_discard_changes_keep_editing">계속 편집</string>
+    <string name="form_discard_changes_title">저장하지 않은 변경 사항을 버리시겠습니까?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -659,8 +663,12 @@
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
     <string name="inventory_clipboard_copied">\"%1$s\" 복사됨 — 폴더를 열고 붙여넣기를 선택하세요.</string>
+    <string name="inventory_clipboard_copied_many">%1$d개 항목 복사됨 — 폴더를 열고 붙여넣기를 선택하세요.</string>
+    <string name="inventory_clipboard_count">%1$d개 항목</string>
     <string name="inventory_clipboard_pasted">\"%1$s\"을(를) %2$s에 붙여넣었습니다.</string>
     <string name="inventory_clipboard_pasted_link">\"%1$s\" 링크를 %2$s에 붙여넣었습니다.</string>
+    <string name="inventory_clipboard_pasted_link_many">%1$d개 항목 링크를 %2$s에 붙여넣었습니다.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d개 항목을 %2$s에 붙여넣었습니다.</string>
     <string name="inventory_empty_filtered">현재 검색 또는 필터와 일치하는 항목이 없습니다.</string>
     <string name="inventory_empty_inbox">아직 받아진 품목 없음.</string>
     <string name="inventory_empty_library">이 그리드에서는 라이브러리를 제공하지 않습니다.</string>

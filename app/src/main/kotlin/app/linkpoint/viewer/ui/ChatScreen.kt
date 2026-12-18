@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -1753,6 +1754,7 @@ private fun Messages(
                                 openId = null
                                 openConferenceId = conf.sessionId
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1806,6 +1808,7 @@ private fun Messages(
                             onClick = {
                                 openImThread(thread.peerId, displayName)
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -2718,6 +2721,7 @@ internal fun ConferenceConversationView(
                                 isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -3181,6 +3185,7 @@ private fun GroupsChat(
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,

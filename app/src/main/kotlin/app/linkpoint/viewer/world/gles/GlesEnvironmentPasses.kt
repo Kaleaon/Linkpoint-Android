@@ -2103,6 +2103,7 @@ internal class GlesHudPass(
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
     onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+    mediaEnabledProvider: () -> Boolean = { true },
     private val materialFetcher: MaterialFetcher? = null,
     private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
     private val uniformUploader: GlesHudUniformUploader = RealGlesHudUniformUploader,
@@ -2137,6 +2138,7 @@ internal class GlesHudPass(
         geometrySignature = geometrySignature,
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
+        mediaEnabledProvider = mediaEnabledProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
