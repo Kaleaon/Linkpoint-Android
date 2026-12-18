@@ -1200,7 +1200,7 @@ internal fun resolveThemedSurfaceStyle(
     )
 }
 
-private fun themedSurfaceTreatmentModifier(
+private fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,
     isLight: Boolean,
@@ -1214,27 +1214,26 @@ private fun themedSurfaceTreatmentModifier(
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     val shadowColor = colorScheme.scrim
     return when {
-        resolvedContainer == Color.Transparent -> Modifier
+        resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
-            Modifier
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to highlightColor.copy(alpha = if (isLight) 0.16f else 0.08f),
-                                0.5f to Color.Transparent,
-                                1.0f to shadowColor.copy(alpha = 0.09f),
-                            ),
+            drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to highlightColor.copy(alpha = if (isLight) 0.16f else 0.08f),
+                            0.5f to Color.Transparent,
+                            1.0f to shadowColor.copy(alpha = 0.09f),
                         ),
-                    )
-                }
+                    ),
+                )
+            }
                 .bevel3DFrame(
                     raised = true,
                     thickness = bevelThickness,
                 )
 
-        surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> Modifier.frutigerAeroGloss(
+        surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> frutigerAeroGloss(
             base = resolvedContainer,
             accent = colorScheme.primary,
             highlight = highlightColor,
@@ -1242,7 +1241,7 @@ private fun themedSurfaceTreatmentModifier(
             glassEnabled = true,
         )
 
-        surfaceTreatment == SurfaceTreatment.GLOSS -> Modifier.drawBehind {
+        surfaceTreatment == SurfaceTreatment.GLOSS -> drawBehind {
             val sheenHeight = size.height * 0.48f
             drawRect(
                 brush = Brush.verticalGradient(
@@ -1265,7 +1264,7 @@ private fun themedSurfaceTreatmentModifier(
             )
         }
 
-        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> Modifier.liquidGlassSurface(
+        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
             tint = resolvedContainer.copy(alpha = 0.82f),
             accent = colorScheme.primary,
             highlight = highlightColor,
@@ -1276,7 +1275,7 @@ private fun themedSurfaceTreatmentModifier(
             borderColor = frostedRimBorderColor,
         )
 
-        surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
+        surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
             val edgePx = 1.dp.toPx()
             drawRect(
                 color = highlightColor.copy(alpha = 0.16f),
@@ -1285,7 +1284,7 @@ private fun themedSurfaceTreatmentModifier(
             )
         }
 
-        else -> Modifier
+        else -> this
     }
 }
 
@@ -1341,16 +1340,6 @@ fun ThemedSurface(
     } else {
         1.5.dp
     }
-    val treatmentModifier = themedSurfaceTreatmentModifier(
-        surfaceTreatment = look.surfaceTreatment,
-        resolvedContainer = style.containerColor,
-        isLight = lp.isLight,
-        colorScheme = cs,
-        cornerRadius = cornerRadius,
-        bevelThickness = bevelThickness,
-        glassEnabled = glassEnabled,
-        useShaderBackdrop = useShaderBackdrop,
-    )
     val surfaceColor = when {
         useShaderBackdrop -> Color.Transparent
 
@@ -1373,7 +1362,18 @@ fun ThemedSurface(
         border = surfaceBorder,
     ) {
         Box(
-            modifier = treatmentModifier.padding(contentPadding),
+            modifier = Modifier
+                .themedSurfaceTreatment(
+                    surfaceTreatment = look.surfaceTreatment,
+                    resolvedContainer = style.containerColor,
+                    isLight = lp.isLight,
+                    colorScheme = cs,
+                    cornerRadius = cornerRadius,
+                    bevelThickness = bevelThickness,
+                    glassEnabled = glassEnabled,
+                    useShaderBackdrop = useShaderBackdrop,
+                )
+                .padding(contentPadding),
             propagateMinConstraints = true,
         ) {
             content()
@@ -1434,18 +1434,6 @@ fun ThemedCard(
     } else {
         1.5.dp
     }
-    val surfaceTreatmentModifier = themedSurfaceTreatmentModifier(
-        surfaceTreatment = look.surfaceTreatment,
-        resolvedContainer = resolvedContainer,
-        isLight = lp.isLight,
-        colorScheme = cs,
-        cornerRadius = layout.cornerMedium,
-        bevelThickness = bevelThickness,
-        glassEnabled = glassEnabled,
-        useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-        frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-    )
-
     val decorationModifier = Modifier.drawWithContent {
         drawContent()
         if (accentWidth > 0.dp && resolvedAccentColor != Color.Transparent) {
@@ -1479,7 +1467,17 @@ fun ThemedCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(surfaceTreatmentModifier)
+                .themedSurfaceTreatment(
+                    surfaceTreatment = look.surfaceTreatment,
+                    resolvedContainer = resolvedContainer,
+                    isLight = lp.isLight,
+                    colorScheme = cs,
+                    cornerRadius = layout.cornerMedium,
+                    bevelThickness = bevelThickness,
+                    glassEnabled = glassEnabled,
+                    useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                    frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
                 .padding(resolvedContentPadding),
