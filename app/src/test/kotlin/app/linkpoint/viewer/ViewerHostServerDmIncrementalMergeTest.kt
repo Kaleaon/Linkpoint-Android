@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -29,9 +30,11 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -390,19 +393,25 @@ class ViewerHostServerDmIncrementalMergeTest {
             host.networkMonitor.setOnlineStatus(true)
 
             val expectedTotalHistorical = 1 + 1 + (peerCount * msgsPerPeer) // 1 local + 1 local-only IM + 60 server DMs
-            val deadlineMs = System.currentTimeMillis() + 5_000L
-            while (
-                System.currentTimeMillis() < deadlineMs &&
-                (
-                    host.session.serverDmHistory.value.size < peerCount ||
-                        host.session.chat.value.count { it.isHistorical } < expectedTotalHistorical ||
-                        host.session.groupChat.value[groupId].isNullOrEmpty()
-                    )
-            ) {
-                if (!host.networkMonitor.isOnline.value) {
-                    host.networkMonitor.setOnlineStatus(true)
+            val onlineGuard = launch(Dispatchers.Default) {
+                host.networkMonitor.isOnline.collect { online ->
+                    if (!online) host.networkMonitor.setOnlineStatus(true)
                 }
-                delay(20L)
+            }
+            try {
+                val _ = withTimeoutOrNull(5_000L) {
+                    val _ = combine(
+                        host.session.serverDmHistory,
+                        host.session.chat,
+                        host.session.groupChat,
+                    ) { dmHistory, chatEntries, groupChats ->
+                        dmHistory.size >= peerCount &&
+                            chatEntries.count { it.isHistorical } >= expectedTotalHistorical &&
+                            !groupChats[groupId].isNullOrEmpty()
+                    }.first { it }
+                }
+            } finally {
+                onlineGuard.cancel()
             }
             assertEquals(
                 "Timed out waiting for hydration: accountKey=${host.activeAccountKey()} expectedAccountKey=$accountKey " +
@@ -446,13 +455,9 @@ class ViewerHostServerDmIncrementalMergeTest {
             // Toggle server DM sync off while connected: server DMs clear and local IMs (including the
             // previously replaced "Shared msg peer 1" local log entry) are restored in a single pass.
             host.setServerDmHistorySyncEnabled(false)
-            withTimeout(5_000L) {
-                while (
-                    host.session.chat.value.any { it.serverMessageId != null } ||
-                    host.session.chat.value.none { it.kind == ChatKind.IM && it.text == "Shared msg peer 1" && it.serverMessageId == null }
-                ) {
-                    delay(20L)
-                }
+            val _ = host.session.chat.awaitState(timeoutMs = 5_000L, what = "server DM toggle-off") { entries ->
+                entries.none { it.serverMessageId != null } &&
+                    entries.any { it.kind == ChatKind.IM && it.text == "Shared msg peer 1" && it.serverMessageId == null }
             }
             val afterToggleOff = host.session.chat.value.filter { it.isHistorical }
             assertFalse(afterToggleOff.any { it.serverMessageId != null })
