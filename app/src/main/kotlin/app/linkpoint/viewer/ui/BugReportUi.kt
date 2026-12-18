@@ -83,6 +83,7 @@ import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
@@ -119,7 +120,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture

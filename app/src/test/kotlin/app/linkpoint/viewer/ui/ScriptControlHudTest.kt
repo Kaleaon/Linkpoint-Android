@@ -220,7 +220,7 @@ class ScriptControlHudTest {
         )
         assertTrue(
             "ContextualFireButton must place modifier: Modifier = Modifier as its first optional parameter",
-            world.contains("private fun ContextualFireButton(\n    pressed: Boolean,\n    onPressedChanged: (Boolean) -> Unit,\n    modifier: Modifier = Modifier,\n)"),
+            world.contains("internal fun ContextualFireButton(\n    pressed: Boolean,\n    onPressedChanged: (Boolean) -> Unit,\n    modifier: Modifier = Modifier,\n)"),
         )
         assertTrue(
             "Movement loop must pass primaryFire into host.session.setMovement",
@@ -230,7 +230,7 @@ class ScriptControlHudTest {
             "Movement loop must resolve zoom rate through resolveActiveZoomRate",
             world.contains("val activeZoomRate = resolveActiveZoomRate("),
         )
-        val fireButtonBody = world.substringAfter("private fun ContextualFireButton(")
+        val fireButtonBody = world.substringAfter("internal fun ContextualFireButton(")
             .substringBefore("internal fun resolveSitTargetId(")
         assertTrue(
             "ContextualFireButton must delegate to ThemedHoldActionButton",
