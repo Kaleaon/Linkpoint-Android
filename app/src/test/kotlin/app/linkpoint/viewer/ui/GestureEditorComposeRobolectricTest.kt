@@ -40,7 +40,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.time.Duration
 import java.util.Locale
 import java.util.UUID
 
@@ -851,30 +850,23 @@ class GestureEditorComposeRobolectricTest {
     }
 
     /**
-     * Waits for an async step-picker condition, pumping both virtual clocks between checks.
+     * Waits for an async step-picker condition, pumping the Compose test clock and paused
+     * Robolectric main looper one frame per poll so coalescing delays (75 ms for typed
+     * queries) fire and picker recompositions land without thrashing multiple frames of
+     * the unbounded loading animation per iteration.
      *
-     * The picker filter itself is deterministic here: tests inject
-     * [filterDispatcher], so it executes in the picker's LaunchedEffect
-     * instead of on the shared Dispatchers.Default pool. What still needs
-     * pumping is everything around it: the query-coalescing `delay(...)`
-     * (75 ms once a previous result exists; the first filter has no delay)
-     * is scheduled on the effect's dispatcher, and the nested Dialog's
-     * recomposition resumes through the Android main looper, which
-     * Robolectric pauses. `waitForIdle()` stops as soon as composition is
-     * idle -- before the coalescing delay elapses -- and can spin on the
-     * loading animation, so each condition check advances the test clock
-     * past the coalescing delay and idles the paused looper forward by the
-     * same step, letting the delay fire and the Dialog recomposition land.
-     *
-     * The clock is pumped manually with auto-advance off, following the
-     * pattern the profile async-load tests use, so virtual time does not
-     * race ahead of the work it gates. Snapshot apply notifications are
-     * sent explicitly so a candidates write still invalidates the Dialog
-     * composition before the condition is re-checked. Compose's
-     * `waitUntil` supplies the real-time 10s bound and yields between
-     * checks; on timeout the message names which picker surfaces were
-     * present so a future failure distinguishes "dialog never opened" from
-     * "filter never returned" (loading) from "items filtered out" (empty).
+     * The picker filter itself is deterministic here: tests inject [filterDispatcher],
+     * so it executes in the picker's LaunchedEffect instead of on the shared
+     * Dispatchers.Default pool. The clock is pumped manually with auto-advance off,
+     * following the pattern the profile async-load tests use: advancing one 16 ms frame
+     * per poll lets 0 ms initial loads land in 1-2 frames and 75 ms debounced searches
+     * fire within ~5 polls without burning CPU on 7+ software-rendered loading frames
+     * every 10 ms. Snapshot apply notifications are sent explicitly so a candidates
+     * write invalidates the nested Dialog composition before the condition is re-checked.
+     * Compose's `waitUntil` supplies the real-time 10s bound and yields between checks;
+     * on timeout the message names which picker surfaces were present so a future
+     * failure distinguishes "dialog never opened" from "filter never returned" (loading)
+     * from "items filtered out" (empty).
      */
     private fun waitForPickerCondition(description: String, condition: () -> Boolean) {
         composeRule.mainClock.autoAdvance = false
@@ -884,12 +876,9 @@ class GestureEditorComposeRobolectricTest {
                     true
                 } else {
                     Snapshot.sendApplyNotifications()
-                    composeRule.mainClock.advanceTimeBy(100L)
-                    val shadowLooper = Shadows.shadowOf(Looper.getMainLooper())
-                    shadowLooper.idleFor(Duration.ofMillis(100L))
-                    shadowLooper.idle()
-                    Snapshot.sendApplyNotifications()
                     composeRule.mainClock.advanceTimeByFrame()
+                    Shadows.shadowOf(Looper.getMainLooper()).idle()
+                    Snapshot.sendApplyNotifications()
                     condition()
                 }
             }
