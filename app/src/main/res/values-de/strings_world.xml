@@ -2208,7 +2208,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tippen: Gehen · Halten: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatare: %1$s · Att: %2$s · GPU-Skin: %3$s · Gelee: %4$s</string>
+    <string name="world_world_performance_draw_calls_ktris">Draw: %1$s Aufrufe · %2$s KTris</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
+    <string name="world_world_performance_phases_sync_skin_ui_swap">Phasen: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Warteschlange: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Szene: %1$s/%2$s gezeichnet (%3$s gekeult) · %4$s Lichter · %5$s Wasser</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Synchr.: %3$s · CSM=%4$s · IBL=%5$s</string>

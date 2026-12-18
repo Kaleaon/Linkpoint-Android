@@ -177,6 +177,7 @@ internal object GlesSceneDiagnostics {
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
         pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
+        frameTelemetry: app.linkpoint.core.diagnostics.FramePerformanceTelemetry? = null,
     ): SceneDiagnosticsSnapshot = SharedSceneDiagnostics.buildSnapshot(
         session = session,
         drawn = toDiagnosticRecords(drawn),
@@ -207,6 +208,7 @@ internal object GlesSceneDiagnostics {
         includeMeshIntegrityCheck = includeMeshIntegrityCheck,
         includeAllRegionObjects = includeAllRegionObjects,
         pipelineTelemetry = pipelineTelemetry,
+        frameTelemetry = frameTelemetry,
     )
 
     fun projectVirtualWorldNodes(
