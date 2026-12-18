@@ -421,91 +421,16 @@ internal fun AutoReplaceSettingsScreen(
                 }
             } else {
                 itemsIndexed(lists, key = { _, item -> "list_${item.name}" }) { index, list ->
-                    val isSelected = selectedList?.name == list.name
-                    Surface(
-                        shape = cardShape,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) cs.primary else cs.outlineVariant,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics { selected = isSelected }
-                            .clickable(role = Role.Button) { selectedListName = list.name }
-                            .testTag("auto_replace_list_card_${list.name}"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = list.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = pluralStringResource(
-                                        R.plurals.settings_auto_replace_entry_count,
-                                        list.entries.size,
-                                        list.entries.size,
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { host.moveAutoReplaceList(index, -1) },
-                                enabled = index > 0,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("auto_replace_move_up_${list.name}"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowUpward,
-                                    contentDescription = stringResource(
-                                        R.string.settings_auto_replace_move_up_cd,
-                                        list.name,
-                                    ),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { host.moveAutoReplaceList(index, +1) },
-                                enabled = index < lists.lastIndex,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("auto_replace_move_down_${list.name}"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowDownward,
-                                    contentDescription = stringResource(
-                                        R.string.settings_auto_replace_move_down_cd,
-                                        list.name,
-                                    ),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { deleteCandidateList = list },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("auto_replace_delete_list_${list.name}"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = stringResource(
-                                        R.string.settings_auto_replace_delete_list_cd,
-                                        list.name,
-                                    ),
-                                )
-                            }
-                        }
-                    }
+                    AutoReplaceListCard(
+                        list = list,
+                        index = index,
+                        lastIndex = lists.lastIndex,
+                        isSelected = selectedList?.name == list.name,
+                        onSelect = { selectedListName = list.name },
+                        onMoveUp = { host.moveAutoReplaceList(index, -1) },
+                        onMoveDown = { host.moveAutoReplaceList(index, +1) },
+                        onDelete = { deleteCandidateList = list },
+                    )
                 }
             }
 
@@ -552,90 +477,17 @@ internal fun AutoReplaceSettingsScreen(
                 }
 
                 item(key = "entries_card_${selectedList.name}") {
-                    Surface(
-                        shape = cardShape,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        val entryList = selectedList.entries.entries.toList()
-                        if (entryList.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.settings_auto_replace_no_entries),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp),
+                    AutoReplaceEntriesCard(
+                        selectedList = selectedList,
+                        onEditEntry = { keyword, replacement ->
+                            entryEditorRequest = EntryEditorRequest(
+                                listName = selectedList.name,
+                                originalKeyword = keyword,
+                                initialKeyword = keyword,
+                                initialReplacement = replacement,
                             )
-                        } else {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                entryList.forEachIndexed { rowIdx, (keyword, replacement) ->
-                                    if (rowIdx > 0) {
-                                        HorizontalDivider(color = cs.outlineVariant)
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 56.dp)
-                                            .clickable(role = Role.Button) {
-                                                entryEditorRequest = EntryEditorRequest(
-                                                    listName = selectedList.name,
-                                                    originalKeyword = keyword,
-                                                    initialKeyword = keyword,
-                                                    initialReplacement = replacement,
-                                                )
-                                            }
-                                            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-                                            .testTag("auto_replace_entry_row_$keyword"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = keyword,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Medium,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "→",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurfaceVariant,
-                                        )
-                                        Text(
-                                            text = replacement,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        ThemedIconButton(
-                                            onClick = {
-                                                entryEditorRequest = EntryEditorRequest(
-                                                    listName = selectedList.name,
-                                                    originalKeyword = keyword,
-                                                    initialKeyword = keyword,
-                                                    initialReplacement = replacement,
-                                                )
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("auto_replace_edit_entry_$keyword"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Edit,
-                                                contentDescription = stringResource(
-                                                    R.string.settings_auto_replace_edit_entry_cd,
-                                                    keyword,
-                                                ),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -655,40 +507,13 @@ internal fun AutoReplaceSettingsScreen(
     }
 
     deleteCandidateList?.let { candidate ->
-        ThemedAlertDialog(
-            onDismissRequest = { deleteCandidateList = null },
-            title = { Text(stringResource(R.string.settings_auto_replace_delete_list_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.settings_auto_replace_delete_list_message,
-                        candidate.name,
-                    ),
-                )
+        AutoReplaceDeleteListDialog(
+            candidate = candidate,
+            onConfirm = {
+                host.deleteAutoReplaceList(candidate.name)
+                deleteCandidateList = null
             },
-            confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        host.deleteAutoReplaceList(candidate.name)
-                        deleteCandidateList = null
-                    },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("auto_replace_confirm_delete_list"),
-                ) {
-                    Text(stringResource(R.string.settings_auto_replace_delete_confirm))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { deleteCandidateList = null },
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_auto_replace_cancel))
-                }
-            },
+            onDismiss = { deleteCandidateList = null },
         )
     }
 
@@ -713,6 +538,224 @@ internal fun AutoReplaceSettingsScreen(
             },
         )
     }
+}
+
+@Composable
+private fun AutoReplaceListCard(
+    list: AutoReplaceList,
+    index: Int,
+    lastIndex: Int,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainer,
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) cs.primary else cs.outlineVariant,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { selected = isSelected }
+            .clickable(role = Role.Button, onClick = onSelect)
+            .testTag("auto_replace_list_card_${list.name}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = list.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.settings_auto_replace_entry_count,
+                        list.entries.size,
+                        list.entries.size,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            ThemedIconButton(
+                onClick = onMoveUp,
+                enabled = index > 0,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("auto_replace_move_up_${list.name}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ArrowUpward,
+                    contentDescription = stringResource(
+                        R.string.settings_auto_replace_move_up_cd,
+                        list.name,
+                    ),
+                )
+            }
+            ThemedIconButton(
+                onClick = onMoveDown,
+                enabled = index < lastIndex,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("auto_replace_move_down_${list.name}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ArrowDownward,
+                    contentDescription = stringResource(
+                        R.string.settings_auto_replace_move_down_cd,
+                        list.name,
+                    ),
+                )
+            }
+            ThemedIconButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("auto_replace_delete_list_${list.name}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = stringResource(
+                        R.string.settings_auto_replace_delete_list_cd,
+                        list.name,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoReplaceEntriesCard(
+    selectedList: AutoReplaceList,
+    onEditEntry: (keyword: String, replacement: String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val entryList = selectedList.entries.entries.toList()
+        if (entryList.isEmpty()) {
+            Text(
+                text = stringResource(R.string.settings_auto_replace_no_entries),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                entryList.forEachIndexed { rowIdx, (keyword, replacement) ->
+                    if (rowIdx > 0) {
+                        HorizontalDivider(color = cs.outlineVariant)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 56.dp)
+                            .clickable(role = Role.Button) {
+                                onEditEntry(keyword, replacement)
+                            }
+                            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                            .testTag("auto_replace_entry_row_$keyword"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = keyword,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "→",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = replacement,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThemedIconButton(
+                            onClick = { onEditEntry(keyword, replacement) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("auto_replace_edit_entry_$keyword"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = stringResource(
+                                    R.string.settings_auto_replace_edit_entry_cd,
+                                    keyword,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoReplaceDeleteListDialog(
+    candidate: AutoReplaceList,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_auto_replace_delete_list_title)) },
+        text = {
+            Text(
+                stringResource(
+                    R.string.settings_auto_replace_delete_list_message,
+                    candidate.name,
+                ),
+            )
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("auto_replace_confirm_delete_list"),
+            ) {
+                Text(stringResource(R.string.settings_auto_replace_delete_confirm))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.settings_auto_replace_cancel))
+            }
+        },
+    )
 }
 
 @Composable

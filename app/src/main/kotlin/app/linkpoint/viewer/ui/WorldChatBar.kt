@@ -1844,37 +1844,15 @@ fun WorldChatBar(
             }
         }
 
-        commandError?.let { err ->
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("world_chat_error")
-                    .linkpointAssertiveAlert(),
-            ) {
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        ChatAutoReplaceUndoBanner(
-            edit = autoReplace.pendingUndo,
-            onUndo = autoReplace.onUndo,
+        WorldChatBarBanners(
+            commandError = commandError,
+            autoReplace = autoReplace,
+            replyTranslateEnabled = replyTranslateEnabled,
+            effectiveReplyLanguage = effectiveReplyLanguage,
+            outgoingPreview = outgoingPreview,
+            onPickLanguage = { showReplyLanguagePicker = true },
+            onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
-
-        if (replyTranslateEnabled) {
-            OutgoingTranslationPreviewStrip(
-                replyLanguageCode = effectiveReplyLanguage,
-                previewState = outgoingPreview,
-                onPickLanguage = { showReplyLanguagePicker = true },
-                onClose = { replyTranslateEnabled = false },
-            )
-        }
 
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS ->
@@ -2614,5 +2592,49 @@ private fun WorldChatMiniFeed(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WorldChatBarBanners(
+    commandError: String?,
+    autoReplace: ChatAutoReplaceController,
+    replyTranslateEnabled: Boolean,
+    effectiveReplyLanguage: String,
+    outgoingPreview: OutgoingTranslationPreviewState,
+    onPickLanguage: () -> Unit,
+    onCloseReplyTranslate: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    commandError?.let { err ->
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = cs.errorContainer,
+            contentColor = cs.onErrorContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("world_chat_error")
+                .linkpointAssertiveAlert(),
+        ) {
+            Text(
+                text = err,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+
+    ChatAutoReplaceUndoBanner(
+        edit = autoReplace.pendingUndo,
+        onUndo = autoReplace.onUndo,
+    )
+
+    if (replyTranslateEnabled) {
+        OutgoingTranslationPreviewStrip(
+            replyLanguageCode = effectiveReplyLanguage,
+            previewState = outgoingPreview,
+            onPickLanguage = onPickLanguage,
+            onClose = onCloseReplyTranslate,
+        )
     }
 }

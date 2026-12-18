@@ -676,10 +676,6 @@ internal fun SettingsScreen(
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
-    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
-    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsState()
-    var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
@@ -1310,51 +1306,10 @@ internal fun SettingsScreen(
                                         onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
                                         modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
                                     )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_chat_bar_command_line_title),
-                                        summary =
-                                        stringResource(
-                                            if (chatBarCommandLineEnabled) {
-                                                R.string.settings_chat_bar_command_line_summary_on
-                                            } else {
-                                                R.string.settings_chat_bar_command_line_summary_off
-                                            },
-                                        ),
-                                        checked = chatBarCommandLineEnabled,
-                                        onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
-                                        modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
+                                    SettingsChatCommandAndAutoReplaceSection(
+                                        host = host,
+                                        buttonShape = buttonShape,
                                     )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_chat_auto_replace_title),
-                                        summary =
-                                        stringResource(
-                                            if (chatAutoReplaceEnabled) {
-                                                R.string.settings_chat_auto_replace_summary_on
-                                            } else {
-                                                R.string.settings_chat_auto_replace_summary_off
-                                            },
-                                        ),
-                                        checked = chatAutoReplaceEnabled,
-                                        onCheckedChange = { enabled -> host.setChatAutoReplaceEnabled(enabled) },
-                                        modifier = Modifier.testTag("settings_chat_auto_replace_toggle"),
-                                    )
-                                    ThemedButton(
-                                        onClick = { showAutoReplaceManager = true },
-                                        shape = buttonShape,
-                                        modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("settings_manage_auto_replace_lists"),
-                                        variant = ThemedButtonVariant.TONAL,
-                                    ) {
-                                        Text(
-                                            stringResource(
-                                                R.string.settings_manage_auto_replace_lists_button,
-                                                chatAutoReplaceLists.size,
-                                            ),
-                                        )
-                                    }
                                     ThemedCard(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
@@ -1999,6 +1954,63 @@ internal fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsChatCommandAndAutoReplaceSection(
+    host: ViewerHost,
+    buttonShape: androidx.compose.ui.graphics.Shape,
+) {
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
+    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
+    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsState()
+    var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_bar_command_line_title),
+        summary =
+        stringResource(
+            if (chatBarCommandLineEnabled) {
+                R.string.settings_chat_bar_command_line_summary_on
+            } else {
+                R.string.settings_chat_bar_command_line_summary_off
+            },
+        ),
+        checked = chatBarCommandLineEnabled,
+        onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
+        modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_auto_replace_title),
+        summary =
+        stringResource(
+            if (chatAutoReplaceEnabled) {
+                R.string.settings_chat_auto_replace_summary_on
+            } else {
+                R.string.settings_chat_auto_replace_summary_off
+            },
+        ),
+        checked = chatAutoReplaceEnabled,
+        onCheckedChange = { enabled -> host.setChatAutoReplaceEnabled(enabled) },
+        modifier = Modifier.testTag("settings_chat_auto_replace_toggle"),
+    )
+    ThemedButton(
+        onClick = { showAutoReplaceManager = true },
+        shape = buttonShape,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("settings_manage_auto_replace_lists"),
+        variant = ThemedButtonVariant.TONAL,
+    ) {
+        Text(
+            stringResource(
+                R.string.settings_manage_auto_replace_lists_button,
+                chatAutoReplaceLists.size,
+            ),
+        )
     }
     if (showAutoReplaceManager) {
         ThemedModalDialog(
