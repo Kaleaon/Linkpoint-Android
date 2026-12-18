@@ -3305,6 +3305,17 @@ class ViewerSession(
     /** Returns `true` if [groupId] has completed session startup on the current circuit. */
     fun isGroupSessionReady(groupId: UUID): Boolean = groupId in _readyGroupSessions.value
 
+    private val _groupSessionStartSettledCount = MutableStateFlow(0L)
+
+    /**
+     * Monotonic count of group-session start attempts whose completion has been fully
+     * processed: `ChatSessionRequest` success, failure with UDP fallback, stale-epoch /
+     * disconnected discard, or synchronous UDP `SESSION_GROUP_START` fallback. Lets an
+     * observer barrier on "the in-flight start attempt finished being handled" before
+     * asserting on [readyGroupSessions], instead of racing the completion coroutine.
+     */
+    val groupSessionStartSettledCount: StateFlow<Long> = _groupSessionStartSettledCount
+
     init {
         scope.launch(Dispatchers.IO) {
             combine(
@@ -28299,46 +28310,50 @@ class ViewerSession(
         if (!shouldStart) return
         if (capUrl != null) {
             scope.launch {
-                val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
-                if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
-                    return@launch
-                }
-                if (ok) {
-                    if (
-                        startedGroupSessions.replace(
-                            groupId,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
-                        )
-                    ) {
-                        markGroupSessionReady(groupId)
+                try {
+                    val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
+                    if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
+                        return@launch
                     }
-                } else {
-                    if (
-                        startedGroupSessions.replace(
-                            groupId,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
-                            GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
-                        )
-                    ) {
-                        if (!isUpgrade) {
-                            val activeLogin = login
-                            if (activeLogin != null) {
-                                circuit?.send(
-                                    Messages.instantMessage(
-                                        agentId = agentId,
-                                        sessionId = sessionId,
-                                        fromName = activeLogin.fullName,
-                                        toId = groupId,
-                                        text = "",
-                                        dialog = ImDialog.SESSION_GROUP_START,
-                                        sessionIdForIm = groupId,
-                                    ),
-                                )
-                            }
+                    if (ok) {
+                        if (
+                            startedGroupSessions.replace(
+                                groupId,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
+                            )
+                        ) {
+                            markGroupSessionReady(groupId)
                         }
-                        markGroupSessionReady(groupId)
+                    } else {
+                        if (
+                            startedGroupSessions.replace(
+                                groupId,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                                GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                            )
+                        ) {
+                            if (!isUpgrade) {
+                                val activeLogin = login
+                                if (activeLogin != null) {
+                                    circuit?.send(
+                                        Messages.instantMessage(
+                                            agentId = agentId,
+                                            sessionId = sessionId,
+                                            fromName = activeLogin.fullName,
+                                            toId = groupId,
+                                            text = "",
+                                            dialog = ImDialog.SESSION_GROUP_START,
+                                            sessionIdForIm = groupId,
+                                        ),
+                                    )
+                                }
+                            }
+                            markGroupSessionReady(groupId)
+                        }
                     }
+                } finally {
+                    _groupSessionStartSettledCount.update { it + 1L }
                 }
             }
         } else {
@@ -28356,6 +28371,7 @@ class ViewerSession(
             if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
                 markGroupSessionReady(groupId)
             }
+            _groupSessionStartSettledCount.update { it + 1L }
         }
     }
 
