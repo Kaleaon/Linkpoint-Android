@@ -1776,6 +1776,10 @@
     <string name="world_touch_cockpit_external_display_fallback">外部显示器</string>
     <string name="world_touch_cockpit_hud_free_badge">无HUD投射</string>
     <string name="world_touch_cockpit_hud_visible_badge">已开启HUD投射</string>
+    <string name="world_touch_cockpit_orbit_down">向下环绕</string>
+    <string name="world_touch_cockpit_orbit_left">向左环绕</string>
+    <string name="world_touch_cockpit_orbit_right">向右环绕</string>
+    <string name="world_touch_cockpit_orbit_up">向上环绕</string>
     <string name="world_touch_cockpit_preset_behind">后方</string>
     <string name="world_touch_cockpit_preset_front">前方</string>
     <string name="world_touch_cockpit_preset_overhead">俯视</string>

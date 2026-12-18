@@ -1892,6 +1892,10 @@
     <string name="world_touch_cockpit_external_display_fallback">Schermo esterno</string>
     <string name="world_touch_cockpit_hud_free_badge">Proiezione senza HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">Proiezione HUD attiva</string>
+    <string name="world_touch_cockpit_orbit_down">Ruota in basso</string>
+    <string name="world_touch_cockpit_orbit_left">Ruota a sinistra</string>
+    <string name="world_touch_cockpit_orbit_right">Ruota a destra</string>
+    <string name="world_touch_cockpit_orbit_up">Ruota in alto</string>
     <string name="world_touch_cockpit_preset_behind">Dietro</string>
     <string name="world_touch_cockpit_preset_front">Davanti</string>
     <string name="world_touch_cockpit_preset_overhead">Dall\'alto</string>
