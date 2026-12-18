@@ -969,6 +969,7 @@
     <string name="settings_outfits_appearance_attachment">Вложение</string>
     <string name="settings_outfits_appearance_body_shape">Внешность</string>
     <string name="settings_outfits_appearance_body_shape_studio">Студия формы тела</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">Сохраняется в форме; без локального 3D-предпросмотра</string>
     <string name="settings_outfits_appearance_clear_texture">Очистить</string>
     <string name="settings_outfits_appearance_close_sheet">Закрыть Студию формы тела</string>
     <string name="settings_outfits_appearance_collapse_sheet">Свернуть панель формы</string>
