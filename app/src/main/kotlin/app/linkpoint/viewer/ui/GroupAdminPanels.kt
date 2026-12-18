@@ -338,6 +338,7 @@ private fun GroupRoleCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("group_role_card_${role.roleId}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -581,6 +582,7 @@ internal fun LazyListScope.groupBansTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("group_ban_row_${entry.agentId}"),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
                     modifier = Modifier
