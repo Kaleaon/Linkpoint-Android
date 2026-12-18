@@ -3113,6 +3113,8 @@ class ViewerHost(
     @Volatile private var retainedRemember: Boolean = false
 
     @Volatile private var wasConnected = false
+    private val _observedConnected = MutableStateFlow(false)
+    internal val observedConnectedForTesting: StateFlow<Boolean> = _observedConnected.asStateFlow()
 
     @Volatile private var lastDisconnectWasKick = false
 
@@ -4025,6 +4027,7 @@ class ViewerHost(
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
                         autoReconnectController.cancel()
+                        _observedConnected.value = true
                         lastDisconnectNotice.value = null
                         bugReporter.onLoginCompleted()
                         val selfId = session.selfId
@@ -4210,6 +4213,7 @@ class ViewerHost(
                             syncActiveGridSelection()
                         }
                         wasConnected = false
+                        _observedConnected.value = false
                     }
                 } catch (ce: CancellationException) {
                     throw ce
