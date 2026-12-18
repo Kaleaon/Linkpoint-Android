@@ -588,6 +588,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">نقطة نهاية HTTPS لجامع الأخطاء</string>
     <string name="shell_bug_report_capabilities">القدرات (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">التقارير الملتقطة (%1$d)</string>
+    <string name="shell_bug_report_captured_test">تم التقاط تقرير خطأ تجريبي مُنقّى.</string>
     <string name="shell_bug_report_capturing_and_sending">جارٍ الالتقاط والإرسال…</string>
     <string name="shell_bug_report_circuit">الدائرة: %1$s</string>
     <string name="shell_bug_report_clear">خالي</string>
@@ -606,9 +607,11 @@
     <string name="shell_bug_report_confirm_clear_shader_cache_action">خالي من الخوخ</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">تحذف جميع الملفات المجمّعة من مخبأ (.filamat) المتحركة، وسيعاد تجميعها على شكل حمولة مناظر 3D التالية.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">(شادر كاشا)؟</string>
+    <string name="shell_bug_report_copied_fingerprint">تم نسخ التقرير %1$s إلى الحافظة.</string>
     <string name="shell_bug_report_copy_markdown">نسخة</string>
     <string name="shell_bug_report_copy_report">تقرير</string>
     <string name="shell_bug_report_copy_report_cd">نسخ التقرير</string>
+    <string name="shell_bug_report_could_not_load_image">تعذر تحميل الصورة المحددة.</string>
     <string name="shell_bug_report_crash_banner_title">تم اكتشاف تعطل — أرسل تقرير خطأ</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">تجمع المظلات الذكية المحلية في مواقع متحركة OpenGL ES .filamat، وتستمر في المخبأ.</string>
     <string name="shell_bug_report_delete_report_cd">حذف التقرير</string>
@@ -617,6 +620,7 @@
 المنطقة: %4$s · المظهر: %5$s/%6$s · المواد: %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">إغلاق إشعار تقرير العطل</string>
     <string name="shell_bug_report_downloads">حمولات: %1$s</string>
+    <string name="shell_bug_report_downloads_export_failed">فشل التصدير إلى التنزيلات: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">يجب أن تكون نقطة النهاية رابط https:// صالحاً (أو http://localhost للاختبار المحلي).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">أدخلي الكتابة العالمية 3D لتأهيل الأفلام و طقوس المقاييس الحيوية</string>
     <plurals name="shell_bug_report_env_profile_matches">
@@ -687,10 +691,12 @@
     <string name="shell_bug_report_save_all_downloads_cd">حفظ جميع تقارير الأخطاء الملتقطة في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_crash_downloads_cd">حفظ تقرير العطل في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_endpoint">إنقاذ نقطة النهاية</string>
+    <string name="shell_bug_report_save_failed">فشل الحفظ: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">حفظ تقرير الخطأ اليدوي في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_report_downloads_cd">حفظ التقرير في التنزيلات</string>
     <string name="shell_bug_report_save_snapshot">انقذ (سنابشوت)</string>
     <string name="shell_bug_report_save_to_downloads">انقذوا الحمولات</string>
+    <string name="shell_bug_report_saved_to">تم الحفظ في %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">فحص شبكات 3D المحمّلة</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">وحمّلت الفحوصات ثلاثية الأبعاد، وخرائط النحت، والرشات الإجرائية، ومصفوفات الشظايا المتينة للطبيعيات/التواؤن المعكوسة، ونسقيات الأشعة فوق البنفسجية المعكوسة، والتصعيد السلبي.</string>
     <string name="shell_bug_report_send_bug_report">تقرير حشرات</string>
@@ -704,6 +710,14 @@
     <string name="shell_bug_report_send_pending_now">إرسال التقارير المعلقة الآن (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">إرسال تقارير الأخطاء المعلّقة إلى نقطة نهاية السجلات الآن</string>
     <string name="shell_bug_report_send_to_endpoint">إرسال إلى خادم التقارير</string>
+    <plurals name="shell_bug_report_sending_pending">
+        <item quantity="zero">جارٍ إرسال %1$d تقرير معلق إلى نقطة الإبلاغ…</item>
+        <item quantity="one">جارٍ إرسال تقرير واحد معلق (%1$d) إلى نقطة الإبلاغ…</item>
+        <item quantity="two">جارٍ إرسال تقريرين معلقين (%1$d) إلى نقطة الإبلاغ…</item>
+        <item quantity="few">جارٍ إرسال %1$d تقارير معلقة إلى نقطة الإبلاغ…</item>
+        <item quantity="many">جارٍ إرسال %1$d تقريرًا معلقًا إلى نقطة الإبلاغ…</item>
+        <item quantity="other">جارٍ إرسال %1$d تقرير معلق إلى نقطة الإبلاغ…</item>
+    </plurals>
     <string name="shell_bug_report_sending_reports">جارٍ إرسال التقارير…</string>
     <string name="shell_bug_report_sending_to_endpoint">جارٍ الإرسال إلى الخادم…</string>
     <string name="shell_bug_report_session_diag_profile_title">تشخيص الجلسة · %1$s</string>
@@ -713,6 +727,7 @@
     <string name="shell_bug_report_share_report_cd">مشاركة التقرير</string>
     <string name="shell_bug_report_short_summary">موجز قصير</string>
     <string name="shell_bug_report_snapshot_attached_cd">لقطة مرفقة بتقرير %1$s</string>
+    <string name="shell_bug_report_snapshot_attached_dims">تم إرفاق اللقطة (%1$dx%2$d) بتقرير الخطأ.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">اختر صورة أدناه أو التقط واحدة من العالم 3D أو أدوات التصوير.</string>
     <string name="shell_bug_report_status_error">خطأ</string>
@@ -738,6 +753,31 @@
     <string name="shell_design_pack_link">رابط</string>
     <string name="shell_design_pack_pip_os">[ نظام PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_dest_account_create_failed">تعذر إنشاء الحساب: %1$s</string>
+    <string name="shell_dest_account_saved">تم حفظ الحساب المحلي %1$s.</string>
+    <string name="shell_dest_invalid_input">إدخال غير صالح</string>
+    <string name="shell_dest_oar_export_failed">فشل تصدير OAR: %1$s</string>
+    <plurals name="shell_dest_oar_exported">
+        <item quantity="zero">تم تصدير %1$d مجسم (%2$s).</item>
+        <item quantity="one">تم تصدير مجسم واحد (%1$d) (%2$s).</item>
+        <item quantity="two">تم تصدير مجسمين (%1$d) (%2$s).</item>
+        <item quantity="few">تم تصدير %1$d مجسمات (%2$s).</item>
+        <item quantity="many">تم تصدير %1$d مجسمًا (%2$s).</item>
+        <item quantity="other">تم تصدير %1$d مجسم (%2$s).</item>
+    </plurals>
+    <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
+    <plurals name="shell_dest_oar_imported">
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
+    </plurals>
+    <string name="shell_dest_oar_open_failed">تعذر فتح ملف OAR الوجهة</string>
+    <string name="shell_dest_password_reset_failed">فشل إعادة تعيين كلمة المرور: %1$s</string>
+    <string name="shell_dest_password_updated">تم تحديث كلمة المرور لـ %1$s.</string>
+    <string name="shell_dest_unknown_error">خطأ غير معروف</string>
     <string name="shell_dev_3d_hud_active_subtitle">طبقة فحص 3D العائمة نشطة في عرض العالم</string>
     <string name="shell_dev_3d_hud_disabled_summary">معطّل — يخفي فاحص الأجسام ثلاثية الأبعاد وفلاتر عزل الطبقات وHUD التشخيص الذاتي من عرض العالم.</string>
     <string name="shell_dev_3d_hud_enabled_summary">مفعّل — يعرض زر فحص 3D العائم للفحص باللمس وعزل الطبقات وفحص سلامة الشبكات والتشخيص الذاتي.</string>
@@ -778,6 +818,7 @@
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
+    <string name="shell_grid_splash_http_error">أعادت الصفحة خطأ HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
@@ -788,6 +829,7 @@
     <string name="shell_grid_splash_refresh_info_cd">تحديث معلومات الشبكة</string>
     <string name="shell_grid_splash_refresh_live_grid_info">تحديث معلومات الشبكة المباشرة</string>
     <string name="shell_grid_splash_reload">إعادة التحميل</string>
+    <string name="shell_grid_splash_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_grid_splash_start_destination_selected">نقطة البداية المختارة</string>
     <string name="shell_grid_splash_status">الحالة: %1$s</string>
     <string name="shell_grid_splash_subtitle">شاشة الشبكة المباشرة والوجهات</string>
@@ -900,6 +942,8 @@
     <string name="shell_login_password_not_saved_disclosure">تُرسل كلمات المرور فقط إلى خدمة تسجيل الدخول الخاصة بالشبكة ولا يتم حفظها على هذا الجهاز.</string>
     <string name="shell_login_password_optional">كلمة السر (اختيارية)</string>
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
+    <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
+    <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>
     <string name="shell_login_read_the_terms_of_service">قراءة شروط الخدمة %1$s</string>
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
     <string name="shell_login_remember_name">تذكّر اسمي على هذا الجهاز</string>
@@ -936,6 +980,10 @@
     <string name="shell_login_world_offline_planet_desc">كوكبك الخاص دون اتصال، تم إنشاؤه من البذرة %1$d. تجوّل حوله بالكامل — عبر كلا القطبين. لا يلزم حساب.</string>
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ وسائط متعددة · الوصول للشبكة</string>
+    <string name="shell_logs_cleared">تم مسح السجلات المحفوظة.</string>
+    <string name="shell_logs_open_dest_failed">تعذر فتح الملف الوجهة.</string>
+    <string name="shell_logs_share_failed">فشلت المشاركة: %1$s</string>
+    <string name="shell_logs_share_unavailable">المشاركة غير متاحة على هذا الجهاز.</string>
     <string name="shell_mcp_agent_safety_kill_switch">أمان الوكلاء ومفتاح الإيقاف الطارئ</string>
     <string name="shell_mcp_allowlisted_host_active">المضيف المسموح نشط: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">تم تفعيل مفتاح الإيقاف الطارئ</string>
