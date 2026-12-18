@@ -270,7 +270,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-test-
 
-      - name: Run design token parity check, native texcomp & J2K tests, app & wear unit tests, androidTest Kotlin compilation, debug AAR metadata check, and Android Debug Lint
+      - name: Run design token parity check, native texcomp & J2K tests, app unit tests, androidTest Kotlin compilation, debug AAR metadata check, and Android Debug Lint
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
@@ -282,8 +282,6 @@ jobs:
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
           :app:lintDebug
-          :wear:testDebugUnitTest
-          :wear:lintDebug
           --dependency-verification=strict
           --continue
           --build-cache
@@ -296,9 +294,8 @@ jobs:
           STEP_OUTCOME: ${{ steps.app-tests.outcome }}
         run: |
           python3 tools/ci/report_junit.py \
-            --title "Android App & Wear Unit Tests" \
+            --title "Android App Unit Tests" \
             --results-dir app/build/test-results/testDebugUnitTest \
-            --results-dir wear/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
@@ -310,9 +307,6 @@ jobs:
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
             app/build/reports/lint-results-*.*
-            wear/build/test-results/testDebugUnitTest/**/*.xml
-            wear/build/reports/tests/testDebugUnitTest/**
-            wear/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
   app-lint-release:

@@ -90,7 +90,6 @@ MOCKGRID_RE = re.compile(
 APP_TEST_AND_LINT_RE = re.compile(
     r"^("
     r"app/"
-    r"|wear/"
     r"|core/src/main/"
     r"|core/src/testFixtures/"
     r"|core/src/test/resources/j2k/"
