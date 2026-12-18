@@ -733,6 +733,7 @@ class Prefs(
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
+        const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
@@ -888,6 +889,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
@@ -1226,6 +1228,15 @@ class Prefs(
     fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
         sp.edit {
             putString("camera_bookmarks_v1", CameraBookmarkCodec.encode(bookmarks))
+        }
+    }
+
+    /** Saved Phototools multi-keyframe camera rails (versioned JSON, bounded to 20 entries). */
+    fun loadCameraRails(): List<app.linkpoint.core.scene.CameraRail> = app.linkpoint.core.scene.CameraRailCodec.decode(sp.getString("camera_rails_v1", null))
+
+    fun saveCameraRails(rails: List<app.linkpoint.core.scene.CameraRail>) {
+        sp.edit {
+            putString("camera_rails_v1", app.linkpoint.core.scene.CameraRailCodec.encode(rails))
         }
     }
 
@@ -2794,6 +2805,37 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    /** Per-account bounded snapshot of recently encountered residents (capped at 200 entries). */
+    fun loadRecentPeople(accountScope: String): List<app.linkpoint.core.RecentPerson> {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return emptyList()
+        return app.linkpoint.core.RecentPeopleCodec.decode(
+            sp.getString("$KEY_RECENT_PEOPLE_V1_PREFIX$safeScope", null),
+        )
+    }
+
+    fun saveRecentPeople(
+        accountScope: String,
+        entries: List<app.linkpoint.core.RecentPerson>,
+    ) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_RECENT_PEOPLE_V1_PREFIX$safeScope"
+        sp.edit {
+            if (entries.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, app.linkpoint.core.RecentPeopleCodec.encode(entries))
+            }
+        }
+    }
+
+    fun clearRecentPeople(accountScope: String) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        sp.edit { remove("$KEY_RECENT_PEOPLE_V1_PREFIX$safeScope") }
     }
 
     /** Per-account cached outfit metadata index for offline lookbook browsing. */
