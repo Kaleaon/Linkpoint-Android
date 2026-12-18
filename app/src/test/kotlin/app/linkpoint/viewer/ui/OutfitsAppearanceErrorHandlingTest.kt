@@ -425,15 +425,33 @@ class OutfitsAppearanceErrorHandlingTest {
             metadataError.errorMessage,
         )
 
-        // 4. AppearanceSyncState.Failed after upload -> error banner, NOT saved.
-        val bakeFailed = executeWearableInPlaceSave(
+        // 4. AppearanceSyncState.Failed (pre-upload, persisted = false) -> error banner, NOT saved.
+        val uploadFailedState = executeWearableInPlaceSave(
             isConnected = true,
             currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Failed("Bake timed out") },
         ) {
-            // Upload succeeded but rebake failed.
+            // Failed without persisting.
         }
-        assertFalse(bakeFailed.saved)
-        assertEquals("Bake timed out", bakeFailed.errorMessage)
+        assertFalse(uploadFailedState.saved)
+        assertEquals("Bake timed out", uploadFailedState.errorMessage)
+
+        // 4b. AppearanceSyncState.Failed(persisted = true) -> saved = true alongside rebake error banner.
+        val rebakeFailed = executeWearableInPlaceSave(
+            isConnected = true,
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    message = "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                    persisted = true,
+                )
+            },
+        ) {
+            // Upload succeeded, only grid rebake failed.
+        }
+        assertTrue(rebakeFailed.saved)
+        assertEquals(
+            "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
+            rebakeFailed.errorMessage,
+        )
 
         // 5. Confirmed save with non-Failed sync state -> saved = true, no error.
         var cleared = false
@@ -543,6 +561,82 @@ class OutfitsAppearanceErrorHandlingTest {
         // 6. CancellationException propagates.
         try {
             val _ = executeWearableCopySave(isConnected = true) {
+                throw CancellationException("cancelled")
+            }
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun shapeSyncSeparatesPersistenceFromRebakeFailureAndRethrowsCancellation() = runBlocking {
+        // 1. Disconnected -> not persisted, not baked.
+        var clearedOffline = false
+        val offline = executeShapeSync(
+            isConnected = false,
+            disconnectedError = "Disconnected",
+            clearSyncStatus = { clearedOffline = true },
+        ) {
+            error("Should not run when disconnected")
+        }
+        assertFalse(clearedOffline)
+        assertFalse(offline.persisted)
+        assertFalse(offline.baked)
+        assertEquals("Disconnected", offline.errorMessage)
+
+        // 2. Post-upload rebake failure (persisted = true) -> persisted = true, baked = false, errorMessage set.
+        var clearedOnRebakeFail = false
+        val rebakeFailed = executeShapeSync(
+            isConnected = true,
+            clearSyncStatus = { clearedOnRebakeFail = true },
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                    persisted = true,
+                )
+            },
+        ) {
+            false
+        }
+        assertTrue(clearedOnRebakeFail)
+        assertTrue(rebakeFailed.persisted)
+        assertFalse(rebakeFailed.baked)
+        assertEquals(
+            "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+            rebakeFailed.errorMessage,
+        )
+
+        // 3. Pre-upload failure (persisted = false) -> persisted = false, baked = false.
+        val uploadFailed = executeShapeSync(
+            isConnected = true,
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    message = "Asset upload failed",
+                    persisted = false,
+                )
+            },
+        ) {
+            false
+        }
+        assertFalse(uploadFailed.persisted)
+        assertFalse(uploadFailed.baked)
+        assertEquals("Asset upload failed", uploadFailed.errorMessage)
+
+        // 4. Full success -> persisted = true, baked = true, no error.
+        val ok = executeShapeSync(
+            isConnected = true,
+            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Succeeded("Saved") },
+        ) {
+            true
+        }
+        assertTrue(ok.persisted)
+        assertTrue(ok.baked)
+        assertNull(ok.errorMessage)
+
+        // 5. CancellationException propagates.
+        try {
+            val _ = executeShapeSync(isConnected = true) {
                 throw CancellationException("cancelled")
             }
             fail("Expected CancellationException to be rethrown")
