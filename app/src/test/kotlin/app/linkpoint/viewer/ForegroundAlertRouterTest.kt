@@ -879,4 +879,71 @@ class ForegroundAlertRouterTest {
         assertEquals(listOf(SoundCall(UiSoundEffect.ALERT, null, true)), fixture.played)
         assertEquals(listOf(AlertBackgroundChannel.MCP_APPROVALS), fixture.playedChannels)
     }
+
+    @Test
+    fun `muted group suppresses new group notice chime and does not replay after unmuting`() = runTest {
+        val mutedGroupId = UUID.randomUUID()
+        val activeGroupId = UUID.randomUUID()
+        var mutedGroups = setOf(mutedGroupId)
+        val fixture = RouterFixture(
+            scope = this,
+            isGroupMuted = { it in mutedGroups },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        val silencedNotice = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = mutedGroupId,
+            groupName = "Noisy Group",
+            senderName = "Officer",
+            subject = "Muted Announcement",
+            body = "Should stay silent",
+            timestampMs = 1_000L,
+        )
+        fixture.groupNotices.value = listOf(silencedNotice)
+        runCurrent()
+
+        assertTrue("Muted group notice must emit zero foreground chimes", fixture.played.isEmpty())
+
+        // Unmuting the group and re-emitting the same notice must not replay the previously silenced notice.
+        mutedGroups = emptySet()
+        val unmutedGroupNotice = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = activeGroupId,
+            groupName = "Active Group",
+            senderName = "Leader",
+            subject = "Live Update",
+            body = "Should chime once",
+            timestampMs = 2_000L,
+        )
+        fixture.groupNotices.value = listOf(silencedNotice, unmutedGroupNotice)
+        runCurrent()
+
+        assertEquals(
+            listOf(SoundCall(UiSoundEffect.GROUP_NOTICE, activeGroupId, true)),
+            fixture.played,
+        )
+
+        // A brand-new notice in the newly unmuted group chimes normally.
+        val postUnmuteNotice = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = mutedGroupId,
+            groupName = "Noisy Group",
+            senderName = "Officer",
+            subject = "After Unmute",
+            body = "Now audible",
+            timestampMs = 3_000L,
+        )
+        fixture.groupNotices.value = listOf(silencedNotice, unmutedGroupNotice, postUnmuteNotice)
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                SoundCall(UiSoundEffect.GROUP_NOTICE, activeGroupId, true),
+                SoundCall(UiSoundEffect.GROUP_NOTICE, mutedGroupId, true),
+            ),
+            fixture.played,
+        )
+    }
 }

@@ -52,6 +52,13 @@ enum class StudioBackdropMode(
     SOFT_SLATE("Soft Slate", true, 0.14f, 0.17f, 0.22f),
 }
 
+/** Focus mode for Depth of Field (Bokeh) camera-target tracking and manual override. */
+enum class DofFocusMode(val label: String) {
+    AUTO("Auto"),
+    LOCKED("Locked"),
+    MANUAL("Manual"),
+}
+
 /** Live Filament post-processing, Depth of Field, 3-way color grading, and studio isolation settings. */
 data class CinematicLookSettings(
     val lookFilter: PhotoLookFilter = PhotoLookFilter.NEUTRAL,
@@ -65,7 +72,8 @@ data class CinematicLookSettings(
     val midtonesBalance: Float = 0f,
     val highlightsBalance: Float = 0f,
     val dofEnabled: Boolean = false,
-    val dofFocusDistanceMeters: Float = 4.0f,
+    val dofFocusMode: DofFocusMode = DofFocusMode.AUTO,
+    val dofFocusDistanceMeters: Float = CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS,
     val dofApertureFStop: Float = 2.8f,
     val isolateSelfOnly: Boolean = false,
     val studioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
@@ -84,7 +92,10 @@ data class CinematicLookSettings(
         midtonesBalance = midtonesBalance.finiteOr(0f).coerceIn(-1f, 1f),
         highlightsBalance = highlightsBalance.finiteOr(0f).coerceIn(-1f, 1f),
         dofEnabled = dofEnabled,
-        dofFocusDistanceMeters = dofFocusDistanceMeters.finiteOr(4.0f).coerceIn(0.5f, 120f),
+        dofFocusMode = dofFocusMode,
+        dofFocusDistanceMeters = dofFocusDistanceMeters
+            .finiteOr(CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS)
+            .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS),
         dofApertureFStop = dofApertureFStop.finiteOr(2.8f).coerceIn(1.4f, 16f),
         isolateSelfOnly = isolateSelfOnly,
         studioBackdrop = studioBackdrop,
@@ -137,6 +148,7 @@ data class ResolvedCinematicGrade(
     val dofCocScale: Float,
     val dofApertureFStop: Float = 2.8f,
     val colorGradingActive: Boolean = active,
+    val dofFocusMode: DofFocusMode = DofFocusMode.AUTO,
 )
 
 /** Filament `ColorGrading.Builder.shadowsMidtonesHighlights` 4-float parameters. */
@@ -149,6 +161,11 @@ data class ThreeWayColorGradeArrays(
 
 /** Pure-Kotlin resolver combining filter presets with manual exposure/contrast/saturation/3-way/DoF sliders. */
 object CinematicLook {
+    const val MIN_DOF_FOCUS_DISTANCE_METERS: Float = 0.5f
+    const val MAX_DOF_FOCUS_DISTANCE_METERS: Float = 120f
+    const val DEFAULT_DOF_FOCUS_DISTANCE_METERS: Float = 4.0f
+    const val DOF_FOCUS_UPDATE_THRESHOLD_METERS: Float = 0.01f
+
     fun resolve(settings: CinematicLookSettings): ResolvedCinematicGrade {
         val safe = settings.sanitized()
         val flt = safe.lookFilter
@@ -160,7 +177,10 @@ object CinematicLook {
         val shadows = safe.shadowsBalance.coerceIn(-1f, 1f)
         val midtones = safe.midtonesBalance.coerceIn(-1f, 1f)
         val highlights = safe.highlightsBalance.coerceIn(-1f, 1f)
-        val focusDist = safe.dofFocusDistanceMeters.coerceIn(0.5f, 120f)
+        val focusDist = safe.dofFocusDistanceMeters.coerceIn(
+            MIN_DOF_FOCUS_DISTANCE_METERS,
+            MAX_DOF_FOCUS_DISTANCE_METERS,
+        )
         val fStop = safe.dofApertureFStop.coerceIn(1.4f, 16f)
         // Smaller f-stop -> stronger Circle-of-Confusion bokeh scale for Filament's mobile DoF pass.
         val cocScale = (2.8f / fStop).coerceIn(0.18f, 2.2f)
@@ -194,7 +214,64 @@ object CinematicLook {
             dofCocScale = cocScale,
             dofApertureFStop = fStop,
             colorGradingActive = colorGradingActive,
+            dofFocusMode = safe.dofFocusMode,
         )
+    }
+
+    /**
+     * Compute the live camera-to-target focus distance in meters from the active [CameraPose]
+     * (tracking entity targets in Free Orbit mode and the orbit pivot in Follow or Camera Pan
+     * modes), clamped to `[MIN_DOF_FOCUS_DISTANCE_METERS, MAX_DOF_FOCUS_DISTANCE_METERS]`.
+     */
+    fun computeAutoFocusDistanceMeters(
+        pose: CameraPose,
+        fallbackMeters: Float = DEFAULT_DOF_FOCUS_DISTANCE_METERS,
+    ): Float {
+        val safeFallback = if (fallbackMeters.isFinite()) {
+            fallbackMeters.coerceIn(MIN_DOF_FOCUS_DISTANCE_METERS, MAX_DOF_FOCUS_DISTANCE_METERS)
+        } else {
+            DEFAULT_DOF_FOCUS_DISTANCE_METERS
+        }
+        val rawDist = (pose.center - pose.eye).length()
+        if (!rawDist.isFinite() || rawDist < 1e-4f) {
+            return safeFallback
+        }
+        return rawDist.coerceIn(MIN_DOF_FOCUS_DISTANCE_METERS, MAX_DOF_FOCUS_DISTANCE_METERS)
+    }
+
+    /**
+     * Resolve the active Depth of Field focal plane distance in meters for the current frame.
+     * In [DofFocusMode.AUTO], tracks [cameraTargetDistanceMeters] when available; in
+     * [DofFocusMode.LOCKED] and [DofFocusMode.MANUAL], holds [grade.dofFocusDistanceMeters].
+     */
+    fun resolveLiveDofFocusDistanceMeters(
+        grade: ResolvedCinematicGrade,
+        cameraTargetDistanceMeters: Float?,
+    ): Float {
+        val raw = if (grade.dofFocusMode == DofFocusMode.AUTO && cameraTargetDistanceMeters != null && cameraTargetDistanceMeters.isFinite()) {
+            cameraTargetDistanceMeters
+        } else {
+            grade.dofFocusDistanceMeters
+        }
+        return if (raw.isFinite()) {
+            raw.coerceIn(MIN_DOF_FOCUS_DISTANCE_METERS, MAX_DOF_FOCUS_DISTANCE_METERS)
+        } else {
+            DEFAULT_DOF_FOCUS_DISTANCE_METERS
+        }
+    }
+
+    /**
+     * Return true when the live focus distance should be pushed to the renderer (first update or
+     * change exceeds [thresholdMeters]).
+     */
+    fun shouldUpdateLiveDofFocusDistance(
+        appliedMeters: Float,
+        targetMeters: Float,
+        thresholdMeters: Float = DOF_FOCUS_UPDATE_THRESHOLD_METERS,
+    ): Boolean {
+        if (!targetMeters.isFinite()) return false
+        if (!appliedMeters.isFinite()) return true
+        return abs(appliedMeters - targetMeters) >= thresholdMeters
     }
 
     /**
@@ -285,6 +362,7 @@ object CinematicLookCodec {
         put("midtonesBalance", s.midtonesBalance)
         put("highlightsBalance", s.highlightsBalance)
         put("dofEnabled", s.dofEnabled)
+        put("dofFocusMode", s.dofFocusMode.name)
         put("dofFocusDistanceMeters", s.dofFocusDistanceMeters)
         put("dofApertureFStop", s.dofApertureFStop)
         put("isolateSelfOnly", s.isolateSelfOnly)
@@ -301,6 +379,7 @@ object CinematicLookCodec {
         val filterName = obj.stringOrNull("lookFilter")
         val toneName = obj.stringOrNull("toneMapper")
         val backdropName = obj.stringOrNull("studioBackdrop")
+        val focusModeName = obj.stringOrNull("dofFocusMode")
         return CinematicLookSettings(
             lookFilter = PhotoLookFilter.entries.firstOrNull { it.name == filterName } ?: PhotoLookFilter.NEUTRAL,
             toneMapper = ToneMapperCurve.entries.firstOrNull { it.name == toneName } ?: ToneMapperCurve.NEUTRAL,
@@ -313,7 +392,9 @@ object CinematicLookCodec {
             midtonesBalance = obj.floatOrNull("midtonesBalance") ?: 0f,
             highlightsBalance = obj.floatOrNull("highlightsBalance") ?: 0f,
             dofEnabled = obj.booleanOrNull("dofEnabled") ?: false,
-            dofFocusDistanceMeters = obj.floatOrNull("dofFocusDistanceMeters") ?: 4.0f,
+            dofFocusMode = DofFocusMode.entries.firstOrNull { it.name == focusModeName } ?: DofFocusMode.AUTO,
+            dofFocusDistanceMeters = obj.floatOrNull("dofFocusDistanceMeters")
+                ?: CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS,
             dofApertureFStop = obj.floatOrNull("dofApertureFStop") ?: 2.8f,
             isolateSelfOnly = obj.booleanOrNull("isolateSelfOnly") ?: false,
             studioBackdrop = StudioBackdropMode.entries.firstOrNull { it.name == backdropName } ?: StudioBackdropMode.WORLD,

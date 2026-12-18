@@ -170,12 +170,16 @@ class LocalUiSoundsTest {
         AppAudioFocusCoordinator.FocusBridge {
         var focusRequestCount = 0
         var focusAbandonCount = 0
+        var invalidateCachedStateCount = 0
         private val activeUiChimeTokens = LinkedHashSet<Long>()
 
         override fun getAudioMode(): Int = currentAudioMode
         override fun getRingerMode(): Int = currentRingerMode
         override fun getCurrentInterruptionFilter(): Int = interruptionFilter
         override fun isSoundEffectsEnabled(): Boolean = soundEffectsOn
+        override fun invalidateCachedState() {
+            invalidateCachedStateCount++
+        }
         override fun requestVoiceFocus(
             token: Long,
             onFocusChange: (Int) -> Unit,
@@ -1717,5 +1721,144 @@ class LocalUiSoundsTest {
         assertEquals("content://tones/world", createdPlayers.last().preparedUri)
 
         sounds.release()
+    }
+
+    @Test
+    fun `stop halts active streams cancels pending loads releases custom tones and clears focus without invalidating policy cache`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val clock = FakeClock(nowMs = 30_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            policyCoordinator = policyCoordinator,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.PRIVATE_IM) "content://tones/im" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Start an active SoundPool stream (TELEPORT) plus a pending load (SNAPSHOT_SHUTTER).
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        testScope.runCurrent()
+        assertEquals(1, pool.loadedSampleIds.size)
+        pool.completeLoad(pool.loadedSampleIds[0])
+        assertEquals(1, pool.playCalls.size)
+        val activeStreamId = pool.playCalls.single().streamId
+
+        assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
+        testScope.runCurrent()
+        assertEquals(2, pool.loadedSampleIds.size)
+        val pendingSampleId = pool.loadedSampleIds[1]
+
+        // Start an active custom tone (PRIVATE_IM) with a held UI chime focus lease.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        val customPlayer = createdPlayers.single()
+        assertEquals(1, customPlayer.startCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertTrue(policyCoordinator.activeLeases > 0)
+
+        // Preempt via stop() (as on voice CONNECTING/CONNECTED or FOREGROUND_RINGTONE).
+        sounds.stop()
+
+        assertTrue(activeStreamId in pool.stoppedStreams)
+        assertEquals(1, customPlayer.stopCount)
+        assertEquals(1, customPlayer.releaseCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(0, policyCoordinator.activeLeases)
+        // Policy cache MUST NOT be invalidated during foreground call/ringtone preemption.
+        assertEquals(0, bridge.invalidateCachedStateCount)
+
+        // Late SoundPool load completion after stop() must not play.
+        pool.completeLoad(pendingSampleId)
+        assertEquals(1, pool.playCalls.size)
+
+        // Background transition invalidates cached policy state.
+        sounds.onAppBackgrounded()
+        assertEquals(1, bridge.invalidateCachedStateCount)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `custom tone teardown is idempotent under concurrent completion error backgrounding stop and release`() = withTempDir { dir ->
+        fun verifySingleTeardown(teardown: (LocalUiSounds, FakeUiCustomTonePlayer) -> Unit) {
+            val dispatcher = StandardTestDispatcher()
+            val testScope = TestScope(dispatcher)
+            val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+            val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+            val clock = FakeClock(nowMs = 40_000L)
+            val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+            val sounds = LocalUiSounds(
+                scope = testScope,
+                settings = settings,
+                cacheDir = dir,
+                poolFactory = { pool },
+                clockMs = { clock.nowMs },
+                ioDispatcher = dispatcher,
+                synthesizer = LocalUiSounds::synthesize,
+                notificationToneProvider = { "content://tones/im" },
+                customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+            )
+
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM))
+            testScope.runCurrent()
+            val player = createdPlayers.single()
+            assertEquals(1, player.startCount)
+
+            teardown(sounds, player)
+            assertEquals(1, player.stopCount)
+            assertEquals(1, player.releaseCount)
+
+            sounds.release()
+            assertEquals(1, player.stopCount)
+            assertEquals(1, player.releaseCount)
+        }
+
+        // onAppBackgrounded racing with onCompletion and onError
+        verifySingleTeardown { sounds, player ->
+            sounds.onAppBackgrounded()
+            player.simulateCompletion()
+            player.simulateError()
+        }
+
+        // onCompletion racing with onAppBackgrounded
+        verifySingleTeardown { sounds, player ->
+            player.simulateCompletion()
+            sounds.onAppBackgrounded()
+        }
+
+        // stop() racing with onCompletion and onError
+        verifySingleTeardown { sounds, player ->
+            sounds.stop()
+            player.simulateCompletion()
+            player.simulateError()
+        }
+
+        // release() racing with onCompletion and onError
+        verifySingleTeardown { sounds, player ->
+            sounds.release()
+            player.simulateCompletion()
+            player.simulateError()
+        }
     }
 }
