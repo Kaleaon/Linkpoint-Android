@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="one">%1$d друг в сети</item>
+        <item quantity="few">%1$d друга в сети</item>
+        <item quantity="many">%1$d друзей в сети</item>
+        <item quantity="other">%1$d друзей в сети</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="one">%1$d друг в сети</item>
+        <item quantity="few">%1$d друга в сети</item>
+        <item quantity="many">%1$d друзей в сети</item>
+        <item quantity="other">%1$d друзей в сети</item>
+    </plurals>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="one">%1$d непрочитанное ЛС</item>
+        <item quantity="few">%1$d непрочитанных ЛС</item>
+        <item quantity="many">%1$d непрочитанных ЛС</item>
+        <item quantity="other">%1$d непрочитанных ЛС</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="one">%1$d непрочитанное ЛС</item>
+        <item quantity="few">%1$d непрочитанных ЛС</item>
+        <item quantity="many">%1$d непрочитанных ЛС</item>
+        <item quantity="other">%1$d непрочитанных ЛС</item>
+    </plurals>
+    <plurals name="wear_friends_count">
+        <item quantity="one">%1$d друг</item>
+        <item quantity="few">%1$d друга</item>
+        <item quantity="many">%1$d друзей</item>
+        <item quantity="other">%1$d друзей</item>
+    </plurals>
+    <string name="wear_action_away">Отошёл</string>
+    <string name="wear_action_busy">Занят</string>
+    <string name="wear_action_cancel">Отмена</string>
+    <string name="wear_action_confirm_tp">Телепорт</string>
+    <string name="wear_action_mute">Выкл. микрофон</string>
+    <string name="wear_action_online">В сети</string>
+    <string name="wear_action_sync">Синхр. телефон</string>
+    <string name="wear_action_teleport_home">Телепорт домой</string>
+    <string name="wear_action_unmute">Вкл. микрофон</string>
+    <string name="wear_complication_friends_title">Друзья</string>
+    <string name="wear_complication_im_short">%1$d ЛС</string>
+    <string name="wear_complication_im_title">ЛС</string>
+    <string name="wear_complication_label">Статус Linkpoint</string>
+    <string name="wear_complication_offline_cd">Linkpoint не в сети</string>
+    <string name="wear_complication_offline_long">Linkpoint не в сети</string>
+    <string name="wear_complication_offline_short">Выкл</string>
+    <string name="wear_presence_away">Отошёл</string>
+    <string name="wear_presence_busy">Занят</string>
+    <string name="wear_presence_offline">Не в сети</string>
+    <string name="wear_presence_online">В сети</string>
+    <string name="wear_status_disconnected_hint">Подключитесь на телефоне для управления сеансом</string>
+    <string name="wear_teleport_confirm_body">Покинуть текущий регион и телепортироваться домой?</string>
+    <string name="wear_teleport_confirm_title">Телепорт домой?</string>
+    <string name="wear_tile_description">Отслеживайте статус Second Life и переключайте микрофон или режим «Отошёл».</string>
+    <string name="wear_tile_label">Статус Linkpoint</string>
+    <string name="wear_unread_im_count">%1$d ЛС</string>
+    <string name="wear_voice_live">Микрофон вкл.</string>
+    <string name="wear_voice_muted">Без звука</string>
+    <string name="wear_voice_off">Голос выкл.</string>
+</resources>
