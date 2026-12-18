@@ -1751,6 +1751,18 @@ class ViewerSession(
 
     internal val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
 
+    private val _simulatorAnimationEpoch = MutableStateFlow(0L)
+
+    /**
+     * Monotonically increasing epoch incremented whenever simulator-side avatar animation state
+     * may have been reset (same-region teleports, region transitions, or session animation resets).
+     */
+    val simulatorAnimationEpoch: StateFlow<Long> = _simulatorAnimationEpoch
+
+    private fun advanceSimulatorAnimationEpoch() {
+        _simulatorAnimationEpoch.update { it + 1L }
+    }
+
     private fun resetOutgoingTypingState() {
         synchronized(outgoingTypingLock) {
             localChatTypingActive = false
@@ -1759,6 +1771,7 @@ class ViewerSession(
         }
         _selfAnimationSources.value = emptyList()
         _selfActiveAnimations.value = emptySet()
+        advanceSimulatorAnimationEpoch()
     }
     private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
 
@@ -4762,6 +4775,7 @@ class ViewerSession(
             scene.clear()
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
+            advanceSimulatorAnimationEpoch()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
         }
@@ -7163,6 +7177,7 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
+                advanceSimulatorAnimationEpoch()
                 refreshSwimmingState()
                 syncSimulatorAlwaysRun()
                 sendAgentUpdate()
