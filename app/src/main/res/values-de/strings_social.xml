@@ -282,6 +282,8 @@
     <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
     <string name="social_alt_switch_biometric_title">Gespeichertes Konto entsperren</string>
+    <string name="social_blocked_list_empty">Niemand und nichts ist blockiert.</string>
+    <string name="social_blocked_list_filter_empty">Keine blockierten Einträge entsprechen dem aktuellen Filter.</string>
     <string name="social_chat_accept">Annehmen</string>
     <string name="social_chat_auto_replace_banner_summary">Erweitert „%1$s“ → „%2$s“</string>
     <string name="social_chat_auto_replace_undo">Rückgängig</string>
@@ -331,6 +333,7 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Persönliche Blockierung für %1$s aufheben</string>
     <string name="social_chat_group_roster_unmute_text_cd">Gruppentext für %1$s wieder aktivieren</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Gruppensprache für %1$s wieder aktivieren</string>
+    <string name="social_chat_group_session_joined_empty">Gruppensitzung beigetreten. Nachrichten, die während deiner Verbindung gesendet werden, erscheinen hier.</string>
     <string name="social_chat_groups">Gruppen</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s tippt…</string>
@@ -343,6 +346,7 @@
     <string name="social_chat_loading_older_messages">Ältere Nachrichten werden geladen…</string>
     <string name="social_chat_local">Lokal</string>
     <string name="social_chat_logs_chip">Protokolle</string>
+    <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
     <string name="social_chat_lure_from">von %1$s</string>
     <string name="social_chat_message_actions">Nachrichtenaktionen</string>
     <string name="social_chat_messages">Nachrichten</string>
@@ -367,8 +371,10 @@
     <string name="social_chat_send_im">IM senden</string>
     <string name="social_chat_show_original">Original anzeigen</string>
     <string name="social_chat_show_translation">Übersetzung anzeigen</string>
+    <string name="social_chat_switch_range_action">Zu Reichweite %1$s wechseln</string>
     <string name="social_chat_tap_to_open_conversation">Tippen zum Öffnen des Gesprächs</string>
     <string name="social_chat_teleport_offer">Teleportangebot</string>
+    <string name="social_chat_transcript_empty">Noch nichts vorhanden.</string>
     <string name="social_chat_translate_action">Übersetzen</string>
     <string name="social_chat_translated_from">Übersetzt aus %1$s</string>
     <string name="social_chat_translating">Wird übersetzt…</string>
@@ -427,6 +433,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Set teleportieren</string>
     <string name="social_contact_sets_title">Kontakt-Sets</string>
+    <string name="social_contacts_empty_hint">Speichere Freunde aus dem Tab Personen, um sie hier zu behalten.</string>
     <string name="social_contacts_no_note_or_links">Keine Notiz oder Links</string>
     <string name="social_contacts_open_profile_cd">Profil von %1$s öffnen</string>
     <string name="social_contacts_send_im_cd">IM an %1$s senden</string>
@@ -434,6 +441,7 @@
     <string name="social_display_name_format_display_only">Nur Anzeigename</string>
     <string name="social_display_name_format_legacy_only">Nur Legacy-Benutzername</string>
     <string name="social_display_name_format_title">Anzeigenamenformat</string>
+    <string name="social_groups_grid_sent_no_groups">Das Grid hat deine Gruppen (noch) nicht gesendet.</string>
     <string name="social_info_activate_gesture">Aktivieren Sie Gesten</string>
     <string name="social_info_add_event_ics">Hinzufügen von Event (.ics)</string>
     <string name="social_info_add_layer">Schicht hinzufügen</string>
@@ -587,6 +595,9 @@
     <string name="social_outfit_attach_item_title">%1$s anbringen</string>
     <string name="social_people_badge_blocked">Blockiert</string>
     <string name="social_people_badge_friend">Freund</string>
+    <string name="social_people_friends_list_empty">Das Grid hat keine Freundesliste gesendet.</string>
+    <string name="social_people_friends_offline_empty">Keine Freunde offline.</string>
+    <string name="social_people_friends_online_empty">Derzeit sind keine Freunde online.</string>
     <string name="social_people_friends_search_clear">Freundessuche löschen</string>
     <string name="social_people_friends_search_empty">Keine Freunde entsprechen deiner Suche.</string>
     <string name="social_people_friends_search_label">Freunde suchen</string>
@@ -784,6 +795,8 @@
     <string name="social_profile_hide_pick_form">Favoritenformular ausblenden</string>
     <string name="social_profile_invite_to_group">In Gruppe einladen</string>
     <string name="social_profile_listed_in_search">In der Grid-Suche gelistet</string>
+    <string name="social_profile_loading_listing_details">Eintragsdetails werden geladen…</string>
+    <string name="social_profile_loading_pick_details">Favoritendetails werden geladen…</string>
     <string name="social_profile_new_classified_listing">Neue Kleinanzeige</string>
     <string name="social_profile_new_pick">Neuer Favorit</string>
     <string name="social_profile_no_biography">Keine Profilbiografie.</string>
@@ -816,8 +829,16 @@
     <string name="social_profile_update_classified">Kleinanzeige aktualisieren</string>
     <string name="social_profile_update_pick">Favorit aktualisieren</string>
     <string name="social_profile_your_resident_profile">Ihr Resident Profil</string>
+    <string name="social_radar_action_select_target">%1$s auswählen</string>
+    <string name="social_radar_action_teleport_center">Zur Regionsmitte teleportieren</string>
+    <string name="social_radar_action_walk_center">Zur Regionsmitte gehen</string>
     <string name="social_radar_freeze_order">Einfrieren-Order</string>
     <string name="social_radar_legend_cd">Radarlegende: Raute ist Freund, Kreis ist Bewohner, durchgestrichenes Quadrat ist blockiert, Fadenkreuz sind Sie</string>
+    <string name="social_radar_nearest_object_fallback">nächstes Objekt</string>
+    <string name="social_radar_nearest_resident_fallback">nächster Bewohner</string>
+    <string name="social_radar_state_object_mode">Objektradar-Modus</string>
+    <string name="social_radar_state_tap_teleport">Tippmodus: Teleportieren</string>
+    <string name="social_radar_state_tap_walk">Tippmodus: Gehen zu</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d aktive Einschränkung</item>
         <item quantity="other">%1$d aktive Einschränkungen</item>

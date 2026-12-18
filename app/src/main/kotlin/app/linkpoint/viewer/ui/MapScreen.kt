@@ -611,7 +611,7 @@ fun MapScreen(host: ViewerHost) {
     val r = region
     if (r == null || r.handle == 0L) {
         LinkpointStateBlock(
-            message = "Waiting for region data.",
+            message = stringResource(R.string.world_map_waiting_region_data),
             kind = StateBlockKind.LOADING,
             modifier = Modifier.fillMaxSize(),
         )
@@ -3437,7 +3437,7 @@ internal fun WorldMapTile(
             .clickable(
                 enabled = isOnline,
                 role = Role.Button,
-                onClickLabel = "Select region center for teleport",
+                onClickLabel = stringResource(R.string.world_map_select_region_center_teleport_action),
             ) {
                 selectTileCoords(128f, 128f)
             }

@@ -501,7 +501,7 @@ fun InventoryScreen(
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
-                    message = "The grid sent no inventory.",
+                    message = stringResource(R.string.commerce_inv_grid_sent_no_inventory),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1521,7 +1521,11 @@ private fun InventoryHeaderAndBreadcrumbs(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (hasActiveSearch) "Clear search" else "Up",
+                            contentDescription = if (hasActiveSearch) {
+                                stringResource(R.string.inventory_share_clear_search_cd)
+                            } else {
+                                stringResource(R.string.world_world_up)
+                            },
                         )
                     }
                 }
@@ -6120,7 +6124,7 @@ fun GroupsScreen(host: ViewerHost) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LinkpointStateBlock(
-                    message = "The grid has not sent your groups (yet).",
+                    message = stringResource(R.string.social_groups_grid_sent_no_groups),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ThemedButton(

@@ -160,13 +160,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">Этот платеж (L$ %1$d) достигает или превышает порог разового платежа L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Предупреждение о лимите расходов</string>
     <string name="commerce_inv_alpha_chip">Альфа</string>
+    <string name="commerce_inv_decoding_j2k_texture">Декодирование текстуры J2K…</string>
     <string name="commerce_inv_dismiss_unpack_cd">Скрыть статус распаковки</string>
+    <string name="commerce_inv_grid_sent_no_inventory">Грид не отправил инвентарь.</string>
     <string name="commerce_inv_pan_down_cd">Сдвинуть вниз</string>
     <string name="commerce_inv_pan_left_cd">Сдвинуть влево</string>
     <string name="commerce_inv_pan_right_cd">Сдвинуть вправо</string>
     <string name="commerce_inv_pan_up_cd">Сдвинуть вверх</string>
+    <string name="commerce_inv_reset_view_cd">Сбросить вид</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Сбросить масштаб и смещение</string>
     <string name="commerce_inv_texture_preview_cd">Предпросмотр текстуры %1$s</string>
+    <string name="commerce_inv_unpacking_box">Распаковка коробки…</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d байт</string>

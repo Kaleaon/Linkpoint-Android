@@ -1047,6 +1047,7 @@
     <string name="world_eep_editor_revert">يُعاد</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">أنقذوا المُخدّرات المُحدّدة</string>
     <string name="world_eep_editor_settings_asset_name">اسم أصل الإعدادات</string>
+    <string name="world_eep_editor_syncing_loading">جارٍ مزامنة بيئة EEP مع الشبكة…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">الغلاف الجوي والسحب وIBL</string>
     <string name="world_eep_section_day_cycle_scrubber">وضع دورة اليوم وشريط التمرير</string>
     <string name="world_eep_section_save_settings_asset">حفظ أصل الإعدادات في المخزون</string>
@@ -1060,6 +1061,7 @@
     <string name="world_estate_section_region_covenant">عقار المنطقة والميثاق</string>
     <string name="world_fire_button_state_firing">الاستحواذ</string>
     <string name="world_fire_button_state_ready">جاهز</string>
+    <string name="world_fly_parcel_restricted_cd">طيران (القطعة تقيّد الطيران)</string>
     <string name="world_gesture_editor_action_create">إنشاء</string>
     <string name="world_gesture_editor_action_playing">جارٍ التشغيل…</string>
     <string name="world_gesture_editor_action_preview">معاينة</string>
@@ -1407,6 +1409,7 @@
     <string name="world_map_scan_qr_prompt">امسح رمز QR لـ SLurl لتعبئة وجهة على الخريطة.</string>
     <string name="world_map_scanned_slurl">SLurl الممسوح: %1$s</string>
     <string name="world_map_searching_regions">مناطق البحث…</string>
+    <string name="world_map_select_region_center_teleport_action">تحديد مركز المنطقة للانتقال الفوري</string>
     <string name="world_map_selected_region_cd">المنطقة المحددة</string>
     <string name="world_map_set_home">\"المنزل\"</string>
     <string name="world_map_sim_clear_beacon">مسح المنارة</string>
@@ -1429,7 +1432,13 @@
     <string name="world_map_teleport_to_region_or_slurl">الانتقال الفوري إلى منطقة أو SLurl</string>
     <string name="world_map_teleporting_to">جارٍ الانتقال إلى %1$s</string>
     <string name="world_map_teleporting_to_friend">جارٍ الانتقال إلى %1$s في %2$s</string>
+    <string name="world_map_waiting_region_data">بانتظار بيانات المنطقة.</string>
     <string name="world_minimap_about_land">حول الأرض</string>
+    <string name="world_minimap_action_inspect_target">فحص %1$s</string>
+    <string name="world_minimap_action_teleport_center">الانتقال الفوري إلى مركز المنطقة</string>
+    <string name="world_minimap_action_teleport_target">الانتقال الفوري إلى %1$s</string>
+    <string name="world_minimap_action_walk_center">المشي إلى مركز المنطقة</string>
+    <string name="world_minimap_action_walk_target">المشي إلى %1$s</string>
     <string name="world_minimap_altitude_above">أعلى (+%1$dم)</string>
     <string name="world_minimap_altitude_below">أسفل (-%1$dم)</string>
     <string name="world_minimap_altitude_level">نفس المستوى</string>
@@ -1440,6 +1449,7 @@
     <string name="world_minimap_chat_rings">حلقات مسافة الدردشة</string>
     <string name="world_minimap_close_cd">إغلاق الخريطة المصغرة</string>
     <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>
+    <string name="world_minimap_nearest_avatar_fallback">أقرب أفاتار</string>
     <string name="world_minimap_north_up">الشمال للأعلى</string>
     <string name="world_minimap_north_up_short">ش↑</string>
     <string name="world_minimap_recenter">إعادة التوسيط</string>
@@ -1615,6 +1625,7 @@
     <string name="world_places_tab_favorites">المفضّلون</string>
     <string name="world_places_tab_history">التاريخ</string>
     <string name="world_places_tab_landmarks">علامات أرضية</string>
+    <string name="world_places_unpin_from_favorites">إلغاء التثبيت من المفضلة</string>
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
@@ -1779,6 +1790,8 @@
     <string name="world_radial_pie_slice_unmute">إلغاء الكتم</string>
     <string name="world_radial_pie_state_rlva_blocked">محظور بواسطة RLVa</string>
     <string name="world_radial_pie_state_unavailable">غير متاح</string>
+    <string name="world_render_stats_hidden_state">إحصائيات تصيير Filament وOpenGL ES مخفية</string>
+    <string name="world_render_stats_visible_state">إحصائيات تصيير Filament وOpenGL ES ظاهرة</string>
     <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>
     <string name="world_script_debug_action_clear_all_cd">مسح جميع سجلات تصحيح البرامج النصية</string>
     <string name="world_script_debug_action_clear_tab">مسح التبويب</string>
@@ -1951,7 +1964,17 @@
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
     <string name="world_teleport_destination_fallback">الوجهة</string>
     <string name="world_teleport_failed_destination">فشل الانتقال الفوري · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">طي قائمة مواقع الانتقال الفوري الأخيرة</string>
     <string name="world_teleport_history_empty">لم تتم زيارة أي مواقع بعد</string>
+    <string name="world_teleport_history_hide_cd">إخفاء مواقع الانتقال الفوري الأخيرة</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="zero">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d محفوظ)</item>
+        <item quantity="one">فتح قائمة مواقع الانتقال الفوري الأخيرة (موقع واحد محفوظ، %1$d)</item>
+        <item quantity="two">فتح قائمة مواقع الانتقال الفوري الأخيرة (موقعان محفوظان، %1$d)</item>
+        <item quantity="few">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d مواقع محفوظة)</item>
+        <item quantity="many">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d موقعاً محفوظاً)</item>
+        <item quantity="other">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d موقع محفوظ)</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="zero">%1$d أخيرة · %2$s</item>
         <item quantity="one">%1$d أخيرة · %2$s</item>
@@ -1960,6 +1983,7 @@
         <item quantity="many">%1$d أخيرة · %2$s</item>
         <item quantity="other">%1$d أخيرة · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">البحث في مواقع الانتقال الفوري الأخيرة</string>
     <string name="world_teleporting_to_destination">جارٍ الانتقال الفوري إلى %1$s</string>
     <string name="world_theater_mode_cd">عرض العالم ثلاثي الأبعاد على الشاشة الخارجية بوضع المسرح</string>
     <string name="world_theater_mode_chip">وضع المسرح</string>
@@ -2029,6 +2053,7 @@
     <string name="world_touch_joystick_action_strafe_left">مضيق اليسار</string>
     <string name="world_touch_joystick_action_strafe_right">المضيق</string>
     <string name="world_touch_joystick_action_switch_dpad">تحويل إلى D-Pad</string>
+    <string name="world_touch_joystick_action_switch_joystick">التبديل إلى عصا التحكم باللمس</string>
     <string name="world_touch_joystick_action_turn_left">استدر لليسار</string>
     <string name="world_touch_joystick_action_turn_right">استدر يمينا</string>
     <string name="world_touch_joystick_state_active">التحرك</string>
@@ -2148,4 +2173,6 @@
     <string name="world_world_up">فوق</string>
     <string name="world_xr_head_track_off">المسار الرئيسي:</string>
     <string name="world_xr_head_track_on">المسار الرئيسي:</string>
+    <string name="world_zen_mode_enter_cd">الدخول إلى وضع Zen ثلاثي الأبعاد</string>
+    <string name="world_zen_mode_exit_cd">الخروج من وضع Zen ثلاثي الأبعاد</string>
 </resources>

@@ -598,6 +598,21 @@ internal object RadarAccessibility {
             ?.first
     }
 
+    data class RadarCanvasSemanticsLabels(
+        val nearestObjectFallback: String = "nearest object",
+        val nearestResidentFallback: String = "nearest resident",
+        val formatSelectTarget: (String) -> String = { "Select $it" },
+        val teleportToCenter: String = "Teleport to region center",
+        val walkToCenter: String = "Walk to region center",
+        val objectRadarMode: String = "Object radar mode",
+        val tapModeTeleport: String = "Tap mode: Teleport",
+        val tapModeWalkTo: String = "Tap mode: Walk To",
+    ) {
+        companion object {
+            val DEFAULT = RadarCanvasSemanticsLabels()
+        }
+    }
+
     fun buildRadarCanvasSemantics(
         summary: String,
         nearestAvatar: NearbyAvatar? = null,
@@ -608,14 +623,15 @@ internal object RadarAccessibility {
         onSelectNearest: ((NearbyAvatar) -> Unit)? = null,
         onSelectNearestObject: ((AreaSearchItem) -> Unit)? = null,
         onActivateCenter: (() -> Unit)? = null,
+        labels: RadarCanvasSemanticsLabels = RadarCanvasSemanticsLabels.DEFAULT,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
         val actions = buildList {
             if (isObjectMode) {
                 if (nearestObject != null && onSelectNearestObject != null) {
-                    val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: "nearest object"
+                    val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: labels.nearestObjectFallback
                     add(
-                        CustomAccessibilityAction("Select $objName") {
+                        CustomAccessibilityAction(labels.formatSelectTarget(objName)) {
                             onSelectNearestObject(nearestObject)
                             true
                         },
@@ -624,12 +640,12 @@ internal object RadarAccessibility {
             } else {
                 if (nearestAvatar != null && onSelectNearest != null) {
                     val targetName = if (hideNames) {
-                        "nearest resident"
+                        labels.nearestResidentFallback
                     } else {
-                        nearestAvatar.name?.takeIf { it.isNotBlank() } ?: "nearest resident"
+                        nearestAvatar.name?.takeIf { it.isNotBlank() } ?: labels.nearestResidentFallback
                     }
                     add(
-                        CustomAccessibilityAction("Select $targetName") {
+                        CustomAccessibilityAction(labels.formatSelectTarget(targetName)) {
                             onSelectNearest(nearestAvatar)
                             true
                         },
@@ -637,9 +653,9 @@ internal object RadarAccessibility {
                 }
                 if (onActivateCenter != null) {
                     val centerLabel = if (tapToTeleportMode) {
-                        "Teleport to region center"
+                        labels.teleportToCenter
                     } else {
-                        "Walk to region center"
+                        labels.walkToCenter
                     }
                     add(
                         CustomAccessibilityAction(centerLabel) {
@@ -652,9 +668,9 @@ internal object RadarAccessibility {
         }
         if (actions.isNotEmpty()) {
             stateDescription = when {
-                isObjectMode -> "Object radar mode"
-                tapToTeleportMode -> "Tap mode: Teleport"
-                else -> "Tap mode: Walk To"
+                isObjectMode -> labels.objectRadarMode
+                tapToTeleportMode -> labels.tapModeTeleport
+                else -> labels.tapModeWalkTo
             }
             customActions = actions
         } else {
@@ -1421,24 +1437,15 @@ fun FriendsScreen(host: ViewerHost) {
                     )
                 }
                 if (visibleFriends.isEmpty()) {
+                    val emptyFriendsMessage = when {
+                        searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
+                        activeSet != null -> stringResource(R.string.social_contact_sets_no_friends_in_set, activeSet.name)
+                        activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
+                        activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
+                        else -> stringResource(R.string.social_people_friends_list_empty)
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        LinkpointStateBlock(
-                            message = when {
-                                searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
-
-                                activeSet != null -> stringResource(
-                                    R.string.social_contact_sets_no_friends_in_set,
-                                    activeSet.name,
-                                )
-
-                                activePeopleSubView == "online" -> "No friends online right now."
-
-                                activePeopleSubView == "offline" -> "No offline friends."
-
-                                else -> "The grid sent no friends list."
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        LinkpointStateBlock(message = emptyFriendsMessage, modifier = Modifier.fillMaxSize())
                     }
                 } else {
                     val look = LocalLinkpointLook.current
@@ -2741,19 +2748,35 @@ private fun RadarPlotCanvas(
                         },
                     )
                 }
-                .semantics(
-                    properties = RadarAccessibility.buildRadarCanvasSemantics(
-                        summary = radarSummary,
-                        nearestAvatar = nearestAvatar,
-                        nearestObject = nearestObject,
-                        isObjectMode = isObjectMode,
-                        tapToTeleportMode = tapToTeleportMode,
-                        hideNames = hideNames,
-                        onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
-                        onSelectNearestObject = { obj -> selectedObjectLocalId = obj.localId },
-                        onActivateCenter = if (isObjectMode) null else activateRegionCenter,
-                    ),
-                )
+                .let { mod ->
+                    val radarResources = LocalContext.current.resources
+                    val radarSemanticsLabels = RadarAccessibility.RadarCanvasSemanticsLabels(
+                        nearestObjectFallback = stringResource(R.string.social_radar_nearest_object_fallback),
+                        nearestResidentFallback = stringResource(R.string.social_radar_nearest_resident_fallback),
+                        formatSelectTarget = { target ->
+                            radarResources.getString(R.string.social_radar_action_select_target, target)
+                        },
+                        teleportToCenter = stringResource(R.string.social_radar_action_teleport_center),
+                        walkToCenter = stringResource(R.string.social_radar_action_walk_center),
+                        objectRadarMode = stringResource(R.string.social_radar_state_object_mode),
+                        tapModeTeleport = stringResource(R.string.social_radar_state_tap_teleport),
+                        tapModeWalkTo = stringResource(R.string.social_radar_state_tap_walk),
+                    )
+                    mod.semantics(
+                        properties = RadarAccessibility.buildRadarCanvasSemantics(
+                            summary = radarSummary,
+                            nearestAvatar = nearestAvatar,
+                            nearestObject = nearestObject,
+                            isObjectMode = isObjectMode,
+                            tapToTeleportMode = tapToTeleportMode,
+                            hideNames = hideNames,
+                            onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
+                            onSelectNearestObject = { obj -> selectedObjectLocalId = obj.localId },
+                            onActivateCenter = if (isObjectMode) null else activateRegionCenter,
+                            labels = radarSemanticsLabels,
+                        ),
+                    )
+                }
                 .pointerInput(isObjectMode, nearby, nearbyObjects, selfX, selfY, tapToTeleportMode) {
                     detectTapGestures { offset ->
                         val w = size.width.toFloat()

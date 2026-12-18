@@ -1135,7 +1135,10 @@ fun ProfileExtrasDialog(
                     }
 
                     if (pickDetailLoading) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading pick details…")
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            label = stringResource(R.string.social_profile_loading_pick_details),
+                        )
                     }
                     selectedPick?.let { d ->
                         HorizontalDivider(color = cs.outlineVariant)
@@ -1499,7 +1502,10 @@ fun ProfileExtrasDialog(
                     }
 
                     if (classifiedDetailLoading) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading listing details…")
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            label = stringResource(R.string.social_profile_loading_listing_details),
+                        )
                     }
                     selectedClassified?.let { d ->
                         HorizontalDivider(color = cs.outlineVariant)

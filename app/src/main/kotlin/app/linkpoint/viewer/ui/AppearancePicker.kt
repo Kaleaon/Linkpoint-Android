@@ -1638,6 +1638,16 @@ private fun AppearanceColourPackSection(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
+                        val groupClickLabel = if (isExpanded) {
+                            stringResource(R.string.settings_appearance_minimize_group_action, group.label)
+                        } else {
+                            stringResource(R.string.settings_appearance_expand_group_action, group.label)
+                        }
+                        val groupStateDescription = if (isExpanded) {
+                            stringResource(R.string.settings_panel_state_expanded)
+                        } else {
+                            stringResource(R.string.settings_panel_state_minimized)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1645,7 +1655,7 @@ private fun AppearanceColourPackSection(
                                 .defaultMinSize(minHeight = 56.dp)
                                 .clickable(
                                     role = Role.Button,
-                                    onClickLabel = if (isExpanded) "Minimize ${group.label}" else "Expand ${group.label}",
+                                    onClickLabel = groupClickLabel,
                                 ) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     val nextExpanded = !isExpanded
@@ -1657,7 +1667,7 @@ private fun AppearanceColourPackSection(
                                     LinkpointUiAudio.performToggle(performUiAudio, nextExpanded)
                                 }
                                 .semantics {
-                                    stateDescription = if (isExpanded) "Expanded" else "Minimized"
+                                    stateDescription = groupStateDescription
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("preset_group_toggle_${group.name.lowercase()}"),

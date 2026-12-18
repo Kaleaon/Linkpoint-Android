@@ -672,7 +672,7 @@ fun EepEditorDialog(
 
             if (working) {
                 LinkpointLoadingState(
-                    label = "Syncing EEP environment with grid…",
+                    label = stringResource(R.string.world_eep_editor_syncing_loading),
                     layout = LinkpointLoadingLayout.Inline,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 )

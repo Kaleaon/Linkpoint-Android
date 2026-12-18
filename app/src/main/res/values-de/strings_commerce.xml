@@ -156,13 +156,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">Diese Zahlung (L$ %1$d) erreicht oder überschreitet die Einzelzahlungsgrenze von L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Ausgabenlimit-Warnung</string>
     <string name="commerce_inv_alpha_chip">Alphakanal</string>
+    <string name="commerce_inv_decoding_j2k_texture">J2K-Textur wird dekodiert…</string>
     <string name="commerce_inv_dismiss_unpack_cd">Entpackstatus schließen</string>
+    <string name="commerce_inv_grid_sent_no_inventory">Das Grid hat kein Inventar gesendet.</string>
     <string name="commerce_inv_pan_down_cd">Nach unten schwenken</string>
     <string name="commerce_inv_pan_left_cd">Nach links schwenken</string>
     <string name="commerce_inv_pan_right_cd">Nach rechts schwenken</string>
     <string name="commerce_inv_pan_up_cd">Nach oben schwenken</string>
+    <string name="commerce_inv_reset_view_cd">Ansicht zurücksetzen</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Zoom und Ausschnitt zurücksetzen</string>
     <string name="commerce_inv_texture_preview_cd">Texturvorschau von %1$s</string>
+    <string name="commerce_inv_unpacking_box">Kiste wird ausgepackt…</string>
     <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d Bytes</string>

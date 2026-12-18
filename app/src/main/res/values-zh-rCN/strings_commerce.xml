@@ -154,13 +154,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">此笔付款（L$ %1$d）达到或超出单笔警告阈值 L$ %2$d。</string>
     <string name="commerce_guardrail_warning_title">消费护栏警告</string>
     <string name="commerce_inv_alpha_chip">透明通道</string>
+    <string name="commerce_inv_decoding_j2k_texture">正在解码 J2K 纹理…</string>
     <string name="commerce_inv_dismiss_unpack_cd">关闭解包状态</string>
+    <string name="commerce_inv_grid_sent_no_inventory">网格未发送任何库存。</string>
     <string name="commerce_inv_pan_down_cd">向下平移</string>
     <string name="commerce_inv_pan_left_cd">向左平移</string>
     <string name="commerce_inv_pan_right_cd">向右平移</string>
     <string name="commerce_inv_pan_up_cd">向上平移</string>
+    <string name="commerce_inv_reset_view_cd">重置视图</string>
     <string name="commerce_inv_reset_zoom_pan_cd">重置缩放和平移</string>
     <string name="commerce_inv_texture_preview_cd">%1$s 的纹理预览</string>
+    <string name="commerce_inv_unpacking_box">正在解包盒子…</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d 字节</string>

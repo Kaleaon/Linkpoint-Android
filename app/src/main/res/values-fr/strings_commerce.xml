@@ -158,13 +158,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">Ce paiement (L$ %1$d) atteint ou dépasse votre seuil unitaire de L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Alerte de limite de dépenses</string>
     <string name="commerce_inv_alpha_chip">Canal alpha</string>
+    <string name="commerce_inv_decoding_j2k_texture">Décodage de la texture J2K…</string>
     <string name="commerce_inv_dismiss_unpack_cd">Fermer l\'état de déballage</string>
+    <string name="commerce_inv_grid_sent_no_inventory">La grille n\'a envoyé aucun inventaire.</string>
     <string name="commerce_inv_pan_down_cd">Déplacer vers le bas</string>
     <string name="commerce_inv_pan_left_cd">Déplacer à gauche</string>
     <string name="commerce_inv_pan_right_cd">Déplacer à droite</string>
     <string name="commerce_inv_pan_up_cd">Déplacer vers le haut</string>
+    <string name="commerce_inv_reset_view_cd">Réinitialiser la vue</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="commerce_inv_texture_preview_cd">Aperçu de texture de %1$s</string>
+    <string name="commerce_inv_unpacking_box">Déballage de la boîte…</string>
     <string name="commerce_inventory_properties_discard_body">Vos modifications de propriétés pour \"%1$s\" n\'ont pas encore été enregistrées. Fermer maintenant les supprimera.</string>
     <string name="commerce_inventory_properties_discard_title">Ignorer les modifications non enregistrées ?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d octets</string>

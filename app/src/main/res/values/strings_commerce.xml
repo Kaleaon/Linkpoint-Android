@@ -155,13 +155,17 @@
     <string name="commerce_guardrail_single_limit_exceeded" tools:ignore="PluralsCandidate">This payment (L$ %1$d) meets or exceeds your L$ %2$d single-payment threshold.</string>
     <string name="commerce_guardrail_warning_title">Spend Guardrail Warning</string>
     <string name="commerce_inv_alpha_chip">Alpha</string>
+    <string name="commerce_inv_decoding_j2k_texture">Decoding J2K texture…</string>
     <string name="commerce_inv_dismiss_unpack_cd">Dismiss unpack status</string>
+    <string name="commerce_inv_grid_sent_no_inventory">The grid sent no inventory.</string>
     <string name="commerce_inv_pan_down_cd">Pan down</string>
     <string name="commerce_inv_pan_left_cd">Pan left</string>
     <string name="commerce_inv_pan_right_cd">Pan right</string>
     <string name="commerce_inv_pan_up_cd">Pan up</string>
+    <string name="commerce_inv_reset_view_cd">Reset view</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Reset zoom and pan</string>
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
+    <string name="commerce_inv_unpacking_box">Unpacking box…</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>

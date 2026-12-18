@@ -154,13 +154,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">이 결제(L$ %1$d)는 단일 결제 경고 기준(L$ %2$d) 이상입니다.</string>
     <string name="commerce_guardrail_warning_title">지출 가드레일 경고</string>
     <string name="commerce_inv_alpha_chip">알파</string>
+    <string name="commerce_inv_decoding_j2k_texture">J2K 텍스처 디코딩 중…</string>
     <string name="commerce_inv_dismiss_unpack_cd">압축 풀기 상태 닫기</string>
+    <string name="commerce_inv_grid_sent_no_inventory">그리드에서 인벤토리를 보내지 않았습니다.</string>
     <string name="commerce_inv_pan_down_cd">아래로 이동</string>
     <string name="commerce_inv_pan_left_cd">왼쪽으로 이동</string>
     <string name="commerce_inv_pan_right_cd">오른쪽으로 이동</string>
     <string name="commerce_inv_pan_up_cd">위로 이동</string>
+    <string name="commerce_inv_reset_view_cd">보기 재설정</string>
     <string name="commerce_inv_reset_zoom_pan_cd">확대/축소 및 이동 초기화</string>
     <string name="commerce_inv_texture_preview_cd">%1$s 텍스처 미리보기</string>
+    <string name="commerce_inv_unpacking_box">상자 압축 푸는 중…</string>
     <string name="commerce_inventory_properties_discard_body">\"%1$s\"의 속성 변경 사항이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
     <string name="commerce_inventory_properties_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d 바이트</string>

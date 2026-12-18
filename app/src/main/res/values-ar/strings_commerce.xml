@@ -164,13 +164,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">تبلغ هذه الدفعة (L$ %1$d) أو تتجاوز حد الدفعة الواحدة البالغ L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">تحذير ضوابط الإنفاق</string>
     <string name="commerce_inv_alpha_chip">ألفا</string>
+    <string name="commerce_inv_decoding_j2k_texture">جارٍ فك ترميز نسيج J2K…</string>
     <string name="commerce_inv_dismiss_unpack_cd">إغلاق حالة فك الحزمة</string>
+    <string name="commerce_inv_grid_sent_no_inventory">لم ترسل الشبكة أي مخزون.</string>
     <string name="commerce_inv_pan_down_cd">تحريك للأسفل</string>
     <string name="commerce_inv_pan_left_cd">تحريك لليسار</string>
     <string name="commerce_inv_pan_right_cd">تحريك لليمين</string>
     <string name="commerce_inv_pan_up_cd">تحريك للأعلى</string>
+    <string name="commerce_inv_reset_view_cd">إعادة ضبط العرض</string>
     <string name="commerce_inv_reset_zoom_pan_cd">إعادة ضبط التكبير والتحريك</string>
     <string name="commerce_inv_texture_preview_cd">معاينة نسيج %1$s</string>
+    <string name="commerce_inv_unpacking_box">جارٍ تفريغ الصندوق…</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d بايت</string>

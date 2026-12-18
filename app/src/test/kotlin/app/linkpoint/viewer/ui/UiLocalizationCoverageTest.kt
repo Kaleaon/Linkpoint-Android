@@ -107,11 +107,13 @@ class UiLocalizationCoverageTest {
         return sb.toString().trim() to hasInterpolation
     }
 
-    private fun isNonExemptEnglishLiteral(rawKotlinString: String): Boolean {
+    internal fun isNonExemptEnglishLiteral(rawKotlinString: String): Boolean {
         val (litText, hasInterp) = extractLiteralOnlyText(rawKotlinString)
-        if (litText.isEmpty() || litText in exemptExactTokens) return false
+        if (litText.isEmpty() || (!hasInterp && litText in exemptExactTokens)) return false
         val withoutFormatSpecs = formatPlaceholderStripRegex.replace(litText, "")
-        val words = Regex("[A-Za-z]+").findAll(withoutFormatSpecs).map { it.value }.toList()
+        val words = generateSequence(Regex("[A-Za-z]+").find(withoutFormatSpecs)) { it.next() }
+            .map { it.value }
+            .toList()
         if (words.isEmpty()) return false
         if (hasInterp && words.all { it in exemptUnits }) return false
         return true
@@ -448,6 +450,152 @@ class UiLocalizationCoverageTest {
         assertTrue("Debug buildType must enable pseudolocales (en-rXA)", gradleSrc.contains("isPseudoLocalesEnabled = true"))
     }
 
+    private data class WrapperSpec(
+        val callName: String,
+        val paramNames: Set<String>,
+        val positionalIndices: Set<Int>,
+    )
+
+    private val monitoredWrapperSpecs = listOf(
+        WrapperSpec("ThemedSwitchRow", setOf("title", "summary"), setOf(0)),
+        WrapperSpec("ThemedRadioRow", setOf("title", "summary"), setOf(0)),
+        WrapperSpec("ThemedSectionTitle", setOf("title"), setOf(0)),
+        WrapperSpec("ThemedHudChip", setOf("label"), setOf(0)),
+        WrapperSpec("showSnackbar", setOf("message", "actionLabel"), setOf(0)),
+        WrapperSpec("ThemedLabeledSlider", setOf("label", "summary"), setOf(0)),
+        WrapperSpec("ThemedToolPanel", setOf("title", "subtitle", "closeContentDescription"), setOf(0)),
+        WrapperSpec("ThemedEntityIconButton", setOf("actionLabel", "fallbackEntity"), setOf(1)),
+        WrapperSpec("ThemedEntityActionButton", setOf("actionLabel", "fallbackEntity"), setOf(0)),
+        WrapperSpec("ThemedStatusBadge", setOf("label", "stateDescriptionText"), setOf(0)),
+        WrapperSpec("ThemedDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
+        WrapperSpec("ThemedCommerceConfirmationDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
+        WrapperSpec("ThemedBottomSheet", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(1)),
+        WrapperSpec("LinkpointAsyncStateContainer", setOf("loadingLabel", "emptyMessage", "timeoutMessage", "errorMessage", "retryLabel"), setOf(0)),
+        WrapperSpec("LinkpointLoadingState", setOf("label", "contentDescription"), emptySet()),
+        WrapperSpec("LinkpointStateBlock", setOf("message", "title", "actionLabel", "secondaryActionLabel"), setOf(0)),
+        WrapperSpec("ConfirmDestructiveDialog", setOf("title", "message", "confirmLabel", "dismissLabel"), setOf(0, 1, 2)),
+        WrapperSpec("ThemedInlineStatusBanner", setOf("message"), setOf(0)),
+        WrapperSpec("TranscriptList", setOf("emptyMessage"), setOf(1)),
+        WrapperSpec("CustomAccessibilityAction", setOf("label"), setOf(0)),
+        WrapperSpec("onClick", setOf("label"), setOf(0)),
+    )
+
+    private val semanticsPropertyAssignRegex = Regex(
+        """(?<![A-Za-z0-9_])(contentDescription|paneTitle|stateDescription|onClickLabel)\s*=\s*(?!=)""",
+    )
+    private val valVarDeclPrefixRegex = Regex("""\b(?:val|var)\s+$""")
+
+    private fun extractAssignedExpression(src: String, startIndex: Int): String {
+        val n = src.length
+        var i = startIndex
+        while (i < n && (src[i] == ' ' || src[i] == '\t')) i++
+        if (i < n && src[i] == '\n') {
+            i++
+            while (i < n && (src[i] == ' ' || src[i] == '\t')) i++
+        }
+        val start = i
+        var depthParen = 0
+        var depthBracket = 0
+        var depthBrace = 0
+        var inStr = false
+        while (i < n) {
+            val c = src[i]
+            if (inStr) {
+                if (c == '\\') {
+                    i += 2
+                    continue
+                }
+                if (c == '"') inStr = false
+                i++
+                continue
+            }
+            when (c) {
+                '"' -> inStr = true
+
+                '(' -> depthParen++
+
+                ')' -> {
+                    if (depthParen == 0) break
+                    depthParen--
+                }
+
+                '[' -> depthBracket++
+
+                ']' -> {
+                    if (depthBracket == 0) break
+                    depthBracket--
+                }
+
+                '{' -> depthBrace++
+
+                '}' -> {
+                    if (depthBrace == 0) break
+                    depthBrace--
+                }
+
+                ',' -> if (depthParen == 0 && depthBracket == 0 && depthBrace == 0) break
+
+                '\n' -> if (depthParen == 0 && depthBracket == 0 && depthBrace == 0) {
+                    var nextNonWs = i + 1
+                    while (nextNonWs < n && (src[nextNonWs] == ' ' || src[nextNonWs] == '\t')) nextNonWs++
+                    val tail = if (nextNonWs < n) src.slice(nextNonWs until n) else ""
+                    val prev = src.slice(start until i).trimEnd()
+                    val continuesAfter = tail.startsWith("else") ||
+                        tail.startsWith("?:") ||
+                        tail.startsWith(".") ||
+                        tail.startsWith("+") ||
+                        tail.startsWith("&&") ||
+                        tail.startsWith("||")
+                    val continuesBefore = prev.endsWith("else") ||
+                        prev.endsWith("->") ||
+                        prev.endsWith("?") ||
+                        prev.endsWith("+") ||
+                        prev.endsWith("?:") ||
+                        prev.endsWith("=") ||
+                        prev.endsWith("&&") ||
+                        prev.endsWith("||")
+                    if (!continuesAfter && !continuesBefore) break
+                }
+            }
+            i++
+        }
+        return if (i > start) src.slice(start until i).trim() else ""
+    }
+
+    internal fun findWrapperAndAccessibilityHardcodedLiterals(src: String): Map<String, List<String>> {
+        val hits = linkedMapOf<String, MutableList<String>>()
+        for (spec in monitoredWrapperSpecs) {
+            for (argList in extractCallArgs(src, spec.callName)) {
+                for ((index, arg) in splitTopLevelArgs(argList).withIndex()) {
+                    val named = namedArgRegex.matchEntire(arg)
+                    val expr = when {
+                        named != null && named.groupValues[1] in spec.paramNames -> named.groupValues[2].trim()
+                        named == null && index in spec.positionalIndices && !arg.startsWith("{") -> arg.trim()
+                        else -> null
+                    }
+                    if (expr != null) {
+                        val badLiterals = extractStringLiterals(expr).filter(::isNonExemptEnglishLiteral)
+                        if (badLiterals.isNotEmpty()) {
+                            hits.getOrPut(spec.callName) { mutableListOf() } += badLiterals.first()
+                        }
+                    }
+                }
+            }
+        }
+        for (match in generateSequence(semanticsPropertyAssignRegex.find(src)) { it.next() }) {
+            val prefixStart = (match.range.first - 20).coerceAtLeast(0)
+            val prefix = src.slice(prefixStart until match.range.first)
+            if (valVarDeclPrefixRegex.find(prefix) != null) continue
+            val prop = match.groupValues[1]
+            val expr = extractAssignedExpression(src, match.range.last + 1)
+            val badLiterals = extractStringLiterals(expr).filter(::isNonExemptEnglishLiteral)
+            if (badLiterals.isNotEmpty()) {
+                hits.getOrPut(prop) { mutableListOf() } += badLiterals.first()
+            }
+        }
+        return hits
+    }
+
     @Test
     fun wrapperAccessibilityAndSnackbarHardcodedLiteralsStayWithinRatchet() {
         val viewerDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer")
@@ -458,84 +606,27 @@ class UiLocalizationCoverageTest {
             .sortedBy { it.path }
             .toList()
 
-        val semanticsLabelRegex = Regex("""\b(contentDescription|paneTitle)\s*=\s*"((?:[^"\\]|\\.)*)"""")
-
-        data class WrapperSpec(
-            val callName: String,
-            val paramNames: Set<String>,
-            val positionalIndices: Set<Int>,
-        )
-
-        val wrapperSpecs = listOf(
-            WrapperSpec("ThemedSwitchRow", setOf("title", "summary"), setOf(0)),
-            WrapperSpec("ThemedRadioRow", setOf("title", "summary"), setOf(0)),
-            WrapperSpec("ThemedSectionTitle", setOf("title"), setOf(0)),
-            WrapperSpec("ThemedHudChip", setOf("label"), setOf(0)),
-            WrapperSpec("showSnackbar", setOf("message", "actionLabel"), setOf(0)),
-            WrapperSpec("ThemedLabeledSlider", setOf("label", "summary"), setOf(0)),
-            WrapperSpec("ThemedToolPanel", setOf("title", "subtitle", "closeContentDescription"), setOf(0)),
-            WrapperSpec("ThemedEntityIconButton", setOf("actionLabel", "fallbackEntity"), setOf(1)),
-            WrapperSpec("ThemedEntityActionButton", setOf("actionLabel", "fallbackEntity"), setOf(0)),
-            WrapperSpec("ThemedStatusBadge", setOf("label", "stateDescriptionText"), setOf(0)),
-            WrapperSpec("ThemedDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
-            WrapperSpec("ThemedCommerceConfirmationDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
-            WrapperSpec("ThemedBottomSheet", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(1)),
-            WrapperSpec("LinkpointAsyncStateContainer", setOf("loadingLabel", "emptyMessage", "timeoutMessage", "errorMessage", "retryLabel"), setOf(0)),
-        )
-
         var totalHardcoded = 0
-        val breakdown = linkedMapOf(
-            "ThemedSwitchRow" to 0,
-            "ThemedRadioRow" to 0,
-            "ThemedSectionTitle" to 0,
-            "ThemedHudChip" to 0,
-            "showSnackbar" to 0,
-            "ThemedLabeledSlider" to 0,
-            "ThemedToolPanel" to 0,
-            "ThemedEntityIconButton" to 0,
-            "ThemedEntityActionButton" to 0,
-            "ThemedStatusBadge" to 0,
-            "ThemedDialog" to 0,
-            "ThemedCommerceConfirmationDialog" to 0,
-            "ThemedBottomSheet" to 0,
-            "LinkpointAsyncStateContainer" to 0,
-            "contentDescription" to 0,
-            "paneTitle" to 0,
-        )
+        val breakdown = linkedMapOf<String, Int>().apply {
+            for (spec in monitoredWrapperSpecs) {
+                put(spec.callName, 0)
+            }
+            put("contentDescription", 0)
+            put("paneTitle", 0)
+            put("stateDescription", 0)
+            put("onClickLabel", 0)
+        }
         val sampleOffenders = mutableListOf<String>()
 
         for (file in ktFiles) {
             val src = file.readText()
-            for (spec in wrapperSpecs) {
-                for (argList in extractCallArgs(src, spec.callName)) {
-                    for ((index, arg) in splitTopLevelArgs(argList).withIndex()) {
-                        val named = namedArgRegex.matchEntire(arg)
-                        val expr = when {
-                            named != null && named.groupValues[1] in spec.paramNames -> named.groupValues[2].trim()
-                            named == null && index in spec.positionalIndices && !arg.startsWith("{") -> arg.trim()
-                            else -> null
-                        }
-                        if (expr != null) {
-                            val badLiterals = extractStringLiterals(expr).filter(::isNonExemptEnglishLiteral)
-                            if (badLiterals.isNotEmpty()) {
-                                totalHardcoded++
-                                breakdown[spec.callName] = breakdown.getValue(spec.callName) + 1
-                                if (sampleOffenders.size < 20) {
-                                    sampleOffenders += "${file.name}/${spec.callName}: ${badLiterals.first()}"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            for (match in semanticsLabelRegex.findAll(src)) {
-                val prop = match.groupValues[1]
-                val literal = match.groupValues[2]
-                if (isNonExemptEnglishLiteral(literal)) {
+            val fileHits = findWrapperAndAccessibilityHardcodedLiterals(src)
+            for ((category, literals) in fileHits) {
+                for (literal in literals) {
                     totalHardcoded++
-                    breakdown[prop] = breakdown.getValue(prop) + 1
+                    breakdown[category] = breakdown.getValue(category) + 1
                     if (sampleOffenders.size < 20) {
-                        sampleOffenders += "${file.name}/$prop: $literal"
+                        sampleOffenders += "${file.name}/$category: $literal"
                     }
                 }
             }
@@ -543,12 +634,46 @@ class UiLocalizationCoverageTest {
 
         val maxAllowed = 0
         assertTrue(
-            "Hardcoded English literals in wrapper composables, contentDescription, paneTitle, and showSnackbar " +
+            "Hardcoded English literals in wrapper composables, accessibility semantics, and showSnackbar " +
                 "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown; " +
                 "samples=$sampleOffenders). " +
                 "Extract new strings to values/strings_*.xml instead of adding hardcoded English literals.",
             totalHardcoded <= maxAllowed,
         )
+    }
+
+    @Test
+    fun expandedGuardrailCatchesAllNewAccessibilityAndWrapperConstructs() {
+        assertTrue(
+            "Interpolated phrase starting with exempt token must be flagged as non-exempt English",
+            isNonExemptEnglishLiteral("Select \$objName"),
+        )
+        assertFalse(
+            "Standalone exempt token 'Select' must remain exempt",
+            isNonExemptEnglishLiteral("Select"),
+        )
+
+        val syntheticCases = mapOf(
+            "contentDescription" to """Icon(Icons.Filled.PlayArrow, contentDescription = if (playing) "Pause" else "Play")""",
+            "paneTitle" to """Modifier.semantics { paneTitle = if (failed) "Teleport failed" else "Teleport progress" }""",
+            "stateDescription" to """Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Minimized" }""",
+            "onClickLabel" to """Modifier.clickable(onClickLabel = "Switch to shout range") {}""",
+            "CustomAccessibilityAction" to """CustomAccessibilityAction("Select ${'$'}objName") { true }""",
+            "onClick" to """Modifier.semantics { onClick(label = "Map Left Trigger") { true } }""",
+            "LinkpointLoadingState" to """LinkpointLoadingState(label = "Loading pick details…")""",
+            "LinkpointStateBlock" to """LinkpointStateBlock(message = "Waiting for region data.")""",
+            "ConfirmDestructiveDialog" to """ConfirmDestructiveDialog(title = "Delete item", message = "Are you sure?", confirmLabel = "Delete", onConfirm = {}, onDismiss = {})""",
+            "ThemedInlineStatusBanner" to """ThemedInlineStatusBanner(message = "Connection lost.")""",
+            "TranscriptList" to """TranscriptList(messages = emptyList(), emptyMessage = "Nothing yet.", clipboardLabel = "Chat", rowTestTagPrefix = "row_")""",
+        )
+
+        for ((expectedCategory, snippet) in syntheticCases) {
+            val hits = findWrapperAndAccessibilityHardcodedLiterals(snippet)
+            assertTrue(
+                "Expected synthetic hardcoded literal for '$expectedCategory' to be flagged, got $hits",
+                hits[expectedCategory].orEmpty().isNotEmpty(),
+            )
+        }
     }
 
     internal fun discoverBaseStringCatalogs(valuesDir: File): List<String> {
