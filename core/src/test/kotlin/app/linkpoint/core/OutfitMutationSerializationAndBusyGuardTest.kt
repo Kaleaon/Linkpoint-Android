@@ -25,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -637,10 +636,8 @@ class OutfitMutationSerializationAndBusyGuardTest {
 
                 // Once the active operation finishes, the queued prefetch
                 // completion runs and rezzes the fetched target.
-                withTimeout(5_000L) {
-                    while (queuedTargetId !in sim.rezzedAttachments) {
-                        delay(10L)
-                    }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "queued target rezzed") {
+                    queuedTargetId in sim.rezzedAttachments
                 }
                 val _ = session.isOutfitMutationBusy.awaitState(what = "busy cleared after queued wear") { !it }
             } finally {
