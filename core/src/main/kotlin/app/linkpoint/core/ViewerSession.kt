@@ -7378,8 +7378,15 @@ class ViewerSession(
             }
 
             is Incoming.AvatarAnimation -> {
-                scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
-                if (m.avatarId == agentIdBacking) {
+                val isSelf = m.avatarId == agentIdBacking
+                scene.applyAvatarAnimation(
+                    avatarId = m.avatarId,
+                    animations = m.animations,
+                    animationSources = m.animationSources,
+                    animationSequences = m.animationSequences,
+                    recordHistory = isSelf,
+                )
+                if (isSelf) {
                     val cleanSources = m.animationSources.filter { it != Messages.NULL_UUID }.distinct()
                     if (_selfAnimationSources.value != cleanSources) {
                         _selfAnimationSources.value = cleanSources
