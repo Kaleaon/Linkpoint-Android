@@ -271,6 +271,19 @@ internal fun bindLifecycleStartStop(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun predictivePreloadStatsSuffix(totalMipsDecoded: Long, totalMipsUpgraded: Long): String =
+    if (totalMipsDecoded > 0L || totalMipsUpgraded > 0L) {
+        pluralStringResource(
+            R.plurals.settings_graphics_predictive_preload_stats_suffix,
+            totalMipsDecoded.toInt(),
+            totalMipsDecoded,
+            totalMipsUpgraded,
+        )
+    } else {
+        ""
+    }
+
+@Composable
 internal fun GraphicsSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
@@ -888,16 +901,10 @@ internal fun GraphicsSettingsPanel(
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_predictive_preload),
                     summary = if (predictivePreloading) {
-                        val statsSuffix = if (predictiveTelemetry.totalMipsDecoded > 0L || predictiveTelemetry.totalMipsUpgraded > 0L) {
-                            pluralStringResource(
-                                R.plurals.settings_graphics_predictive_preload_stats_suffix,
-                                predictiveTelemetry.totalMipsDecoded.toInt(),
-                                predictiveTelemetry.totalMipsDecoded,
-                                predictiveTelemetry.totalMipsUpgraded,
-                            )
-                        } else {
-                            ""
-                        }
+                        val statsSuffix = predictivePreloadStatsSuffix(
+                            predictiveTelemetry.totalMipsDecoded,
+                            predictiveTelemetry.totalMipsUpgraded,
+                        )
                         stringResource(
                             R.string.settings_graphics_predictive_preload_summary_active,
                             statsSuffix,
