@@ -33,7 +33,9 @@
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
     <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
+    <string name="dest_grid_console_all_count">الكل: %1$d</string>
     <string name="dest_grid_console_clear">مسح</string>
+    <string name="dest_grid_console_clear_filter">مسح الفلتر</string>
     <string name="dest_grid_console_cleared_notice">تطهير سجلات القياس عن بعد</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="zero">تم نسخ %1$d إدخال سجل إلى الحافظة</item>
@@ -48,10 +50,23 @@
     <string name="dest_grid_console_download_failed_notice">تعذر تصدير السجلات: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">سجلات تصديرية إلى %1$s</string>
     <string name="dest_grid_console_empty">لم تسجل أي دخول لسجلات القياس عن بعد</string>
-    <string name="dest_grid_console_entries_count">الإدخالات: %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">تم إيقاف جميع فلاتر الخطورة. فعّل مستوى أو امسح الفلاتر لعرض السجلات المخزنة.</string>
+    <string name="dest_grid_console_empty_filter_no_match">لا توجد سجلات مخزنة تطابق فلاتر الخطورة والبحث النشطة.</string>
+    <string name="dest_grid_console_empty_query_no_match">لا توجد سجلات مخزنة تطابق \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">أخطاء: %1$d</string>
     <string name="dest_grid_console_errors_empty">لا يوجد خطأ في القيد في القياس عن بعد.</string>
     <string name="dest_grid_console_filter_label">سجلات القياس عن بعد للملفات</string>
+    <string name="dest_grid_console_info_count">معلومات: %1$d</string>
+    <string name="dest_grid_console_pause">إيقاف مؤقت</string>
+    <string name="dest_grid_console_resume">استئناف</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="zero">استئناف (+%1$d جديد)</item>
+        <item quantity="one">استئناف (+%1$d جديد)</item>
+        <item quantity="two">استئناف (+%1$d جديدان)</item>
+        <item quantity="few">استئناف (+%1$d جديدة)</item>
+        <item quantity="many">استئناف (+%1$d جديدًا)</item>
+        <item quantity="other">استئناف (+%1$d جديد)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="zero">سجل القياس المباشر (%1$d إدخال)</item>
         <item quantity="one">سجل القياس المباشر (إدخال واحد: %1$d)</item>

@@ -27,7 +27,9 @@
     <string name="custom_grid_nearby_heading">Grilles à proximité</string>
     <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
     <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
+    <string name="dest_grid_console_all_count">TOUT : %1$d</string>
     <string name="dest_grid_console_clear">EFFACER</string>
+    <string name="dest_grid_console_clear_filter">EFFACER LE FILTRE</string>
     <string name="dest_grid_console_cleared_notice">Registres de télémétrie de consoles effacés</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="one">Copie de l\'entrée de journal %1$d dans le presse-papiers</item>
@@ -39,10 +41,20 @@
     <string name="dest_grid_console_download_failed_notice">Échec de l\'exportation des journaux : %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Loges exportées vers %1$s</string>
     <string name="dest_grid_console_empty">Aucune entrée de journal de télémétrie n\'a été enregistrée.</string>
-    <string name="dest_grid_console_entries_count">ENTRÉES : %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">Tous les filtres de gravité sont désactivés. Activez un niveau ou effacez les filtres pour afficher les journaux en mémoire tampon.</string>
+    <string name="dest_grid_console_empty_filter_no_match">Aucun journal en mémoire tampon ne correspond aux filtres de gravité et de recherche actifs.</string>
+    <string name="dest_grid_console_empty_query_no_match">Aucun journal en mémoire tampon ne correspond à \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERREURS: %1$d</string>
     <string name="dest_grid_console_errors_empty">Aucune erreur d\'entrée de télémétrie enregistrée.</string>
     <string name="dest_grid_console_filter_label">Filter les journaux de télémétrie</string>
+    <string name="dest_grid_console_info_count">INFO : %1$d</string>
+    <string name="dest_grid_console_pause">PAUSE</string>
+    <string name="dest_grid_console_resume">REPRENDRE</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="one">REPRENDRE (+%1$d nouveau)</item>
+        <item quantity="many">REPRENDRE (+%1$d nouveaux)</item>
+        <item quantity="other">REPRENDRE (+%1$d nouveaux)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Journal de télémétrie en direct (entrée %1$d)</item>
         <item quantity="many">Journal de télémétrie en direct (entrées %1$d)</item>

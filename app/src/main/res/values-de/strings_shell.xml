@@ -25,7 +25,9 @@
     <string name="custom_grid_nearby_heading">Grids in der Nähe</string>
     <string name="custom_grid_nearby_item_cd">Nahes Grid %1$s unter %2$s auswählen</string>
     <string name="custom_grid_nearby_scanning">WLAN wird durchsucht…</string>
+    <string name="dest_grid_console_all_count">ALLE: %1$d</string>
     <string name="dest_grid_console_clear">KLÄRUNG</string>
+    <string name="dest_grid_console_clear_filter">FILTER ZURÜCKSETZEN</string>
     <string name="dest_grid_console_cleared_notice">Entfernte Konsolen-Telemetrieprotokolle</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="one">Kopierter %1$d-Logeintrag in das Clipboard</item>
@@ -36,10 +38,19 @@
     <string name="dest_grid_console_download_failed_notice">Protokolle konnten nicht exportiert werden: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Exportierte Protokolle zu %1$s</string>
     <string name="dest_grid_console_empty">Es wurden noch keine Telemetrie-Log-Einträge registriert.</string>
-    <string name="dest_grid_console_entries_count">ANGABEN: %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">Alle Schweregradfilter sind deaktiviert. Aktivieren Sie eine Stufe oder setzen Sie die Filter zurück, um gepufferte Protokolle anzuzeigen.</string>
+    <string name="dest_grid_console_empty_filter_no_match">Keine gepufferten Protokolle entsprechen den aktiven Schweregrad- und Suchfiltern.</string>
+    <string name="dest_grid_console_empty_query_no_match">Keine gepufferten Protokolle entsprechen \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERTRÄGE: %1$d</string>
     <string name="dest_grid_console_errors_empty">Keine Fehler-Telemetrieeinträge aufgezeichnet.</string>
     <string name="dest_grid_console_filter_label">Filter-Telemetrieprotokolle</string>
+    <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_pause">PAUSE</string>
+    <string name="dest_grid_console_resume">FORTSETZEN</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="one">FORTSETZEN (+%1$d neu)</item>
+        <item quantity="other">FORTSETZEN (+%1$d neu)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live-Telemetrieprotokoll (%1$d-Eintrag)</item>
         <item quantity="other">Live-Telemetrieprotokoll (%1$d-Einträge)</item>

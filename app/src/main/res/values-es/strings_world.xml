@@ -908,8 +908,15 @@
     <string name="world_build_studio_shininess_medium">Medio</string>
     <string name="world_build_studio_shininess_none">Ninguno</string>
     <string name="world_build_studio_size_copied">Tamaño copiado</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Bloquear relación de aspecto del tamaño</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">Desbloqueado</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Bloqueado</string>
     <string name="world_build_studio_size_pasted">Tamaño pegado</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Escalado proporcional bloqueado</string>
+    <string name="world_build_studio_size_ratio_locked_status">Relación de aspecto del tamaño bloqueada</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">Relación de aspecto del tamaño desbloqueada</string>
     <string name="world_build_studio_size_section">Tamaño m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">Desbloquear relación de aspecto del tamaño</string>
     <string name="world_build_studio_size_x">Tamaño X</string>
     <string name="world_build_studio_size_y">Tamaño Y</string>
     <string name="world_build_studio_size_z">Tamaño Z</string>

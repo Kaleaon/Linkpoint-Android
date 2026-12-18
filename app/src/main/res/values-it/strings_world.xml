@@ -908,8 +908,15 @@
     <string name="world_build_studio_shininess_medium">Media</string>
     <string name="world_build_studio_shininess_none">Nessuna</string>
     <string name="world_build_studio_size_copied">Dimensione copiata</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Blocca proporzioni delle dimensioni</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">Sbloccato</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Bloccato</string>
     <string name="world_build_studio_size_pasted">Dimensione incollata</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Ridimensionamento proporzionale bloccato</string>
+    <string name="world_build_studio_size_ratio_locked_status">Proporzioni delle dimensioni bloccate</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">Proporzioni delle dimensioni sbloccate</string>
     <string name="world_build_studio_size_section">Dimensioni (m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">Sblocca proporzioni delle dimensioni</string>
     <string name="world_build_studio_size_x">Dim. X</string>
     <string name="world_build_studio_size_y">Dim. Y</string>
     <string name="world_build_studio_size_z">Dim. Z</string>
