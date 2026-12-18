@@ -664,12 +664,12 @@
     <string name="inventory_bulk_verb_wearing">穿着</string>
     <string name="inventory_bulk_wear_add">穿着/ 添加</string>
     <string name="inventory_clipboard_copied">已复制“%1$s”——打开文件夹并选择粘贴。</string>
+    <string name="inventory_clipboard_copied_many">已复制%1$d件物品——打开文件夹并选择粘贴。</string>
+    <string name="inventory_clipboard_count">%1$d件物品</string>
     <string name="inventory_clipboard_pasted">已将“%1$s”粘贴到%2$s。</string>
     <string name="inventory_clipboard_pasted_link">已将指向“%1$s”的链接粘贴到%2$s。</string>
-    <string name="inventory_clipboard_copied_many">已复制%1$d件物品——打开文件夹并选择粘贴。</string>
-    <string name="inventory_clipboard_pasted_many">已将%1$d件物品粘贴到%2$s。</string>
     <string name="inventory_clipboard_pasted_link_many">已将指向%1$d件物品的链接粘贴到%2$s。</string>
-    <string name="inventory_clipboard_count">%1$d件物品</string>
+    <string name="inventory_clipboard_pasted_many">已将%1$d件物品粘贴到%2$s。</string>
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
     <string name="inventory_empty_inbox">尚未收到任何物品。</string>
     <string name="inventory_empty_library">此网格未提供库。</string>

@@ -700,12 +700,12 @@
     <string name="inventory_bulk_verb_wearing">Vestido</string>
     <string name="inventory_bulk_wear_add">Usar / Adicionar</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiado — abra uma pasta e escolha Colar.</string>
+    <string name="inventory_clipboard_copied_many">%1$d itens copiados — abra uma pasta e escolha Colar.</string>
+    <string name="inventory_clipboard_count">%1$d itens</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" colado em %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Link para \"%1$s\" colado em %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d itens copiados — abra uma pasta e escolha Colar.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d itens colados em %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Links para %1$d itens colados em %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d itens</string>
+    <string name="inventory_clipboard_pasted_many">%1$d itens colados em %2$s.</string>
     <string name="inventory_empty_filtered">Nenhum item corresponde à busca atual ou aos filtros.</string>
     <string name="inventory_empty_inbox">Ainda não recebemos itens.</string>
     <string name="inventory_empty_library">Esta grade não forneceu uma biblioteca.</string>

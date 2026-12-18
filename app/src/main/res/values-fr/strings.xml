@@ -700,12 +700,12 @@
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
     <string name="inventory_clipboard_copied">« %1$s » copié — ouvrez un dossier et choisissez Coller.</string>
+    <string name="inventory_clipboard_copied_many">%1$d éléments copiés — ouvrez un dossier et choisissez Coller.</string>
+    <string name="inventory_clipboard_count">%1$d éléments</string>
     <string name="inventory_clipboard_pasted">« %1$s » collé dans %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Lien vers « %1$s » collé dans %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d éléments copiés — ouvrez un dossier et choisissez Coller.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d éléments collés dans %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Liens vers %1$d éléments collés dans %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d éléments</string>
+    <string name="inventory_clipboard_pasted_many">%1$d éléments collés dans %2$s.</string>
     <string name="inventory_empty_filtered">Aucun élément ne correspond à la recherche ou aux filtres actuels.</string>
     <string name="inventory_empty_inbox">Aucun article n \' a encore été reçu.</string>
     <string name="inventory_empty_library">Cette grille n\'a pas fourni de bibliothèque.</string>
