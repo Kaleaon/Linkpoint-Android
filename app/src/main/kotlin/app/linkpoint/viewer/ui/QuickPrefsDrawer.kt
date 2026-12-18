@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.HorizontalDivider
@@ -231,7 +230,7 @@ fun QuickPrefsDrawer(
                         .testTag("quick_prefs_gyro_recenter"),
                 )
             }
-            val constraintsShape = RoundedCornerShape(12.dp)
+            val constraintsShape = MaterialTheme.shapes.medium
             val constraintsRowModifier = if (disableCameraConstraints) {
                 Modifier
                     .clip(constraintsShape)

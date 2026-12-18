@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +26,8 @@ import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.AssetUploadLogic
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -345,7 +345,7 @@ fun PoserPublishDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.testTag("poser_publish_quoting_indicator"),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, size = 18.dp)
                         Text(
                             text = stringResource(R.string.world_poser_publish_quoting),
                             style = MaterialTheme.typography.bodyMedium,
@@ -395,7 +395,7 @@ fun PoserPublishDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.testTag("poser_publish_uploading_indicator"),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, size = 18.dp)
                         Text(
                             text = stringResource(R.string.world_poser_publish_uploading),
                             style = MaterialTheme.typography.bodyMedium,

@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +47,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -147,7 +146,7 @@ internal fun RegionRestartCountdownBadge(
                 contentDescription = cd
             }
             .testTag(testTagName),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainerHigh,
         border = BorderStroke(1.dp, cs.secondary),
     ) {
@@ -219,7 +218,7 @@ internal fun RegionRestartLandmarkPicker(
                     }
                     .clickable(role = Role.DropdownList) { expanded = !expanded }
                     .testTag(selectorTestTag),
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainerLowest,
                 border = BorderStroke(1.dp, if (expanded) cs.primary else cs.outlineVariant),
             ) {
@@ -258,14 +257,15 @@ internal fun RegionRestartLandmarkPicker(
                 }
             }
 
-            DropdownMenu(
+            ThemedDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 modifier = Modifier.background(cs.surfaceContainerHigh),
             ) {
                 landmarks.forEach { option ->
                     val isSelected = option.assetId == effectiveSelected.assetId
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
+                        selected = isSelected,
                         text = {
                             Text(
                                 text = option.name,
@@ -400,6 +400,7 @@ internal fun NotificationRegionRestartEvacuationSection(
                 onClick = onTeleportHome,
                 enabled = isConnected,
                 variant = if (selectedLandmark != null) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                selected = selectedLandmark == null,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("notif_region_restart_teleport_home"),

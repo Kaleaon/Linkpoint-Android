@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
@@ -39,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +76,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -623,7 +622,8 @@ internal fun ChangeThumbnailSheet(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                TextButton(
+                ThemedButton(
+                    variant = ThemedButtonVariant.TEXT,
                     enabled = !busy && !quotingUpload,
                     onClick = {
                         busy = true
@@ -921,6 +921,7 @@ private fun ChangeThumbnailActionRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -932,7 +933,7 @@ private fun ChangeThumbnailActionRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Surface(
-            shape = CircleShape,
+            shape = look.badgeShape,
             color = cs.surfaceContainer,
             modifier = Modifier.size(40.dp),
         ) {
