@@ -572,8 +572,7 @@ object RenderBackendProbe {
      * the CPU skinning path renders the same posed geometry instead. Real
      * GPUs (and Vulkan, which never consults this gate) keep GPU skinning.
      */
-    fun isGpuSkinningSupportedOnOpenGlEs(context: Context): Boolean =
-        isFxaaSupportedOnOpenGlEs(context)
+    fun isGpuSkinningSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
