@@ -1011,7 +1011,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
         // Tap the exposed scrim strip at the left edge: the drawer covers
         // 90% of the width, so a centre click lands on the drawer itself.
-        composeRule.onNodeWithTag("places_drawer_scrim").performTouchInput {
+        val _ = composeRule.onNodeWithTag("places_drawer_scrim").performTouchInput {
             click(Offset(4f, center.y))
         }
         composeRule.waitForIdle()
@@ -1033,7 +1033,7 @@ class ControlAudioCuesComposeTest {
         showNotifications = true
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        composeRule.onNodeWithTag("notification_center_scrim").performTouchInput {
+        val _ = composeRule.onNodeWithTag("notification_center_scrim").performTouchInput {
             click(Offset(4f, center.y))
         }
         composeRule.waitForIdle()
