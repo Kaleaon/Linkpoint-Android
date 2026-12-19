@@ -59,6 +59,11 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties')"
 )
+EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH = (
+    "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
+    "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
+    "'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py')"
+)
 
 EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
     "core-and-mockgrid": (
@@ -177,9 +182,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(len(config_restores), 1, f"{job_id}: expected 1 config-cache restore step")
                 self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
 
+                expected_config_hash = (
+                    EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH
+                    if job_id == "import-build-compile"
+                    else EXPECTED_CONFIG_CACHE_HASH
+                )
                 expected_config_key = EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS.get(
                     job_id,
-                    f"gradle-config-cache-v1-${{{{ runner.os }}}}-{job_id}-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}",
+                    f"gradle-config-cache-v1-${{{{ runner.os }}}}-{job_id}-${{{{ {expected_config_hash} }}}}",
                 )
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
