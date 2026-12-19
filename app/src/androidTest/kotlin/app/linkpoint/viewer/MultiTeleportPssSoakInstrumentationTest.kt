@@ -423,6 +423,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                             "PssSoakSuite",
                             "asset-requests texture=${localGrid.textureRequests.size} mesh=${localGrid.meshRequests.size}",
                         )
+                        android.util.Log.i("PssSoakSuite", "mesh-request-ids=${localGrid.meshRequests}")
+                        android.util.Log.i("PssSoakSuite", "texture-request-ids=${localGrid.textureRequests}")
                         assertTrue(
                             "Expected >= $TELEPORT_COUNT texture requests across teleports, got ${localGrid.textureRequests.size}",
                             localGrid.textureRequests.size >= TELEPORT_COUNT,
