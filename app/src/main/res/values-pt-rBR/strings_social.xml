@@ -391,6 +391,7 @@
     <string name="region_restart_evacuate_landmark_label">Evacuar para um marco salvo</string>
     <string name="region_restart_from_favorites">Dos Favoritos</string>
     <string name="region_restart_from_my_landmarks">De Meus Marcos</string>
+    <string name="region_restart_landmark_fallback_name">Marco</string>
     <string name="region_restart_landmark_selector_cd">Selecionar destino de marco salvo</string>
     <string name="region_restart_remaining">restantes</string>
     <string name="region_restart_stay">Fique.</string>

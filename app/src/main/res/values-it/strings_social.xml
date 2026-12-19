@@ -391,6 +391,7 @@
     <string name="region_restart_evacuate_landmark_label">Evacua verso un segnaposto salvato</string>
     <string name="region_restart_from_favorites">Dai Preferiti</string>
     <string name="region_restart_from_my_landmarks">Dai Miei Segnaposto</string>
+    <string name="region_restart_landmark_fallback_name">Segnaposto</string>
     <string name="region_restart_landmark_selector_cd">Seleziona destinazione segnaposto salvato</string>
     <string name="region_restart_remaining">rimanenti</string>
     <string name="region_restart_stay">RESTA</string>

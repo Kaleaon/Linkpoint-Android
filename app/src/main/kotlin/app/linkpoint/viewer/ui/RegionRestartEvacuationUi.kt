@@ -68,6 +68,7 @@ internal fun buildRestartLandmarkOptions(
     favorites: List<InventoryItem>,
     allLandmarks: List<InventoryItem>,
     inventory: InventoryState,
+    fallbackName: String,
 ): List<RegionRestartLandmarkOption> {
     val seenAssets = LinkedHashSet<UUID>()
     val seenItems = LinkedHashSet<UUID>()
@@ -78,7 +79,7 @@ internal fun buildRestartLandmarkOptions(
         if (resolvedAssetId == Messages.NULL_UUID) return
         if (!seenAssets.add(resolvedAssetId)) return
         if (!seenItems.add(item.id)) return
-        val label = item.name.trim().ifEmpty { "Landmark" }
+        val label = item.name.trim().ifEmpty { fallbackName }
         result += RegionRestartLandmarkOption(
             itemId = item.id,
             assetId = resolvedAssetId,

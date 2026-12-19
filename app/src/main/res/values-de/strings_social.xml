@@ -372,6 +372,7 @@
     <string name="region_restart_evacuate_landmark_label">Zu einer gespeicherten Landmarke evakuieren</string>
     <string name="region_restart_from_favorites">Aus Favoriten</string>
     <string name="region_restart_from_my_landmarks">Aus Meinen Landmarken</string>
+    <string name="region_restart_landmark_fallback_name">Landmarke</string>
     <string name="region_restart_landmark_selector_cd">Gespeichertes Landmarken-Ziel auswählen</string>
     <string name="region_restart_remaining">verbleibend</string>
     <string name="region_restart_stay">AUFENTHALT</string>

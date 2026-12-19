@@ -372,6 +372,7 @@
     <string name="region_restart_evacuate_landmark_label">Evacuate to a saved landmark</string>
     <string name="region_restart_from_favorites">From Favorites</string>
     <string name="region_restart_from_my_landmarks">From My Landmarks</string>
+    <string name="region_restart_landmark_fallback_name">Landmark</string>
     <string name="region_restart_landmark_selector_cd">Select saved landmark destination</string>
     <string name="region_restart_remaining">remaining</string>
     <string name="region_restart_stay">Stay</string>
