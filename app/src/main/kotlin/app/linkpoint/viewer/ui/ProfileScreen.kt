@@ -54,6 +54,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -810,7 +814,11 @@ private fun ProfilePickRowCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(onClick = onToggleSelect)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = displayTitle
+                        selected = isSelected
+                    }
+                    .clickable(role = Role.Button, onClick = onToggleSelect)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("profile_pick_item_${pick.pickId}"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
