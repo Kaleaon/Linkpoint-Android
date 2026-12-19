@@ -42,7 +42,7 @@ import java.util.UUID
  * reflow of [WorldCaptureStatusBanner] and [WorldQuickTouchBanner] (WCAG 2.2 SC 2.2.1 & SC 1.4.10).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class AccessibleAutoDismissComposeRobolectricTest {
 
     @get:Rule
