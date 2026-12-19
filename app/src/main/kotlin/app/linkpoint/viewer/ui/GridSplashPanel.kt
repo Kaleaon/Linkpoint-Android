@@ -61,6 +61,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -529,7 +532,7 @@ internal fun GridInfoDetails(
         if (error != null && !loading) {
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.35f),
+                color = cs.subtleContainerTint(ContainerTone.ERROR),
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -577,7 +580,7 @@ internal fun GridInfoDetails(
             for (incident in info.activeIncidents) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.errorContainer.copy(alpha = 0.35f),
+                    color = cs.subtleContainerTint(ContainerTone.ERROR),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -841,7 +844,7 @@ internal fun SlurlWebViewErrorFallback(
                 Spacer(Modifier.height(10.dp))
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                    color = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()

@@ -59,7 +59,9 @@ import app.linkpoint.viewer.NfcAvailabilityChecker
 import app.linkpoint.viewer.NfcPairingHelper
 import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -319,7 +321,7 @@ fun QrPairingSheet(
                 if (showSecretsWarningDialog) {
                     Surface(
                         shape = panelShape,
-                        color = cs.errorContainer.copy(alpha = 0.35f),
+                        color = cs.subtleContainerTint(ContainerTone.ERROR),
                         border = BorderStroke(1.dp, cs.error),
                         modifier =
                         Modifier
@@ -559,7 +561,7 @@ fun QrPairingSheet(
                 nfcStatusMessage?.let { statusText ->
                     Surface(
                         shape = panelShape,
-                        color = if (nfcStatusIsError) cs.errorContainer.copy(alpha = 0.35f) else cs.surfaceContainer,
+                        color = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
                         border = BorderStroke(1.dp, if (nfcStatusIsError) cs.error else cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()

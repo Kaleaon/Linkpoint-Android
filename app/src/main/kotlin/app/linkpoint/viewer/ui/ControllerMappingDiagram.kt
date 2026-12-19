@@ -78,6 +78,8 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -550,9 +552,10 @@ fun VisualGameControllerPanel(
             } else {
                 "Last button pressed: ${KeyChord.gamepadButtonLabel(lastCode ?: 0)}"
             }
+            val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                color = statusColors.container,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -560,11 +563,11 @@ fun VisualGameControllerPanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
                     Text(
                         text = statusLine,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSecondaryContainer,
+                        color = statusColors.content,
                     )
                 }
             }

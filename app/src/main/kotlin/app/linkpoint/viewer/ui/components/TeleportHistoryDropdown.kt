@@ -57,8 +57,10 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.opaqueContainerColors
 
 internal fun formatRecentTeleportAge(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
     if (timestampMs <= 0L) return ""
@@ -125,11 +127,12 @@ fun SearchableTeleportHistoryDropdown(
                 animationSpec = if (effectiveMotion.isMotionCollapsed) snap() else effectiveMotion.toggleSlideSpec(),
                 label = "teleportHistoryChevron",
             )
+            val expandedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
             ThemedClickableSurface(
                 onClick = { setExpanded(!isExpanded) },
                 shape = look.cardShape,
-                color = if (isExpanded) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerHigh.copy(alpha = 0.78f),
-                contentColor = if (isExpanded) cs.onPrimaryContainer else cs.onSurface,
+                color = if (isExpanded) expandedColors.container else cs.surfaceContainerHigh.copy(alpha = 0.78f),
+                contentColor = if (isExpanded) expandedColors.content else cs.onSurface,
                 border = BorderStroke(
                     width = 1.dp,
                     color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f),
@@ -164,7 +167,7 @@ fun SearchableTeleportHistoryDropdown(
                     Icon(
                         imageVector = Icons.Filled.History,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = if (isExpanded) expandedColors.content else cs.primary,
                         modifier = Modifier.size(18.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {

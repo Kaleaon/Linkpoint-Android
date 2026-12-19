@@ -334,6 +334,30 @@ class WorldQuickTouchSitTest {
     }
 
     @Test
+    fun rlvaReachBlockedNoticesKeepUnknownDistanceDistinctFromZero() {
+        val touchKnown = rlvaTouchBlockedNotice(1.5f)
+        assertEquals(app.linkpoint.viewer.R.string.world_action_sheet_touch_blocked_rlva_max, touchKnown.resId)
+        assertEquals(1.5f, touchKnown.maxDistanceMeters ?: -1f, 1e-3f)
+        // A genuinely known zero limit is still shown as zero.
+        assertEquals(0f, rlvaTouchBlockedNotice(0f).maxDistanceMeters ?: -1f, 1e-3f)
+        val sitKnown = rlvaSitBlockedNotice(2.5f)
+        assertEquals(app.linkpoint.viewer.R.string.world_action_sheet_sit_blocked_rlva_max, sitKnown.resId)
+        assertEquals(2.5f, sitKnown.maxDistanceMeters ?: -1f, 1e-3f)
+        // Unknown / unusable limits never render as a fabricated 0 m.
+        for (unknown in listOf<Float?>(null, Float.NaN, Float.POSITIVE_INFINITY, -1f)) {
+            val touch = rlvaTouchBlockedNotice(unknown)
+            assertEquals(
+                app.linkpoint.viewer.R.string.world_shared_media_error_touch_rlva_unknown_distance,
+                touch.resId,
+            )
+            assertNull(touch.maxDistanceMeters)
+            val sit = rlvaSitBlockedNotice(unknown)
+            assertEquals(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva, sit.resId)
+            assertNull(sit.maxDistanceMeters)
+        }
+    }
+
+    @Test
     fun touchActionStillEnforcesRlvaMaxTouchDistance() {
         val button = SimObject(localId = 60L, fullId = UUID(0x600, 1L), clickAction = ClickAction.TOUCH)
         val scene = SceneStore()
