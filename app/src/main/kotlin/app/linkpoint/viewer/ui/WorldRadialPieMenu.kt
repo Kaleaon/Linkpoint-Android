@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -313,11 +314,13 @@ internal fun resolveRadialPieSlices(
     sitLabel: String = "SIT",
     unavailableState: String = "Unavailable",
     rlvaBlockedState: String = "Blocked by RLVa",
+    touchRlvaBlockedState: String = rlvaBlockedState,
+    sitRlvaBlockedState: String = rlvaBlockedState,
 ): List<RadialPieSliceState> {
     val touchEnabled = !isAvatar && !touchBlockedByRlva
     val touchState = when {
         isAvatar -> unavailableState
-        touchBlockedByRlva -> rlvaBlockedState
+        touchBlockedByRlva -> touchRlvaBlockedState
         else -> null
     }
     val payEnabled = hasTargetId && (!isAvatar || !isSelfAvatar)
@@ -331,7 +334,7 @@ internal fun resolveRadialPieSlices(
     val sitEnabled = !isAvatar && hasTargetId && !sitBlockedByRlva
     val sitState = when {
         isAvatar || !hasTargetId -> unavailableState
-        sitBlockedByRlva -> rlvaBlockedState
+        sitBlockedByRlva -> sitRlvaBlockedState
         else -> null
     }
 
@@ -483,6 +486,16 @@ fun WorldRadialPieMenu(
         sitLabel = stringResource(R.string.world_radial_pie_slice_sit),
         unavailableState = stringResource(R.string.world_radial_pie_state_unavailable),
         rlvaBlockedState = stringResource(R.string.world_radial_pie_state_rlva_blocked),
+        touchRlvaBlockedState = rlvaTouchBlockedNotice(touchReach.maxDistanceMeters).let { notice ->
+            notice.maxDistanceMeters?.let { limit ->
+                stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
+            } ?: stringResource(notice.resId)
+        },
+        sitRlvaBlockedState = rlvaSitBlockedNotice(sitReach.maxDistanceMeters).let { notice ->
+            notice.maxDistanceMeters?.let { limit ->
+                stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
+            } ?: stringResource(notice.resId)
+        },
     )
 
     WorldRadialPieMenuContent(
