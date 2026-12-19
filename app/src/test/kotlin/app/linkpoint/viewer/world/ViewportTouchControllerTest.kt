@@ -185,7 +185,7 @@ class ViewportTouchControllerTest {
     @Test
     fun twoFingerParallelDragEntersFreePanAndUpdatesFreeOffsetWithoutTurningYaw() {
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             distance = 10f
             yaw = 0.4f
         }
@@ -227,7 +227,7 @@ class ViewportTouchControllerTest {
     @Test
     fun pinchZoomWithSmallMidpointDriftPreservesOrbitAndEntersMouselook() {
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             distance = 2.0f
         }
         val controller = ViewportTouchController(cameraRig = rig, touchSlopPx = 16f)
@@ -254,7 +254,7 @@ class ViewportTouchControllerTest {
     @Test
     fun twoFingerPanInMouselookNeverEntersFreePan() {
         val rig = CameraRig().apply {
-            mode = CameraMode.MOUSELOOK
+            selectMode(CameraMode.MOUSELOOK)
             distance = CameraRig.MIN_DISTANCE
         }
         val controller = ViewportTouchController(cameraRig = rig, touchSlopPx = 16f)
@@ -279,7 +279,7 @@ class ViewportTouchControllerTest {
     @Test
     fun hudEditModeIsolatesTwoFingerPanFromCameraRig() {
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             distance = 8.0f
         }
         var pinchCalls = 0
@@ -311,7 +311,7 @@ class ViewportTouchControllerTest {
     @Test
     fun thirdPointerHandoffDoesNotJumpCameraFreeOffset() {
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             distance = 10f
             yaw = 0f
         }
@@ -351,7 +351,7 @@ class ViewportTouchControllerTest {
     @Test
     fun secondaryPointerHudGrabCancelsActiveViewportDragWithoutCameraJumpOrTap() {
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             distance = 10f
             yaw = 0.25f
         }

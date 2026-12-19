@@ -1862,4 +1862,189 @@ class CameraRigCouplingTest {
         val farPose = rig.resolveMono(avatarPos, eyeHeight)
         assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, (farPose.eye - head).length(), 1e-2f)
     }
+
+    @Test
+    fun selectModeTransitionsCleanlyAcrossAllModesAndRestoresOrbitDistanceFromMouselook() {
+        val rig = CameraRig()
+        val avatarYaw = 0.9f
+
+        // Start in FOCUS with an explicit target and non-zero offsets.
+        rig.focusOn(Vec3(140f, 132f, 27f), focusDistance = 2.0f)
+        rig.freeOffset = Vec3(3f, -2f, 1f)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertNotNull(rig.focusTarget)
+
+        // Transition to MOUSELOOK: clears focusTarget, freeOffset, lockedYawOffset, aligns yaw.
+        rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = avatarYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(CameraMode.MOUSELOOK, rig.modeFlow.value)
+        assertNull(rig.focusTarget)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+        assertEquals(avatarYaw, rig.yaw, 1e-4f)
+
+        // Re-selecting MOUSELOOK is idempotent: stays in MOUSELOOK and preserves user aim yaw.
+        rig.yaw = 1.4f
+        rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = avatarYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(1.4f, rig.yaw, 1e-4f)
+
+        // Exiting MOUSELOOK to ORBIT restores safe orbit distance >= 4.5f and aligns yaw.
+        rig.distance = 1.2f
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = avatarYaw)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
+        assertEquals(avatarYaw, rig.yaw, 1e-4f)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+        assertTrue("Leaving MOUSELOOK must restore orbit distance >= 4.5m", rig.distance >= 4.5f)
+
+        // Exiting MOUSELOOK to FREE_PAN also restores safe orbit distance and clears offsets.
+        rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = avatarYaw)
+        rig.distance = 0.8f
+        rig.selectMode(CameraMode.FREE_PAN, avatarYaw = avatarYaw)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertEquals(CameraMode.FREE_PAN, rig.modeFlow.value)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        assertTrue("Leaving MOUSELOOK to FREE_PAN must restore distance >= 4.5m", rig.distance >= 4.5f)
+
+        // Re-selecting FREE_PAN preserves active pan offset (idempotent).
+        rig.freeOffset = Vec3(2f, 1f, 0f)
+        rig.selectMode(CameraMode.FREE_PAN, avatarYaw = avatarYaw)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertEquals(Vec3(2f, 1f, 0f), rig.freeOffset)
+
+        // Transitioning to FOCUS clears freeOffset and lockedYawOffset.
+        rig.selectMode(CameraMode.FOCUS, avatarYaw = avatarYaw)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(CameraMode.FOCUS, rig.modeFlow.value)
+        assertNull(rig.focusTarget)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+    }
+
+    @Test
+    fun selectModeMouselookAfterSnapPresetAndGyroDeltaHasZeroSteeringDrift() {
+        val avatarYaw = 0.65f
+        val rig = CameraRig()
+
+        // Apply SHOULDER snap preset (leaves lockedYawOffset = 0.24f) and handheld gyro delta.
+        rig.snapToPreset(CameraSnapPreset.SHOULDER, avatarYaw = avatarYaw)
+        assertEquals(CameraSnapPreset.SHOULDER.yawOffsetRad, rig.lockedYawOffset, 1e-5f)
+
+        rig.beginGyroViewfinder()
+        rig.applyGyroViewfinderDelta(deltaYawRad = 0.35f, deltaPitchRad = 0.12f, deltaRollDeg = 5f, applyRoll = true)
+
+        // Enter Mouselook via unified selectMode.
+        rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = avatarYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        assertEquals(avatarYaw, rig.yaw, 1e-4f)
+
+        // Zero-delta gyro tick must preserve the re-anchored yaw without snapping back to pre-mouselook angle.
+        rig.applyGyroViewfinderDelta(deltaYawRad = 0f, deltaPitchRad = 0f, deltaRollDeg = 0f, applyRoll = true)
+        assertEquals(avatarYaw, rig.yaw, 1e-4f)
+
+        // Steering in Mouselook matches crosshair yaw with zero heading drift.
+        val step = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = avatarYaw,
+            lastDispatchedAvatarYaw = avatarYaw,
+            hasMovementInput = true,
+            explicitTurn = 0,
+            stateChanged = true,
+            moveRefreshDue = true,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertEquals(rig.yaw, step.avatarYaw, 1e-4f)
+    }
+
+    @Test
+    fun selectModeOrbitSuspendsActiveFollowCamAndSitCameraUntilReset() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+        val eyeHeight = 1.62f
+
+        // 1. Active FollowCam
+        val followRig = CameraRig()
+        followRig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = UUID.randomUUID(),
+                active = true,
+                explicitPosition = Vec3(145f, 128f, 28f),
+                explicitPositionSeq = 1L,
+                explicitFocus = Vec3(128f, 128f, 26f),
+                explicitFocusSeq = 1L,
+                positionLocked = true,
+                focusLocked = true,
+            ),
+        )
+        followRig.stepFollowCam(0.016f, avatarPos, eyeHeight, avatarHeadingRad = 0f)
+        assertEquals(145f, followRig.resolveMono(avatarPos, eyeHeight).eye.x, 1e-2f)
+
+        followRig.selectMode(CameraMode.ORBIT, avatarYaw = 0f)
+        assertEquals(CameraMode.ORBIT, followRig.mode)
+        assertTrue(
+            "Manual Follow must suspend scripted FollowCam instead of snapping back",
+            followRig.resolveMono(avatarPos, eyeHeight).eye.x < avatarPos.x,
+        )
+
+        // Explicit reset restores FollowCam.
+        followRig.resetToDefault(avatarYaw = 0f)
+        followRig.stepFollowCam(0.016f, avatarPos, eyeHeight, avatarHeadingRad = 0f)
+        assertEquals(145f, followRig.resolveMono(avatarPos, eyeHeight).eye.x, 1e-2f)
+
+        // 2. Active sit camera
+        val sitRig = CameraRig()
+        sitRig.applySitCamera(
+            eyeOffset = Vec3(10f, 0f, 1.62f),
+            atOffset = Vec3(0f, 0f, 1.62f),
+            forceMouselook = false,
+        )
+        sitRig.updateSitFrame(origin = avatarPos, rotation = Quat.IDENTITY)
+        assertEquals(138f, sitRig.resolveMono(avatarPos, eyeHeight).eye.x, 1e-2f)
+
+        sitRig.selectMode(CameraMode.ORBIT, avatarYaw = 0f)
+        assertEquals(CameraMode.ORBIT, sitRig.mode)
+        assertTrue(
+            "Manual Follow must suspend scripted sit camera",
+            sitRig.resolveMono(avatarPos, eyeHeight).eye.x < avatarPos.x,
+        )
+    }
+
+    @Test
+    fun selectModeEnforcesRlvaRestrictionsAndKeepsModeFlowSynchronized() {
+        val rig = CameraRig()
+
+        // @camunlock=n blocks FOCUS and FREE_PAN.
+        rig.applyDistanceLimits(minMeters = null, maxMeters = null, allowCameraUnlock = false)
+        rig.selectMode(CameraMode.FOCUS, avatarYaw = 0.3f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
+
+        rig.selectMode(CameraMode.FREE_PAN, avatarYaw = 0.3f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
+
+        // @camdistmin > MIN_DISTANCE blocks MOUSELOOK.
+        rig.applyDistanceLimits(minMeters = 3f, maxMeters = null, allowCameraUnlock = true)
+        rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = 0.3f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
+
+        // @camdistmax = 0 forces MOUSELOOK and rejects leaving it.
+        rig.applyDistanceLimits(minMeters = null, maxMeters = 0f, allowCameraUnlock = true)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(CameraMode.MOUSELOOK, rig.modeFlow.value)
+
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = 0.3f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(CameraMode.MOUSELOOK, rig.modeFlow.value)
+
+        rig.selectMode(CameraMode.FOCUS, avatarYaw = 0.3f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(CameraMode.MOUSELOOK, rig.modeFlow.value)
+    }
 }

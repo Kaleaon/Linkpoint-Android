@@ -185,7 +185,7 @@ class DesktopMousePipelineTest {
     @Test
     fun tertiaryDragPansCameraViaTwoFingerPanWithoutPrimaryTap() {
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             distance = 6.0f
             freeOffset = Vec3.ZERO
         }
@@ -215,7 +215,7 @@ class DesktopMousePipelineTest {
     @Test
     fun altPrimaryDragOrbitsInFocusModeWithoutCouplingAvatarHeading() {
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             yaw = 0.0f
             pitch = 0.2f
         }
@@ -1125,12 +1125,12 @@ class DesktopMousePipelineTest {
 
         // End-to-end check with CameraRig in MOUSELOOK: invertLookX reverses yaw sign.
         val normalRig = CameraRig().apply {
-            mode = CameraMode.MOUSELOOK
+            selectMode(CameraMode.MOUSELOOK)
             yaw = 0f
             pitch = 0f
         }
         val invertedRig = CameraRig().apply {
-            mode = CameraMode.MOUSELOOK
+            selectMode(CameraMode.MOUSELOOK)
             yaw = 0f
             pitch = 0f
         }

@@ -685,7 +685,7 @@ class CameraRig {
     private var _mode: CameraMode = CameraMode.ORBIT
     var mode: CameraMode
         get() = _mode
-        set(value) {
+        internal set(value) {
             val target = when {
                 isMouselookForced() -> CameraMode.MOUSELOOK
 
@@ -1423,6 +1423,80 @@ class CameraRig {
             _focusTarget = current.copy(fallbackPosition = resolvedPos)
         }
         return resolvedPos
+    }
+
+    /**
+     * Unified camera mode transition entry point for UI controls.
+     *
+     * Enforces active RLVa restrictions (`@camdistmax`, `@camdistmin`, `@camunlock`), suspends
+     * scripted FollowCam/sit cameras, clears focus targets and stale offsets, aligns [yaw] to
+     * [avatarYaw] when entering coupled modes, restores a safe orbit distance when leaving
+     * [CameraMode.MOUSELOOK], and preserves gyro viewfinder anchors when active.
+     *
+     * Re-selecting the currently active mode is idempotent (e.g. re-selecting
+     * [CameraMode.MOUSELOOK] stays in Mouselook instead of toggling out).
+     */
+    fun selectMode(target: CameraMode, avatarYaw: Float? = null) {
+        val prev = mode
+        when {
+            isMouselookForced() -> {
+                reconcileModeWithDistanceLimits()
+                if (prev != CameraMode.MOUSELOOK && avatarYaw != null) {
+                    yaw = wrapAngle(avatarYaw)
+                    if (gyroViewfinderActive) {
+                        recenterGyroViewfinderAnchor()
+                    }
+                }
+                return
+            }
+
+            target == CameraMode.MOUSELOOK && !isMouselookAllowed() -> {
+                reconcileModeWithDistanceLimits()
+                return
+            }
+
+            target.isDecoupled && !cameraUnlockAllowed -> {
+                reconcileModeWithDistanceLimits()
+                return
+            }
+        }
+
+        if (prev == target) {
+            when (target) {
+                CameraMode.MOUSELOOK -> {
+                    mouselookZoomOutAccum = 0f
+                    suspendScriptedCamera()
+                    focusTarget = null
+                    freeOffset = Vec3.ZERO
+                    lockedYawOffset = 0f
+                    return
+                }
+
+                CameraMode.FREE_PAN -> {
+                    suspendScriptedCamera()
+                    return
+                }
+
+                CameraMode.ORBIT, CameraMode.FOCUS -> Unit
+            }
+        }
+
+        suspendScriptedCamera()
+        mouselookZoomOutAccum = 0f
+        mode = target
+        focusTarget = null
+        freeOffset = Vec3.ZERO
+        lockedYawOffset = 0f
+        if (target.couplesAvatarHeading && avatarYaw != null) {
+            yaw = wrapAngle(avatarYaw)
+        }
+        if (prev == CameraMode.MOUSELOOK && target != CameraMode.MOUSELOOK) {
+            distance = distance.coerceAtLeast(4.5f)
+            clampDistance()
+        }
+        if (gyroViewfinderActive) {
+            recenterGyroViewfinderAnchor()
+        }
     }
 
     /** Switch to movement follow mode locked directly behind the avatar's head. */
