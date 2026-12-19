@@ -31,8 +31,9 @@ class ScriptDialogTest {
         withOwner: Boolean = false,
         objectName: String = "Vendor Door",
         message: String = "Pick one",
+        objectId: UUID = obj,
     ): ByteArray {
-        val w = WireWriter().uuid(obj).str1("Object").str1("Owner").str1(objectName).str2(message).s32(channel).uuid(image).u8(buttons.size)
+        val w = WireWriter().uuid(objectId).str1("Object").str1("Owner").str1(objectName).str2(message).s32(channel).uuid(image).u8(buttons.size)
         buttons.forEach { w.str1(it) }
         if (withOwner) w.u8(1).uuid(owner)
         return w.toByteArray()
@@ -171,8 +172,15 @@ class ScriptDialogTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
+            val paintObj = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000099")
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Open", "Close")), true))
-            sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Red"), channel = -77, objectName = "Paint", message = "Colour?"), true))
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptDialog,
+                    dialogBody(listOf("Red"), channel = -77, objectName = "Paint", message = "Colour?", objectId = paintObj),
+                    true,
+                ),
+            )
             val queue = s.dialogs.awaitState(what = "2 queued dialogs") { it.size == 2 }
             assertEquals("Vendor Door", queue[0].objectName)
             assertEquals("Paint", queue[1].objectName)
@@ -203,9 +211,8 @@ class ScriptDialogTest {
             val dialog = s.dialogs.awaitStateValue(what = "textbox dialog") { it.firstOrNull() }
             assertTrue(dialog.isTextBox)
 
-            // Buttons are not an answer to a text box, and empty text is not an answer either.
+            // Buttons are not an answer to a text box.
             assertFalse(s.answerDialog(dialog, 0))
-            assertFalse(s.answerDialogText(dialog, ""))
             assertTrue(sim.dialogReplies.isEmpty())
             assertEquals(1, s.dialogs.value.size)
 
@@ -213,6 +220,128 @@ class ScriptDialogTest {
             val reply = sim.awaitState(what = "textbox reply") { it.dialogReplies.firstOrNull() }
             assertEquals(DialogReplySeen(obj, -9, 0, "Kilroy was here"), reply)
             assertTrue(s.dialogs.value.isEmpty())
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test fun aTextBoxAllowsEmptySubmissionAndResolvesNotification() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptDialog,
+                    dialogBody(listOf(ScriptDialog.TEXT_BOX_MARKER), channel = -19, objectName = "Hovertext", message = "Leave blank to clear"),
+                    true,
+                ),
+            )
+            val dialog = s.dialogs.awaitStateValue(what = "empty textbox dialog") { it.firstOrNull() }
+            val _ = s.notifications.awaitState(what = "textbox notification") { it.size == 1 }
+            val refId = s.scriptDialogRefId(dialog)
+
+            assertTrue(s.answerDialogText(dialog, ""))
+            val reply = sim.awaitState(what = "empty textbox reply") { it.dialogReplies.firstOrNull() }
+            assertEquals(DialogReplySeen(obj, -19, dialog.textBoxIndex, ""), reply)
+            assertTrue(s.dialogs.value.isEmpty())
+            val notif = s.notifications.value.firstOrNull { it.referenceId == refId }
+            assertNotNull(notif)
+            assertEquals(NotificationStatus.RESOLVED, notif!!.status)
+            assertEquals(0, s.unreadNotificationCount.value)
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test fun sameObjectDialogReplacesInPlaceAndExpiresSupersededNotification() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            val hudObj = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000101")
+            val vendorObj = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000102")
+
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptDialog,
+                    dialogBody(listOf("Page 1A", "Next"), channel = -50, objectName = "Pose HUD", message = "Main menu", objectId = hudObj),
+                    true,
+                ),
+            )
+            val firstHud = s.dialogs.awaitStateValue(what = "first HUD dialog") { it.firstOrNull { d -> d.objectId == hudObj } }
+            val firstHudRef = s.scriptDialogRefId(firstHud)
+
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptDialog,
+                    dialogBody(listOf("Buy"), channel = -60, objectName = "Vendor", message = "Buy item?", objectId = vendorObj),
+                    true,
+                ),
+            )
+            val _ = s.dialogs.awaitState(what = "two distinct dialogs queued") { it.size == 2 }
+            val _ = s.unreadNotificationCount.awaitState(what = "2 unread notifications") { it == 2 }
+
+            // Refresh the first object's menu: must replace at index 0, preserve vendor at index 1,
+            // expire the first HUD notification, and send no synthetic ScriptDialogReply.
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptDialog,
+                    dialogBody(listOf("Back", "Page 2A"), channel = -50, objectName = "Pose HUD", message = "Submenu", objectId = hudObj),
+                    true,
+                ),
+            )
+            val updatedQueue = s.dialogs.awaitState(what = "HUD dialog replaced in place") { q ->
+                q.size == 2 && q[0].objectId == hudObj && q[0].message == "Submenu"
+            }
+            assertEquals(listOf(hudObj, vendorObj), updatedQueue.map { it.objectId })
+            assertEquals(listOf("Back", "Page 2A"), updatedQueue[0].buttons)
+            assertEquals("Buy item?", updatedQueue[1].message)
+
+            val _ = s.notifications.awaitState(what = "3 notification records total") { it.size == 3 }
+            val supersededNotif = s.notifications.value.firstOrNull { it.referenceId == firstHudRef }
+            assertNotNull("Superseded dialog notification must remain in history", supersededNotif)
+            assertEquals(NotificationStatus.EXPIRED, supersededNotif!!.status)
+            assertEquals(ViewerSession.SCRIPT_DIALOG_SUPERSEDED_SUMMARY, supersededNotif.resolutionSummary)
+
+            val activeHudNotif = s.notifications.value.firstOrNull { it.referenceId == s.scriptDialogRefId(updatedQueue[0]) }
+            assertNotNull("Replacement dialog notification must be recorded", activeHudNotif)
+            assertEquals(NotificationStatus.UNREAD, activeHudNotif!!.status)
+            assertEquals(2, s.unreadNotificationCount.value)
+
+            delay(150)
+            assertTrue("Superseding must not send synthetic ScriptDialogReply", sim.dialogReplies.isEmpty())
+            assertFalse(sim.received.contains(Msg.ScriptDialogReply))
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test fun distinctObjectDialogsPreserveFifoOrderAndRespectMaxPendingCap() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            val objectIds = (1..27).map { i ->
+                UUID.fromString("0b0b0b0b-0000-4000-8000-%012d".format(i))
+            }
+            objectIds.forEachIndexed { idx, id ->
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptDialog,
+                        dialogBody(listOf("OK"), channel = -100 - idx, objectName = "Obj $idx", message = "Msg $idx", objectId = id),
+                        true,
+                    ),
+                )
+            }
+
+            val capped = s.dialogs.awaitState(what = "25 dialogs capped at latest") { q ->
+                q.size == 25 && q.last().objectId == objectIds.last()
+            }
+            assertEquals(objectIds.drop(2), capped.map { it.objectId })
             s.logout()
             sc.cancel()
         }

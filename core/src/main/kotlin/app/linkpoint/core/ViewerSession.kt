@@ -7092,7 +7092,9 @@ class ViewerSession(
             is Incoming.ScriptDialog -> {
                 val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
                 if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
-                val dialog = ScriptDialog(
+                val now = clock()
+                val replacedDialogs = ArrayList<ScriptDialog>()
+                var queuedDialog = ScriptDialog(
                     objectId = m.objectId,
                     objectName = m.objectName,
                     ownerName = ownerName,
@@ -7101,13 +7103,50 @@ class ViewerSession(
                     imageId = m.imageId,
                     buttons = m.buttons,
                     ownerId = m.ownerId,
-                    receivedAt = clock(),
+                    receivedAt = now,
                     isFromWornHud = isWornHudObject(m.objectId),
                 )
                 _dialogs.update { queue ->
-                    (queue + dialog).takeLast(MAX_PENDING_DIALOGS)
+                    replacedDialogs.clear()
+                    val existingIndex = queue.indexOfFirst { it.objectId == m.objectId }
+                    if (existingIndex >= 0) {
+                        var maxExistingReceivedAt = Long.MIN_VALUE
+                        for (existing in queue) {
+                            if (existing.objectId == m.objectId) {
+                                replacedDialogs += existing
+                                if (existing.receivedAt > maxExistingReceivedAt) {
+                                    maxExistingReceivedAt = existing.receivedAt
+                                }
+                            }
+                        }
+                        val nextReceivedAt = if (now <= maxExistingReceivedAt) {
+                            maxExistingReceivedAt + 1L
+                        } else {
+                            now
+                        }
+                        queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
+                        val updated = ArrayList<ScriptDialog>(queue.size)
+                        queue.forEachIndexed { index, existing ->
+                            if (index == existingIndex) {
+                                updated += queuedDialog
+                            } else if (existing.objectId != m.objectId) {
+                                updated += existing
+                            }
+                        }
+                        updated
+                    } else {
+                        queuedDialog = queuedDialog.copy(receivedAt = now)
+                        (queue + queuedDialog).takeLast(MAX_PENDING_DIALOGS)
+                    }
                 }
-                recordScriptDialogNotification(dialog)
+                for (replaced in replacedDialogs) {
+                    resolveNotificationsByReference(
+                        referenceId = scriptDialogRefId(replaced),
+                        status = NotificationStatus.EXPIRED,
+                        resolutionSummary = SCRIPT_DIALOG_SUPERSEDED_SUMMARY,
+                    )
+                }
+                recordScriptDialogNotification(queuedDialog)
             }
 
             is Incoming.AlertMessage -> {
@@ -29631,15 +29670,14 @@ class ViewerSession(
 
     /**
      * Answer a text-box dialog with the typed [text]: it goes back as the label of the
-     * marker button, which is how llTextBox receives it. Empty text is not an answer
-     * (React-Linkpoint's rule, matching the official viewer), and text past
-     * [ScriptDialog.MAX_REPLY_BYTES] UTF-8 bytes cannot travel in the reply field;
-     * both return false and leave the dialog queued.
+     * marker button, which is how llTextBox receives it. Empty text (`""`) is valid and
+     * encodes as a 1-byte NUL-terminated Variable 1 field (used by scripts to clear
+     * hovertext, titles, or filters). Text past [ScriptDialog.MAX_REPLY_BYTES] UTF-8
+     * bytes cannot travel in the reply field and returns false, leaving the dialog queued.
      */
     fun answerDialogText(dialog: ScriptDialog, text: String): Boolean {
         requireConnected()
         if (!dialog.isTextBox) return false
-        if (text.isEmpty()) return false
         if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
         circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
         _dialogs.update { list -> list - dialog }
@@ -32516,6 +32554,9 @@ class ViewerSession(
 
         /** Resolution summary recorded when a script prompt expires upon leaving a region. */
         internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
+
+        /** Resolution summary recorded when a script dialog is replaced by a newer prompt from the same object. */
+        internal const val SCRIPT_DIALOG_SUPERSEDED_SUMMARY = "Expired (replaced by newer dialog)"
 
         /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
         internal const val GESTURE_BATCH_SIZE = 255
