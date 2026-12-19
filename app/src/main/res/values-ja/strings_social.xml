@@ -353,6 +353,7 @@
     <string name="region_restart_evacuate_landmark_label">保存済みランドマークへ避難</string>
     <string name="region_restart_from_favorites">お気に入りから</string>
     <string name="region_restart_from_my_landmarks">マイランドマークから</string>
+    <string name="region_restart_landmark_fallback_name">ランドマーク</string>
     <string name="region_restart_landmark_selector_cd">保存済みランドマークの移動先を選択</string>
     <string name="region_restart_remaining">残り</string>
     <string name="region_restart_stay">泊まる</string>

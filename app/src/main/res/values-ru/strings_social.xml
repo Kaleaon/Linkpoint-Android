@@ -410,6 +410,7 @@
     <string name="region_restart_evacuate_landmark_label">Эвакуироваться к сохранённой закладке</string>
     <string name="region_restart_from_favorites">Из Избранного</string>
     <string name="region_restart_from_my_landmarks">Из Моих закладок</string>
+    <string name="region_restart_landmark_fallback_name">Закладка</string>
     <string name="region_restart_landmark_selector_cd">Выбрать сохранённую закладку назначения</string>
     <string name="region_restart_remaining">осталось</string>
     <string name="region_restart_stay">ОСТАТЬСЯ</string>

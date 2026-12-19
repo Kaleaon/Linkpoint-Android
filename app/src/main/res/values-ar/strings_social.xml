@@ -448,6 +448,7 @@
     <string name="region_restart_evacuate_landmark_label">الإخلاء إلى معلم محفوظ</string>
     <string name="region_restart_from_favorites">من المفضلة</string>
     <string name="region_restart_from_my_landmarks">من معالمي</string>
+    <string name="region_restart_landmark_fallback_name">معلم</string>
     <string name="region_restart_landmark_selector_cd">اختيار وجهة معلم محفوظ</string>
     <string name="region_restart_remaining">متبقٍ</string>
     <string name="region_restart_stay">ابدأي</string>

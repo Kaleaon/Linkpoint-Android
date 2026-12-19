@@ -391,6 +391,7 @@
     <string name="region_restart_evacuate_landmark_label">Evacuar a un punto de referencia guardado</string>
     <string name="region_restart_from_favorites">De Favoritos</string>
     <string name="region_restart_from_my_landmarks">De Mis puntos de referencia</string>
+    <string name="region_restart_landmark_fallback_name">Punto de referencia</string>
     <string name="region_restart_landmark_selector_cd">Seleccionar destino de punto de referencia guardado</string>
     <string name="region_restart_remaining">restantes</string>
     <string name="region_restart_stay">QUEDARSE</string>

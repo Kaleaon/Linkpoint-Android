@@ -1818,11 +1818,13 @@ private fun NotificationRegionRestartEvacuationHost(
             }
         }
     }
-    val landmarks = remember(favoriteLandmarks, allLandmarks, inventory) {
+    val landmarkFallbackName = stringResource(R.string.region_restart_landmark_fallback_name)
+    val landmarks = remember(favoriteLandmarks, allLandmarks, inventory, landmarkFallbackName) {
         buildRestartLandmarkOptions(
             favorites = favoriteLandmarks,
             allLandmarks = allLandmarks,
             inventory = inventory,
+            fallbackName = landmarkFallbackName,
         )
     }
     val matchedRestart = regionRestartState?.takeIf { it.notificationId == item.id }

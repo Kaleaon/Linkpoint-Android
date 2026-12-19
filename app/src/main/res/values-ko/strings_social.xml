@@ -353,6 +353,7 @@
     <string name="region_restart_evacuate_landmark_label">저장된 랜드마크로 대피</string>
     <string name="region_restart_from_favorites">즐겨찾기에서</string>
     <string name="region_restart_from_my_landmarks">내 랜드마크에서</string>
+    <string name="region_restart_landmark_fallback_name">랜드마크</string>
     <string name="region_restart_landmark_selector_cd">저장된 랜드마크 목적지 선택</string>
     <string name="region_restart_remaining">남음</string>
     <string name="region_restart_stay">사이트맵</string>

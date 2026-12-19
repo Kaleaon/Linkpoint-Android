@@ -353,6 +353,7 @@
     <string name="region_restart_evacuate_landmark_label">撤离至已保存的地标</string>
     <string name="region_restart_from_favorites">来自收藏夹</string>
     <string name="region_restart_from_my_landmarks">来自我的地标</string>
+    <string name="region_restart_landmark_fallback_name">地标</string>
     <string name="region_restart_landmark_selector_cd">选择已保存的地标目的地</string>
     <string name="region_restart_remaining">剩余</string>
     <string name="region_restart_stay">留下来</string>

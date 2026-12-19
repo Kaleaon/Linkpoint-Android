@@ -391,6 +391,7 @@
     <string name="region_restart_evacuate_landmark_label">Évacuer vers un repère enregistré</string>
     <string name="region_restart_from_favorites">Depuis les Favoris</string>
     <string name="region_restart_from_my_landmarks">Depuis Mes repères</string>
+    <string name="region_restart_landmark_fallback_name">Repère</string>
     <string name="region_restart_landmark_selector_cd">Sélectionner un repère enregistré de destination</string>
     <string name="region_restart_remaining">restant</string>
     <string name="region_restart_stay">Restez</string>
