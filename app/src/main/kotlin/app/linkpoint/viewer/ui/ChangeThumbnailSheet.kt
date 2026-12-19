@@ -341,42 +341,39 @@ internal fun ChangeThumbnailSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accountScope = host.activeAccountKey()
+    val inv by host.session.inventory.collectAsState()
+    val outfitFolder = when (target) {
+        is ChangeThumbnailTarget.OutfitFolder -> target.folder
+        is ChangeThumbnailTarget.GeneralFolder -> if (target.isOutfitFolder) target.folder else null
+        is ChangeThumbnailTarget.Item -> null
+    }
+    val remoteTextureId = remember(target.id, target.currentThumbnailId, outfitFolder, inv.items) {
+        if (outfitFolder != null) {
+            resolveOutfitRemoteTextureId(outfitFolder, inv)
+        } else {
+            target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        }
+    }
 
     // Resolve current preview bitmap (synced texture or local WebP cache for outfits).
     val previewBitmap by produceState<Bitmap?>(
         initialValue = null,
         key1 = accountScope,
         key2 = target.id,
-        key3 = Pair(target.currentThumbnailId, thumbnailRevision),
+        key3 = Triple(remoteTextureId, thumbnailRevision, target.isOutfitFolder),
     ) {
-        val remoteId = target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID }
-        if (remoteId != null) {
-            if (target.isOutfitFolder) {
-                val cachedId = withContext(Dispatchers.IO) {
-                    host.outfitLookbookStore.loadSyncedThumbnailAssetId(accountScope, target.id)
-                }
-                if (cachedId == remoteId) {
-                    val cached = withContext(Dispatchers.IO) {
-                        host.outfitLookbookStore.loadThumbnailBitmap(accountScope, target.id)
-                    }
-                    if (cached != null && !cached.isRecycled) {
-                        value = cached
-                        return@produceState
-                    }
-                }
-            }
-            val decoded = host.textures.awaitTexture(remoteId)
-            val bmp = decoded?.let {
-                withContext(Dispatchers.Default) { it.toBoundedThumbnailBitmap() }
-            }
-            if (bmp != null) {
-                value = bmp
-                return@produceState
-            }
-        }
         value = if (target.isOutfitFolder) {
-            withContext(Dispatchers.IO) {
-                host.outfitLookbookStore.loadThumbnailBitmap(accountScope, target.id)
+            resolveOutfitThumbnailBitmap(
+                store = host.outfitLookbookStore,
+                accountScope = accountScope,
+                folderId = target.id,
+                remoteTextureId = remoteTextureId,
+                fetchRemoteTexture = { id -> host.textures.awaitTexture(id) },
+            )
+        } else if (remoteTextureId != null) {
+            val decoded = host.textures.awaitTexture(remoteTextureId)
+            decoded?.let {
+                withContext(Dispatchers.Default) { it.toBoundedThumbnailBitmap() }
             }
         } else {
             null
@@ -614,12 +611,20 @@ internal fun ChangeThumbnailSheet(
                         inlineStatus = null
                         scope.launch {
                             try {
-                                val captured = runCatching {
+                                val captured = try {
                                     onCaptureViewportBitmap?.invoke() ?: host.captureOutfitCandidateBitmap()
-                                }.getOrNull()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    null
+                                }
                                 if (captured != null) {
                                     val ok = withContext(Dispatchers.IO) {
-                                        host.saveOutfitThumbnail(target.id, captured)
+                                        host.saveOutfitThumbnail(
+                                            folderId = target.id,
+                                            bitmap = captured,
+                                            overriddenRemoteAssetId = remoteTextureId,
+                                        )
                                     }
                                     if (ok) {
                                         onStatusMessage(
