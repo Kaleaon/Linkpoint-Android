@@ -1720,12 +1720,20 @@
     <string name="world_minimap_cd_with_location">Minimappa a %1$d, %2$d, zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Minimappa a %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Anelli distanza chat</string>
+    <string name="world_minimap_clear_all_marks">Cancella tutti i contrassegni</string>
     <string name="world_minimap_close_cd">Chiudi minimappa</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d amico</item>
         <item quantity="many">%1$d amici</item>
         <item quantity="other">%1$d amici</item>
     </plurals>
+    <string name="world_minimap_mark">Contrassegna</string>
+    <string name="world_minimap_mark_clear">Cancella</string>
+    <string name="world_minimap_mark_color_blue">Contrassegna in blu</string>
+    <string name="world_minimap_mark_color_green">Contrassegna in verde</string>
+    <string name="world_minimap_mark_color_purple">Contrassegna in viola</string>
+    <string name="world_minimap_mark_color_red">Contrassegna in rosso</string>
+    <string name="world_minimap_mark_color_yellow">Contrassegna in giallo</string>
     <string name="world_minimap_menu_cd">Opzioni minimappa</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d avatar vicino</item>

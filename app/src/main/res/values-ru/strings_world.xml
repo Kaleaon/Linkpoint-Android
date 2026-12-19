@@ -1783,6 +1783,7 @@
     <string name="world_minimap_cd_with_location">Мини-карта %1$d, %2$d, масштаб %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Мини-карта %1$d, %2$d, масштаб %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Кольца дальности чата</string>
+    <string name="world_minimap_clear_all_marks">Очистить все метки</string>
     <string name="world_minimap_close_cd">Закрыть мини-карту</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d друг</item>
@@ -1790,6 +1791,13 @@
         <item quantity="many">%1$d друзей</item>
         <item quantity="other">%1$d друга</item>
     </plurals>
+    <string name="world_minimap_mark">Метка</string>
+    <string name="world_minimap_mark_clear">Очистить</string>
+    <string name="world_minimap_mark_color_blue">Отметить синим</string>
+    <string name="world_minimap_mark_color_green">Отметить зелёным</string>
+    <string name="world_minimap_mark_color_purple">Отметить фиолетовым</string>
+    <string name="world_minimap_mark_color_red">Отметить красным</string>
+    <string name="world_minimap_mark_color_yellow">Отметить жёлтым</string>
     <string name="world_minimap_menu_cd">Параметры миникарты</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d аватар рядом</item>

@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.ResolvedContactSetInfo
@@ -1014,3 +1017,111 @@ internal fun contactSetSwatchCheckTint(
     alternate = alternate,
     minRatio = ColorContrast.WCAG_AA_TEXT,
 )
+
+@StringRes
+internal fun MiniMapMarkColor.labelRes(): Int = when (this) {
+    MiniMapMarkColor.RED -> R.string.world_minimap_mark_color_red
+    MiniMapMarkColor.GREEN -> R.string.world_minimap_mark_color_green
+    MiniMapMarkColor.BLUE -> R.string.world_minimap_mark_color_blue
+    MiniMapMarkColor.PURPLE -> R.string.world_minimap_mark_color_purple
+    MiniMapMarkColor.YELLOW -> R.string.world_minimap_mark_color_yellow
+}
+
+private fun MiniMapMarkColor.testTagSuffix(): String = when (this) {
+    MiniMapMarkColor.RED -> "red"
+    MiniMapMarkColor.GREEN -> "green"
+    MiniMapMarkColor.BLUE -> "blue"
+    MiniMapMarkColor.PURPLE -> "purple"
+    MiniMapMarkColor.YELLOW -> "yellow"
+}
+
+/**
+ * Inline single-row Mark color swatch strip (five 48dp circular swatches with contrast-safe
+ * checkmark state plus a Clear chip) shared by Mini-Map callout and Radar action bar.
+ */
+@Composable
+internal fun AvatarMarkColorPickerStrip(
+    selectedColor: MiniMapMarkColor?,
+    onSelectColor: (MiniMapMarkColor) -> Unit,
+    onClearColor: () -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val stripSurface = cs.surfaceContainerLowest
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_picker_strip"),
+        shape = look.tileShape,
+        color = stripSurface.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.30f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            for (preset in MiniMapMarkColor.entries) {
+                val isSelected = selectedColor == preset
+                val swatchLabel = stringResource(preset.labelRes())
+                val swatchColor = rememberContrastSafeContactColor(
+                    colorArgb = preset.argb,
+                    surface = stripSurface,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                val checkTint = remember(swatchColor, cs.onPrimary, cs.onSurface) {
+                    contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { onSelectColor(preset) }
+                        .semantics {
+                            this.selected = isSelected
+                            contentDescription = swatchLabel
+                        }
+                        .testTag("${testTagPrefix}_swatch_${preset.testTagSuffix()}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f),
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = checkTint,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            val clearLabel = stringResource(R.string.world_minimap_mark_clear)
+            ThemedHudChip(
+                label = clearLabel,
+                onClick = onClearColor,
+                enabled = selectedColor != null,
+                accent = cs.secondary,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("${testTagPrefix}_clear_button"),
+            )
+        }
+    }
+}

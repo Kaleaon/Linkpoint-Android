@@ -1720,12 +1720,20 @@
     <string name="world_minimap_cd_with_location">Minimapa en %1$d, %2$d, zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Minimapa en %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Anillos de distancia de chat</string>
+    <string name="world_minimap_clear_all_marks">Borrar todas las marcas</string>
     <string name="world_minimap_close_cd">Cerrar minimapa</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d amigo</item>
         <item quantity="many">%1$d amigos</item>
         <item quantity="other">%1$d amigos</item>
     </plurals>
+    <string name="world_minimap_mark">Marcar</string>
+    <string name="world_minimap_mark_clear">Borrar</string>
+    <string name="world_minimap_mark_color_blue">Marcar en azul</string>
+    <string name="world_minimap_mark_color_green">Marcar en verde</string>
+    <string name="world_minimap_mark_color_purple">Marcar en morado</string>
+    <string name="world_minimap_mark_color_red">Marcar en rojo</string>
+    <string name="world_minimap_mark_color_yellow">Marcar en amarillo</string>
     <string name="world_minimap_menu_cd">Opciones del minimapa</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d avatar cercano</item>

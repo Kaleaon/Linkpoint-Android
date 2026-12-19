@@ -1909,6 +1909,7 @@
     <string name="world_minimap_cd_with_location">الخريطة المصغرة عند %1$d، %2$d، التكبير %3$s، %4$s</string>
     <string name="world_minimap_cd_with_location_roles">الخريطة المصغرة عند %1$d، %2$d، التكبير %3$s، %4$s، %5$s</string>
     <string name="world_minimap_chat_rings">حلقات مسافة الدردشة</string>
+    <string name="world_minimap_clear_all_marks">مسح جميع العلامات</string>
     <string name="world_minimap_close_cd">إغلاق الخريطة المصغرة</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="zero">%1$d صديق</item>
@@ -1918,6 +1919,13 @@
         <item quantity="many">%1$d صديقًا</item>
         <item quantity="other">%1$d صديق</item>
     </plurals>
+    <string name="world_minimap_mark">تمييز</string>
+    <string name="world_minimap_mark_clear">مسح</string>
+    <string name="world_minimap_mark_color_blue">تمييز بالأزرق</string>
+    <string name="world_minimap_mark_color_green">تمييز بالأخضر</string>
+    <string name="world_minimap_mark_color_purple">تمييز بالبنفسجي</string>
+    <string name="world_minimap_mark_color_red">تمييز بالأحمر</string>
+    <string name="world_minimap_mark_color_yellow">تمييز بالأصفر</string>
     <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="zero">%1$d أفاتار قريب</item>

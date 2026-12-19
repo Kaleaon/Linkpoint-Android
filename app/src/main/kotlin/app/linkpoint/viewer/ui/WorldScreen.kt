@@ -7481,6 +7481,8 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val contactSetState by host.contactSetState.collectAsState()
+    val avatarMarkColors by host.avatarMarkColors.collectAsState()
     val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsState()
     val showPropertyLines by host.showPropertyLines.collectAsState()
     val showLandOwners by host.showLandOwners.collectAsState()
@@ -7536,6 +7538,11 @@ internal fun BoxScope.WorldMinimapHud(
         showLandOwners = showLandOwners,
         friendIds = friendIds,
         mutedIds = mutedIds,
+        contactSetState = contactSetState,
+        avatarMarkColors = avatarMarkColors,
+        onSetAvatarMarkColor = host::setAvatarMarkColor,
+        onClearAvatarMarkColor = host::clearAvatarMarkColor,
+        onClearAllAvatarMarkColors = host::clearAllAvatarMarkColors,
         chatRanges = chatRanges,
         parcelOverlay = parcelOverlay,
         sceneObjects = sceneObjects,

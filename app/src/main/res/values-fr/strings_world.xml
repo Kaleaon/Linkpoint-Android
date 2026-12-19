@@ -1720,12 +1720,20 @@
     <string name="world_minimap_cd_with_location">Minicarte à %1$d, %2$d, zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Minicarte à %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Anneaux de portée du chat</string>
+    <string name="world_minimap_clear_all_marks">Effacer tous les marqueurs</string>
     <string name="world_minimap_close_cd">Fermer la minicarte</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d ami</item>
         <item quantity="many">%1$d amis</item>
         <item quantity="other">%1$d amis</item>
     </plurals>
+    <string name="world_minimap_mark">Marquer</string>
+    <string name="world_minimap_mark_clear">Effacer</string>
+    <string name="world_minimap_mark_color_blue">Marquer en bleu</string>
+    <string name="world_minimap_mark_color_green">Marquer en vert</string>
+    <string name="world_minimap_mark_color_purple">Marquer en violet</string>
+    <string name="world_minimap_mark_color_red">Marquer en rouge</string>
+    <string name="world_minimap_mark_color_yellow">Marquer en jaune</string>
     <string name="world_minimap_menu_cd">Options de la minicarte</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d avatar proche</item>

@@ -1658,11 +1658,19 @@
     <string name="world_minimap_cd_with_location">Mini-Map at %1$d, %2$d, zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Mini-Map at %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Chat Distance Rings</string>
+    <string name="world_minimap_clear_all_marks">Clear all marks</string>
     <string name="world_minimap_close_cd">Close Mini-Map</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d friend</item>
         <item quantity="other">%1$d friends</item>
     </plurals>
+    <string name="world_minimap_mark">Mark</string>
+    <string name="world_minimap_mark_clear">Clear</string>
+    <string name="world_minimap_mark_color_blue">Mark Blue</string>
+    <string name="world_minimap_mark_color_green">Mark Green</string>
+    <string name="world_minimap_mark_color_purple">Mark Purple</string>
+    <string name="world_minimap_mark_color_red">Mark Red</string>
+    <string name="world_minimap_mark_color_yellow">Mark Yellow</string>
     <string name="world_minimap_menu_cd">Mini-Map options</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d nearby avatar</item>
