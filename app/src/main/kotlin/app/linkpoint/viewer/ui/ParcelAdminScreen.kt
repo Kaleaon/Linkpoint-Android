@@ -3412,48 +3412,12 @@ internal fun ParcelBoundsSelectorSection(
 
         // Subdivide & Join action buttons (all >= 48dp)
         val actionsEnabled = isConnected && canDivideOrJoin && selectedBounds != null && !opInFlight
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemedButton(
-                onClick = { pendingAction = ParcelBoundaryAction.SUBDIVIDE },
-                enabled = actionsEnabled,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_subdivide_btn"),
-            ) {
-                if (inFlightAction == ParcelBoundaryAction.SUBDIVIDE) {
-                    CrystalLoader(
-                        modifier = Modifier.size(16.dp).testTag("parcel_subdivide_progress"),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(stringResource(R.string.settings_parcel_bounds_subdivide))
-            }
-            ThemedButton(
-                onClick = { pendingAction = ParcelBoundaryAction.JOIN },
-                enabled = actionsEnabled,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_join_btn"),
-            ) {
-                if (inFlightAction == ParcelBoundaryAction.JOIN) {
-                    CrystalLoader(
-                        modifier = Modifier.size(16.dp).testTag("parcel_join_progress"),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(stringResource(R.string.settings_parcel_bounds_join))
-            }
-        }
+        ParcelBoundaryActionButtons(
+            actionsEnabled = actionsEnabled,
+            inFlightAction = inFlightAction,
+            onSubdivide = { pendingAction = ParcelBoundaryAction.SUBDIVIDE },
+            onJoin = { pendingAction = ParcelBoundaryAction.JOIN },
+        )
     }
 
     val actionToConfirm = pendingAction
@@ -3495,6 +3459,57 @@ internal fun ParcelBoundsSelectorSection(
             onDismiss = { pendingAction = null },
             confirmTestTag = if (isSubdivide) "parcel_confirm_subdivide" else "parcel_confirm_join",
         )
+    }
+}
+
+@Composable
+private fun ParcelBoundaryActionButtons(
+    actionsEnabled: Boolean,
+    inFlightAction: ParcelBoundaryAction?,
+    onSubdivide: () -> Unit,
+    onJoin: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedButton(
+            onClick = onSubdivide,
+            enabled = actionsEnabled,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_subdivide_btn"),
+        ) {
+            if (inFlightAction == ParcelBoundaryAction.SUBDIVIDE) {
+                CrystalLoader(
+                    modifier = Modifier.size(16.dp).testTag("parcel_subdivide_progress"),
+                    variant = CrystalLoaderVariant.Inline,
+                    bounded = true,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(stringResource(R.string.settings_parcel_bounds_subdivide))
+        }
+        ThemedButton(
+            onClick = onJoin,
+            enabled = actionsEnabled,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_join_btn"),
+        ) {
+            if (inFlightAction == ParcelBoundaryAction.JOIN) {
+                CrystalLoader(
+                    modifier = Modifier.size(16.dp).testTag("parcel_join_progress"),
+                    variant = CrystalLoaderVariant.Inline,
+                    bounded = true,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(stringResource(R.string.settings_parcel_bounds_join))
+        }
     }
 }
 
