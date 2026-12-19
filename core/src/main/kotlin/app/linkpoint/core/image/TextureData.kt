@@ -1826,13 +1826,23 @@ class TextureFetcher(
         val downloadJob = scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                synchronized(rawMemLock) { rawMemLru[id] }?.let { return@runCatching it }
+                readDiskCachedRaw(cacheKey)?.let { return@runCatching it }
                 val activeCap = capturedCap ?: capability()
                     ?: throw IOException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                writeDiskCachedRaw(cacheKey, body, expectedDirGeneration = expectedDirGen)
+                if (diskCache != null && diskCache.enabled) {
+                    writeDiskCachedRaw(cacheKey, body, expectedDirGeneration = expectedDirGen)
+                } else {
+                    synchronized(rawMemLock) {
+                        if (generation.get() == reqGen) {
+                            rawMemLru[id] = body
+                        }
+                    }
+                }
                 body
             }.onFailure { err ->
                 if (err is CancellationException) throw err
