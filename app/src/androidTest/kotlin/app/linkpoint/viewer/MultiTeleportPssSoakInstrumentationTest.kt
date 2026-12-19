@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.runBoundedCloseAction
+import app.linkpoint.viewer.world.shouldSkipActivityScenarioCloseAfterTeardown
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -629,31 +630,39 @@ class MultiTeleportPssSoakInstrumentationTest {
                     markStage("scenario-close")
                 }
             } finally {
-                val closeStartMs = System.currentTimeMillis()
-                val closed = runBoundedCloseAction(
-                    timeoutMs = SCENARIO_CLOSE_TIMEOUT_MS,
-                    threadName = "soak-scenario-close-$backendName",
-                    action = { scenario.close() },
-                    onError = { err ->
-                        Log.w(LOG_TAG, "scenario-close[$backendName]: error closing ActivityScenario", err)
-                    },
-                    onTimeout = {
-                        val mainThread = android.os.Looper.getMainLooper().thread
-                        val state = runCatching { scenario.state }.getOrNull()
-                        Log.e(
-                            LOG_TAG,
-                            "scenario-close[$backendName]: ActivityScenario.close() timed out after ${SCENARIO_CLOSE_TIMEOUT_MS}ms " +
-                                "(state=$state abandoned=${filamentTeardownAbandoned.get()} mainState=${mainThread.state})",
-                        )
-                        for (frame in mainThread.stackTrace.take(24)) {
-                            Log.e(LOG_TAG, "scenario-close[$backendName]:   at $frame")
-                        }
-                    },
-                )
-                Log.i(
-                    LOG_TAG,
-                    "scenario-close[$backendName]: closed=$closed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=${System.currentTimeMillis() - closeStartMs}",
-                )
+                val abandoned = filamentTeardownAbandoned.get()
+                if (shouldSkipActivityScenarioCloseAfterTeardown(abandoned)) {
+                    Log.w(
+                        LOG_TAG,
+                        "scenario-close[$backendName]: skipping ActivityScenario.close() because Filament SwapChain teardown was abandoned",
+                    )
+                } else {
+                    val closeStartMs = System.currentTimeMillis()
+                    val closed = runBoundedCloseAction(
+                        timeoutMs = SCENARIO_CLOSE_TIMEOUT_MS,
+                        threadName = "soak-scenario-close-$backendName",
+                        action = { scenario.close() },
+                        onError = { err ->
+                            Log.w(LOG_TAG, "scenario-close[$backendName]: error closing ActivityScenario", err)
+                        },
+                        onTimeout = {
+                            val mainThread = android.os.Looper.getMainLooper().thread
+                            val state = runCatching { scenario.state }.getOrNull()
+                            Log.e(
+                                LOG_TAG,
+                                "scenario-close[$backendName]: ActivityScenario.close() timed out after ${SCENARIO_CLOSE_TIMEOUT_MS}ms " +
+                                    "(state=$state abandoned=$abandoned mainState=${mainThread.state})",
+                            )
+                            for (frame in mainThread.stackTrace.take(24)) {
+                                Log.e(LOG_TAG, "scenario-close[$backendName]:   at $frame")
+                            }
+                        },
+                    )
+                    Log.i(
+                        LOG_TAG,
+                        "scenario-close[$backendName]: closed=$closed abandoned=$abandoned elapsedMs=${System.currentTimeMillis() - closeStartMs}",
+                    )
+                }
             }
         } finally {
             if (filamentRenderer != null || glesRenderer != null) {

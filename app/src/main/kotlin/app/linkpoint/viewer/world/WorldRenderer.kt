@@ -1022,6 +1022,8 @@ class WorldRenderer(
                 deviceTier = deviceTier,
                 memoryBudgetProfile = memoryBudgetProfile,
                 workload = FilamentEngineWorkload.WORLD,
+                isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES &&
+                    !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
             )
         },
         onVulkanInitFailed = { t ->
@@ -14394,6 +14396,17 @@ internal fun resolveSoftwareGlFixedSurfaceSize(
 internal fun shouldUseNativeFirstFrameCallback(
     postProcessingSupported: Boolean,
 ): Boolean = postProcessingSupported
+
+/**
+ * Pure-Kotlin policy deciding whether instrumentation teardown must skip
+ * `ActivityScenario.close()` after `WorldRenderer.destroy()` abandoned a stalled
+ * `SwapChain`/`Engine`. Tearing down `MainActivity`'s `WorldSurfaceView` (`Surface`) while
+ * Filament's wedged `FEngine::loop` still holds the abandoned `EGLSurface` can freeze or crash
+ * the instrumentation process (`status -1`), swallowing the real JUnit failure.
+ */
+internal fun shouldSkipActivityScenarioCloseAfterTeardown(
+    teardownAbandoned: Boolean,
+): Boolean = teardownAbandoned
 
 /**
  * Executes a blocking teardown/close [action] on a daemon thread and waits at most [timeoutMs] ms

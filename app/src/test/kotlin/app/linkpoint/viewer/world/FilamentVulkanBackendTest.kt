@@ -924,4 +924,97 @@ class FilamentVulkanBackendTest {
         )
         assertFalse(RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(gpuRenderer = ""))
     }
+
+    @Test
+    fun `FilamentEngineConfigFactory applies software GLES shader and FrameInfo hardening only on software OpenGL ES`() {
+        val defaultProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+        )
+
+        // Direct policy checks.
+        assertEquals(
+            listOf(
+                "backend.disable_parallel_shader_compile" to true,
+                "backend.disable_amortized_shader_compile" to true,
+                "engine.frame_info.disable_gpu_complete_metric" to true,
+            ),
+            FilamentEngineConfigFactory.resolveEngineFeatures(
+                api = FilamentBackendApi.OPENGL_ES,
+                isSoftwareOpenGlEs = true,
+            ),
+        )
+        assertTrue(
+            FilamentEngineConfigFactory.resolveEngineFeatures(
+                api = FilamentBackendApi.OPENGL_ES,
+                isSoftwareOpenGlEs = false,
+            ).isEmpty(),
+        )
+        assertTrue(
+            FilamentEngineConfigFactory.resolveEngineFeatures(
+                api = FilamentBackendApi.VULKAN,
+                isSoftwareOpenGlEs = true,
+            ).isEmpty(),
+        )
+
+        // End-to-end createEngineInternal check on software OpenGL ES.
+        var swFeatures: List<Pair<String, Boolean>> = emptyList()
+        val swEngine = FilamentEngineConfigFactory.createEngineInternal(
+            api = FilamentBackendApi.OPENGL_ES,
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            isSoftwareOpenGlEs = true,
+            buildConfiguredEngine = { _, _ -> "sw-gl" },
+            createDefaultEngine = { error("Should not fall back to default engine") },
+            onFeaturesResolved = { swFeatures = it },
+        )
+        assertEquals("sw-gl", swEngine)
+        assertEquals(FilamentEngineConfigFactory.SOFTWARE_GLES_ENGINE_FEATURES, swFeatures)
+
+        // Hardware OpenGL ES must remain unchanged.
+        var hwFeatures: List<Pair<String, Boolean>> = listOf("sentinel" to false)
+        val hwEngine = FilamentEngineConfigFactory.createEngineInternal(
+            api = FilamentBackendApi.OPENGL_ES,
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            isSoftwareOpenGlEs = false,
+            buildConfiguredEngine = { _, _ -> "hw-gl" },
+            createDefaultEngine = { error("Should not fall back to default engine") },
+            onFeaturesResolved = { hwFeatures = it },
+        )
+        assertEquals("hw-gl", hwEngine)
+        assertTrue("Hardware OpenGL ES must not receive software-GLES feature overrides", hwFeatures.isEmpty())
+
+        // Vulkan -> software OpenGL ES fallback applies flags only on the OpenGL ES fallback attempt.
+        val featuresByApi = mutableMapOf<FilamentBackendApi, List<Pair<String, Boolean>>>()
+        val fallbackResult = FilamentEngineConfigFactory.createConfiguredEngineWithFallbackInternal(
+            requestedApi = FilamentBackendApi.VULKAN,
+            deviceTier = DeviceTier.STANDARD,
+            memoryBudgetProfile = defaultProfile,
+            workload = FilamentEngineWorkload.WORLD,
+            isSoftwareOpenGlEs = true,
+            buildConfiguredEngine = { api, _ ->
+                if (api == FilamentBackendApi.VULKAN) {
+                    throw IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER")
+                }
+                "fallback-sw-gl"
+            },
+            createDefaultEngine = { api ->
+                if (api == FilamentBackendApi.VULKAN) {
+                    throw IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER")
+                }
+                "default-gl"
+            },
+            onFeaturesResolved = { api, features ->
+                featuresByApi[api] = features
+            },
+        )
+        assertEquals("fallback-sw-gl", fallbackResult.engine)
+        assertEquals(FilamentBackendApi.OPENGL_ES, fallbackResult.activeApi)
+        assertTrue(featuresByApi[FilamentBackendApi.VULKAN]!!.isEmpty())
+        assertEquals(FilamentEngineConfigFactory.SOFTWARE_GLES_ENGINE_FEATURES, featuresByApi[FilamentBackendApi.OPENGL_ES])
+    }
 }

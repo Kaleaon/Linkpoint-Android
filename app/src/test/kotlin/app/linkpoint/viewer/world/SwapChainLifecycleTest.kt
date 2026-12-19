@@ -990,4 +990,16 @@ class SwapChainLifecycleTest {
             unblock.countDown()
         }
     }
+
+    @Test
+    fun `shouldSkipActivityScenarioCloseAfterTeardown skips close only when Filament teardown was abandoned`() {
+        assertTrue(
+            "Abandoned Filament SwapChain teardown must skip ActivityScenario.close() to avoid killing instrumentation",
+            shouldSkipActivityScenarioCloseAfterTeardown(teardownAbandoned = true),
+        )
+        assertFalse(
+            "Clean Filament teardown must still run bounded ActivityScenario.close()",
+            shouldSkipActivityScenarioCloseAfterTeardown(teardownAbandoned = false),
+        )
+    }
 }

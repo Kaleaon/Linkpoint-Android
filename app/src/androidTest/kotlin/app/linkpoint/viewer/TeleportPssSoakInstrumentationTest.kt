@@ -36,6 +36,7 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.gles.GlesContextManager
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.runBoundedCloseAction
+import app.linkpoint.viewer.world.shouldSkipActivityScenarioCloseAfterTeardown
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -48,6 +49,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -218,6 +220,7 @@ class TeleportPssSoakInstrumentationTest {
             }
 
             val scenario = ActivityScenario.launch(MainActivity::class.java)
+            val filamentTeardownAbandoned = AtomicBoolean(false)
             try {
                 val rendererRef = AtomicReference<WorldRenderEngine?>(null)
                 val surfaceViewRef = AtomicReference<WorldSurfaceView?>(null)
@@ -471,6 +474,9 @@ class TeleportPssSoakInstrumentationTest {
                                 val _ = runCatching { activeRenderer.stop() }
                                 val _ = runCatching { host.unregisterActiveRenderEngine(activeRenderer) }
                                 val _ = runCatching { activeRenderer.destroy() }
+                                if ((activeRenderer as? WorldRenderer)?.teardownAbandoned == true) {
+                                    filamentTeardownAbandoned.set(true)
+                                }
                             } finally {
                                 teardownLatch.countDown()
                             }
@@ -487,21 +493,29 @@ class TeleportPssSoakInstrumentationTest {
                     }
                 }
             } finally {
-                val _ = runBoundedCloseAction(
-                    timeoutMs = 15_000L,
-                    threadName = "teleport-soak-scenario-close-${backend.key}",
-                    action = { scenario.close() },
-                    onError = { err ->
-                        Log.w(TAG, "[${backend.key}] error closing ActivityScenario", err)
-                    },
-                    onTimeout = {
-                        val mainThread = android.os.Looper.getMainLooper().thread
-                        Log.e(
-                            TAG,
-                            "[${backend.key}] ActivityScenario.close() timed out after 15000ms (mainState=${mainThread.state})",
-                        )
-                    },
-                )
+                val abandoned = filamentTeardownAbandoned.get()
+                if (shouldSkipActivityScenarioCloseAfterTeardown(abandoned)) {
+                    Log.w(
+                        TAG,
+                        "[${backend.key}] skipping ActivityScenario.close() because Filament SwapChain teardown was abandoned",
+                    )
+                } else {
+                    val _ = runBoundedCloseAction(
+                        timeoutMs = 15_000L,
+                        threadName = "teleport-soak-scenario-close-${backend.key}",
+                        action = { scenario.close() },
+                        onError = { err ->
+                            Log.w(TAG, "[${backend.key}] error closing ActivityScenario", err)
+                        },
+                        onTimeout = {
+                            val mainThread = android.os.Looper.getMainLooper().thread
+                            Log.e(
+                                TAG,
+                                "[${backend.key}] ActivityScenario.close() timed out after 15000ms (mainState=${mainThread.state})",
+                            )
+                        },
+                    )
+                }
             }
         } finally {
             localGrid?.close()
