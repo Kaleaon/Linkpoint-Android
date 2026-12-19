@@ -2971,6 +2971,7 @@ class ViewportVideoRecorder internal constructor(
         const val DEFAULT_MOTION_PHOTO_DURATION_MS: Long = 3_000L
         const val MAX_MOTION_PHOTO_DURATION_MS: Long = 3_000L
         internal const val TEMP_MOTION_PREFIX: String = "linkpoint_clip_motion_"
+        internal const val LEGACY_WEBP_TEMP_PREFIX: String = "linkpoint_webp_src_"
         private const val UI_TIMER_STEP_NANOS: Long = 250_000_000L
         private const val STORAGE_CHECK_INTERVAL_NANOS: Long = 500_000_000L
         private const val SWAP_CHAIN_FLUSH_TIMEOUT_NS: Long = 800_000_000L
@@ -3004,10 +3005,11 @@ class ViewportVideoRecorder internal constructor(
         }
 
         /**
-         * Deletes orphaned `linkpoint_clip_*.mp4` files in [cacheDir] left behind by a previous
-         * crash or process kill, while preserving any file currently being recorded (tracked in
-         * [activeTempFilePaths] or explicitly passed via [activeFilePath]) and leaving unrelated
-         * cache files untouched.
+         * Deletes orphaned `linkpoint_clip_*.mp4` (including `linkpoint_clip_webp_*.mp4` and
+         * `linkpoint_clip_motion_*.mp4`) and legacy `linkpoint_webp_src_*.mp4` files in [cacheDir]
+         * left behind by a previous crash or process kill, while preserving any file currently
+         * being recorded or decoded (tracked in [activeTempFilePaths] or explicitly passed via
+         * [activeFilePath]) and leaving unrelated cache files untouched.
          */
         fun cleanupOrphanClips(
             cacheDir: File,
@@ -3021,7 +3023,9 @@ class ViewportVideoRecorder internal constructor(
             for (entry in cacheDir.listFiles().orEmpty()) {
                 if (!entry.isFile) continue
                 val name = entry.name
-                if (!name.startsWith(TEMP_CLIP_PREFIX) || !name.endsWith(TEMP_CLIP_SUFFIX)) continue
+                val matchesKnownPrefix = name.startsWith(TEMP_CLIP_PREFIX) ||
+                    name.startsWith(LEGACY_WEBP_TEMP_PREFIX)
+                if (!matchesKnownPrefix || !name.endsWith(TEMP_CLIP_SUFFIX)) continue
                 val candidatePath = canonicalPathOf(entry)
                 if (explicitKeepPath != null && candidatePath == explicitKeepPath) continue
                 if (activeTempFilePaths.contains(candidatePath)) continue
