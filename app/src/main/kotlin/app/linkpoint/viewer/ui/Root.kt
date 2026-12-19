@@ -883,7 +883,7 @@ private fun Main(
                         modifier = Modifier.align(Alignment.TopCenter),
                         recentLocations = recentTeleportLocations,
                         onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-                        onClearRecentHistory = { host.clearRecentTeleportLocations() },
+                        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
                         onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
                         onOpenMaturitySettings = {
                             session.cancelTeleportSession()

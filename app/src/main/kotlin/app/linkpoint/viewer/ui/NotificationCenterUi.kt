@@ -56,6 +56,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -107,7 +108,9 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
@@ -128,7 +131,9 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
 import androidx.compose.material.icons.outlined.Person as OutlinedPerson
@@ -826,9 +831,16 @@ fun NotificationCenterDrawer(
     onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val hostSnack = LocalSnackbarHostState.current
+    val localSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: localSnack
     val performUiAudio = rememberUiAudioPerformer()
     val notifications by host.session.notifications.collectAsState()
     val unreadCount by host.session.unreadNotificationCount.collectAsState()
+    val hasClearableNotifications = remember(notifications) {
+        notifications.any { it.status != NotificationStatus.UNREAD }
+    }
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
     val livePermissions by host.session.scriptPermissions.collectAsState()
     val liveExperiencePermissions by host.session.experiencePermissions.collectAsState()
@@ -968,7 +980,23 @@ fun NotificationCenterDrawer(
                             )
                         }
                         ThemedButton(
-                            onClick = { host.session.clearReadNotifications() },
+                            onClick = {
+                                val removed = host.session.clearReadNotificationsWithSnapshot()
+                                if (removed.isNotEmpty()) {
+                                    val msg = ctx.resources.getQuantityString(
+                                        R.plurals.shell_notification_center_cleared_undo,
+                                        removed.size,
+                                        removed.size,
+                                    )
+                                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                    host.scope.launch(Dispatchers.Main.immediate) {
+                                        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                            host.session.restoreClearedNotifications(removed)
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = hasClearableNotifications,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("notification_clear_read"),
@@ -976,7 +1004,11 @@ fun NotificationCenterDrawer(
                         ) {
                             Text(
                                 text = stringResource(R.string.shell_notification_center_clear_read),
-                                color = cs.onSurfaceVariant,
+                                color = if (hasClearableNotifications) {
+                                    cs.onSurfaceVariant
+                                } else {
+                                    cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                },
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -1113,6 +1145,12 @@ fun NotificationCenterDrawer(
                 }
             }
         }
+        LinkpointSnackbarHost(
+            hostState = snack,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeAreaChromePadding(),
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,6 +81,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
@@ -111,7 +114,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
@@ -128,10 +133,12 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.TimeZone
@@ -2221,8 +2228,16 @@ private fun ColumnScope.PlacesHistoryTabContent(
             }
         }
         Spacer(Modifier.height(8.dp))
+        val ctx = LocalContext.current
+        val snack = LocalSnackbarHostState.current
         ThemedButton(
-            onClick = { host.clearRecentTeleportLocations() },
+            onClick = {
+                if (snack != null) {
+                    clearRecentTeleportHistoryWithUndo(host, ctx, snack)
+                } else {
+                    host.clearRecentTeleportLocations()
+                }
+            },
             variant = ThemedButtonVariant.TEXT,
             modifier = Modifier
                 .align(Alignment.End)
@@ -2782,6 +2797,26 @@ private fun PlacesMoveLandmarkDialog(
     }
 }
 
+internal fun clearRecentTeleportHistoryWithUndo(
+    host: ViewerHost,
+    context: Context,
+    snack: SnackbarHostState,
+) {
+    val (gridKey, snapshot) = host.clearRecentTeleportLocationsWithSnapshot()
+    if (snapshot.isEmpty()) return
+    val msg = context.resources.getQuantityString(
+        R.plurals.shell_teleport_history_cleared_undo,
+        snapshot.size,
+        snapshot.size,
+    )
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    host.scope.launch(Dispatchers.Main.immediate) {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            host.restoreRecentTeleportLocations(gridKey, snapshot)
+        }
+    }
+}
+
 @Composable
 private fun PlacesDrawerModalOverlay(
     placesTitle: String,
@@ -2791,6 +2826,9 @@ private fun PlacesDrawerModalOverlay(
     content: @Composable (dismissOverlay: () -> Unit) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val hostSnack = LocalSnackbarHostState.current
+    val localSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: localSnack
     val reducedMotion = rememberReducedMotionEnabled()
     val drawerWidthFraction by animateFloatAsState(
         targetValue = if (isFullWidth) 1f else 0.90f,
@@ -2838,11 +2876,20 @@ private fun PlacesDrawerModalOverlay(
                     .accessibleOverlayPane(placesTitle)
                     .testTag("places_drawer"),
             ) {
-                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
+                CompositionLocalProvider(
+                    LocalPanelHeaderFocusRequester provides headerFocusRequester,
+                    LocalSnackbarHostState provides snack,
+                ) {
                     content(dismissOverlay)
                 }
             }
         }
+        LinkpointSnackbarHost(
+            hostState = snack,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeAreaChromePadding(),
+        )
     }
 }
 
@@ -2851,11 +2898,24 @@ private fun PlacesDrawerEmbeddedPanel(
     modifier: Modifier = Modifier,
     content: @Composable (panelModifier: Modifier) -> Unit,
 ) {
-    content(
-        modifier
-            .fillMaxWidth()
-            .testTag("places_drawer"),
-    )
+    val hostSnack = LocalSnackbarHostState.current
+    val localSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: localSnack
+    Box(modifier = modifier.fillMaxWidth()) {
+        CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+            content(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("places_drawer"),
+            )
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = localSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
 }
 
 @Composable

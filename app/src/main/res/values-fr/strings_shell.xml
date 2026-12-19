@@ -1036,6 +1036,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_center_blocked_unsafe_link">Lien non sécurisé bloqué : %1$s</string>
     <string name="shell_notification_center_call_back">Rappeler</string>
     <string name="shell_notification_center_clear_read">Effacer la lecture</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">%1$d notification effacée</item>
+        <item quantity="many">%1$d notifications effacées</item>
+        <item quantity="other">%1$d notifications effacées</item>
+    </plurals>
     <string name="shell_notification_center_decline">Refuser</string>
     <string name="shell_notification_center_deny">Refuser</string>
     <string name="shell_notification_center_destination_host">Destination hôte: %1$s</string>
@@ -1147,6 +1152,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="one">%1$d non lus</item>
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">%1$d téléportation récente effacée</item>
+        <item quantity="many">%1$d téléportations récentes effacées</item>
+        <item quantity="other">%1$d téléportations récentes effacées</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Aucun emplacement ne correspond à \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Pas encore d\'emplacements récents de téléportation</string>

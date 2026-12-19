@@ -1012,6 +1012,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_call_back">Call Back</string>
     <string name="shell_notification_center_clear_read">Clear Read</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Cleared %1$d notification</item>
+        <item quantity="other">Cleared %1$d notifications</item>
+    </plurals>
     <string name="shell_notification_center_decline">Decline</string>
     <string name="shell_notification_center_deny">Deny</string>
     <string name="shell_notification_center_destination_host">Destination host: %1$s</string>
@@ -1120,6 +1124,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Cleared %1$d recent teleport</item>
+        <item quantity="other">Cleared %1$d recent teleports</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">No locations match \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">No recent teleport locations yet</string>
