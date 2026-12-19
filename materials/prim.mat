@@ -6,7 +6,7 @@ material {
     shadingModel : unlit,
     blending : opaque,
     doubleSided : false,
-    variantFilter : [ shadowReceiver, vsm, ssr, stereo ],
+    variantFilter : [ shadowReceiver, vsm, stereo ],
     variables : [
         worldNrm
     ],
