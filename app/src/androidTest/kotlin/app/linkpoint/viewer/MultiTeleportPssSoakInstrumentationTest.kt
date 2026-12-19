@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,7 +164,11 @@ class MultiTeleportPssSoakInstrumentationTest {
         val watchdogStop = AtomicBoolean(false)
         val watchdog = Thread {
             while (!watchdogStop.get()) {
-                Thread.sleep(10_000L)
+                try {
+                    Thread.sleep(10_000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
                 if (watchdogStop.get()) break
                 val stageAgeMs = System.currentTimeMillis() - stageSinceMs.get()
                 // Heartbeat every tick (Publish #651): the #650 watchdog's
@@ -173,11 +178,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                     LOG_TAG,
                     "watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs",
                 )
-                if (stageAgeMs > 25_000L) {
+                val dumpThresholdMs = if (currentStage.get() == "teardown" || currentStage.get() == "scenario-close") 8_000L else 25_000L
+                if (stageAgeMs > dumpThresholdMs) {
                     val mainThread = android.os.Looper.getMainLooper().thread
                     Log.e(
                         LOG_TAG,
-                        "wedge-watchdog[$backendName]: main state=${mainThread.state}",
+                        "wedge-watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs main state=${mainThread.state}",
                     )
                     for (frame in mainThread.stackTrace.take(24)) {
                         Log.e(LOG_TAG, "wedge-watchdog[$backendName]:   at $frame")
@@ -207,6 +213,17 @@ class MultiTeleportPssSoakInstrumentationTest {
 
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
+
+        fun stopActiveRenderersOnMainThread() {
+            filamentRenderer?.let { renderer ->
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+            }
+            glesRenderer?.let { renderer ->
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+            }
+        }
 
         fun destroyActiveRenderersOnMainThread() {
             filamentRenderer?.let { renderer ->
@@ -364,11 +381,13 @@ class MultiTeleportPssSoakInstrumentationTest {
                     }
 
                     markStage("connected")
-                    // Wait for initial region 0 objects and first render frames to settle.
+                    // Wait for initial region 0 objects, capabilities, assets, and first render frames to settle.
                     waitForRegionSettled(
                         host = host,
                         expectedRegionName = localGrid?.regions?.first()?.name ?: "Mock Isle",
                         snapshotResidency = ::snapshotResidency,
+                        localGrid = localGrid,
+                        expectedRegion = localGrid?.regions?.first(),
                     )
 
                     val teleportSamples = ArrayList<PssMemorySample>(TELEPORT_COUNT + 1)
@@ -383,11 +402,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                     markStage("initial-region-settled")
                     for (cycle in 1..TELEPORT_COUNT) {
                         markStage("teleport-cycle-$cycle")
-                        val targetName = if (localGrid != null) {
-                            localGrid.regions[cycle].name
-                        } else {
-                            "Mock Region %02d".format(cycle)
-                        }
+                        val targetRegion = localGrid?.regions?.get(cycle)
+                        val targetName = targetRegion?.name ?: "Mock Region %02d".format(cycle)
                         runBlocking {
                             host.session.teleport(targetName)
                         }
@@ -395,6 +411,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                             host = host,
                             expectedRegionName = targetName,
                             snapshotResidency = ::snapshotResidency,
+                            localGrid = localGrid,
+                            expectedRegion = targetRegion,
                         )
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -410,12 +428,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                     }
 
                     if (localGrid != null) {
-                        // Publish #668: teleports settle on residency>0 while
-                        // texture/mesh fetches are still in flight (texture=22
-                        // mesh=2 at assert time). Wait deterministically for
-                        // the async asset pipeline to request each region's
-                        // distinct assets before asserting counts.
-                        val assetsRequested = awaitCondition(timeoutMs = 25_000L) {
+                        markStage("await-assets")
+                        val assetsRequested = awaitCondition(timeoutMs = 5_000L) {
                             localGrid.textureRequests.size >= TELEPORT_COUNT &&
                                 localGrid.meshRequests.size >= TELEPORT_COUNT
                         }
@@ -545,32 +559,55 @@ class MultiTeleportPssSoakInstrumentationTest {
                     throw t
                 } finally {
                     markStage("teardown")
-                    // Destroy the renderer while MainActivity and its SurfaceView are still alive
-                    // (before ActivityScenario.close() tears down the window/surface).
-                    val teardownLatch = CountDownLatch(1)
-                    // Bounded handler post, not scenario.onActivity (Publish
-                    // #651): onActivity blocks the test thread until the main
-                    // thread idles, so a wedged main thread hangs teardown
-                    // past the instrumentation timeout and the labelled
-                    // snapshot failure never reports.
+                    val teardownStartMs = System.currentTimeMillis()
                     val teardownHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                    // Stop Choreographer frame submission first so Filament's backend thread
+                    // (SwiftShader) can drain any in-flight frame while we disconnect the session,
+                    // before WorldRenderer.destroy() calls flushAndWait + engine.destroy().
+                    val stopLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
                             surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                 holder.removeCallback(callback)
                             }
-                            destroyActiveRenderersOnMainThread()
+                            stopActiveRenderersOnMainThread()
                         } finally {
-                            teardownLatch.countDown()
+                            stopLatch.countDown()
                         }
                     }
-                    val _ = teardownLatch.await(5, TimeUnit.SECONDS)
+                    val stopped = stopLatch.await(5, TimeUnit.SECONDS)
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
                         val _ = awaitCondition(timeoutMs = 3_000L) {
                             host.session.state.value == ConnectionState.DISCONNECTED
                         }
                     }
+                    // Destroy the renderer while MainActivity and its SurfaceView are still alive
+                    // (before ActivityScenario.close() tears down the window/surface). Wait long
+                    // enough for SwiftShader to finish engine.destroy() so ActivityScenario.close()
+                    // never races with Filament teardown or hits an Activity destroy ANR.
+                    val teardownLatch = CountDownLatch(1)
+                    val _ = teardownHandler.post {
+                        try {
+                            destroyActiveRenderersOnMainThread()
+                        } finally {
+                            teardownLatch.countDown()
+                        }
+                    }
+                    val destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
+                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed elapsedMs=$teardownElapsedMs",
+                    )
+                    if (!destroyed) {
+                        val mainThread = android.os.Looper.getMainLooper().thread
+                        Log.e(LOG_TAG, "teardown[$backendName]: renderer destroy timed out; main state=${mainThread.state}")
+                        for (frame in mainThread.stackTrace.take(24)) {
+                            Log.e(LOG_TAG, "teardown[$backendName]:   at $frame")
+                        }
+                    }
+                    markStage("scenario-close")
                 }
             }
         } finally {
@@ -594,6 +631,7 @@ class MultiTeleportPssSoakInstrumentationTest {
             }
             localGrid?.close()
             watchdogStop.set(true)
+            watchdog.interrupt()
         }
     }
 
@@ -616,17 +654,29 @@ class MultiTeleportPssSoakInstrumentationTest {
         host: ViewerHost,
         expectedRegionName: String,
         snapshotResidency: () -> RendererMemoryResidency,
+        localGrid: AndroidLoopbackMultiRegionGrid? = null,
+        expectedRegion: AndroidLoopbackMultiRegionGrid.SoakRegion? = null,
         timeoutMs: Long = 20_000L,
     ) {
+        val minSceneSize = if (localGrid != null && expectedRegion != null) 8 else 6
+        val expectedMeshId = expectedRegion?.meshAssetId?.toString()
+        val expectedTexIds = expectedRegion?.primTextureIds?.map { it.toString() }
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val currentRegion = host.session.region.value
             val sceneSize = host.session.scene.snapshot().size
             val residency = snapshotResidency()
+            val assetsReady = if (localGrid != null && expectedMeshId != null && expectedTexIds != null) {
+                expectedMeshId in localGrid.meshRequests &&
+                    expectedTexIds.any { it in localGrid.textureRequests }
+            } else {
+                true
+            }
             if (currentRegion != null &&
                 currentRegion.name.equals(expectedRegionName, ignoreCase = true) &&
-                sceneSize >= 6 &&
-                (residency.gpuTextureBytes > 0L || residency.drawnCount > 0)
+                sceneSize >= minSceneSize &&
+                (residency.gpuTextureBytes > 0L || residency.drawnCount > 0) &&
+                assetsReady
             ) {
                 // Allow a brief settle window for remaining texture/mesh uploads to complete.
                 Thread.sleep(350L)
@@ -635,17 +685,31 @@ class MultiTeleportPssSoakInstrumentationTest {
             Thread.sleep(100L)
         }
         val actual = host.session.region.value?.name ?: "<none>"
+        val sceneSize = host.session.scene.snapshot().size
         val residency = runCatching { snapshotResidency() }.getOrNull()
+        val capsSettled = host.session.capabilitiesSettled.value
+        val meshRequested = expectedMeshId != null && localGrid != null && expectedMeshId in localGrid.meshRequests
+        val texRequestedCount = if (expectedTexIds != null && localGrid != null) {
+            expectedTexIds.count { it in localGrid.textureRequests }
+        } else {
+            -1
+        }
         android.util.Log.i(
             "PssSoakSuite",
             "settle-timeout expected=$expectedRegionName actual=$actual " +
-                "sceneSize=${host.session.scene.snapshot().size} residency=$residency",
+                "sceneSize=$sceneSize/$minSceneSize residency=$residency " +
+                "capsSettled=$capsSettled meshRequested=$meshRequested " +
+                "regionTexRequested=$texRequestedCount " +
+                "totalTex=${localGrid?.textureRequests?.size ?: -1} " +
+                "totalMesh=${localGrid?.meshRequests?.size ?: -1}",
         )
-        assertEquals(
+        fail(
             "Timed out waiting to settle in $expectedRegionName " +
-                "(sceneSize=${host.session.scene.snapshot().size}, residency=$residency)",
-            expectedRegionName,
-            actual,
+                "(actual=$actual, sceneSize=$sceneSize/$minSceneSize, residency=$residency, " +
+                "capsSettled=$capsSettled, meshRequested=$meshRequested, " +
+                "regionTexRequested=$texRequestedCount, " +
+                "totalTex=${localGrid?.textureRequests?.size ?: -1}, " +
+                "totalMesh=${localGrid?.meshRequests?.size ?: -1})",
         )
     }
 

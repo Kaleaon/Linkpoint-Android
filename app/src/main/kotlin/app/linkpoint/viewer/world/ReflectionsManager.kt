@@ -46,6 +46,7 @@ internal class ReflectionsManager(
     workerExecutor: ExecutorService? = null,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     private val gpuPrefilterPass: CubemapGgxPrefilterPass? = null,
+    private val allowGpuPrefilter: Boolean = true,
 ) {
     /** Environment snapshot paired with a newly installed cubemap for atomic IndirectLight sync. */
     data class InstalledReflections(
@@ -70,7 +71,12 @@ internal class ReflectionsManager(
     private var formatMipmappable = false
     private var gpuPrefilterFailed = false
 
-    private fun canUseGpuPrefilter(): Boolean = !gpuPrefilterFailed && formatMipmappable && gpuPrefilterPass?.isAvailable == true
+    private fun canUseGpuPrefilter(): Boolean = shouldUseGpuPrefilter(
+        allowGpuPrefilter = allowGpuPrefilter,
+        gpuPrefilterFailed = gpuPrefilterFailed,
+        formatMipmappable = formatMipmappable,
+        passAvailable = gpuPrefilterPass?.isAvailable == true,
+    )
 
     /** The live world skybox currently owned by this manager (flat-colour or cubemap), or null after [destroy]. */
     val activeSkybox: Skybox? get() = skybox
@@ -296,7 +302,7 @@ internal class ReflectionsManager(
         renderer: Renderer?,
     ): Texture? {
         val prefilterPass = gpuPrefilterPass
-        if (renderer == null || prefilterPass == null || !prefilterPass.isAvailable || gpuPrefilterFailed) {
+        if (!allowGpuPrefilter || renderer == null || prefilterPass == null || !prefilterPass.isAvailable || gpuPrefilterFailed) {
             ready.releaseBuffers(stagingPool)
             return null
         }
@@ -392,9 +398,37 @@ internal class ReflectionsManager(
         lastFingerprint = null
     }
 
+    /**
+     * Emergency teardown used when Filament's backend thread is wedged (`flushAndWait` timed out):
+     * stops the background cubemap worker thread and clears Kotlin references without enqueuing
+     * native `Engine.destroy*` commands onto the stalled Filament command stream.
+     */
+    fun shutdownWorkerOnly() {
+        scheduler.shutdown()
+        skybox = null
+        texture = null
+        retiredSkybox = null
+        retiredTexture = null
+        lastFingerprint = null
+    }
+
     companion object {
         internal const val DEFAULT_MAX_RETAINED_SLAB_BYTES = 128 * 1024
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+        /**
+         * Pure-Kotlin gate for whether [ReflectionsManager] may run GPU-side
+         * `Texture.generateMipmaps` + [CubemapGgxPrefilterPass.prefilter] on the active backend.
+         * Software OpenGL ES renderers pass [allowGpuPrefilter] = `false` so sky reflections fall
+         * back to the async CPU `DynamicCubemap.generate` worker instead of executing 42
+         * floating-point cubemap prefilter passes in one frame on SwiftShader.
+         */
+        internal fun shouldUseGpuPrefilter(
+            allowGpuPrefilter: Boolean,
+            gpuPrefilterFailed: Boolean,
+            formatMipmappable: Boolean,
+            passAvailable: Boolean,
+        ): Boolean = allowGpuPrefilter && !gpuPrefilterFailed && formatMipmappable && passAvailable
 
         /**
          * Submits pre-packed per-level contiguous 6-face slabs to [uploadLevel], releasing each

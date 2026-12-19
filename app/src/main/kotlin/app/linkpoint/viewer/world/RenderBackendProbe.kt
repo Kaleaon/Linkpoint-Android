@@ -617,6 +617,17 @@ object RenderBackendProbe {
     fun isShaderVariantWarmupSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
+     * Resolve whether GPU-side `Texture.generateMipmaps(engine)` may run on this device's OpenGL ES
+     * driver. Software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator) stall/wedge
+     * Filament's backend thread on `glGenerateMipmap(GL_TEXTURE_2D_ARRAY)` for `SRGB8_A8` terrain
+     * detail arrays (and heavy uncompressed mip chains) during multi-teleport soaks. Gating GPU
+     * mipmap generation off on software OpenGL ES falls back to single-level (`levels = 1`)
+     * uncompressed textures while keeping pre-generated CPU mip chains for compressed textures;
+     * Vulkan and real OpenGL ES GPUs keep full GPU mipmap generation.
+     */
+    fun isGpuMipmapGenerationSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+
+    /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
      * native Filament graphics API ([FilamentBackendApi.VULKAN] vs [FilamentBackendApi.OPENGL_ES])

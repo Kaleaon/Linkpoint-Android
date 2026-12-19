@@ -179,6 +179,21 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
         }
     }
 
+    /**
+     * Emergency teardown called from `WorldRenderer.destroy()` when `engine.flushAndWait` timed
+     * out because Filament's backend thread is wedged. Cancels deferred drains and clears all
+     * SwapChain references without calling `destroySwapChain`, which would synchronously block the
+     * main thread forever in native `Engine.nDestroySwapChain` -> `FSwapChain::terminate()`.
+     */
+    fun abandonAll() {
+        cancelDeferredDrain()
+        drainScheduled = false
+        headlessSwapChain = null
+        externalSwapChain = null
+        windowSwapChain = null
+        pendingDestroy.clear()
+    }
+
     private fun retireSwapChain(sc: T, flushTimeoutNanos: Long): Boolean {
         if (pendingDestroy.isEmpty() && flushAndWait(flushTimeoutNanos)) {
             destroySwapChain(sc)
