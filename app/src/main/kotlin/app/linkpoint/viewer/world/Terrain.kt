@@ -746,6 +746,40 @@ internal class TerrainSliceUploadBufferPool(
 }
 
 /**
+ * Pure-Kotlin ownership holder for [TerrainRenderer]'s lit and chunk material instances.
+ *
+ * When [useLitMaterial] is `true`, [chunkInstance] aliases [litInstance] and [destroy] only
+ * destroys [litInstance] once. When [useLitMaterial] is `false` (software OpenGL ES),
+ * [chunkInstance] is a dedicated caller-owned unlit instance created via [createUnlitInstance]
+ * — never borrowed from [Materials]'s evictable face cache — so cache eviction/trim cannot
+ * destroy it while [TerrainRenderer] is alive, and [destroy] unregisters and destroys both
+ * instances cleanly.
+ */
+internal class TerrainMaterialOwnership<T : Any>(
+    val useLitMaterial: Boolean,
+    val litInstance: T,
+    createUnlitInstance: () -> T,
+) {
+    val chunkInstance: T = if (useLitMaterial) litInstance else createUnlitInstance()
+
+    val ownsDedicatedChunkInstance: Boolean
+        get() = chunkInstance !== litInstance
+
+    inline fun destroy(
+        unregisterLit: (T) -> Unit,
+        unregisterUnlit: (T) -> Unit,
+        destroyInstance: (T) -> Unit,
+    ) {
+        unregisterLit(litInstance)
+        destroyInstance(litInstance)
+        if (chunkInstance !== litInstance) {
+            unregisterUnlit(chunkInstance)
+            destroyInstance(chunkInstance)
+        }
+    }
+}
+
+/**
  * The region's ground: a 256 x 256 height grid partitioned into an 8 x 8 grid of frustum-culled
  * lit chunks sharing one PBR terrain [MaterialInstance].
  */
@@ -781,24 +815,15 @@ class TerrainRenderer(
     private val defaultMrArray: Texture
     private val defaultEmissiveArray: Texture
     private val pbrArrayUploader: TerrainPbrArrayUploader<Texture>
-    private val instance: MaterialInstance = materials.terrain.createInstance()
-    private val chunkMaterialInstance: MaterialInstance = if (useLitMaterial) {
-        instance
-    } else {
-        materials.face(
-            app = FaceAppearance(
-                FaceAppearance.NULL_ID,
-                floatArrayOf(0.45f, 0.52f, 0.36f, 1f),
-                1f,
-                1f,
-                0f,
-            ),
-            texture = null,
-            blend = false,
-            light = Lighting(),
-            outputLinear = false,
-        )
-    }
+    private val materialOwnership = TerrainMaterialOwnership(
+        useLitMaterial = useLitMaterial,
+        litInstance = materials.terrain.createInstance(),
+        createUnlitInstance = { materials.createUnlitTerrainInstance() },
+    )
+    private val instance: MaterialInstance
+        get() = materialOwnership.litInstance
+    private val chunkMaterialInstance: MaterialInstance
+        get() = materialOwnership.chunkInstance
     private val clampSampler = TextureSampler(
         TextureSampler.MinFilter.LINEAR,
         TextureSampler.MagFilter.LINEAR,
@@ -1054,6 +1079,9 @@ class TerrainRenderer(
         instance.setParameter("uUnderwaterCausticsTime", 0f)
         instance.setParameter("uUnderwaterCausticsColor", 0f, 0f, 0f)
         materials.registerTerrainInstance(instance)
+        if (materialOwnership.ownsDedicatedChunkInstance) {
+            materials.registerUnlitTerrainInstance(chunkMaterialInstance)
+        }
     }
 
     private fun createArrayTexture(
@@ -1510,8 +1538,11 @@ class TerrainRenderer(
         compositionValues = null
         compositionBytes = null
         compositionUploadBuffers.clear()
-        materials.unregisterTerrainInstance(instance)
-        engine.destroyMaterialInstance(instance)
+        materialOwnership.destroy(
+            unregisterLit = { materials.unregisterTerrainInstance(it) },
+            unregisterUnlit = { materials.unregisterUnlitTerrainInstance(it) },
+            destroyInstance = { engine.destroyMaterialInstance(it) },
+        )
         composition?.let { engine.destroyTexture(it) }
         composition = null
         pbrArrayUploader.destroy()
