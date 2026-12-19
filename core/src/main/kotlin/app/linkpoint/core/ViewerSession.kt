@@ -12940,7 +12940,7 @@ class ViewerSession(
             } else {
                 emptyList()
             }
-            if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+            if (!rlva.canAddOutfitLayer(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfitLayer(layerName))) {
                 continue
             }
             val alreadyInSlot = existingList.any { it.itemId == targetId }
@@ -13034,14 +13034,10 @@ class ViewerSession(
                     resolvedKnownPt or Messages.ATTACHMENT_ADD_FLAG
                 }
                 c.send(
-                    Messages.rezSingleAttachmentFromInv(
-                        agentId = agentId,
-                        sessionId = sessionId,
+                    buildSingleAttachmentRezPacket(
                         itemId = candidate.targetId,
-                        ownerId = agentId,
+                        resolved = candidate.item,
                         attachmentPt = wireAttachmentPt,
-                        name = candidate.item.name,
-                        description = candidate.item.description,
                     ),
                 )
                 attachmentStateReconciler.recordAttach(
@@ -13063,14 +13059,10 @@ class ViewerSession(
             val single = unknownPointAttachments.first()
             val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
             c.send(
-                Messages.rezSingleAttachmentFromInv(
-                    agentId = agentId,
-                    sessionId = sessionId,
+                buildSingleAttachmentRezPacket(
                     itemId = single.targetId,
-                    ownerId = agentId,
+                    resolved = single.item,
                     attachmentPt = wireAttachmentPt,
-                    name = single.item.name,
-                    description = single.item.description,
                 ),
             )
             attachmentStateReconciler.recordAttach(
@@ -13138,6 +13130,24 @@ class ViewerSession(
         )
     }
 
+    private fun buildSingleAttachmentRezPacket(
+        itemId: UUID,
+        resolved: InventoryItem,
+        attachmentPt: Int,
+    ): Outgoing = Messages.rezSingleAttachmentFromInv(
+        agentId = agentId,
+        sessionId = sessionId,
+        itemId = itemId,
+        ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+        attachmentPt = attachmentPt,
+        itemFlags = resolved.flags,
+        groupMask = resolved.groupMask,
+        everyoneMask = resolved.everyoneMask,
+        nextOwnerMask = resolved.nextOwnerMask,
+        name = resolved.name,
+        description = resolved.description,
+    )
+
     private suspend fun dispatchRlvaSharedDetach(eff: RlvaEffect.DetachSharedFolder) {
         withOutfitMutationLock {
             if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
@@ -13173,7 +13183,7 @@ class ViewerSession(
             }
             if (matchedSlot != null) {
                 val slot = matchedSlot.key
-                if (slot.isBodyPart || !rlva.canRemoveOutfit(slot.rlvaName)) continue
+                if (slot.isBodyPart || !rlva.canRemoveOutfitLayer(slot.rlvaName)) continue
                 val removedLayers = matchedSlot.value.filter { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
                 matchedSlot.value.removeAll { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
                 if (matchedSlot.value.isEmpty()) {
@@ -13203,7 +13213,7 @@ class ViewerSession(
                 detachedTargetIds += idsToClear
             } else {
                 val slot = resolveWearableType(item)
-                if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfit(slot.name.lowercase())) {
+                if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfitLayer(slot.rlvaName)) {
                     detachedTargetIds += targetId
                     detachedTargetIds += rawItem.id
                     detachedTargetIds += item.id
@@ -20443,18 +20453,10 @@ class ViewerSession(
             emptySet()
         }
         circuit!!.send(
-            Messages.rezSingleAttachmentFromInv(
-                agentId = agentId,
-                sessionId = sessionId,
+            buildSingleAttachmentRezPacket(
                 itemId = targetId,
-                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                resolved = resolved,
                 attachmentPt = wirePt,
-                itemFlags = resolved.flags,
-                groupMask = resolved.groupMask,
-                everyoneMask = resolved.everyoneMask,
-                nextOwnerMask = resolved.nextOwnerMask,
-                name = resolved.name,
-                description = resolved.description,
             ),
         )
         attachmentStateReconciler.recordAttach(
