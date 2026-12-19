@@ -591,8 +591,8 @@ class ControlAudioCuesComposeTest {
     fun camControlsExpandedAndWorldHudDrawerChipsEmitSingleDrawerCueWithoutDoubleFire() {
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val camEffectBlock = worldSrc
-            .substringAfter("var camControlsExpanded by remember")
-            .substringBefore("var dockedDetent")
+            .substringAfter("LaunchedEffect(camControlsExpanded)")
+            .substringBefore("LaunchedEffect(activeTool, camControlsExpanded)")
         assertTrue(
             "camControlsExpanded effect must emit DRAWER_OPEN and DRAWER_CLOSE on transitions",
             camEffectBlock.contains("if (camControlsExpanded != prevCamControlsExpanded)") &&

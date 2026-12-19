@@ -531,6 +531,7 @@ private fun AnimationExplorerRowItem(
                 ThemedButton(
                     onClick = onPreview,
                     enabled = true,
+                    checked = row.isPreviewing,
                     variant = if (row.isPreviewing) {
                         ThemedButtonVariant.TONAL
                     } else {
@@ -538,9 +539,6 @@ private fun AnimationExplorerRowItem(
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics {
-                            stateDescription = if (row.isPreviewing) "previewing" else "not previewing"
-                        }
                         .testTag("animation_explorer_action_preview_${row.animationId}"),
                 ) {
                     Text(

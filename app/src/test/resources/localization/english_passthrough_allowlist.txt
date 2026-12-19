@@ -106,6 +106,8 @@ string:social_radar_list_join
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
+string:upload_mic_countdown
+string:upload_mic_elapsed
 string:world_a11y_target_label
 string:world_action_sheet_geometry_dimensions
 string:world_area_search_range_256m
@@ -204,6 +206,7 @@ string:chat_link_clipboard_link_label
 string:commerce_inventory_shopping_too_bytes_utf_8
 string:dest_grid_console_info_count
 string:enum_action_category_interface
+string:snapshot_preview_loop_badge
 string:enum_asset_blacklist_type_avatar
 string:enum_filament_graphics_api_auto_short_label
 string:enum_movement_control_style_joystick_short_label
@@ -496,6 +499,7 @@ plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:commerce_buy_land_subtitle
 string:dest_grid_console_info_count
+string:snapshot_preview_loop_badge
 string:enum_asset_blacklist_type_avatar
 string:enum_bug_report_severity_renderer_error
 string:enum_classified_category_shopping
