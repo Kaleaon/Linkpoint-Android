@@ -1123,6 +1123,10 @@
     <string name="world_build_studio_features_section_projector">جهاز إسقاط الضوء</string>
     <string name="world_build_studio_fix_invalid_numbers_status">صحّح حقول الأرقام غير الصالحة قبل التطبيق</string>
     <string name="world_build_studio_flag_locked">مقفل</string>
+    <string name="world_build_studio_flag_phantom">شبحي</string>
+    <string name="world_build_studio_flag_physical">فيزيائي</string>
+    <string name="world_build_studio_flag_shadows">الظلال</string>
+    <string name="world_build_studio_flag_temporary">مؤقت</string>
     <string name="world_build_studio_hide_uuid">إخفاء UUID</string>
     <string name="world_build_studio_inspect">فحص</string>
     <string name="world_build_studio_invalid_number_error">رقم غير صالح</string>
