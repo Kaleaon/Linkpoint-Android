@@ -67,8 +67,10 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
+SENSITIVE_PATH_GATE_CHECK = "Sensitive Path Gate"
+
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
-    "Sensitive Path Gate",
+    SENSITIVE_PATH_GATE_CHECK,
     "verify / Verify Gate",
     "OpenSim Live Gate",
 )
@@ -835,25 +837,34 @@ def classify_pr(
         except Exception as exc:
             effective_policy_error = str(exc) or exc.__class__.__name__
 
+    passing_checks, failing_checks, pending_checks = evaluate_required_checks(
+        required_checks,
+        pr.check_contexts,
+    )
+    gate_passing, _, _ = evaluate_required_checks(
+        (SENSITIVE_PATH_GATE_CHECK,),
+        pr.check_contexts,
+    )
+    sensitive_path_gate_passed = (
+        bool(pr.head_ref_oid.strip())
+        and pr.check_contexts_complete
+        and SENSITIVE_PATH_GATE_CHECK in gate_passing
+    )
+
     if pr.is_cross_repository:
         exclusion_reasons.append("PR originates from an external fork")
     if effective_policy_error is not None:
         exclusion_reasons.append(
             f"Failed to load sensitive-paths policy ({effective_policy_error}); failing closed for safety"
         )
-    if protected_paths:
+    if protected_paths and not sensitive_path_gate_passed:
         exclusion_reasons.append(
-            f"PR modifies protected path(s): {', '.join(protected_paths)}"
+            f"PR modifies protected path(s) awaiting passing '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
         )
     if not pr.files_complete:
         exclusion_reasons.append("Changed file list was truncated; failing closed for safety")
 
     is_excluded = bool(exclusion_reasons)
-
-    passing_checks, failing_checks, pending_checks = evaluate_required_checks(
-        required_checks,
-        pr.check_contexts,
-    )
 
     desired_labels: set[str] = set()
     if is_conflicting:
@@ -920,6 +931,7 @@ def classify_pr(
         not pr.is_draft
         and not is_conflicting
         and not is_excluded
+        and (not protected_paths or sensitive_path_gate_passed)
         and not is_empty_diff
         and mergeable == "MERGEABLE"
         and pr.check_contexts_complete
@@ -1280,8 +1292,8 @@ class GitHubClient:
             if not commits_nodes:
                 return nodes, False
             commit = commits_nodes[-1].get("commit") or {}
-            page_oid = str(commit.get("oid") or "")
-            if expected_commit_oid and page_oid and page_oid != expected_commit_oid:
+            page_oid = str(commit.get("oid") or "").strip()
+            if expected_commit_oid and page_oid != expected_commit_oid:
                 return nodes, False
             rollup = commit.get("statusCheckRollup") or {}
             conn = rollup.get("contexts") or {}
@@ -1344,21 +1356,25 @@ class GitHubClient:
                     pr_id, PR_COMMENTS_PAGE_QUERY, "comments", node.get("comments") or {}
                 )
 
-                head_oid = str(node.get("headRefOid") or "")
+                head_oid = str(node.get("headRefOid") or "").strip()
                 commits_nodes = (node.get("commits") or {}).get("nodes") or []
                 latest_commit = (
                     (commits_nodes[-1].get("commit") or {})
-                    if commits_nodes
+                    if commits_nodes and isinstance(commits_nodes[-1], dict)
                     else {}
                 )
-                latest_commit_oid = str(latest_commit.get("oid") or head_oid)
-                rollup = latest_commit.get("statusCheckRollup") or {}
-                check_context_nodes, check_contexts_complete = self._paginate_check_contexts(
-                    pr_id,
-                    rollup.get("contexts") or {},
-                    expected_commit_oid=latest_commit_oid,
-                )
-                check_contexts = tuple(check_context_nodes)
+                latest_commit_oid = str(latest_commit.get("oid") or "").strip()
+                if not head_oid or not latest_commit_oid or latest_commit_oid != head_oid:
+                    check_contexts = ()
+                    check_contexts_complete = False
+                else:
+                    rollup = latest_commit.get("statusCheckRollup") or {}
+                    check_context_nodes, check_contexts_complete = self._paginate_check_contexts(
+                        pr_id,
+                        rollup.get("contexts") or {},
+                        expected_commit_oid=head_oid,
+                    )
+                    check_contexts = tuple(check_context_nodes)
 
                 unresolved_count = sum(
                     1 for t in thread_nodes if isinstance(t, dict) and not bool(t.get("isResolved"))
