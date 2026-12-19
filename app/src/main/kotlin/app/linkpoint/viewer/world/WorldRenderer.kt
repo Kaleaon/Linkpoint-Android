@@ -1374,6 +1374,9 @@ class WorldRenderer(
         /** Two-pass double-sided blend policy state active when face material instances were last applied. */
         val appliedTwoPassBlendAllowed = BooleanArray(faces.size) { true }
 
+        /** Secondary material map policy state active when face material instances were last applied. */
+        val appliedAllowSecondaryMaps = BooleanArray(faces.size)
+
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
@@ -8051,6 +8054,7 @@ class WorldRenderer(
         isBom: Boolean = false,
         legacyMaterial: LegacyMaterial? = null,
         occlusionTex: GpuTexture? = null,
+        allowSecondaryMaps: Boolean = true,
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
@@ -8150,6 +8154,7 @@ class WorldRenderer(
             legacyMaterial = legacyMat,
             bumpiness = app.bumpiness,
             hud = hud,
+            allowSecondaryMaps = allowSecondaryMaps,
         )
         val fallbackLegacyBumpTex = if (normalTex == null && legacyBumpiness != 0) {
             legacyBumpCache.getOrCreate(legacyBumpiness, effectiveRawTexId)
@@ -8794,6 +8799,7 @@ class WorldRenderer(
                     emissiveTex = liveEmissiveTex,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    allowSecondaryMaps = allowSecondaryMaps,
                 )
                 mi = resolvedPair.first
                 shaderLabel = resolvedPair.second
@@ -9517,7 +9523,7 @@ class WorldRenderer(
             val app = faceApp(o, f)
             apps += app
             val pbr = if (o.isAvatar) null else resolvePbr(o, f)
-            val (mi, shaderLabel) = instanceForWithLabel(o, f, null, pbr, hud = hud)
+            val (mi, shaderLabel) = instanceForWithLabel(o, f, null, pbr, hud = hud, allowSecondaryMaps = false)
             initialMaterials[i] = mi
             initialShaderPaths[i] = shaderLabel
             initialPbrAlpha[i] = pbr?.alphaMode?.name
@@ -9646,6 +9652,7 @@ class WorldRenderer(
                 d.appliedFaceAlpha[i] = initialFaceAlpha[i]
                 d.appliedLitBlendAllowed[i] = initialLitBlendAllowed
                 d.appliedTwoPassBlendAllowed[i] = initialTwoPassBlendAllowed
+                d.appliedAllowSecondaryMaps[i] = false
             }
         }
     }
@@ -9681,6 +9688,7 @@ class WorldRenderer(
                     d.appliedOcclusion[i] = null
                     touchIfUnbound(d.appliedEmissive[i], null)
                     d.appliedEmissive[i] = null
+                    d.appliedAllowSecondaryMaps[i] = false
                     d.pbrFp[i] = Int.MIN_VALUE
                     d.appliedShaderPath[i] = "hidden_water_prim"
                     d.appliedPbrAlpha[i] = null
@@ -9803,7 +9811,9 @@ class WorldRenderer(
                 d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
-                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
+                d.appliedEmissive[i] == emissiveId &&
+                d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
+                d.pbrFp[i] == fp &&
                 !d.appliedPreview[i] && !d.appliedPbrPreview[i] &&
                 !earlyGuard.blendTierChanged
             ) {
@@ -9865,6 +9875,7 @@ class WorldRenderer(
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
+                d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
                 continue
             }
 
@@ -10055,7 +10066,9 @@ class WorldRenderer(
                 d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
-                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
+                d.appliedEmissive[i] == emissiveId &&
+                d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
+                d.pbrFp[i] == fp &&
                 d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
                 !blendTierChanged
             ) {
@@ -10115,6 +10128,7 @@ class WorldRenderer(
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
+                d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
                 continue
             }
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
@@ -10185,6 +10199,7 @@ class WorldRenderer(
                     isBom = isBom,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    allowSecondaryMaps = allowSecondaryMaps,
                 )
             }
             applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)
@@ -10237,6 +10252,7 @@ class WorldRenderer(
             d.appliedFaceAlpha[i] = faceAlpha
             d.appliedLitBlendAllowed[i] = allowLitBlend
             d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
+            d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
         }
         if (splitDirty[0]) {
             syncDrawnSplitRenderables(d, o, hud)
@@ -12227,6 +12243,9 @@ class WorldRenderer(
         destroyParticleBatches()
         weatherRenderer.destroy()
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
+        if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
+            legacyBumpCache.clearLuminanceCache()
+        }
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
         preparedStaticCandidateCache.clear()
@@ -12290,7 +12309,11 @@ class WorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
+        val previousTier = deviceTier
         deviceTier = nextTier
+        if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier)) {
+            legacyBumpCache.clearLuminanceCache()
+        }
         destroyParticleBatches()
         weatherRenderer.destroy()
         weatherRenderer.updateDeviceTier(nextTier)
@@ -12435,6 +12458,7 @@ class WorldRenderer(
 
     private fun evictInactiveCachesOnRegionChange() {
         preparedStaticCandidateCache.clear()
+        legacyBumpCache.clearLuminanceCache()
         materials.trimCaches(aggressive = true)
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
@@ -13206,19 +13230,41 @@ internal fun resolveEffectiveFacePbr(
 
 /**
  * Resolve the effective legacy `FaceAppearance.bumpiness` preset (`1..17`), enforcing strict
- * precedence so HUD faces, glTF 2.0 PBR materials, and legacy `RenderMaterials` always override
- * procedural/luminance bumpiness fallback (`0`).
+ * precedence so HUD faces, disallowed secondary-map policies, glTF 2.0 PBR materials, and legacy
+ * `RenderMaterials` always override procedural/luminance bumpiness fallback (`0`).
  */
 internal fun resolveEffectiveLegacyBumpiness(
     pbr: ResolvedPbr?,
     legacyMaterial: LegacyMaterial?,
     bumpiness: Int,
     hud: Boolean = false,
+    allowSecondaryMaps: Boolean = true,
 ): Int {
-    if (hud || pbr != null || legacyMaterial != null) return LegacySurfaceMaterial.BUMP_NONE
+    if (hud || !allowSecondaryMaps || pbr != null || legacyMaterial != null) return LegacySurfaceMaterial.BUMP_NONE
     val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
     return if (LegacySurfaceMaterial.isSupportedBump(masked)) masked else LegacySurfaceMaterial.BUMP_NONE
 }
+
+/**
+ * Whether diffuse-derived legacy bump luminance caches should be cleared for a memory trim [tier].
+ *
+ * Keeps the luminance cache intact on early foreground [MemoryTrimTier.MODERATE] pressure and
+ * evicts it on [MemoryTrimTier.NORMAL] and [MemoryTrimTier.AGGRESSIVE] trims while preserving
+ * the small shared procedural presets (`3..17`).
+ */
+internal fun shouldClearLegacyBumpLuminanceCacheOnTrim(tier: MemoryTrimTier): Boolean = tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE
+
+/**
+ * Whether diffuse-derived legacy bump luminance caches should be cleared on a [DeviceTier]
+ * transition from [previousTier] to [nextTier].
+ *
+ * Clears on downgrades into [DeviceTier.CONSTRAINED] so previously synthesized luminance normal
+ * maps do not linger outside constrained VRAM budgets.
+ */
+internal fun shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+    previousTier: DeviceTier,
+    nextTier: DeviceTier,
+): Boolean = previousTier != DeviceTier.CONSTRAINED && nextTier == DeviceTier.CONSTRAINED
 
 /**
  * Resolve whether a Filament face material should disable backface culling.
