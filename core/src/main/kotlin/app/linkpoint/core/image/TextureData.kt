@@ -1833,6 +1833,17 @@ class TextureFetcher(
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 writeDiskCachedRaw(cacheKey, body, expectedDirGeneration = expectedDirGen)
+                if (diskCache == null && generation.get() == reqGen) {
+                    // Retain the raw bytes before this job completes and
+                    // leaves inFlightRaw, so a decode path arriving after
+                    // the download finishes -- but before the first decode
+                    // stores or drops its copy -- joins this download
+                    // instead of issuing a duplicate HTTP fetch (CI #7951
+                    // TextureFetcherConcurrencyTest coalescing failure).
+                    // Bounded by the rawMemLru promotion ring; a completed
+                    // full decode drops the entry again.
+                    synchronized(rawMemLock) { rawMemLru[id] = body }
+                }
                 body
             }.onFailure { err ->
                 if (err is CancellationException) throw err
