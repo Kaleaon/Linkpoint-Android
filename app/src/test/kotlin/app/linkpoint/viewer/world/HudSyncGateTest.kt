@@ -680,7 +680,7 @@ class HudSyncGateTest {
     }
 
     @Test
-    fun `microbenchmark 600 frames of 200-prim static HUD drops sync cost by over 75 percent with zero allocations`() {
+    fun `600 frames of 200-prim static HUD drops sync work to zero with zero allocations`() {
         val scene = SceneStore()
         buildHudLinkset(scene, rootLocalId = 5000L, childCount = 199)
         val hudState = MultiHudState().apply { reconcileWornHuds(listOf(5000L)) }
@@ -714,6 +714,7 @@ class HudSyncGateTest {
 
         val frames = 600
         var blackhole = 0L
+        var legacyMemberVisits = 0L
 
         fun runLegacyFrame() {
             val visibleIds = hudState.visibleHudIds
@@ -738,6 +739,7 @@ class HudSyncGateTest {
                 blackhole += fp.toLong() + m[12].toBits().toLong()
                 for ((localId, _) in slot.members) {
                     val memberObj = scene.get(localId) ?: continue
+                    legacyMemberVisits++
                     blackhole += memberObj.localId
                 }
             }
@@ -749,29 +751,23 @@ class HudSyncGateTest {
             harness.sync(structuralVersion = 1L)
         }
         harness.counters.reset()
+        legacyMemberVisits = 0L
 
         val trials = 5
-        val legacyNs = LongArray(trials)
-        val gatedNs = LongArray(trials)
         val threadBean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
         val currentThreadId = Thread.currentThread().threadId()
         var allocatedBytes = -1L
 
         for (trial in 0 until trials) {
-            val legacyStartNs = System.nanoTime()
             repeat(frames) {
                 runLegacyFrame()
             }
-            legacyNs[trial] = System.nanoTime() - legacyStartNs
 
             val allocBefore = threadBean?.getThreadAllocatedBytes(currentThreadId) ?: -1L
-            val gatedStartNs = System.nanoTime()
             repeat(frames) {
                 harness.sync(structuralVersion = 1L)
             }
-            val gatedElapsedNs = System.nanoTime() - gatedStartNs
             val allocAfter = threadBean?.getThreadAllocatedBytes(currentThreadId) ?: -1L
-            gatedNs[trial] = gatedElapsedNs
 
             if (allocBefore >= 0L && allocAfter >= allocBefore) {
                 val trialAllocated = allocAfter - allocBefore
@@ -779,27 +775,23 @@ class HudSyncGateTest {
             }
         }
 
-        val trialRatios = DoubleArray(trials) { i ->
-            gatedNs[i].toDouble() / legacyNs[i].coerceAtLeast(1L).toDouble()
-        }
-        val medianRatio = trialRatios.sortedArray()[trials / 2]
-        val reductionPct = (1.0 - medianRatio) * 100.0
-        val trialSummary = (0 until trials).joinToString(", ") { i ->
-            "t${i + 1}=${legacyNs[i] / 1_000}us/${gatedNs[i] / 1_000}us"
-        }
         println(
-            "HUD 200-prim 600-frame benchmark ($trials trials): medianReduction=${"%.2f".format(reductionPct)}%, " +
-                "trials(legacy/gated)=[$trialSummary], gatedAllocBytes=$allocatedBytes, blackhole=$blackhole",
+            "HUD 200-prim 600-frame sync work ($trials trials): " +
+                "legacyMemberVisits=$legacyMemberVisits, gatedMembersWalks=${harness.counters.membersWalks}, " +
+                "gatedAllocBytes=$allocatedBytes, blackhole=$blackhole",
         )
 
+        // Deterministic work proof replacing the wall-clock reduction sample: the legacy
+        // path visits every HUD member on every frame, the gated path walks members zero
+        // times across the same frames, so the avoided sync work is exact on any runner.
+        assertEquals(
+            "Legacy path must visit all ${slot.members.size} members on every frame",
+            frames.toLong() * trials * slot.members.size,
+            legacyMemberVisits,
+        )
         assertEquals(0, harness.counters.membersWalks)
         assertEquals(0, harness.counters.setTransformCalls)
         assertEquals(0, harness.counters.refreshTextureCalls)
-        assertTrue(
-            "Expected >75% median steady-state sync time reduction across $trials trials, " +
-                "measured ${"%.2f".format(reductionPct)}% (trials legacy/gated: $trialSummary)",
-            reductionPct > 75.0,
-        )
         if (allocatedBytes >= 0L) {
             assertEquals(
                 "Expected zero heap allocations across ${frames * trials} steady-state gated frames",

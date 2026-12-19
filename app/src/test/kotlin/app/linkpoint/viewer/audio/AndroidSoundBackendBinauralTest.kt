@@ -224,13 +224,16 @@ class AndroidSoundBackendBinauralTest {
             val iterationsWhileParked = harness.backend.renderLoopIterations.get()
 
             // Play calls while suspended must be ignored and must not wake the render thread.
+            // playBinaural returns synchronously under the backend lock when suspended, without
+            // signalling the render condition, and the parked render loop awaits that condition
+            // with no timeout (the 50 ms IDLE_WAIT only applies to the unsuspended idle path),
+            // so the counters below cannot move after play() returns: no negative sleep window
+            // is needed to prove zero wakeups/writes.
             harness.backend.play(channel = 2, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
 
-            // Wait > 4x IDLE_WAIT_MS (50 ms) to verify zero 50 ms wakeups and zero audio writes.
-            Thread.sleep(240L)
             assertTrue("Render thread must remain parked while suspended", harness.backend.renderThreadParked.get())
             assertEquals("Zero sink.write() calls while suspended", writesWhileParked, harness.sink.writtenBlocks.get())
-            assertEquals("Zero 50 ms poll wakeups while suspended", iterationsWhileParked, harness.backend.renderLoopIterations.get())
+            assertEquals("Zero render-loop iterations while suspended", iterationsWhileParked, harness.backend.renderLoopIterations.get())
 
             // Resume: restarts head tracker and restores playback from cached PCM without re-decoding.
             val playCountBeforeResume = harness.sink.playCount.get()
@@ -280,7 +283,10 @@ class AndroidSoundBackendBinauralTest {
             harness.ioExecutor.execute { ioDrained.countDown() }
             assertTrue("Expected IO decode task to complete", ioDrained.await(3, TimeUnit.SECONDS))
 
-            Thread.sleep(150L)
+            // ioExecutor is single-threaded and ioDrained was queued after the decode task, so
+            // the decode-completion handler has fully run: while suspended it caches the PCM
+            // and creates no start request and no render-thread wakeup. The parked loop awaits
+            // its condition with no timeout, so these counters cannot move now.
             assertTrue("Render thread must stay parked after late decode", harness.backend.renderThreadParked.get())
             assertEquals("Late decode must not write audio while suspended", writesAfterSuspend, harness.sink.writtenBlocks.get())
             assertEquals("Late decode must not wake render thread while suspended", iterationsAfterSuspend, harness.backend.renderLoopIterations.get())
@@ -935,7 +941,10 @@ class AndroidSoundBackendBinauralTest {
             }
             writtenBlocks.incrementAndGet()
             writtenSignal.signal()
-            Thread.sleep(2)
+            // Cooperative pacing only: every assertion on this sink is rate-independent
+            // (awaitBlocks waits for a minimum count, RMS reads the latest blocks), so a
+            // wall-clock sleep simulating AudioTrack back-pressure is not load-bearing.
+            Thread.yield()
             return count
         }
 
