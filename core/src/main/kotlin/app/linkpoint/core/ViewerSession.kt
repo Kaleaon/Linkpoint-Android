@@ -7623,8 +7623,8 @@ class ViewerSession(
                             val nextSerial = m.serialNum + 1L
                             wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                             val nextWearables = reconcileWornWearablesWithCofMap(rawWearables, _inventory.value)
-                            wearablesSyncedFromServer = true
                             _wornWearables.value = nextWearables
+                            wearablesSyncedFromServer = true
                             _wearablesSynced.value = true
                             if (circuit != null && _state.value == ConnectionState.CONNECTED) {
                                 initialWearablesSyncPending = false
@@ -12790,12 +12790,14 @@ class ViewerSession(
         return current
     }
 
+    private fun isWearablesSyncedFromServer(): Boolean = wearablesSyncedFromServer || synchronized(wearablesSyncLock) { wearablesSyncedFromServer }
+
     private suspend fun awaitWearablesSyncedFromServer(timeoutMs: Long = rlvaWearablesSyncTimeoutMs): Boolean {
-        if (wearablesSyncedFromServer) return true
+        if (isWearablesSyncedFromServer()) return true
         if (wearablesRequestSent.compareAndSet(false, true)) {
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
-        if (wearablesSyncedFromServer) return true
+        if (isWearablesSyncedFromServer()) return true
         return withTimeoutOrNull(timeoutMs) {
             val _ = _wearablesSynced.first { it }
             true
@@ -15766,7 +15768,7 @@ class ViewerSession(
         .flatMap { it.value }
 
     private fun transmitWornWearables(wearablesMap: Map<WearableType, List<WornWearable>>) {
-        if (!wearablesSyncedFromServer) return
+        if (!isWearablesSyncedFromServer()) return
         val c = circuit ?: return
         val list = flattenWornWearables(wearablesMap).take(WearableType.MAX_WORN_WEARABLES)
         wearableSerial.getAndIncrement()
@@ -16203,7 +16205,7 @@ class ViewerSession(
             requestAgentWearables()
             return OutfitActionResult.Failed(msg)
         }
-        if (!wearablesSyncedFromServer) {
+        if (!isWearablesSyncedFromServer()) {
             if (wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
             }
@@ -17275,7 +17277,7 @@ class ViewerSession(
         if (wearableItems.isEmpty() && attachmentItems.isEmpty() && gestureItems.isEmpty()) {
             return OutfitActionResult.Failed("Outfit folder contains no wearable items")
         }
-        if ((replace || wearableItems.isNotEmpty()) && !wearablesSyncedFromServer) {
+        if ((replace || wearableItems.isNotEmpty()) && !isWearablesSyncedFromServer()) {
             if (wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
             }

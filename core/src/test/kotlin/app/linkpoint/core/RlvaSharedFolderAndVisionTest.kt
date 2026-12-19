@@ -25,6 +25,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.Vec3
@@ -1190,15 +1191,26 @@ class RlvaSharedFolderAndVisionTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
+                val selfAgentId = UUID.fromString(login.agentId)
                 val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
                 val regionHandle = session.region.awaitStateValue(timeoutMs = 5_000L, what = "region handle") {
                     it?.handle?.takeIf { h -> h != 0L }
                 }
 
                 // Populate backStack with an unseated teleport so teleportBack() has a target.
+                // MockGrid replies to this first TeleportLocationRequest with TeleportFinish using
+                // a `?region=0` seed URL (distinct from login's `/seed`), which triggers an async
+                // enterSimulator() handoff that resets sit state and clears the scene. Await that
+                // handoff's CompleteAgentMovement + re-streamed self avatar before sitting so it
+                // cannot wipe isSeated mid-test.
+                val completeMovementBefore = grid.packetsReceived.count { it == Msg.CompleteAgentMovement }
                 assertTrue(session.teleportLocal(100f, 100f, 30f))
-                grid.awaitCondition(timeoutMs = 3_000L, what = "initial unseated teleport delivered") {
-                    it.packetsReceived.count { p -> p == Msg.TeleportLocationRequest } >= 1
+                grid.awaitCondition(timeoutMs = 5_000L, what = "initial unseated teleport and handoff completed") {
+                    it.packetsReceived.count { p -> p == Msg.TeleportLocationRequest } >= 1 &&
+                        it.packetsReceived.count { p -> p == Msg.CompleteAgentMovement } > completeMovementBefore
+                }
+                val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self avatar after initial teleport handoff") { scene ->
+                    scene.findByFullId(selfAgentId)
                 }
                 assertTrue(session.teleportHistory.value.backStack.isNotEmpty())
 
@@ -1209,9 +1221,12 @@ class RlvaSharedFolderAndVisionTest {
                 try {
                     // Sit down and activate @unsit=n without blocking tploc/tplm/tplure.
                     assertTrue(session.sitOnGround())
-                    // Seated state is published from the server update, not
-                    // synchronously by sitOnGround(); await it (CI #7951
-                    // flake: immediate assert raced the publication).
+                    // Await simulator AvatarAnimation confirmation (not just the optimistic local
+                    // isSeated latch) so delayed animations cannot race subsequent standUp/sit cycles.
+                    val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "ground-sit animation active") { scene ->
+                        val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                        if (AvatarAnimations.isGroundSitting(anims)) true else null
+                    }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
                         if (it) it else null
                     }
@@ -1239,6 +1254,10 @@ class RlvaSharedFolderAndVisionTest {
                     // Release @unsit=n, stand up, and navigate back once so forwardStack is populated.
                     session.rlva.releaseObject(collarId)
                     assertTrue(session.standUp())
+                    val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "ground-sit animation cleared") { scene ->
+                        val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                        if (!AvatarAnimations.isGroundSitting(anims)) true else null
+                    }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "standing") {
                         if (!it) true else null
                     }
@@ -1250,9 +1269,10 @@ class RlvaSharedFolderAndVisionTest {
 
                     // Sit down again and re-enable @unsit=n to test teleportForward() and every remaining manual teleport path.
                     assertTrue(session.sitOnGround())
-                    // Seated state is published from the server update, not
-                    // synchronously by sitOnGround(); await it (CI #7951
-                    // flake: immediate assert raced the publication).
+                    val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "second ground-sit animation active") { scene ->
+                        val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                        if (AvatarAnimations.isGroundSitting(anims)) true else null
+                    }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
                         if (it) it else null
                     }
@@ -1328,6 +1348,10 @@ class RlvaSharedFolderAndVisionTest {
                     // Stand up (after releasing @unsit=n), then re-apply @unsit=n while unseated: manual teleports and lures remain allowed.
                     session.rlva.releaseObject(collarId)
                     assertTrue(session.standUp())
+                    val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "second ground-sit animation cleared") { scene ->
+                        val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                        if (!AvatarAnimations.isGroundSitting(anims)) true else null
+                    }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "standing") {
                         if (!it) true else null
                     }

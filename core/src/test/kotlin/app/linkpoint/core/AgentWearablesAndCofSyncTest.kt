@@ -311,6 +311,7 @@ class AgentWearablesAndCofSyncTest {
                         ),
                     ),
                 )
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
                 val _ = session.wornWearables.awaitState(what = "4 worn wearables") { it.size == 4 }
 
                 // Guardrail: mandatory base body parts cannot be removed without replacement
@@ -477,6 +478,7 @@ class AgentWearablesAndCofSyncTest {
                         ),
                     ),
                 )
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
                 val _ = session.wornWearables.awaitState(what = "5 worn wearables") { it.size == 5 }
 
                 assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
@@ -548,6 +550,7 @@ class AgentWearablesAndCofSyncTest {
                         wearables = listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId)),
                     ),
                 )
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
                 val _ = session.wornWearables.awaitState(what = "1 worn wearable") { it.size == 1 }
 
                 val jacket = InventoryItem(
@@ -845,6 +848,7 @@ class AgentWearablesAndCofSyncTest {
                         ),
                     ),
                 )
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
                 val _ = session.wornWearables.awaitState(what = "3 stacked shirts worn") { worn ->
                     worn[WearableType.SHIRT]?.size == 3
                 }
@@ -1524,6 +1528,7 @@ class AgentWearablesAndCofSyncTest {
                         ),
                     ),
                 )
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
                 val _ = session.wornWearables.awaitState(what = "6 initial wearables") { it.size == 6 }
                 session.fetchInventoryFolder(cofId)
                 val _ = session.inventory.awaitState(what = "COF loaded with base shirt and pants") { inv ->
