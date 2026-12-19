@@ -3445,6 +3445,9 @@ class ViewerHost(
     /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
     val showRenderStats = MutableStateFlow(prefs.showRenderStats)
 
+    /** Unified in-world Lag Meter pill and expandable Statistics HUD toggle on WorldScreen. */
+    val showLagMeter = MutableStateFlow(prefs.showLagMeter)
+
     /** Controls self avatar & attachment visibility while camera is in Mouselook. */
     val mouselookSelfVisibility = MutableStateFlow(prefs.mouselookSelfVisibility)
 
@@ -10588,6 +10591,12 @@ class ViewerHost(
         prefs.showRenderStats = enabled
         showRenderStats.value = enabled
         bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
+    }
+
+    fun setShowLagMeter(enabled: Boolean) {
+        prefs.showLagMeter = enabled
+        showLagMeter.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Lag Meter HUD ${if (enabled) "shown" else "hidden"}")
     }
 
     fun setMouselookSelfVisibility(mode: MouselookSelfVisibility) {

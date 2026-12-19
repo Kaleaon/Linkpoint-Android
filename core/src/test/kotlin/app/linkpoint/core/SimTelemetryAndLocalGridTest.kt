@@ -60,6 +60,84 @@ class SimTelemetryAndLocalGridTest {
     }
 
     @Test
+    fun `SimStats UDP packet encodes and decodes per-subsystem server times`() {
+        val outgoing = Messages.simStats(
+            regionX = 1000L,
+            regionY = 1001L,
+            regionFlags = 0L,
+            objectCapacity = 20_000L,
+            stats = mapOf(
+                SimStatId.FRAME_MS to 22.6f,
+                SimStatId.NET_TIME to 1.4f,
+                SimStatId.PHYSICS_TIME to 2.1f,
+                SimStatId.AGENT_TIME to 1.8f,
+                SimStatId.IMAGE_TIME to 0.9f,
+                SimStatId.SCRIPTS_TIME to 16.4f,
+            ),
+        )
+        val decoded = Messages.parse(outgoing.id, outgoing.body) as Incoming.SimStats
+        assertEquals(22.6f, decoded.stats[SimStatId.FRAME_MS] ?: 0f, 0.001f)
+        assertEquals(1.4f, decoded.stats[SimStatId.NET_TIME] ?: 0f, 0.001f)
+        assertEquals(2.1f, decoded.stats[SimStatId.PHYSICS_TIME] ?: 0f, 0.001f)
+        assertEquals(1.8f, decoded.stats[SimStatId.AGENT_TIME] ?: 0f, 0.001f)
+        assertEquals(0.9f, decoded.stats[SimStatId.IMAGE_TIME] ?: 0f, 0.001f)
+        assertEquals(16.4f, decoded.stats[SimStatId.SCRIPTS_TIME] ?: 0f, 0.001f)
+    }
+
+    @Test
+    fun `ViewerSession populates per-subsystem server times at 1 Hz throttle interval`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(UrlConnectionHttp(), scope)
+            assertTrue(
+                session.onSimStats(
+                    mapOf(
+                        SimStatId.SIM_FPS to 34.2f,
+                        SimStatId.TIME_DILATION to 0.84f,
+                        SimStatId.FRAME_MS to 22.6f,
+                        SimStatId.NET_TIME to 1.4f,
+                        SimStatId.PHYSICS_TIME to 2.1f,
+                        SimStatId.AGENT_TIME to 1.8f,
+                        SimStatId.IMAGE_TIME to 0.9f,
+                        SimStatId.SCRIPTS_TIME to 16.4f,
+                    ),
+                    nowMs = 1_000L,
+                ),
+            )
+            val first = session.simTelemetry.value
+            assertEquals(22.6f, first.frameTimeMs ?: 0f, 0.01f)
+            assertEquals(1.4f, first.netTimeMs ?: 0f, 0.01f)
+            assertEquals(2.1f, first.physicsTimeMs ?: 0f, 0.01f)
+            assertEquals(1.8f, first.agentTimeMs ?: 0f, 0.01f)
+            assertEquals(0.9f, first.imageTimeMs ?: 0f, 0.01f)
+            assertEquals(16.4f, first.scriptsTimeMs ?: 0f, 0.01f)
+
+            // Throttled inside 1s window
+            assertFalse(
+                session.onSimStats(
+                    mapOf(SimStatId.SCRIPTS_TIME to 1.0f),
+                    nowMs = 1_500L,
+                ),
+            )
+            assertEquals(16.4f, session.simTelemetry.value.scriptsTimeMs ?: 0f, 0.01f)
+
+            // Accepted at +1s; partial map updates scriptsTimeMs while preserving other server times
+            assertTrue(
+                session.onSimStats(
+                    mapOf(SimStatId.SCRIPTS_TIME to 9.5f),
+                    nowMs = 2_000L,
+                ),
+            )
+            val second = session.simTelemetry.value
+            assertEquals(9.5f, second.scriptsTimeMs ?: 0f, 0.01f)
+            assertEquals(2.1f, second.physicsTimeMs ?: 0f, 0.01f)
+            assertEquals(1.4f, second.netTimeMs ?: 0f, 0.01f)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `ViewerSession throttles SimTelemetry updates to at most once per second`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

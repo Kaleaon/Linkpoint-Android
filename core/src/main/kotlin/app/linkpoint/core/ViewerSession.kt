@@ -3283,6 +3283,12 @@ class ViewerSession(
             activeAgents = stats[SimStatId.AGENTS]?.toInt() ?: prev.activeAgents,
             activeScripts = stats[SimStatId.ACTIVE_SCRIPTS]?.toInt() ?: prev.activeScripts,
             updatedAtMs = nowMs,
+            frameTimeMs = stats[SimStatId.FRAME_MS] ?: prev.frameTimeMs,
+            netTimeMs = stats[SimStatId.NET_TIME] ?: prev.netTimeMs,
+            physicsTimeMs = stats[SimStatId.PHYSICS_TIME] ?: prev.physicsTimeMs,
+            scriptsTimeMs = stats[SimStatId.SCRIPTS_TIME] ?: prev.scriptsTimeMs,
+            agentTimeMs = stats[SimStatId.AGENT_TIME] ?: prev.agentTimeMs,
+            imageTimeMs = stats[SimStatId.IMAGE_TIME] ?: prev.imageTimeMs,
         )
         return true
     }

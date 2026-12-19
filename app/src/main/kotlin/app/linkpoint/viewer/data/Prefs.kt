@@ -1449,6 +1449,11 @@ class Prefs(
         get() = sp.getBoolean("show_render_stats", false)
         set(v) = sp.edit { putBoolean("show_render_stats", v) }
 
+    /** Unified in-world Lag Meter pill and expandable Statistics HUD toggled from World Tools. */
+    var showLagMeter: Boolean
+        get() = sp.getBoolean("show_lag_meter", false)
+        set(v) = sp.edit { putBoolean("show_lag_meter", v) }
+
     /** Controls self avatar and attachment visibility when camera is in Mouselook mode. */
     var mouselookSelfVisibility: MouselookSelfVisibility
         get() {
