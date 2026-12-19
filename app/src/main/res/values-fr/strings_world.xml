@@ -1014,6 +1014,7 @@
     <string name="world_build_studio_local_texture_load_failed">Impossible de charger l\'image sélectionnée comme texture locale.</string>
     <string name="world_build_studio_local_texture_pick_photo">Choisir une photo</string>
     <string name="world_build_studio_local_texture_remove">Retirer</string>
+    <string name="world_build_studio_local_texture_removed_status">Texture locale "%1$s" supprimée.</string>
     <string name="world_build_studio_local_texture_revert">Rétablir</string>
     <string name="world_build_studio_local_texture_reverted_status">Aperçu de texture locale rétabli sur la texture du serveur.</string>
     <string name="world_build_studio_local_texture_subtitle">Prévisualisez des images de votre appareil ou caméra sur cette face côté client sans frais en L$. Vous seul voyez les textures locales tant qu\'elles ne sont pas importées.</string>
