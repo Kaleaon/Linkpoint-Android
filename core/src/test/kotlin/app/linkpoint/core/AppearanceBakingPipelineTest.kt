@@ -129,7 +129,10 @@ class AppearanceBakingPipelineTest {
         @Volatile var running = true
 
         @Volatile var lastUploadedAssetId: UUID? = null
+        private val txLock = Any()
         private var seq = 0
+
+        @Volatile
         private var client: java.net.SocketAddress? = null
 
         private val thread = Thread {
@@ -334,11 +337,13 @@ class AppearanceBakingPipelineTest {
         fun inject(m: Outgoing) = send(m)
 
         private fun send(m: Outgoing, zero: Boolean = false) {
-            val c = client ?: return
-            val s = ++seq
-            val flags = if (m.reliable) PacketFlags.RELIABLE else 0
-            val bytes = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
-            socket.send(DatagramPacket(bytes, bytes.size, c))
+            synchronized(txLock) {
+                val c = client ?: return
+                val s = ++seq
+                val flags = if (m.reliable) PacketFlags.RELIABLE else 0
+                val bytes = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
+                socket.send(DatagramPacket(bytes, bytes.size, c))
+            }
         }
 
         override fun close() {
@@ -401,25 +406,7 @@ class AppearanceBakingPipelineTest {
         sim.activitySignal.awaitCondition(what = "AgentWearablesRequest") {
             Msg.AgentWearablesRequest in sim.receivedIds
         }
-        sim.inject(
-            Outgoing(
-                Msg.ChatFromSimulator,
-                WireWriter()
-                    .str1("Sim")
-                    .uuid(UUID(0, 0))
-                    .uuid(UUID(0, 0))
-                    .u8(1)
-                    .u8(1)
-                    .u8(1)
-                    .vec3(0f, 0f, 0f)
-                    .str2("wearables-synced")
-                    .toByteArray(),
-                true,
-            ),
-        )
-        val _ = session.chat.awaitState(what = "wearables-synced barrier") {
-            it.any { c -> c.text == "wearables-synced" }
-        }
+        val _ = session.wearablesSynced.awaitState(what = "initial AgentWearablesUpdate synced") { it }
     }
 
     private suspend fun awaitInitialLegacyAppearancePacket(sim: BakingFakeSim, session: ViewerSession) {
@@ -4420,7 +4407,7 @@ class AppearanceBakingPipelineTest {
                     ownerMask = InventoryItem.PERM_ALL,
                 )
                 setInventoryItems(session, mapOf(rootId to listOf(shirtItem), cofId to emptyList()))
-                awaitInitialWearablesSynced(sim, session)
+                awaitInitialLegacyAppearancePacket(sim, session)
 
                 assertTrue(session.wearItem(shirtItem))
                 sim.activitySignal.awaitCondition(timeoutMs = 6_000, what = "fresh upper bake after cache timeout") {
@@ -4449,7 +4436,25 @@ class AppearanceBakingPipelineTest {
                         ),
                     ),
                 )
-                delay(150L)
+                sim.inject(
+                    Outgoing(
+                        Msg.ChatFromSimulator,
+                        WireWriter()
+                            .str1("Sim")
+                            .uuid(UUID(0, 0))
+                            .uuid(UUID(0, 0))
+                            .u8(1)
+                            .u8(1)
+                            .u8(1)
+                            .vec3(0f, 0f, 0f)
+                            .str2("late-cache-response-processed")
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                val _ = session.chat.awaitState(timeoutMs = 5_000, what = "late cache response processed barrier") {
+                    it.any { c -> c.text == "late-cache-response-processed" }
+                }
                 assertEquals(
                     "Late timed-out AgentCachedTextureResponse must not emit AgentSetAppearance",
                     beforeLatePackets,
