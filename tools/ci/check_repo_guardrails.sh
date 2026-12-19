@@ -33,8 +33,9 @@
 #      publish.yml has no push trigger).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
+#      environment: production-release, and also binds jobs.release to
 #      environment: production-release so unreviewed branches cannot access
-#      production signing secrets.
+#      production signing secrets or publish releases.
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
@@ -930,7 +931,9 @@ else
           .github/actions/
           .github/rulesets/
           .revyl/
-          tools/ci/
+          tools/ci/*.py
+          tools/ci/*.sh
+          tools/ci/filament_matc.sha256
           tools/opensim/
           tools/compile_materials.sh
           build.gradle.kts
@@ -1478,6 +1481,12 @@ release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : n
 if !release_job.is_a?(Hash)
   errors << "publish.yml: missing release job"
 else
+  raw_release_env = release_job["environment"]
+  release_env_name = raw_release_env.is_a?(Hash) ? raw_release_env["name"].to_s.strip : raw_release_env.to_s.strip
+  unless release_env_name == "production-release"
+    errors << "publish.yml (job release): must target environment: production-release (got #{raw_release_env.inspect})"
+  end
+
   if release_job["if"].to_s.include?("needs.build.outputs.")
     errors << "publish.yml (job release): if must not reference needs.build.outputs. (got #{release_job["if"].inspect})"
   end
@@ -1579,7 +1588,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build"]
 }
 
@@ -1651,6 +1660,13 @@ else
     errors << "refresh-verification-metadata.yml (job compute-refresh): permissions must be strictly {contents: read} (got #{compute_perms.inspect})"
   end
 
+  compute_outputs = compute_job["outputs"]
+  if !compute_outputs.is_a?(Hash) ||
+     compute_outputs["head_sha"].to_s.strip != "${{ steps.validate.outputs.head_sha }}" ||
+     compute_outputs["head_ref"].to_s.strip != "${{ steps.validate.outputs.head_ref }}"
+    errors << "refresh-verification-metadata.yml (job compute-refresh): outputs must export head_sha and head_ref from steps.validate.outputs (got #{compute_outputs.inspect})"
+  end
+
   if compute_job["env"].is_a?(Hash) && compute_job["env"].values.any? { |val| val.to_s.include?("VERIFICATION_REFRESH_TOKEN") }
     errors << "refresh-verification-metadata.yml (job compute-refresh): job env must not reference VERIFICATION_REFRESH_TOKEN"
   end
@@ -1658,6 +1674,7 @@ else
   write_cmds = []
   strict_cmds = []
   has_checkout = false
+  has_setup_gradle = false
   has_upload = false
   compute_job["steps"].each_with_index do |step, idx|
     next unless step.is_a?(Hash)
@@ -1671,6 +1688,13 @@ else
       persist = with_cfg["persist-credentials"]
       unless persist == false || persist.to_s.strip.downcase == "false"
         errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): actions/checkout must set persist-credentials: false (got #{persist.inspect})"
+      end
+    end
+    if uses.start_with?("gradle/actions/setup-gradle@")
+      has_setup_gradle = true
+      cache_ro = with_cfg["cache-read-only"]
+      unless cache_ro == true || cache_ro.to_s.strip.downcase == "true"
+        errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): gradle/actions/setup-gradle must set cache-read-only: true (got #{cache_ro.inspect})"
       end
     end
     has_upload = true if uses.start_with?("actions/upload-artifact@")
@@ -1689,6 +1713,9 @@ else
 
   unless has_checkout
     errors << "refresh-verification-metadata.yml (job compute-refresh): missing actions/checkout step"
+  end
+  unless has_setup_gradle
+    errors << "refresh-verification-metadata.yml (job compute-refresh): missing gradle/actions/setup-gradle step"
   end
   unless has_upload
     errors << "refresh-verification-metadata.yml (job compute-refresh): missing actions/upload-artifact step"
@@ -1726,6 +1753,8 @@ else
 
   has_download = false
   has_summarizer = false
+  has_head_sha_check = false
+  has_head_ref_check = false
   commit_job["steps"].each_with_index do |step, idx|
     next unless step.is_a?(Hash)
 
@@ -1734,6 +1763,18 @@ else
     has_download = true if uses.start_with?("actions/download-artifact@")
 
     run_script = step["run"].to_s
+    step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+    sha_env_keys = step_env.select { |_k, v| v.to_s.include?("needs.compute-refresh.outputs.head_sha") }.keys
+    if run_script.include?("needs.compute-refresh.outputs.head_sha") ||
+       sha_env_keys.any? { |k| run_script.include?(k.to_s) }
+      has_head_sha_check = true
+    end
+    ref_env_keys = step_env.select { |_k, v| v.to_s.include?("needs.compute-refresh.outputs.head_ref") }.keys
+    if run_script.include?("needs.compute-refresh.outputs.head_ref") ||
+       ref_env_keys.any? { |k| run_script.include?(k.to_s) }
+      has_head_ref_check = true
+    end
+
     has_summarizer = true if run_script.include?("summarize_verification_diff.py")
     unless gradlew_invocations.call(run_script).empty?
       errors << "refresh-verification-metadata.yml (job commit-and-comment, #{step_label.inspect}): must not invoke ./gradlew"
@@ -1745,6 +1786,12 @@ else
   end
   unless has_summarizer
     errors << "refresh-verification-metadata.yml (job commit-and-comment): must run summarize_verification_diff.py"
+  end
+  unless has_head_sha_check
+    errors << "refresh-verification-metadata.yml (job commit-and-comment): must verify PR head SHA against needs.compute-refresh.outputs.head_sha"
+  end
+  unless has_head_ref_check
+    errors << "refresh-verification-metadata.yml (job commit-and-comment): must verify PR head ref against needs.compute-refresh.outputs.head_ref"
   end
 end
 

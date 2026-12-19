@@ -339,6 +339,7 @@ jobs:
     concurrency:
       group: publish-release-main
       cancel-in-progress: false
+    environment: production-release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

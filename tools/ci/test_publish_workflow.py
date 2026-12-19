@@ -848,6 +848,46 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("github.event_name != 'pull_request'", save_if)
         self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", save_if)
 
+    def test_build_and_release_jobs_target_production_release_environment(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf.fetch("jobs"))'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(proc.stdout)
+
+        for job_name in ("build", "release"):
+            with self.subTest(job=job_name):
+                job = jobs[job_name]
+                raw_env = job.get("environment")
+                env_name = raw_env.get("name") if isinstance(raw_env, dict) else raw_env
+                self.assertEqual(
+                    env_name,
+                    "production-release",
+                    f"publish.yml jobs.{job_name} must target environment: production-release",
+                )
+                self.assertEqual(
+                    job.get("if"),
+                    "github.ref == 'refs/heads/main'",
+                    f"publish.yml jobs.{job_name} must remain guarded by if: github.ref == 'refs/heads/main'",
+                )
+
+        release_job = jobs["release"]
+        self.assertEqual(
+            release_job.get("concurrency"),
+            {"group": "publish-release-main", "cancel-in-progress": False},
+        )
+        self.assertEqual(
+            release_job.get("permissions"),
+            {"contents": "write", "attestations": "write", "id-token": "write"},
+        )
+
     def test_prepare_release_notes_gates_override_notice_on_failure_outcome(self) -> None:
         cases = [
             ("override_true_outcome_failure", "true", "failure", True),
