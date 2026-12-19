@@ -614,7 +614,7 @@ fun InventoryScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.toUserFacingError(ctx, fallbackMessage = "Could not $actionLabel")
+                    error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, actionLabel))
                 } finally {
                     mutationBusy = false
                 }
@@ -985,7 +985,7 @@ private fun launchBulkInventoryOperation(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = e.toUserFacingError(ctx, fallbackMessage = "Could not complete $verb")
+                val msg = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_complete_failed, verb))
                 error = msg
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(
@@ -1159,7 +1159,7 @@ private fun InventoryLoadingEffects(
             try {
                 val parsed = if (card.parentId == Messages.NULL_UUID) {
                     val assetId = card.assetId
-                        ?: throw java.io.IOException("This embedded notecard has no readable asset ID.")
+                        ?: throw java.io.IOException(ctx.getString(R.string.social_inventory_notecard_no_asset_id))
                     host.session.fetchNotecardByAssetId(assetId)
                 } else {
                     host.session.fetchNotecard(card)
@@ -1171,7 +1171,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
+                notecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
             } finally {
                 notecardLoading = false
             }
@@ -1195,7 +1195,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                editingNotecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
+                editingNotecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
             } finally {
                 editingNotecardLoading = false
             }

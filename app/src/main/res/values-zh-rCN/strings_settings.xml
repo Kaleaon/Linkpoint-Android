@@ -1270,6 +1270,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">无法从网格中装入可磨损的已保存, 以保护您的资产 。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新建可穿戴名称</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
+    <string name="settings_outfits_error_add_outfit">无法添加 %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">无法删除服装“%1$s”</string>
+    <string name="settings_outfits_error_load_outfit_folders">无法加载服装文件夹。</string>
+    <string name="settings_outfits_error_not_connected_grid">未连接到网格。</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">无法刷新服装文件夹。</string>
+    <string name="settings_outfits_error_remove_outfit">无法移除 %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">无法重命名服装</string>
+    <string name="settings_outfits_error_save_wearable">无法保存穿戴物</string>
+    <string name="settings_outfits_error_save_wearable_copy">无法保存穿戴物副本</string>
+    <string name="settings_outfits_error_shape_sync_failed">体型同步失败。</string>
+    <string name="settings_outfits_error_wear_outfit">无法穿戴 %1$s</string>
     <string name="settings_outfits_no_cof_yet">当前装扮文件夹暂不可用。</string>
     <string name="settings_outfits_no_my_outfits_folder">尚未收到“我的装扮”文件夹。</string>
     <string name="settings_outfits_no_saved_folders">未找到已保存的装扮文件夹。</string>
@@ -1282,6 +1293,9 @@
     <string name="settings_outfits_revert_shape_undo">已将体型恢复至编辑前状态</string>
     <string name="settings_outfits_shape_discard_body">您未保存的体型编辑尚未同步到网格。现在关闭将恢复预览并放弃这些更改。</string>
     <string name="settings_outfits_shape_discard_title">放弃未保存的体型更改？</string>
+    <string name="settings_outfits_status_deleted_outfit">已删除服装“%1$s”</string>
+    <string name="settings_outfits_status_removed_outfit">已移除 %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">已将服装重命名为“%1$s”</string>
     <string name="settings_panel_category_appearance">外观</string>
     <string name="settings_panel_category_connectivity">连接</string>
     <string name="settings_panel_category_controls">控制</string>

@@ -274,24 +274,21 @@ internal data class RlvaReachBlockedNotice(
     val maxDistanceMeters: Float?,
 )
 
-internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice =
-    if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-        RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
-    } else {
-        RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
-    }
+internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+    RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
+} else {
+    RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
+}
 
-internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice =
-    if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-        RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
-    } else {
-        RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
-    }
+internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+    RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
+} else {
+    RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
+}
 
-internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String =
-    notice.maxDistanceMeters?.let { limit ->
-        getString(notice.resId, LocaleFormatters.formatMeters(limit))
-    } ?: getString(notice.resId)
+internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String = notice.maxDistanceMeters?.let { limit ->
+    getString(notice.resId, LocaleFormatters.formatMeters(limit))
+} ?: getString(notice.resId)
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
@@ -772,7 +769,7 @@ fun WorldActionSheet(
                                             }
                                         }
                                     ) {
-                                        statusMsg = if (isMuted) "Resident unblocked" else "Resident blocked"
+                                        statusMsg = context.getString(if (isMuted) R.string.world_action_resident_unblocked else R.string.world_action_resident_blocked)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
@@ -914,7 +911,7 @@ fun WorldActionSheet(
                                             ok = session.standUp()
                                         }
                                     ) {
-                                        statusMsg = if (ok) "Standing up" else "Stand blocked by RLVa"
+                                        statusMsg = context.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
@@ -931,9 +928,9 @@ fun WorldActionSheet(
                                 onClick = {
                                     if (sitBlockedByRlva) {
                                         statusMsg = if (sitTooFarByRlva) {
-                                            ctx.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
+                                            context.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
                                         } else {
-                                            ctx.getString(R.string.world_action_sit_blocked_rlva)
+                                            context.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     } else {
                                         var ok = false
@@ -942,7 +939,7 @@ fun WorldActionSheet(
                                                 ok = session.sitOn(targetId, sitOffset)
                                             }
                                         ) {
-                                            statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                            statusMsg = if (ok) context.getString(R.string.world_action_sitting_on, displayName) else context.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     }
                                 },
@@ -1147,7 +1144,7 @@ fun WorldActionSheet(
                                             ok = session.attachWorldObject(worldActionRoot.localId, attachmentPt = 0, add = true)
                                         }
                                     ) {
-                                        statusMsg = if (ok) "Attached $displayName" else "Attach blocked by RLVa"
+                                        statusMsg = if (ok) context.getString(R.string.world_action_attached_object, displayName) else context.getString(R.string.world_action_attach_blocked_rlva)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
@@ -1280,7 +1277,7 @@ fun WorldActionSheet(
                                             }
                                         }
                                     ) {
-                                        statusMsg = if (isMuted) "Object unblocked" else "Object blocked"
+                                        statusMsg = context.getString(if (isMuted) R.string.world_action_object_unblocked else R.string.world_action_object_blocked)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
@@ -1659,24 +1656,37 @@ fun WorldActionSheet(
         )
     }
 
+    WorldActionDerenderConfirmDialog(
+        pendingDerenderPermTarget = pendingDerenderPermTarget,
+        displayName = displayName,
+        onConfirm = { derenderId, blacklistType ->
+            pendingDerenderPermTarget = null
+            if (host.derenderPermanent(derenderId, displayName, blacklistType)) onDismiss()
+        },
+        onDismiss = { pendingDerenderPermTarget = null },
+    )
+
+    if (showProfile && targetId != null) {
+        ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
+    }
+}
+
+@Composable
+private fun WorldActionDerenderConfirmDialog(
+    pendingDerenderPermTarget: Pair<UUID, AssetBlacklistType>?,
+    displayName: String,
+    onConfirm: (UUID, AssetBlacklistType) -> Unit,
+    onDismiss: () -> Unit,
+) {
     pendingDerenderPermTarget?.let { (derenderId, blacklistType) ->
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_derender_perm_title),
             message = stringResource(R.string.world_confirm_derender_perm_message, displayName),
             confirmLabel = stringResource(R.string.world_confirm_derender_perm_action),
-            onConfirm = {
-                pendingDerenderPermTarget = null
-                if (host.derenderPermanent(derenderId, displayName, blacklistType)) {
-                    onDismiss()
-                }
-            },
-            onDismiss = { pendingDerenderPermTarget = null },
+            onConfirm = { onConfirm(derenderId, blacklistType) },
+            onDismiss = onDismiss,
             confirmTestTag = "world_action_derender_perm_confirm",
         )
-    }
-
-    if (showProfile && targetId != null) {
-        ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
     }
 }
 
@@ -2069,7 +2079,7 @@ fun ObjectDetailsDialog(
                                     ok = session.standUp()
                                 }
                             ) {
-                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
+                                feedback = dialogContext.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
                             }
                         },
                         modifier = Modifier
@@ -2091,7 +2101,7 @@ fun ObjectDetailsDialog(
                                 feedback = if (sitTooFarByRlva) {
                                     dialogSitBlockedMaxMsg
                                 } else {
-                                    "Sit blocked by RLVa"
+                                    dialogContext.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             } else {
                                 var ok = false
@@ -2100,7 +2110,7 @@ fun ObjectDetailsDialog(
                                         ok = session.sitOn(targetId, sitOffset)
                                     }
                                 ) {
-                                    feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                    feedback = if (ok) dialogContext.getString(R.string.world_action_sitting_on, displayName) else dialogContext.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             }
                         },
