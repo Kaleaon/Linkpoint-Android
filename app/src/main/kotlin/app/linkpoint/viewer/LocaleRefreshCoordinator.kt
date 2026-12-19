@@ -6,6 +6,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.widgets.PresenceGlanceWidget
 
 /**
@@ -95,6 +96,9 @@ object LocaleRefreshCoordinator {
                 val host = app?.hostOrNull
                 host?.refreshPresenceConfigForLocale()
             },
+            refreshWearLocale = {
+                val _ = WearPresencePublisher.publishLocaleUpdate(appContext)
+            },
         )
     }
 
@@ -112,6 +116,7 @@ object LocaleRefreshCoordinator {
         refreshQuickSettingsTiles: () -> Unit,
         refreshLauncherShortcuts: () -> Unit = {},
         refreshPresenceConfig: () -> Unit = {},
+        refreshWearLocale: () -> Unit = {},
     ) {
         val _ = runCatching { refreshBackgroundNotifications() }
         val _ = runCatching { refreshVoiceCallNotifications() }
@@ -126,5 +131,6 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshQuickSettingsTiles() }
         val _ = runCatching { refreshLauncherShortcuts() }
         val _ = runCatching { refreshPresenceConfig() }
+        val _ = runCatching { refreshWearLocale() }
     }
 }
