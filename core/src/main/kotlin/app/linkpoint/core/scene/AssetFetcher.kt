@@ -7,6 +7,7 @@ import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.NoCapabilityException
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import kotlinx.coroutines.CancellationException
@@ -247,10 +248,14 @@ class MeshFetcher(
             }
         }
         val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
-        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+        lateinit var job: Deferred<Result<LlMesh.Decoded>>
+        job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             val dlResult = download.await()
             val bytes = dlResult.getOrElse { err ->
                 if (err is CancellationException) throw err
+                if (err is NoCapabilityException) {
+                    val _ = decoded.remove(key, job)
+                }
                 return@async Result.failure(err)
             }
             if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")

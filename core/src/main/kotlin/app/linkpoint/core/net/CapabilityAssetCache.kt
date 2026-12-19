@@ -29,6 +29,8 @@ internal fun <T> Deferred<Result<T>>.completedFailureOrNull(): Throwable? = if (
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun <T> Deferred<Result<T>>.isCompletedSuccess(): Boolean = isCompleted && !isCancelled && getCompleted().isSuccess
 
+internal class NoCapabilityException(message: String) : IOException(message)
+
 internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: UUID): String {
     val sep = if (capabilityUrl.contains('?')) '&' else '?'
     return "$capabilityUrl$sep$queryParam=$id"
@@ -230,7 +232,7 @@ internal class CapabilityAssetCache<T>(
                         val activeCap = cap ?: capability()
                         if (activeCap == null) {
                             val _ = cache.remove(id, job)
-                            throw IOException("No capability for $label $id")
+                            throw NoCapabilityException("No capability for $label $id")
                         }
                         val expectedDirGen = diskCache?.dirGeneration()
                         val responseLimit = maxResponseBytes
