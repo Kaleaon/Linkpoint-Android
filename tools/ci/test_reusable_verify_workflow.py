@@ -154,17 +154,28 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
 
                 expected_config_key = (
-                    f"gradle-config-cache-v1-${{{{ runner.os }}}}-{job_id}-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
+                    f"gradle-config-cache-v2-${{{{ runner.os }}}}-{job_id}-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
                 )
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
                 self.assertEqual(config_saves[0]["with"]["key"], expected_config_key)
 
                 config_save_if = str(config_saves[0].get("if") or "")
-                self.assertIn("always()", config_save_if)
-                self.assertIn("!cancelled()", config_save_if)
+                self.assertIn(
+                    "success()",
+                    config_save_if,
+                    f"{job_id}: config cache save must be gated on success()",
+                )
+                self.assertNotIn(
+                    "always()",
+                    config_save_if,
+                    f"{job_id}: config cache save must not use always()",
+                )
                 self.assertIn("github.event_name != 'pull_request'", config_save_if)
+                self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
+                if job_id == "app-test-and-lint":
+                    self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
 
     def test_app_test_and_lint_gates_lint_debug_on_tests_succeeding(self) -> None:
         steps = self._jobs["app-test-and-lint"]["steps"]
