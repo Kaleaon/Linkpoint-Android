@@ -4107,6 +4107,23 @@ class WorldRenderer(
             viewportHeight = 0
             return
         }
+        if (!postProcessingSupported && maxOf(width, height) > SOFTWARE_GL_MAX_SURFACE_DIMENSION) {
+            // Software OpenGL ES (SwiftShader/llvmpipe/emulator) rasterises
+            // every pixel on the CPU at full surface resolution; with
+            // post-processing and dynamic resolution gated off there, a
+            // 1080x2400 surface saturates the emulator host until even the
+            // test watchdog thread stops scheduling (Publish #661 soak:
+            // teleport-cycle-6, then 55 s of logcat silence). Cap the
+            // surface's long edge and let the compositor upscale; the
+            // follow-up surfaceChanged carries the capped size. Vulkan and
+            // real GPUs keep the native surface.
+            val scale = SOFTWARE_GL_MAX_SURFACE_DIMENSION.toFloat() / maxOf(width, height)
+            holder.setFixedSize(
+                (width * scale).toInt().coerceAtLeast(1),
+                (height * scale).toInt().coerceAtLeast(1),
+            )
+            return
+        }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
         viewportHeight = height
@@ -12844,6 +12861,9 @@ class WorldRenderer(
         const val AVATAR_GPU_SKIN_DISTANCE = WORLD_AVATAR_GPU_SKIN_DISTANCE
         const val AVATAR_ATTACHMENT_MIN_RADIUS = 0.85f
         const val MAX_CREATE_PER_SYNC = 40
+
+        /** Long-edge surface cap on software OpenGL ES; see surfaceChanged. */
+        const val SOFTWARE_GL_MAX_SURFACE_DIMENSION = 720
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
         const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
         const val MAX_VIRTUAL_SCENE_NODES = 20
