@@ -5,7 +5,9 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.OutfitFolderAction
 import app.linkpoint.core.model.SaveOutfitResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -21,6 +23,7 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -40,6 +43,7 @@ import java.net.InetAddress
 import java.net.SocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class OutfitMutationSerializationAndBusyGuardTest {
 
@@ -48,6 +52,7 @@ class OutfitMutationSerializationAndBusyGuardTest {
         val agent: UUID = UUID.randomUUID()
         val detachedAttachments = CopyOnWriteArrayList<UUID>()
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
+        val agentIsNowWearingCount = AtomicInteger(0)
         val activitySignal = TestSignal()
 
         @Volatile var running = true
@@ -91,6 +96,10 @@ class OutfitMutationSerializationAndBusyGuardTest {
                         val reqAgent = r.uuid()
                         val reqSession = r.uuid()
                         send(simAgentWearablesUpdate(reqAgent, reqSession, serialNum = 1L, wearables = emptyList()))
+                    }
+
+                    Msg.AgentIsNowWearing -> {
+                        agentIsNowWearingCount.incrementAndGet()
                     }
 
                     Msg.DetachAttachmentIntoInv -> {
@@ -1405,6 +1414,494 @@ class OutfitMutationSerializationAndBusyGuardTest {
                 )
                 assertFalse(session.isOutfitMutationBusy.value)
                 assertNull(session.activeOutfitOperationFolderId.value)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearFolderOutfitItemsResultSerializesBehindActiveOutfitSwapAndPreservesWearables() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitAId = UUID.randomUUID()
+        val unpackedFolderId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val cofShapeLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Base Shape",
+            description = "",
+            assetType = 24,
+            invType = 18,
+            flags = WearableType.SHAPE.code,
+            assetId = shapeId,
+        )
+        val outfitAShirt = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = outfitAId,
+            name = "Outfit A Shirt",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+            assetId = UUID.randomUUID(),
+        )
+        val unpackedJacket = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = unpackedFolderId,
+            name = "Unpacked Jacket",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.JACKET.code,
+            assetId = UUID.randomUUID(),
+        )
+        val unpackedHat = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = unpackedFolderId,
+            name = "Unpacked Hat",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        val swapFetchEntered = CompletableDeferred<Unit>()
+        val releaseSwapFetch = CompletableDeferred<Unit>()
+        val cofPosts = CopyOnWriteArrayList<String>()
+
+        FakeOutfitSim().use { sim ->
+            val http = fakeHttp { method, url, _, body ->
+                when {
+                    url == "http://sim.test/seed" -> {
+                        val resp = Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, resp)
+                    }
+
+                    url == "http://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        when {
+                            reqText.contains(outfitAId.toString()) -> {
+                                val _ = swapFetchEntered.complete(Unit)
+                                releaseSwapFetch.await()
+                                HttpResponse(200, llsdFolderResponse(outfitAId, listOf(outfitAShirt)))
+                            }
+
+                            reqText.contains(unpackedFolderId.toString()) ->
+                                HttpResponse(200, llsdFolderResponse(unpackedFolderId, listOf(unpackedJacket, unpackedHat)))
+
+                            else -> HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink)))
+                        }
+                    }
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                        cofPosts += body?.toString(Charsets.UTF_8).orEmpty()
+                        HttpResponse(200, aisCreateLinksResponse(body))
+                    }
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                        HttpResponse(200, ByteArray(0))
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        cofId = cofId,
+                        myOutfitsId = myOutfitsId,
+                        extraFolders = listOf(
+                            InventoryFolder(outfitAId, myOutfitsId, "Outfit A", 47, 1),
+                            InventoryFolder(unpackedFolderId, rootId, "Unpacked Box", 0, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(unpackedFolderId)
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "initial shape") { WearableType.SHAPE in it }
+
+                val swapJob = async { session.wearOutfitFolderResult(outfitAId, replace = true) }
+                withTimeout(5_000L) { swapFetchEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+                assertEquals(outfitAId, session.activeOutfitOperationFolderId.value)
+
+                val unpackWearJob = async { session.wearFolderOutfitItemsResult(unpackedFolderId) }
+                yield()
+                assertFalse(
+                    "wearFolderOutfitItemsResult must wait for outfitMutationMutex before wearing jacket",
+                    WearableType.JACKET in session.wornWearables.value,
+                )
+                assertFalse(
+                    "wearFolderOutfitItemsResult must wait for outfitMutationMutex before rezzing hat",
+                    unpackedHat.id in sim.rezzedAttachments,
+                )
+
+                val _ = releaseSwapFetch.complete(Unit)
+                val swapRes = withTimeout(5_000L) { swapJob.await() }
+                val unpackWearRes = withTimeout(5_000L) { unpackWearJob.await() }
+
+                assertTrue("Swap must succeed, got $swapRes", swapRes is OutfitActionResult.Success)
+                assertTrue("Unpack wear must succeed, got $unpackWearRes", unpackWearRes is OutfitActionResult.Success)
+                assertEquals(2, (unpackWearRes as OutfitActionResult.Success).itemCount)
+
+                val finalWearables = session.wornWearables.value
+                assertEquals(
+                    "Swap shirt must remain worn after additive folder wear",
+                    listOf(outfitAShirt.id),
+                    finalWearables[WearableType.SHIRT]?.map { it.itemId },
+                )
+                assertEquals(
+                    "Unpacked jacket must be worn after lock release",
+                    listOf(unpackedJacket.id),
+                    finalWearables[WearableType.JACKET]?.map { it.itemId },
+                )
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "unpacked hat rezzed") {
+                    unpackedHat.id in sim.rezzedAttachments
+                }
+                val combinedCofPosts = cofPosts.joinToString("\n")
+                assertTrue("COF sync must include swap shirt", combinedCofPosts.contains(outfitAShirt.id.toString()))
+                assertTrue("COF sync must include unpacked jacket", combinedCofPosts.contains(unpackedJacket.id.toString()))
+                assertTrue("COF sync must include unpacked hat", combinedCofPosts.contains(unpackedHat.id.toString()))
+                assertFalse(session.isOutfitMutationBusy.value)
+                assertNull(session.activeOutfitOperationFolderId.value)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyWearFolderOutfitItemsFailsFastWhenOutfitMutationMutexIsLocked() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitAId = UUID.randomUUID()
+        val unpackedFolderId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val cofShapeLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Base Shape",
+            description = "",
+            assetType = 24,
+            invType = 18,
+            flags = WearableType.SHAPE.code,
+            assetId = shapeId,
+        )
+        val unpackedJacket = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = unpackedFolderId,
+            name = "Busy Guard Jacket",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.JACKET.code,
+            assetId = UUID.randomUUID(),
+        )
+        val unpackedHat = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = unpackedFolderId,
+            name = "Busy Guard Hat",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        val swapFetchEntered = CompletableDeferred<Unit>()
+        val releaseSwapFetch = CompletableDeferred<Unit>()
+
+        FakeOutfitSim().use { sim ->
+            val http = fakeHttp { method, url, _, body ->
+                when {
+                    url == "http://sim.test/seed" -> {
+                        val resp = Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, resp)
+                    }
+
+                    url == "http://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        when {
+                            reqText.contains(outfitAId.toString()) -> {
+                                val _ = swapFetchEntered.complete(Unit)
+                                releaseSwapFetch.await()
+                                HttpResponse(200, llsdFolderResponse(outfitAId, emptyList()))
+                            }
+
+                            reqText.contains(unpackedFolderId.toString()) ->
+                                HttpResponse(200, llsdFolderResponse(unpackedFolderId, listOf(unpackedJacket, unpackedHat)))
+
+                            else -> HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink)))
+                        }
+                    }
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                        HttpResponse(200, aisCreateLinksResponse(body))
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                        HttpResponse(200, ByteArray(0))
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        cofId = cofId,
+                        myOutfitsId = myOutfitsId,
+                        extraFolders = listOf(
+                            InventoryFolder(outfitAId, myOutfitsId, "Outfit A", 47, 1),
+                            InventoryFolder(unpackedFolderId, rootId, "Unpacked Box", 0, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(unpackedFolderId)
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "initial shape") { WearableType.SHAPE in it }
+
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val noticeJob = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+
+                val swapJob = async { session.wearOutfitFolderResult(outfitAId, replace = true) }
+                withTimeout(5_000L) { swapFetchEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+
+                val wearablesBefore = session.wornWearables.value
+                val wearingPacketsBefore = sim.agentIsNowWearingCount.get()
+                val rezzedBefore = sim.rezzedAttachments.size
+
+                val dispatched = session.wearFolderOutfitItems(unpackedFolderId)
+                assertEquals("Legacy wearFolderOutfitItems must return 0 when locked", 0, dispatched)
+
+                yield()
+                assertEquals(wearablesBefore, session.wornWearables.value)
+                assertEquals("Must not send AgentIsNowWearing while locked", wearingPacketsBefore, sim.agentIsNowWearingCount.get())
+                assertEquals("Must not send RezMultipleAttachmentsFromInv while locked", rezzedBefore, sim.rezzedAttachments.size)
+                assertTrue(
+                    "Expected OutfitOperationInProgress error notice, got $notices",
+                    notices.any { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.OutfitOperationInProgress },
+                )
+
+                val _ = releaseSwapFetch.complete(Unit)
+                val _ = withTimeout(5_000L) { swapJob.await() }
+                assertFalse(session.isOutfitMutationBusy.value)
+                noticeJob.cancel()
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearFolderOutfitItemsAndResultRejectCurrentOutfitAndTrashFolders() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val trashedSubfolderId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val cofJacket = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "COF Jacket",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.JACKET.code,
+            assetId = UUID.randomUUID(),
+        )
+        val trashHat = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = trashId,
+            name = "Trash Hat",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val trashedSubJacket = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = trashedSubfolderId,
+            name = "Trashed Subfolder Jacket",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.JACKET.code,
+            assetId = UUID.randomUUID(),
+        )
+
+        FakeOutfitSim().use { sim ->
+            val http = fakeHttp { _, url, _, body ->
+                when {
+                    url == "http://sim.test/seed" -> {
+                        val resp = Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, resp)
+                    }
+
+                    url == "http://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        when {
+                            reqText.contains(trashId.toString()) -> {
+                                val payload = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to trashId,
+                                            "categories" to listOf(
+                                                mapOf(
+                                                    "category_id" to trashedSubfolderId,
+                                                    "parent_id" to trashId,
+                                                    "name" to "Old Box",
+                                                    "type_default" to 0,
+                                                    "version" to 1,
+                                                ),
+                                            ),
+                                            "items" to listOf(
+                                                mapOf(
+                                                    "item_id" to trashHat.id,
+                                                    "parent_id" to trashId,
+                                                    "name" to trashHat.name,
+                                                    "desc" to trashHat.description,
+                                                    "type" to trashHat.assetType,
+                                                    "inv_type" to trashHat.invType,
+                                                    "flags" to trashHat.flags,
+                                                    "asset_id" to (trashHat.assetId ?: Messages.NULL_UUID),
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                HttpResponse(200, Llsd.toXml(payload).toByteArray(Charsets.UTF_8))
+                            }
+
+                            reqText.contains(trashedSubfolderId.toString()) ->
+                                HttpResponse(200, llsdFolderResponse(trashedSubfolderId, listOf(trashedSubJacket)))
+
+                            else -> HttpResponse(200, llsdFolderResponse(cofId, listOf(cofJacket)))
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        cofId = cofId,
+                        myOutfitsId = myOutfitsId,
+                        extraFolders = listOf(
+                            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                            InventoryFolder(trashedSubfolderId, trashId, "Old Box", 0, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] != null }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(trashId)
+                session.fetchInventoryFolder(trashedSubfolderId)
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "initial shape") { WearableType.SHAPE in it }
+
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val noticeJob = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+
+                val wearablesBefore = session.wornWearables.value
+                val wearingPacketsBefore = sim.agentIsNowWearingCount.get()
+
+                val cofResult = session.wearFolderOutfitItemsResult(cofId)
+                val trashResult = session.wearFolderOutfitItemsResult(trashId)
+                val trashedSubResult = session.wearFolderOutfitItemsResult(trashedSubfolderId)
+                assertTrue("COF must be rejected by wearFolderOutfitItemsResult, got $cofResult", cofResult is OutfitActionResult.Failed)
+                assertTrue("Trash must be rejected by wearFolderOutfitItemsResult, got $trashResult", trashResult is OutfitActionResult.Failed)
+                assertTrue("Trash subfolder must be rejected by wearFolderOutfitItemsResult, got $trashedSubResult", trashedSubResult is OutfitActionResult.Failed)
+
+                assertEquals(0, session.wearFolderOutfitItems(cofId))
+                assertEquals(0, session.wearFolderOutfitItems(trashId))
+                assertEquals(0, session.wearFolderOutfitItems(trashedSubfolderId))
+
+                yield()
+                val cofReasonCount = notices.count {
+                    it is ViewerNotice.Error &&
+                        it.typedReason == SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.WEAR)
+                }
+                val trashReasonCount = notices.count {
+                    it is ViewerNotice.Error &&
+                        it.typedReason == SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.WEAR)
+                }
+                assertTrue("Expected CurrentOutfitFolderActionDisallowed notices (2), got $cofReasonCount", cofReasonCount >= 2)
+                assertTrue("Expected FolderInTrashBeforeOutfitAction notices (4), got $trashReasonCount", trashReasonCount >= 4)
+                assertEquals(wearablesBefore, session.wornWearables.value)
+                assertEquals(wearingPacketsBefore, sim.agentIsNowWearingCount.get())
+                assertTrue(sim.rezzedAttachments.isEmpty())
+                noticeJob.cancel()
             } finally {
                 session.logout()
                 scope.cancel()
