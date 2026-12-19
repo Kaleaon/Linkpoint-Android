@@ -1513,7 +1513,7 @@ class ViewerSession(
         ensureLinkTargetsLoaded = { items -> ensureLinkTargetsLoaded(items) },
         resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
     )
-    private val cofCoordinator = CofSyncCoordinator(
+    internal val cofCoordinator = CofSyncCoordinator(
         currentCofId = ::currentOutfitFolderId,
         inventoryFlow = _inventory,
         fetchFolder = ::fetchInventoryFolder,
@@ -17632,6 +17632,19 @@ class ViewerSession(
                     }
                 }
             }
+            for (gesture in _activeGestures.value) {
+                val targetId = activeInv.findItem(gesture.itemId)?.let { activeInv.linkTargetId(it) } ?: gesture.itemId
+                if (gesture.itemId != Messages.NULL_UUID &&
+                    targetId != Messages.NULL_UUID &&
+                    targetId !in incomingTargetIds &&
+                    gesture.itemId !in incomingTargetIds
+                ) {
+                    gesturesToDeactivate += gesture.itemId
+                    if (targetId != gesture.itemId) {
+                        gesturesToDeactivate += targetId
+                    }
+                }
+            }
             for (attachedId in attachmentStateReconciler.snapshotAttachedItemIds()) {
                 val targetId = activeInv.findItem(attachedId)?.let { activeInv.linkTargetId(it) } ?: attachedId
                 if (targetId != Messages.NULL_UUID && targetId !in incomingTargetIds) {
@@ -26181,15 +26194,37 @@ class ViewerSession(
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
         val wearableOrderDescByTargetId = WearableLayerOrderPlanner.plan(_wornWearables.value).descriptionsByTargetId
+        val activeGestures = _activeGestures.value
+        val activeGestureIds = HashSet<UUID>(activeGestures.size * 2)
+        for (gesture in activeGestures) {
+            if (gesture.itemId != Messages.NULL_UUID) {
+                activeGestureIds += gesture.itemId
+                inv.findItem(gesture.itemId)?.let { item ->
+                    val resolvedTargetId = inv.linkTargetId(item)
+                    if (resolvedTargetId != Messages.NULL_UUID) {
+                        activeGestureIds += resolvedTargetId
+                    }
+                }
+            }
+        }
         val linkedTargetIds = HashSet<UUID>()
-        val linkRequests = ArrayList<AisLinkRequest>(wornItems.size + _wornWearables.value.size)
+        val linkRequests = ArrayList<AisLinkRequest>(wornItems.size + _wornWearables.value.size + activeGestures.size)
         for (item in wornItems) {
             if (item.assetType == AT_LINK_FOLDER) continue
             val resolved = inv.resolveItem(item)
             val targetId = inv.linkTargetId(item)
-            if (!linkedTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(item)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            if (effType == AT_GESTURE &&
+                ((targetId !in activeGestureIds && item.id !in activeGestureIds) || inv.isLibraryItem(resolved))
+            ) {
+                continue
+            }
+            if (!linkedTargetIds.add(targetId)) continue
+            val linkInvType = when (effType) {
+                5, 13 -> 18
+                AT_GESTURE -> 20
+                else -> resolved.invType
+            }
             val wearableSlot = resolveWearableSlot(item, inv)
             val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
                 slot = wearableSlot,
@@ -26225,6 +26260,23 @@ class ViewerSession(
                     description = linkDescription,
                 )
             }
+        }
+        for (gesture in activeGestures) {
+            if (gesture.itemId == Messages.NULL_UUID) continue
+            val invItem = inv.findItem(gesture.itemId)
+            val resolved = invItem?.let { inv.resolveItem(it) }
+            if (resolved != null && inv.isLibraryItem(resolved)) continue
+            val targetId = invItem?.let { inv.linkTargetId(it) } ?: gesture.itemId
+            if (targetId == Messages.NULL_UUID || !linkedTargetIds.add(targetId)) continue
+            val label = resolved?.name?.ifBlank { gesture.name }?.ifBlank { "Gesture" }
+                ?: gesture.name.ifBlank { "Gesture" }
+            linkRequests += AisLinkRequest(
+                targetId = targetId.toString(),
+                assetType = AT_LINK,
+                invType = 20,
+                name = label,
+                description = resolved?.description ?: "",
+            )
         }
 
         val newFolderId = try {
@@ -26379,15 +26431,37 @@ class ViewerSession(
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
         val wearableOrderDescByTargetId = WearableLayerOrderPlanner.plan(_wornWearables.value).descriptionsByTargetId
+        val activeGestures = _activeGestures.value
+        val activeGestureIds = HashSet<UUID>(activeGestures.size * 2)
+        for (gesture in activeGestures) {
+            if (gesture.itemId != Messages.NULL_UUID) {
+                activeGestureIds += gesture.itemId
+                inv.findItem(gesture.itemId)?.let { item ->
+                    val resolvedTargetId = inv.linkTargetId(item)
+                    if (resolvedTargetId != Messages.NULL_UUID) {
+                        activeGestureIds += resolvedTargetId
+                    }
+                }
+            }
+        }
         val desiredLinksByTarget = LinkedHashMap<UUID, AisLinkRequest>()
         val desiredWearableDescriptions = HashMap<UUID, String>()
         for (item in wornItems) {
             if (item.assetType == AT_LINK_FOLDER) continue
             val resolved = inv.resolveItem(item)
             val targetId = inv.linkTargetId(item)
-            if (targetId == Messages.NULL_UUID || targetId in desiredLinksByTarget) continue
             val effType = inv.effectiveAssetType(item)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            if (effType == AT_GESTURE &&
+                ((targetId !in activeGestureIds && item.id !in activeGestureIds) || inv.isLibraryItem(resolved))
+            ) {
+                continue
+            }
+            if (targetId == Messages.NULL_UUID || targetId in desiredLinksByTarget) continue
+            val linkInvType = when (effType) {
+                5, 13 -> 18
+                AT_GESTURE -> 20
+                else -> resolved.invType
+            }
             val wearableSlot = resolveWearableSlot(item, inv)
             val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
                 slot = wearableSlot,
@@ -26434,6 +26508,23 @@ class ViewerSession(
                     description = linkDescription,
                 )
             }
+        }
+        for (gesture in activeGestures) {
+            if (gesture.itemId == Messages.NULL_UUID) continue
+            val invItem = inv.findItem(gesture.itemId)
+            val resolved = invItem?.let { inv.resolveItem(it) }
+            if (resolved != null && inv.isLibraryItem(resolved)) continue
+            val targetId = invItem?.let { inv.linkTargetId(it) } ?: gesture.itemId
+            if (targetId == Messages.NULL_UUID || targetId in desiredLinksByTarget) continue
+            val label = resolved?.name?.ifBlank { gesture.name }?.ifBlank { "Gesture" }
+                ?: gesture.name.ifBlank { "Gesture" }
+            desiredLinksByTarget[targetId] = AisLinkRequest(
+                targetId = targetId.toString(),
+                assetType = AT_LINK,
+                invType = 20,
+                name = label,
+                description = resolved?.description ?: "",
+            )
         }
 
         val existingItems = inv.items[targetFolderId].orEmpty()

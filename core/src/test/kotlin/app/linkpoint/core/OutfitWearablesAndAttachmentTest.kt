@@ -3671,21 +3671,26 @@ class OutfitWearablesAndAttachmentTest {
                 val result = session.wearOutfitFolderResult(nextOutfitId, replace = true)
                 assertTrue("Gesture-only outfit replacement must succeed, got $result", result is OutfitActionResult.Success)
 
-                // Stale COF gesture deactivated via DeactivateGestures; carried-over & personal untouched
+                // Stale COF gesture and unlinked active gesture are both deactivated via DeactivateGestures; carried-over stays untouched
                 val deactivatePayload = sim.awaitPacket(Msg.DeactivateGestures)
                 val dr = WireReader(deactivatePayload)
                 dr.uuid() // agentId
                 dr.uuid() // sessionId
                 dr.u32() // flags
                 val deactivatedCount = dr.u8()
-                assertEquals(1, deactivatedCount)
-                assertEquals(staleGestureId, dr.uuid())
+                assertEquals(2, deactivatedCount)
+                val deactivatedIds = (0 until deactivatedCount).map {
+                    val id = dr.uuid()
+                    dr.u32() // gestureFlags
+                    id
+                }.toSet()
+                assertEquals(setOf(staleGestureId, personalGestureId), deactivatedIds)
 
                 // Active gestures state updated properly
                 val activeIds = session.activeGestures.value.map { it.itemId }.toSet()
                 assertFalse("Stale COF gesture must be removed", staleGestureId in activeIds)
+                assertFalse("Unlinked active gesture must be deactivated on outfit replace", personalGestureId in activeIds)
                 assertTrue("Carried-over COF gesture must stay active", carriedGestureId in activeIds)
-                assertTrue("Personal non-COF gesture must stay active", personalGestureId in activeIds)
                 assertTrue("New outfit gesture must be active", newGestureId in activeIds)
 
                 // Stale COF link deleted
