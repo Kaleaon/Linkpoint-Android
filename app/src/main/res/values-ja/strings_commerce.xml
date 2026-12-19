@@ -163,7 +163,13 @@
     <string name="commerce_inv_pan_up_cd">上へ移動</string>
     <string name="commerce_inv_reset_view_cd">表示をリセット</string>
     <string name="commerce_inv_reset_zoom_pan_cd">ズームと移動をリセット</string>
+    <string name="commerce_inv_texture_buffer_empty">テクスチャ画像バッファが空でした。</string>
+    <string name="commerce_inv_texture_download_failed">リージョンからテクスチャをダウンロードまたはデコードできませんでした。</string>
+    <string name="commerce_inv_texture_load_failed">テクスチャプレビューの読み込みに失敗しました。</string>
+    <string name="commerce_inv_texture_no_asset_uuid">このテクスチャアイテムにはアセットUUIDがありません。</string>
     <string name="commerce_inv_texture_preview_cd">%1$s のテクスチャプレビュー</string>
+    <string name="commerce_inv_texture_zoom_panned_state">ズーム %1$s、パン済み</string>
+    <string name="commerce_inv_texture_zoom_state">ズーム %1$s</string>
     <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_inventory_properties_discard_title">未保存の変更を破棄しますか？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d バイト</string>
