@@ -13532,9 +13532,14 @@ class ViewerSession(
         return true
     }
 
-    private fun beginGroundSitLatch() {
+    private fun beginGroundSitLatch(queuedForArrival: Boolean = false) {
         synchronized(sitStateLock) {
             pendingGroundSitAfterStand = false
+            // Only a ground sit asked for while a teleport/handoff is already in flight
+            // is a request to sit at the destination. The queued re-sit latch itself is
+            // not a new request, so it must not re-arm this for a later arrival reset.
+            groundSitRequestedDuringTeleport =
+                !queuedForArrival && teleportOrHandoffInFlight()
             cancelPendingSit(stopWalkToSitAutoPilot = true)
             _sitCamera.value = null
             val now = monotonicClock()
@@ -31565,6 +31570,22 @@ class ViewerSession(
 
     @Volatile private var pendingGroundSitAfterStand = false
 
+    /**
+     * True only while the still-unconfirmed pending ground sit was requested after a
+     * teleport/handoff was already in flight. Arrival resets queue the destination
+     * re-sit only for that case: a sit requested before the teleport (including one
+     * the simulator has not confirmed yet) does not carry across it, and arrivals
+     * that bypass sendTeleportRequest (TeleportLocal, scripted teleports) must not
+     * resurrect it at the destination.
+     */
+    @Volatile private var groundSitRequestedDuringTeleport = false
+
+    private fun teleportOrHandoffInFlight(): Boolean {
+        return teleportProtocolStage != TeleportProtocolStage.IDLE ||
+            _teleportSession.value != null ||
+            regionHandoffCoordinator.inFlightDestination() != null
+    }
+
     private var wasObjectSeated = false
     private var lastUnparentedRegionHandle = 0L
     private var lastUnparentedPosition: Vec3? = null
@@ -31792,14 +31813,20 @@ class ViewerSession(
         }
         synchronized(sitStateLock) {
             pendingSitRequest = null
-            // A still-unconfirmed ground sit at arrival reset was requested after the
-            // teleport request (sendTeleportRequest clears any earlier one): the user
-            // asked to sit at the destination, so queue the re-sit for arrival instead
-            // of silently dropping it when the handoff clears seated state. Without
-            // this, sitOnGround() during a teleport returns true and the sit is lost
-            // whenever the reset lands after the call (Publish #646 core flake).
+            // Queue the destination re-sit only for a still-unconfirmed ground sit
+            // that was requested while this teleport/handoff was already in flight:
+            // the user asked to sit at the destination, so do not silently drop it
+            // when the handoff clears seated state (Publish #646 core flake). A
+            // pending GROUND target alone does not prove that: sendTeleportRequest
+            // clears pre-teleport sits, but TeleportLocal and scripted-teleport
+            // arrivals bypass it, so an unconfirmed pre-teleport ground sit would
+            // otherwise be resurrected at the destination and race the next
+            // sitOnGround()/haltMovement() there (Publish #648 core failure).
             pendingGroundSitAfterStand =
-                clearSeatedState && pendingSitTarget == PendingSitTarget.GROUND
+                clearSeatedState &&
+                    pendingSitTarget == PendingSitTarget.GROUND &&
+                    groundSitRequestedDuringTeleport
+            groundSitRequestedDuringTeleport = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
             lastUnparentedPosition = null
@@ -32372,7 +32399,7 @@ class ViewerSession(
             dispatchRlvaEffects(listOf(standTpEffect))
         } else if (shouldStartGroundSit) {
             if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
-                beginGroundSitLatch()
+                beginGroundSitLatch(queuedForArrival = true)
             }
         }
         if (_isSeated.value) {

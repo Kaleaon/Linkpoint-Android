@@ -556,8 +556,7 @@ object RenderBackendProbe {
      * post-processing stage (dynamic-resolution upscaling, final blit, bloom,
      * color grading, TAA/SSAO/SSR) must stay off there, not just FXAA.
      */
-    fun isPostProcessingSupportedOnOpenGlEs(context: Context): Boolean =
-        isFxaaSupportedOnOpenGlEs(context)
+    fun isPostProcessingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
