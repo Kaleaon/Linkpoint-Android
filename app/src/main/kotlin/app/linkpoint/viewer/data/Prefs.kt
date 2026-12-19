@@ -710,6 +710,7 @@ class Prefs(
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
         const val KEY_CHAT_AI_WIFI_ONLY = "chat_ai_wifi_only"
         const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
+        const val KEY_MULTI_HUD_STATE_PREFIX = "multi_hud_state_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -928,6 +929,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
@@ -943,6 +945,7 @@ class Prefs(
                         storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
                         storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
@@ -2305,7 +2308,7 @@ class Prefs(
         }
     }
 
-    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "multi_hud_state_${resolvedGridScope}_$avatarId"
+    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_MULTI_HUD_STATE_PREFIX}${resolvedGridScope}_$avatarId"
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
