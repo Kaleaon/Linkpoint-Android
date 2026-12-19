@@ -1799,7 +1799,8 @@ class WorldRenderer(
         Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
         stagingPool = sharedPool.textureStagingPool,
         textureDestroyer = textureDestroyer,
-        gpuPrefilterPass = cubemapGgxPrefilterPass,
+        gpuPrefilterPass = if (gpuMipmapGenerationSupported) cubemapGgxPrefilterPass else null,
+        allowGpuPrefilter = gpuMipmapGenerationSupported,
     )
 
     /**
@@ -3749,13 +3750,15 @@ class WorldRenderer(
             },
             renderLocalProbePass = {
                 // Amortized local reflection probe cubemap capture (1 face/frame into double-buffered staging).
-                val allowLocalProbe = FilamentRenderPolicy.shouldRunLocalProbeCapture(
-                    dynamicSkyIbl = effectiveDynamicSkyIbl,
-                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                    deviceTier = deviceTier,
-                    powerPolicy = powerPolicy,
-                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
-                )
+                val allowLocalProbe = gpuMipmapGenerationSupported &&
+                    postProcessingSupported &&
+                    FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                        dynamicSkyIbl = effectiveDynamicSkyIbl,
+                        isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                        deviceTier = deviceTier,
+                        powerPolicy = powerPolicy,
+                        allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                    )
                 if (allowLocalProbe) {
                     val probeObj = enclosingLocalProbeObj
                     val probeParams = probeObj?.reflectionProbe
@@ -12754,6 +12757,10 @@ class WorldRenderer(
         pssSampler.destroy()
         performanceHintController.close()
         val initialBackendFlushed = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
+        if (!initialBackendFlushed) {
+            abandonStalledEngineOnDestroy()
+            return
+        }
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
         preparedStaticCandidateCache.clear()
@@ -12863,7 +12870,7 @@ class WorldRenderer(
         }
         val hadSwapChains = swapChainCoordinator.hasAnySwapChain
         val _ = finishFilamentEngineDestroyBounded(
-            initialBackendFlushed = initialBackendFlushed,
+            initialBackendFlushed = true,
             hasAnySwapChain = hadSwapChains,
             flushAllTextures = { textureDestroyer.flushAll() },
             destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
@@ -12883,6 +12890,84 @@ class WorldRenderer(
                 EntityManager.get().destroy(cameraEntity)
                 engine.destroy()
             },
+            onAbandonStalledBackend = { stage ->
+                android.util.Log.e(
+                    "WorldRenderer",
+                    "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
+                )
+            },
+        )
+    }
+
+    /**
+     * Emergency CPU-only teardown used when `engine.flushAndWait` timed out at the start of
+     * [destroy] because Filament's backend thread is wedged: clears Kotlin caches/listeners,
+     * stops worker threads, abandons SwapChains, and releases scratch buffers without enqueuing
+     * native `Engine.destroy*` calls onto a stalled Filament command buffer.
+     */
+    private fun abandonStalledEngineOnDestroy() {
+        drawn.clear()
+        preparedStaticCandidateCache.clear()
+        readyAttachmentsVersion++
+        animatedDrawnIds.clear()
+        flexDrawnIds.clear()
+        texAnimDrawnIds.clear()
+        cpuSkinRequiredIds.clear()
+        hasPendingStreams = false
+        lastMaterialCompletionVersion = -1L
+        lastLegacyMaterialCompletionVersion = -1L
+        beaconEntity = 0
+        beaconFace = null
+        beaconMaterial = null
+        beaconUsesCustomFilamat = false
+        avatarSilhouetteOverlays.clear()
+        loadingAvatarSilhouetteMaterials.clear()
+        avatarRevealCoordinator.clear()
+        pendingRiggedAttachmentOwners.clear()
+        avatarRenderer.clear()
+        ownerTransformCache.clear()
+        lightEntities.clear()
+        lightFader.reset()
+        lightSyncGate.invalidate()
+        clearLightSyncScratch()
+        particleBatches.clear()
+        particleTextureApplied.clear()
+        particleBatchTextures.clear()
+        particleStepCoordinator.clear()
+        particleStepGroups.clear()
+        predictivePreloadCoordinator.clearWarmQueue()
+        if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
+            sharedPool.textureStreamer.onTexturePooled = null
+        }
+        gpuTextures.onBeforeDestroyTexture = null
+        studioSkybox = null
+        appliedColorGrading = null
+        appliedColorGradingKey = null
+        lastColorGradingInputChangeNanos = null
+        waterPrimSyncCache.clear()
+        refractionPassLeft = null
+        refractionPassRight = null
+        activeLocalProbeTexture = null
+        activeLocalProbeSh = null
+        reflections.shutdownWorkerOnly()
+        studioLightEntity = null
+        _studioLightThermalCapActive.value = false
+        pendingHdrCapture.getAndSet(null)?.let { req ->
+            req.cancelled.set(true)
+            req.finish(null)
+        }
+        synchronized(inFlightHdrResources) {
+            inFlightHdrResources.clear()
+        }
+        val _ = finishFilamentEngineDestroyBounded(
+            initialBackendFlushed = false,
+            hasAnySwapChain = swapChainCoordinator.hasAnySwapChain,
+            flushAllTextures = {},
+            destroyAllSwapChains = {},
+            abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
+            flushAfterSwapChainDestroy = { false },
+            releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
+            destroyEngineAndCoreHandles = {},
             onAbandonStalledBackend = { stage ->
                 android.util.Log.e(
                     "WorldRenderer",
