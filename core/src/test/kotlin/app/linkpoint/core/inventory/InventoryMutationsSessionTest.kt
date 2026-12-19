@@ -5475,4 +5475,317 @@ class InventoryMutationsSessionTest {
             }
         }
     }
+
+    @Test
+    fun createInventoryLinkWithMetadataSucceedsForUnloadedTargetAndRecordsLink(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000009901")
+                val serverLinkId = UUID.fromString("10000000-0000-4000-8000-000000009902")
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http by baseHttp {
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$userFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(
+                                201,
+                                """{"_embedded":{"links":[{"item_id":"$serverLinkId","linked_id":"$unloadedTargetId"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "http://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    assertNull("Target must be unloaded before test", session.inventory.value.findItem(unloadedTargetId))
+
+                    // Existing strict API must still reject unloaded targets.
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.createInventoryLinkAsync(unloadedTargetId, userFolderId) }
+                    }
+
+                    val rawLongName = "   " + "A".repeat(75) + "   "
+                    val expectedCleanName = "A".repeat(63)
+                    val linkId = session.createInventoryLinkWithMetadataAsync(
+                        targetId = unloadedTargetId,
+                        targetFolderId = userFolderId,
+                        invType = 18,
+                        name = rawLongName,
+                        description = "Unloaded wearable description",
+                    )
+
+                    assertEquals(serverLinkId, linkId)
+                    val linkPost = calls.single {
+                        it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$userFolderId?tid=")
+                    }
+                    val postedLink = Llsd.parseXml(linkPost.body!!.toByteArray()).asLlsdMap()
+                        ?.get("links").asLlsdList()?.single().asLlsdMap()!!
+                    assertEquals(unloadedTargetId, postedLink["linked_id"])
+                    assertEquals(24, postedLink["type"])
+                    assertEquals(18, postedLink["inv_type"])
+                    assertEquals(expectedCleanName, postedLink["name"])
+                    assertEquals("Unloaded wearable description", postedLink["desc"])
+
+                    val recorded = session.inventory.value.items[userFolderId].orEmpty().single { it.id == serverLinkId }
+                    assertEquals(24, recorded.assetType)
+                    assertEquals(18, recorded.invType)
+                    assertEquals(unloadedTargetId, recorded.assetId)
+                    assertEquals(expectedCleanName, recorded.name)
+                    assertEquals("Unloaded wearable description", recorded.description)
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createInventoryLinkWithMetadataRefreshesDestinationFolderWhenServerOmitsLinkId(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            sim.suppressLinkInventoryReply = true
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000009911")
+                val refreshedLinkId = UUID.fromString("10000000-0000-4000-8000-000000009912")
+                val baseHttp = buildTestHttp(includeAis = false, calls = calls)
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "http://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == userFolderId) {
+                                calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to userFolderId,
+                                            "owner_id" to sim.agent,
+                                            "version" to 2,
+                                            "descendents" to 1,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to listOf(
+                                                mapOf(
+                                                    "item_id" to refreshedLinkId,
+                                                    "parent_id" to userFolderId,
+                                                    "name" to "Unloaded Link",
+                                                    "type" to 24,
+                                                    "inv_type" to 6,
+                                                    "desc" to "Attachment link",
+                                                    "asset_id" to unloadedTargetId,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.udpLinkReplyTimeoutMs = 80L
+                    session.connect(buildLogin(sim, "http://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                    val resolvedId = session.createInventoryLinkWithMetadataAsync(
+                        targetId = unloadedTargetId,
+                        targetFolderId = userFolderId,
+                        invType = 6,
+                        name = "Unloaded Link",
+                        description = "Attachment link",
+                    )
+
+                    assertEquals(refreshedLinkId, resolvedId)
+                    assertTrue(
+                        "Missing link ID must trigger forced folder refresh",
+                        calls.any { it.url == "http://sim.test/inv" && it.body.orEmpty().contains(userFolderId.toString()) },
+                    )
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createInventoryLinkWithMetadataEnforcesLoadedGuardrailsAndRejectsInvalidInputs(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000009921")
+                val serverLinkId = UUID.fromString("10000000-0000-4000-8000-000000009922")
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http by baseHttp {
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$userFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(
+                                201,
+                                """{"_embedded":{"links":[{"item_id":"$serverLinkId","linked_id":"$notecardItemId"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "http://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    session.fetchInventoryFolder(notecardsId)
+                    session.fetchInventoryFolder(landmarksId)
+                    session.fetchInventoryFolder(currentOutfitId)
+                    session.trashInventoryItemAsync(landmarkItemId)
+                    val baselinePostCount = calls.count { it.method == "POST" && it.url.startsWith("http://sim.test/ais/") }
+
+                    // 1. Pre-network rejections for unloaded targets.
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            session.createInventoryLinkWithMetadataAsync(
+                                targetId = Messages.NULL_UUID,
+                                targetFolderId = userFolderId,
+                                invType = 7,
+                                name = "Zero UUID",
+                            )
+                        }
+                    }
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            session.createInventoryLinkWithMetadataAsync(
+                                targetId = unloadedTargetId,
+                                targetFolderId = userFolderId,
+                                invType = 8,
+                                name = "Folder link",
+                                assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+                            )
+                        }
+                    }
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            session.createInventoryLinkWithMetadataAsync(
+                                targetId = childFolderId,
+                                targetFolderId = userFolderId,
+                                invType = 8,
+                                name = "Known folder target",
+                            )
+                        }
+                    }
+                    for (badDest in listOf(trashId, currentOutfitId, UUID.randomUUID())) {
+                        assertThrows("Must reject destination $badDest", IllegalArgumentException::class.java) {
+                            runBlocking {
+                                session.createInventoryLinkWithMetadataAsync(
+                                    targetId = unloadedTargetId,
+                                    targetFolderId = badDest,
+                                    invType = 7,
+                                    name = "Bad dest",
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Loaded item guardrails: Trash and Current Outfit must still be rejected.
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            session.createInventoryLinkWithMetadataAsync(
+                                targetId = landmarkItemId,
+                                targetFolderId = userFolderId,
+                                invType = 3,
+                                name = "Trashed landmark",
+                            )
+                        }
+                    }
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            session.createInventoryLinkWithMetadataAsync(
+                                targetId = wornItemId,
+                                targetFolderId = userFolderId,
+                                invType = 18,
+                                name = "Worn shirt",
+                            )
+                        }
+                    }
+                    assertEquals(
+                        "Rejected link requests must not issue AISv3 POSTs",
+                        baselinePostCount,
+                        calls.count { it.method == "POST" && it.url.startsWith("http://sim.test/ais/") },
+                    )
+
+                    // 3. Loaded valid target succeeds and prefers loaded invType & description.
+                    val createdId = session.createInventoryLinkWithMetadataAsync(
+                        targetId = notecardItemId,
+                        targetFolderId = userFolderId,
+                        invType = 99,
+                        name = "",
+                        description = "stale fallback desc",
+                    )
+                    assertEquals(serverLinkId, createdId)
+                    val linkPost = calls.last { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$userFolderId?tid=") }
+                    val postedLink = Llsd.parseXml(linkPost.body!!.toByteArray()).asLlsdMap()
+                        ?.get("links").asLlsdList()?.single().asLlsdMap()!!
+                    assertEquals(7, postedLink["inv_type"])
+                    assertEquals("Welcome Guide", postedLink["name"])
+                    assertEquals("UTF-8 guide", postedLink["desc"])
+
+                    // 4. Linking to an existing loaded link must still be rejected.
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            session.createInventoryLinkWithMetadataAsync(
+                                targetId = serverLinkId,
+                                targetFolderId = rootId,
+                                invType = 7,
+                                name = "Link to link",
+                            )
+                        }
+                    }
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

@@ -820,6 +820,14 @@
         <item quantity="many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="zero">تم لصق %1$d رابط في %3$s (فشل %2$d).</item>
+        <item quantity="one">تم لصق %1$d رابط في %3$s (فشل %2$d).</item>
+        <item quantity="two">تم لصق رابطين (%1$d) في %3$s (فشل %2$d).</item>
+        <item quantity="few">تم لصق %1$d روابط في %3$s (فشل %2$d).</item>
+        <item quantity="many">تم لصق %1$d رابطًا في %3$s (فشل %2$d).</item>
+        <item quantity="other">تم لصق %1$d رابط في %3$s (فشل %2$d).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="zero">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="one">تم لصق %1$d عنصر في %2$s.</item>

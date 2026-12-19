@@ -2834,21 +2834,27 @@ private fun InventoryContextualActionSheetHost(
                     )
                     if (payloads.isNotEmpty()) {
                         runMutation("paste as link") {
-                            payloads.forEach { payload ->
-                                host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
-                            }
-                            outfitNotice = if (payloads.size == 1) {
-                                ctx.getString(
-                                    R.string.inventory_clipboard_pasted_link,
-                                    payloads.single().name,
-                                    folder.name.ifBlank { "My Inventory" },
+                            val result = InventoryClipboardPolicy.executePasteLinkBatch(payloads) { payload ->
+                                host.session.createInventoryLinkWithMetadataAsync(
+                                    targetId = payload.targetId,
+                                    targetFolderId = folder.id,
+                                    invType = payload.invType,
+                                    name = payload.name,
+                                    description = payload.description,
+                                    assetType = payload.assetType,
                                 )
-                            } else {
-                                ctx.resources.getQuantityString(
-                                    R.plurals.inventory_clipboard_pasted_link_many,
-                                    payloads.size,
-                                    payloads.size,
-                                    folder.name.ifBlank { "My Inventory" },
+                            }
+                            val notice = InventoryClipboardPolicy.formatPasteLinkNotice(result, folder.name)
+                            if (notice != null) {
+                                outfitNotice = notice.asString(ctx)
+                            } else if (result.allFailed) {
+                                if (result.failedCount == 1) {
+                                    throw result.failedPayloads.first().second
+                                }
+                                error = ctx.resources.getQuantityString(
+                                    R.plurals.social_inventory_bulk_failed,
+                                    result.failedCount,
+                                    result.failedCount,
                                 )
                             }
                         }

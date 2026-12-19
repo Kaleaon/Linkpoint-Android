@@ -695,6 +695,9 @@
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="other">%1$d개 항목 링크를 %2$s에 붙여넣었습니다.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="other">%1$d개 링크를 %3$s에 붙여넣었습니다(%2$d개 실패).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">%1$d개 항목을 %2$s에 붙여넣었습니다.</item>
     </plurals>

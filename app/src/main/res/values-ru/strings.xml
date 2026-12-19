@@ -770,6 +770,12 @@
         <item quantity="many">Вставлено ссылок на объекты: %1$d в %2$s.</item>
         <item quantity="other">Вставлено ссылок на объекты: %1$d в %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">Вставлена %1$d ссылка в %3$s (ошибок: %2$d).</item>
+        <item quantity="few">Вставлено %1$d ссылки в %3$s (ошибок: %2$d).</item>
+        <item quantity="many">Вставлено %1$d ссылок в %3$s (ошибок: %2$d).</item>
+        <item quantity="other">Вставлено %1$d ссылок в %3$s (ошибок: %2$d).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">Вставлен объект: %1$d в %2$s.</item>
         <item quantity="few">Вставлено объекта: %1$d в %2$s.</item>

@@ -695,6 +695,9 @@
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="other">%1$d件のアイテムへのリンクを%2$sに貼り付けました。</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="other">%1$d件のリンクを%3$sに貼り付けました（%2$d件失敗）。</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">%1$d件のアイテムを%2$sに貼り付けました。</item>
     </plurals>

@@ -745,6 +745,11 @@
         <item quantity="many">Liens vers %1$d éléments collés dans %2$s.</item>
         <item quantity="other">Liens vers %1$d éléments collés dans %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">%1$d lien collé dans %3$s (%2$d échoué).</item>
+        <item quantity="many">%1$d liens collés dans %3$s (%2$d échoués).</item>
+        <item quantity="other">%1$d liens collés dans %3$s (%2$d échoués).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d élément collés dans %2$s.</item>
         <item quantity="many">%1$d éléments collés dans %2$s.</item>
