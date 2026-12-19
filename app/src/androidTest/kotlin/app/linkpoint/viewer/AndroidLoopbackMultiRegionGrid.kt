@@ -311,8 +311,14 @@ internal class AndroidLoopbackMultiRegionGrid(
             </struct></value></param></params></methodResponse>"""
     }
 
-    private fun send(message: Outgoing) {
-        val target = clientAddress ?: return
+    private fun send(message: Outgoing, target: java.net.SocketAddress? = clientAddress) {
+        // Publish #665: replies/scene streams are pinned to the socket
+        // that asked (CompleteAgentMovement / request sender). All mock
+        // regions share this one UDP socket, and the origin circuit's
+        // delayed PacketAck flush used to flip clientAddress back, so
+        // RegionHandshake/scene went to the dead origin socket and the
+        // client never settled in the destination region.
+        val target = target ?: return
         val encoded = PacketCodec.encode(
             sequenceNumber.incrementAndGet(),
             if (message.reliable) PacketFlags.RELIABLE else 0,
@@ -331,23 +337,24 @@ internal class AndroidLoopbackMultiRegionGrid(
             val dp = DatagramPacket(buf, buf.size)
             try {
                 udpSocket.receive(dp)
-                clientAddress = dp.socketAddress
+                val sender = dp.socketAddress
                 val packet = PacketCodec.decode(buf, dp.length)
                 if (packet.reliable) {
-                    send(Messages.packetAck(listOf(packet.sequence)))
+                    send(Messages.packetAck(listOf(packet.sequence)), sender)
                 }
                 when (packet.messageId) {
                     Msg.CompleteAgentMovement -> {
+                        clientAddress = sender
                         val region = activeRegion
                         val gen = scenarioGeneration.incrementAndGet()
-                        Thread({ streamRegionScene(region, gen) }, "soak-scene-${region.index}").apply {
+                        Thread({ streamRegionScene(region, gen, sender) }, "soak-scene-${region.index}").apply {
                             isDaemon = true
                             start()
                         }
                     }
 
                     Msg.AgentWearablesRequest -> {
-                        send(Outgoing(Msg.AgentWearablesUpdate, WireWriter().uuid(agentId).uuid(sessionId).u32(1).u8(0).toByteArray(), false))
+                        send(Outgoing(Msg.AgentWearablesUpdate, WireWriter().uuid(agentId).uuid(sessionId).u32(1).u8(0).toByteArray(), false), sender)
                     }
 
                     Msg.MapNameRequest -> {
@@ -371,7 +378,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                                 .u8(1)
                                 .uuid(UUID(0, 0))
                         }
-                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
+                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true), sender)
                     }
 
                     Msg.TeleportLocationRequest -> {
@@ -382,13 +389,14 @@ internal class AndroidLoopbackMultiRegionGrid(
                         val target = regionByHandle[handle] ?: activeRegion
                         activeRegionIndex = target.index
                         teleportHistory += target.name
-                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true))
+                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
                         send(
                             Outgoing(
                                 Msg.TeleportProgress,
                                 WireWriter().uuid(agentId).u32(0L).str1("Teleporting to ${target.name}").toByteArray(),
                                 true,
                             ),
+                            sender,
                         )
                         val ip = InetAddress.getByName(advertisedHost).address
                         val seedUrl = "http://$advertisedHost:${httpServer.localPort}/seed?region=${target.index}"
@@ -411,16 +419,17 @@ internal class AndroidLoopbackMultiRegionGrid(
                                     .toByteArray(),
                                 true,
                             ),
+                            sender,
                         )
                     }
 
                     Msg.StartPingCheck -> {
                         val pingId = WireReader(packet.body).u8()
-                        send(Messages.completePingCheck(pingId))
+                        send(Messages.completePingCheck(pingId), sender)
                     }
 
                     Msg.LogoutRequest -> {
-                        send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agentId).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(), false))
+                        send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agentId).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(), false), sender)
                     }
                 }
             } catch (_: SocketTimeoutException) {
@@ -430,7 +439,7 @@ internal class AndroidLoopbackMultiRegionGrid(
         }
     }
 
-    private fun streamRegionScene(region: SoakRegion, generation: Int) {
+    private fun streamRegionScene(region: SoakRegion, generation: Int, target: java.net.SocketAddress) {
         send(
             Outgoing(
                 Msg.AgentMovementComplete,
@@ -445,6 +454,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                     .toByteArray(),
                 false,
             ),
+            target,
         )
         val hs = WireWriter()
             .u32(0L)
@@ -459,7 +469,7 @@ internal class AndroidLoopbackMultiRegionGrid(
         region.terrainTextureIds.forEach { hs.uuid(it) }
         listOf(16f, 16f, 18f, 18f).forEach { hs.f32(it) }
         listOf(24f, 24f, 24f, 24f).forEach { hs.f32(it) }
-        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), false))
+        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), false), target)
 
         if (generation != scenarioGeneration.get()) return
 
@@ -483,6 +493,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                     ),
                     false,
                 ),
+                target,
             )
         }
         if (generation != scenarioGeneration.get()) return
@@ -500,6 +511,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                 ),
                 false,
             ),
+            target,
         )
         send(
             Outgoing(
@@ -515,6 +527,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                 ),
                 false,
             ),
+            target,
         )
     }
 
@@ -537,6 +550,7 @@ internal class AndroidLoopbackMultiRegionGrid(
             width = w,
             height = h,
             components = 4,
+            target,
         )
     }
 

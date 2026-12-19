@@ -606,7 +606,18 @@ class MultiTeleportPssSoakInstrumentationTest {
             Thread.sleep(100L)
         }
         val actual = host.session.region.value?.name ?: "<none>"
-        assertEquals("Timed out waiting to settle in $expectedRegionName", expectedRegionName, actual)
+        val residency = runCatching { snapshotResidency() }.getOrNull()
+        android.util.Log.i(
+            "PssSoakSuite",
+            "settle-timeout expected=$expectedRegionName actual=$actual " +
+                "sceneSize=${host.session.scene.snapshot().size} residency=$residency",
+        )
+        assertEquals(
+            "Timed out waiting to settle in $expectedRegionName " +
+                "(sceneSize=${host.session.scene.snapshot().size}, residency=$residency)",
+            expectedRegionName,
+            actual,
+        )
     }
 
     private fun awaitCondition(
