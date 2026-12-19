@@ -2799,28 +2799,52 @@ private fun InventoryContextualActionSheetHost(
                 onPasteIntoFolder = { folder ->
                     activeSheetTarget = null
                     val entries = InventoryClipboardPolicy.pasteCopyEntries(
-                        inv,
+                        host.session.inventory.value,
                         folder.id,
                         host.inventoryClipboard.value,
                     )
                     if (entries.isNotEmpty()) {
                         runMutation("paste") {
-                            entries.forEach { entry ->
+                            val result = InventoryClipboardPolicy.executeBatchPaste(
+                                items = entries,
+                                itemIdOf = { it.itemId },
+                                clipboard = { host.inventoryClipboard.value },
+                                inventoryState = { host.session.inventory.value },
+                            ) { entry ->
                                 host.session.copyInventoryItemAsync(entry.itemId, folder.id)
                             }
-                            outfitNotice = if (entries.size == 1) {
-                                ctx.getString(
-                                    R.string.inventory_clipboard_pasted,
-                                    entries.single().name,
-                                    folder.name.ifBlank { "My Inventory" },
+                            host.inventoryClipboard.value = result.prunedClipboard
+                            val folderName = folder.name.ifBlank { "My Inventory" }
+                            if (result.succeeded.isNotEmpty()) {
+                                outfitNotice = if (result.succeeded.size == 1) {
+                                    ctx.getString(
+                                        R.string.inventory_clipboard_pasted,
+                                        result.succeeded.single().name,
+                                        folderName,
+                                    )
+                                } else {
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.inventory_clipboard_pasted_many,
+                                        result.succeeded.size,
+                                        result.succeeded.size,
+                                        folderName,
+                                    )
+                                }
+                            }
+                            val failureMessages = result.failures.map { (entry, cause) ->
+                                val reason = cause.toUserFacingError(
+                                    ctx,
+                                    fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, "paste"),
                                 )
+                                "${entry.name}: $reason"
+                            }.distinct()
+                            if (failureMessages.isEmpty()) {
+                                bulkFailureDetails = emptyList()
+                            } else if (result.succeeded.isEmpty() && failureMessages.size == 1) {
+                                bulkFailureDetails = emptyList()
+                                error = failureMessages.single()
                             } else {
-                                ctx.resources.getQuantityString(
-                                    R.plurals.inventory_clipboard_pasted_many,
-                                    entries.size,
-                                    entries.size,
-                                    folder.name.ifBlank { "My Inventory" },
-                                )
+                                bulkFailureDetails = failureMessages
                             }
                         }
                     }
@@ -2828,28 +2852,52 @@ private fun InventoryContextualActionSheetHost(
                 onPasteLinkIntoFolder = { folder ->
                     activeSheetTarget = null
                     val payloads = InventoryClipboardPolicy.pasteLinkPayloads(
-                        inv,
+                        host.session.inventory.value,
                         folder.id,
                         host.inventoryClipboard.value,
                     )
                     if (payloads.isNotEmpty()) {
                         runMutation("paste as link") {
-                            payloads.forEach { payload ->
+                            val result = InventoryClipboardPolicy.executeBatchPaste(
+                                items = payloads,
+                                itemIdOf = { it.targetId },
+                                clipboard = { host.inventoryClipboard.value },
+                                inventoryState = { host.session.inventory.value },
+                            ) { payload ->
                                 host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
                             }
-                            outfitNotice = if (payloads.size == 1) {
-                                ctx.getString(
-                                    R.string.inventory_clipboard_pasted_link,
-                                    payloads.single().name,
-                                    folder.name.ifBlank { "My Inventory" },
+                            host.inventoryClipboard.value = result.prunedClipboard
+                            val folderName = folder.name.ifBlank { "My Inventory" }
+                            if (result.succeeded.isNotEmpty()) {
+                                outfitNotice = if (result.succeeded.size == 1) {
+                                    ctx.getString(
+                                        R.string.inventory_clipboard_pasted_link,
+                                        result.succeeded.single().name,
+                                        folderName,
+                                    )
+                                } else {
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.inventory_clipboard_pasted_link_many,
+                                        result.succeeded.size,
+                                        result.succeeded.size,
+                                        folderName,
+                                    )
+                                }
+                            }
+                            val failureMessages = result.failures.map { (payload, cause) ->
+                                val reason = cause.toUserFacingError(
+                                    ctx,
+                                    fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, "paste as link"),
                                 )
+                                "${payload.name}: $reason"
+                            }.distinct()
+                            if (failureMessages.isEmpty()) {
+                                bulkFailureDetails = emptyList()
+                            } else if (result.succeeded.isEmpty() && failureMessages.size == 1) {
+                                bulkFailureDetails = emptyList()
+                                error = failureMessages.single()
                             } else {
-                                ctx.resources.getQuantityString(
-                                    R.plurals.inventory_clipboard_pasted_link_many,
-                                    payloads.size,
-                                    payloads.size,
-                                    folder.name.ifBlank { "My Inventory" },
-                                )
+                                bulkFailureDetails = failureMessages
                             }
                         }
                     }
@@ -3443,8 +3491,14 @@ private fun InventoryOrganizeDialogsHost(
                         ),
                         onClick = {
                             confirmEmptyLostAndFound = false
+                            val prePurgeState = host.session.inventory.value
                             runMutation("empty Lost and Found") {
                                 host.session.purgeInventoryFolderAsync(lostAndFoundId)
+                                host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnFolderDeleted(
+                                    prePurgeState,
+                                    host.inventoryClipboard.value,
+                                    lostAndFoundId,
+                                )
                             }
                         },
                     ) { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) }
@@ -6753,54 +6807,62 @@ private fun InventoryClipboardActionSection(
         )
     }
 
-    if (target is InventoryTarget.Folder &&
-        InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
-    ) {
-        SafeListItem(
-            headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-            supportingContent = {
-                Text(
-                    if (inventoryClipboard.size == 1) {
-                        inventoryClipboard.single().name
-                    } else {
-                        pluralStringResource(
-                            R.plurals.inventory_clipboard_count,
-                            inventoryClipboard.size,
-                            inventoryClipboard.size,
-                        )
-                    },
-                )
-            },
-            leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
-            modifier = Modifier
-                .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
-                .testTag("inventory_sheet_paste"),
+    if (target is InventoryTarget.Folder) {
+        val copyEntries = InventoryClipboardPolicy.pasteCopyEntries(
+            inv,
+            target.folder.id,
+            inventoryClipboard,
         )
-    }
+        if (copyEntries.isNotEmpty()) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+                supportingContent = {
+                    Text(
+                        if (copyEntries.size == 1) {
+                            copyEntries.single().name
+                        } else {
+                            pluralStringResource(
+                                R.plurals.inventory_clipboard_count,
+                                copyEntries.size,
+                                copyEntries.size,
+                            )
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+                modifier = Modifier
+                    .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                    .testTag("inventory_sheet_paste"),
+            )
+        }
 
-    if (target is InventoryTarget.Folder &&
-        InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
-    ) {
-        SafeListItem(
-            headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-            supportingContent = {
-                Text(
-                    if (inventoryClipboard.size == 1) {
-                        inventoryClipboard.single().name
-                    } else {
-                        pluralStringResource(
-                            R.plurals.inventory_clipboard_count,
-                            inventoryClipboard.size,
-                            inventoryClipboard.size,
-                        )
-                    },
-                )
-            },
-            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-            modifier = Modifier
-                .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
-                .testTag("inventory_sheet_paste_as_link"),
+        val linkPayloads = InventoryClipboardPolicy.pasteLinkPayloads(
+            inv,
+            target.folder.id,
+            inventoryClipboard,
         )
+        if (linkPayloads.isNotEmpty()) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+                supportingContent = {
+                    Text(
+                        if (linkPayloads.size == 1) {
+                            linkPayloads.single().name
+                        } else {
+                            pluralStringResource(
+                                R.plurals.inventory_clipboard_count,
+                                linkPayloads.size,
+                                linkPayloads.size,
+                            )
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                modifier = Modifier
+                    .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                    .testTag("inventory_sheet_paste_as_link"),
+            )
+        }
     }
 }
 
