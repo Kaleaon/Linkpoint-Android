@@ -49,6 +49,12 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     val hasPendingDestroy: Boolean
         get() = pendingDestroy.isNotEmpty()
 
+    val hasAnySwapChain: Boolean
+        get() = windowSwapChain != null ||
+            externalSwapChain != null ||
+            headlessSwapChain != null ||
+            pendingDestroy.isNotEmpty()
+
     /**
      * Handles `SurfaceHolder.Callback.surfaceCreated`. Retires any active headless (or stale
      * window) SwapChain with bounded flush waits, opportunistically drains pending destructions,

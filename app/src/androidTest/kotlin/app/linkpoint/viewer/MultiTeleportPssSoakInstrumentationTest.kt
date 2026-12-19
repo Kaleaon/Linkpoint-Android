@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.util.Log
+import android.view.SurfaceHolder
 import android.view.ViewGroup
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -172,13 +173,34 @@ class MultiTeleportPssSoakInstrumentationTest {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
+                val surfaceReady = CountDownLatch(1)
+                val surfaceReadyCallbackRef = AtomicReference<Pair<SurfaceHolder, SurfaceHolder.Callback>?>(null)
 
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity).apply {
                             layoutParams = ViewGroup.LayoutParams(512, 512)
                         }
+                        val holder = surfaceView.holder
+                        val readyCallback = object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(h: SurfaceHolder) {
+                                surfaceReady.countDown()
+                            }
+
+                            override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                if (width > 0 && height > 0) {
+                                    surfaceReady.countDown()
+                                }
+                            }
+
+                            override fun surfaceDestroyed(h: SurfaceHolder) = Unit
+                        }
+                        holder.addCallback(readyCallback)
+                        surfaceReadyCallbackRef.set(holder to readyCallback)
                         activity.setContentView(surfaceView)
+                        if (holder.surface?.isValid == true) {
+                            surfaceReady.countDown()
+                        }
                         if (useGles) {
                             val renderer = GlesWorldRenderer(
                                 context = activity,
@@ -191,6 +213,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 memoryBudgetProfile = profile,
                                 deviceTier = app.deviceTier,
                             )
+                            renderer.backgroundWarmupEnabled = false
                             glesRenderer = renderer
                             host.registerActiveRenderEngine(renderer)
                             renderer.attach(surfaceView)
@@ -209,6 +232,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 memoryBudgetProfile = profile,
                                 deviceTier = app.deviceTier,
                             )
+                            renderer.backgroundWarmupEnabled = false
                             filamentRenderer = renderer
                             host.registerActiveRenderEngine(renderer)
                             renderer.attach(surfaceView)
@@ -216,12 +240,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                     } catch (t: Throwable) {
                         attachError.set(t)
+                        surfaceReady.countDown()
                     } finally {
                         surfaceAttached.countDown()
                     }
                 }
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
+                assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
 
                 try {
                     host.login(
@@ -404,6 +430,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                     val _ = runCatching {
                         scenario.onActivity {
                             try {
+                                surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
+                                    holder.removeCallback(callback)
+                                }
                                 destroyActiveRenderersOnMainThread()
                             } finally {
                                 teardownLatch.countDown()
@@ -412,7 +441,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     }.onFailure {
                         teardownLatch.countDown()
                     }
-                    val _ = teardownLatch.await(10, TimeUnit.SECONDS)
+                    val _ = teardownLatch.await(30, TimeUnit.SECONDS)
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
                         val _ = awaitCondition(timeoutMs = 10_000L) {
