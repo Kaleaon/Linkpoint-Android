@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.Dispatchers
@@ -145,9 +145,9 @@ internal fun LocalTexturePickerSheet(
                 color = cs.onSurfaceVariant,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
             ) {
                 ThemedButton(
                     onClick = {
@@ -158,7 +158,6 @@ internal fun LocalTexturePickerSheet(
                         }
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("local_texture_pick_photo_btn"),
                 ) {
@@ -177,7 +176,6 @@ internal fun LocalTexturePickerSheet(
                     },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("local_texture_capture_camera_btn"),
                 ) {
@@ -205,7 +203,7 @@ internal fun LocalTexturePickerSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    modifier = Modifier.fillMaxWidth().height(280.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(entries.reversed(), key = { it.id }) { entry ->
@@ -281,59 +279,73 @@ private fun LocalTextureEntryRow(
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (thumb != null) {
-                Image(
-                    bitmap = thumb,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${entry.width}×${entry.height} · ${stringResource(R.string.world_build_studio_local_texture_badge)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                )
-            }
-            ThemedButton(
-                onClick = onApply,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("local_texture_apply_btn"),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.world_build_studio_local_texture_apply))
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${entry.width}×${entry.height} · ${stringResource(R.string.world_build_studio_local_texture_badge)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-            ThemedIconButton(
-                onClick = onUpload,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_upload_btn"),
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.CloudUpload,
-                    contentDescription = stringResource(R.string.world_build_studio_local_texture_upload),
-                    tint = cs.primary,
-                )
-            }
-            ThemedIconButton(
-                onClick = onRemove,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_remove_btn"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
-                    contentDescription = stringResource(R.string.world_build_studio_local_texture_remove),
-                    tint = cs.error,
-                )
+                ThemedButton(
+                    onClick = onApply,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("local_texture_apply_btn"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_local_texture_apply))
+                }
+                ThemedIconButton(
+                    onClick = onUpload,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_upload_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudUpload,
+                        contentDescription = stringResource(R.string.world_build_studio_local_texture_upload),
+                        tint = cs.primary,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_remove_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = stringResource(R.string.world_build_studio_local_texture_remove),
+                        tint = cs.error,
+                    )
+                }
             }
         }
     }
