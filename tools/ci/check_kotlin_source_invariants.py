@@ -68,6 +68,7 @@ _PERFORM_UI_AUDIO_RE = re.compile(r"\bperformUiAudio\s*\(")
 _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
+_WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
@@ -256,6 +257,21 @@ def find_nested_perform_ui_audio_violations(source: str, rel_path: str) -> list[
     return violations
 
 
+def _contains_width_in_max(masked_expr: str) -> bool:
+    """Return True if masked_expr contains a widthIn(...) call with a max = ... argument."""
+    for width_match in _WIDTH_IN_CALL_RE.finditer(masked_expr):
+        open_paren = width_match.end() - 1
+        call_end = _skip_balanced_parens(masked_expr, open_paren)
+        args = (
+            masked_expr[open_paren + 1 :]
+            if call_end < 0
+            else masked_expr[open_paren + 1 : call_end - 1]
+        )
+        if _MAX_ARG_RE.search(args) is not None:
+            return True
+    return False
+
+
 def find_inverted_fill_max_before_width_in(source: str) -> list[tuple[int, str]]:
     """Find Compose modifier chains placing fillMaxSize()/fillMaxWidth() before widthIn(max = ...)."""
     masked = mask_kotlin_strings_and_comments(source)
@@ -289,6 +305,13 @@ def find_inverted_fill_max_before_width_in(source: str) -> list[tuple[int, str]]
             if call_name == "widthIn":
                 args = masked[pos + 1 : call_end - 1]
                 if _MAX_ARG_RE.search(args) is not None:
+                    line = source.count("\n", 0, match.start()) + 1
+                    snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
+                    results.append((line, snippet))
+                    break
+            elif call_name == "then":
+                args = masked[pos + 1 : call_end - 1]
+                if _contains_width_in_max(args):
                     line = source.count("\n", 0, match.start()) + 1
                     snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
                     results.append((line, snippet))

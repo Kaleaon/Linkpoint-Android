@@ -158,6 +158,7 @@ class UiSemanticTokenGuardrailTest {
     private val roundedCornerShapeCallRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val smallShapeOverrideRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\.small\b""")
     private val rawNavigationBarsPaddingRegex = Regex("""\.navigationBarsPadding\s*\(""")
+    private val rawStatusBarsPaddingRegex = Regex("""\.statusBarsPadding\s*\(""")
     private val redundantSheetInsetRegex = Regex("""\.(navigationBarsPadding|imePadding)\s*\(""")
     private val themedBottomSheetCallRegex = Regex("""\bThemedBottomSheet\s*\(""")
     private val rawSnackbarHostCallRegex = Regex("""(?<![A-Za-z0-9_])SnackbarHost\s*\(""")
@@ -261,10 +262,12 @@ class UiSemanticTokenGuardrailTest {
     )
 
     private val shellAndSheetSafeBottomBarFiles = listOf(
+        "AutoReplaceSettingsScreen.kt",
         "CanonicalPackShells.kt",
         "ClassicAppShells.kt",
         "DesignPackShells.kt",
         "Root.kt",
+        "WorldScreen.kt",
         "components/ThemedBottomSheet.kt",
     )
 
@@ -981,6 +984,9 @@ class UiSemanticTokenGuardrailTest {
                 val trimmed = line.trim()
                 if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
                 if (rawNavigationBarsPaddingRegex.find(line) != null) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+                if (relPath == "AutoReplaceSettingsScreen.kt" && rawStatusBarsPaddingRegex.find(line) != null) {
                     violations += "$relPath:${idx + 1}: $trimmed"
                 }
             }
