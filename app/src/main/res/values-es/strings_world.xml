@@ -1743,6 +1743,7 @@
     <string name="world_minimap_stop_autopilot_cd">Detener piloto automático</string>
     <string name="world_minimap_stop_tracking">Dejar de rastrear</string>
     <string name="world_minimap_track">Rastrear</string>
+    <string name="world_minimap_waypoint_label">Minimapa</string>
     <string name="world_minimap_world_map">Mapa del mundo</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>

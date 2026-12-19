@@ -1679,6 +1679,7 @@
     <string name="world_minimap_stop_autopilot_cd">Stop Autopilot</string>
     <string name="world_minimap_stop_tracking">Stop Tracking</string>
     <string name="world_minimap_track">Track</string>
+    <string name="world_minimap_waypoint_label">Mini-Map</string>
     <string name="world_minimap_world_map">World Map</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>

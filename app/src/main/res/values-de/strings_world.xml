@@ -1678,6 +1678,7 @@
     <string name="world_minimap_stop_autopilot_cd">Autopilot stoppen</string>
     <string name="world_minimap_stop_tracking">Verfolgung stoppen</string>
     <string name="world_minimap_track">Verfolgen</string>
+    <string name="world_minimap_waypoint_label">Minikarte</string>
     <string name="world_minimap_world_map">Weltkarte</string>
     <string name="world_movement_hide_cd">Versteckte Bewegungspille</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>

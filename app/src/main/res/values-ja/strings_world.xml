@@ -1613,6 +1613,7 @@
     <string name="world_minimap_stop_autopilot_cd">オートパイロットを停止</string>
     <string name="world_minimap_stop_tracking">追跡を停止</string>
     <string name="world_minimap_track">追跡</string>
+    <string name="world_minimap_waypoint_label">ミニマップ</string>
     <string name="world_minimap_world_map">ワールドマップ</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
