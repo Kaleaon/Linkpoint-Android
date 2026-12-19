@@ -1427,6 +1427,10 @@
     <string name="world_hud_hidden_badge">Hidden</string>
     <string name="world_hud_hide_all">Hide All</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">Live Face</string>
+    <string name="world_hud_live_face_active_cd">Live face camera active, tap to stop</string>
+    <string name="world_hud_live_face_inactive_cd">Start live face camera puppeteering</string>
+    <string name="world_hud_live_face_on">Live Face · CAM</string>
     <string name="world_hud_menu_scale_padding">Global Scale &amp; Padding…</string>
     <string name="world_hud_pan_down_cd">Move HUD down</string>
     <string name="world_hud_pan_left_cd">Move HUD left</string>
@@ -1452,6 +1456,11 @@
     <string name="world_joystick_mode_strafe_cd">Joystick horizontal mode: Strafe. Tap to switch to Turn</string>
     <string name="world_joystick_mode_turn">Turn</string>
     <string name="world_joystick_mode_turn_cd">Joystick horizontal mode: Turn. Tap to switch to Strafe</string>
+    <string name="world_live_face_camera_denied">Camera permission is required for live face puppeteering. Voice lip-sync remains active.</string>
+    <string name="world_live_face_camera_error">Live face camera paused due to a camera error. Voice lip-sync remains active.</string>
+    <string name="world_live_face_paused_battery">Live face camera paused while Battery Saver is active. Voice lip-sync remains active.</string>
+    <string name="world_live_face_paused_privacy">Live face camera paused while Privacy Shield is active. Voice lip-sync remains active.</string>
+    <string name="world_live_face_paused_thermal">Live face camera paused due to device heat. Voice lip-sync remains active.</string>
     <string name="world_lsl_script_editor_close">Close script editor</string>
     <string name="world_lsl_script_editor_close_search">Close Find and Replace</string>
     <string name="world_lsl_script_editor_discard_body">Your edits to \"%1$s\" have not been saved and compiled yet. Closing now will discard them.</string>

@@ -1487,6 +1487,10 @@
     <string name="world_hud_hidden_badge">Nascosto</string>
     <string name="world_hud_hide_all">Nascondi tutto</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">Volto live</string>
+    <string name="world_hud_live_face_active_cd">Fotocamera volto live attiva, tocca per interrompere</string>
+    <string name="world_hud_live_face_inactive_cd">Avvia animazione facciale live con fotocamera</string>
+    <string name="world_hud_live_face_on">Volto live · CAM</string>
     <string name="world_hud_menu_scale_padding">Scala globale e margini…</string>
     <string name="world_hud_pan_down_cd">Sposta HUD in basso</string>
     <string name="world_hud_pan_left_cd">Sposta HUD a sinistra</string>
@@ -1512,6 +1516,11 @@
     <string name="world_joystick_mode_strafe_cd">Modalità orizzontale joystick: Spostamento laterale. Tocca per passare a Ruota</string>
     <string name="world_joystick_mode_turn">Ruota</string>
     <string name="world_joystick_mode_turn_cd">Modalità orizzontale joystick: Ruota. Tocca per passare a Spostamento laterale</string>
+    <string name="world_live_face_camera_denied">Autorizzazione fotocamera richiesta per il volto live. La sincronizzazione labiale vocale resta attiva.</string>
+    <string name="world_live_face_camera_error">Fotocamera volto live in pausa per un errore della fotocamera. La sincronizzazione labiale vocale resta attiva.</string>
+    <string name="world_live_face_paused_battery">Fotocamera volto live in pausa con il risparmio energetico attivo. La sincronizzazione labiale vocale resta attiva.</string>
+    <string name="world_live_face_paused_privacy">Fotocamera volto live in pausa con lo scudo privacy attivo. La sincronizzazione labiale vocale resta attiva.</string>
+    <string name="world_live_face_paused_thermal">Fotocamera volto live in pausa per surriscaldamento del dispositivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_lsl_script_editor_close">Chiudi editor script</string>
     <string name="world_lsl_script_editor_close_search">Chiudi Trova e sostituisci</string>
     <string name="world_lsl_script_editor_discard_body">Le modifiche a \"%1$s\" non sono ancora state salvate e compilate. Chiudendo ora verranno scartate.</string>

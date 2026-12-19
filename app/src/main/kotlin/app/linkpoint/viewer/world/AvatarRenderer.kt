@@ -54,6 +54,18 @@ internal class AvatarRenderer(
             coordinator.selfPoserPositionOverrides = value
         }
 
+    var selfLiveFaceOverrides: LiveFacialOverride
+        get() = coordinator.selfLiveFaceOverrides
+        set(value) {
+            coordinator.selfLiveFaceOverrides = value
+        }
+
+    var voiceLipSyncOverrides: Map<UUID, LiveFacialOverride>
+        get() = coordinator.voiceLipSyncOverrides
+        set(value) {
+            coordinator.voiceLipSyncOverrides = value
+        }
+
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
         get() = coordinator.onSelfComplexityUpdated
         set(value) {

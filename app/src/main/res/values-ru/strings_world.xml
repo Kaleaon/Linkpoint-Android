@@ -1546,6 +1546,10 @@
     <string name="world_hud_hidden_badge">Скрыт</string>
     <string name="world_hud_hide_all">Скрыть все</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">Живое лицо</string>
+    <string name="world_hud_live_face_active_cd">Камера живого лица активна, нажмите для остановки</string>
+    <string name="world_hud_live_face_inactive_cd">Включить мимику лица с камеры в реальном времени</string>
+    <string name="world_hud_live_face_on">Живое лицо · КАМ</string>
     <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
     <string name="world_hud_pan_down_cd">Сдвинуть HUD вниз</string>
     <string name="world_hud_pan_left_cd">Сдвинуть HUD влево</string>
@@ -1571,6 +1575,11 @@
     <string name="world_joystick_mode_strafe_cd">Горизонталь джойстика: Шаг вбок. Нажмите, чтобы переключить на Поворот</string>
     <string name="world_joystick_mode_turn">Поворот</string>
     <string name="world_joystick_mode_turn_cd">Горизонталь джойстика: Поворот. Нажмите, чтобы переключить на Шаг вбок</string>
+    <string name="world_live_face_camera_denied">Для мимики с камеры требуется разрешение на камеру. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_camera_error">Камера живого лица приостановлена из-за ошибки камеры. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_paused_battery">Камера живого лица приостановлена в режиме энергосбережения. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_paused_privacy">Камера живого лица приостановлена при активном щите приватности. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_lsl_script_editor_close">Закрыть редактор скриптов</string>
     <string name="world_lsl_script_editor_close_search">Закрыть поиск и замену</string>
     <string name="world_lsl_script_editor_discard_body">Правки в «%1$s» ещё не сохранены и не скомпилированы. Закрытие сейчас приведёт к их потере.</string>

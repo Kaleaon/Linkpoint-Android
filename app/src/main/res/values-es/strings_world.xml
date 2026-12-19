@@ -1487,6 +1487,10 @@
     <string name="world_hud_hidden_badge">Oculto</string>
     <string name="world_hud_hide_all">Escóndete.</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">Rostro vivo</string>
+    <string name="world_hud_live_face_active_cd">Cámara de rostro en vivo activa, toca para detener</string>
+    <string name="world_hud_live_face_inactive_cd">Iniciar animación facial en vivo con cámara</string>
+    <string name="world_hud_live_face_on">Rostro vivo · CÁM</string>
     <string name="world_hud_menu_scale_padding">Escala global y relleno…</string>
     <string name="world_hud_pan_down_cd">Mueva HUD hacia abajo</string>
     <string name="world_hud_pan_left_cd">Mueve HUD izquierda</string>
@@ -1512,6 +1516,11 @@
     <string name="world_joystick_mode_strafe_cd">Modo horizontal de joystick: Strafe. Pulsa para cambiar a Turn</string>
     <string name="world_joystick_mode_turn">Giro</string>
     <string name="world_joystick_mode_turn_cd">Modo horizontal de joystick: Gire. Pulse para cambiar a Strafe</string>
+    <string name="world_live_face_camera_denied">Se requiere permiso de cámara para la animación facial en vivo. La sincronización labial por voz sigue activa.</string>
+    <string name="world_live_face_camera_error">Cámara de rostro en vivo pausada por un error de cámara. La sincronización labial por voz sigue activa.</string>
+    <string name="world_live_face_paused_battery">Cámara de rostro en vivo pausada con el ahorro de batería activo. La sincronización labial por voz sigue activa.</string>
+    <string name="world_live_face_paused_privacy">Cámara de rostro en vivo pausada con el escudo de privacidad activo. La sincronización labial por voz sigue activa.</string>
+    <string name="world_live_face_paused_thermal">Cámara de rostro en vivo pausada por temperatura del dispositivo. La sincronización labial por voz sigue activa.</string>
     <string name="world_lsl_script_editor_close">Editor de scripts</string>
     <string name="world_lsl_script_editor_close_search">Cerrar buscar y reemplazar</string>
     <string name="world_lsl_script_editor_discard_body">Tus ediciones a \"%1$s\" no han sido guardadas y compiladas todavía. Cerrar ahora los descartará.</string>
