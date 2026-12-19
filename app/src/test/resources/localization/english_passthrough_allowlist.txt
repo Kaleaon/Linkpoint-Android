@@ -196,6 +196,7 @@ string:world_touch_cockpit_tab_chat
 string:world_touch_cockpit_tab_radar
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
+string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 [values-pt-rBR]
 plurals:social_inventory_bulk_succeeded[one]
@@ -253,6 +254,7 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_world_menu
 string:world_world_objs_fps_mb
+string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 [values-fr]
@@ -314,12 +316,15 @@ string:settings_cellular_data_saver_preset_strict
 string:settings_controller_mapping_dia_actions
 string:settings_graphics_game_mode_standard
 string:settings_maturity_subtitle_current_only
+string:settings_panel_category_diagnostics
+string:settings_panel_category_notifications
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_circuit
 string:shell_grid_splash_note
 string:shell_login_destination
 string:shell_notification_center_notifications
 string:shell_root_split_cockpit_label
+string:shell_topbar_notifications_count
 string:snapshot_preview_destination
 string:social_chat_group_roster_status_contact
 string:social_chat_local
@@ -362,6 +367,7 @@ string:world_touch_cockpit_tab_radar
 string:world_world_cam
 string:world_world_menu
 string:world_world_objs_fps_mb
+string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 string:world_world_performance_phases_sync_skin_ui_swap
@@ -481,6 +487,7 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
+string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 [values-it]
@@ -569,9 +576,11 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_world_cam
 string:world_world_menu
+string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_vram_mb_sync_csm_ibl
 [values-ru]
+string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 [values-ja]
 string:diagnostics_sim_fps_label
@@ -586,4 +595,11 @@ string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:social_recent_filter_im
 string:social_recent_source_im
+string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
+
+[values-zh-rCN]
+string:world_world_performance_memory_gpu_pss
+
+[values-ar]
+string:world_world_performance_memory_gpu_pss
