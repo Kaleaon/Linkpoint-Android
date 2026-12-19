@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -240,51 +242,66 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val balanceFlow = balanceField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<Int?>
         balanceFlow.value = 1000
 
-        app.host.updateLindenSpendGuardrails(
-            LindenSpendGuardrailConfig(
-                dailyCapLinden = 50,
-                singlePaymentThresholdLinden = 50,
-                mode = SpendGuardrailMode.HARD_BLOCK,
-            ),
-        )
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                LindenPaymentModal(
-                    host = app.host,
-                    target = PaymentTarget.AssetUploadFee(
-                        assetName = "Mesh Chair",
-                        assetTypeLabel = "Mesh",
-                        quotedFeeLinden = 100,
-                        onConfirmUpload = {},
-                    ),
-                    onDismiss = {},
-                )
-            }
+        // The confirm gate requires a CONNECTED session; the shared test host
+        // may be left RECONNECTING by an earlier test class, so pin the state
+        // for this test and restore it afterwards.
+        val stateField = app.host.session.javaClass.getDeclaredField("_state").apply {
+            isAccessible = true
         }
 
-        val _ = composeRule.onNodeWithTag("payment_guardrail_banner").assertExists()
-        val _ = composeRule.onNodeWithTag("payment_confirm_send_button").assertIsNotEnabled()
-        val adjustButton = composeRule.onNodeWithTag("payment_guardrail_adjust_button")
-        val _ = adjustButton.performScrollTo()
-        val _ = adjustButton.assertIsDisplayed()
-        val _ = adjustButton.performClick()
-        composeRule.waitForIdle()
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(app.host.session) as MutableStateFlow<ConnectionState>
+        val originalState = stateFlow.value
+        stateFlow.value = ConnectionState.CONNECTED
+        try {
+            app.host.updateLindenSpendGuardrails(
+                LindenSpendGuardrailConfig(
+                    dailyCapLinden = 50,
+                    singlePaymentThresholdLinden = 50,
+                    mode = SpendGuardrailMode.HARD_BLOCK,
+                ),
+            )
 
-        val dailyCapField = composeRule.onNodeWithTag("guardrails_daily_cap_input")
-        dailyCapField.performTextClearance()
-        dailyCapField.performTextInput("500")
-        val singleLimitField = composeRule.onNodeWithTag("guardrails_single_limit_input")
-        singleLimitField.performTextClearance()
-        singleLimitField.performTextInput("500")
-        composeRule.waitForIdle()
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LindenPaymentModal(
+                        host = app.host,
+                        target = PaymentTarget.AssetUploadFee(
+                            assetName = "Mesh Chair",
+                            assetTypeLabel = "Mesh",
+                            quotedFeeLinden = 100,
+                            onConfirmUpload = {},
+                        ),
+                        onDismiss = {},
+                    )
+                }
+            }
 
-        val _ = composeRule.onNodeWithTag("guardrails_save_button").performClick()
-        composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("payment_guardrail_banner").assertExists()
+            val _ = composeRule.onNodeWithTag("payment_confirm_send_button").assertIsNotEnabled()
+            val adjustButton = composeRule.onNodeWithTag("payment_guardrail_adjust_button")
+            val _ = adjustButton.performScrollTo()
+            val _ = adjustButton.assertIsDisplayed()
+            val _ = adjustButton.performClick()
+            composeRule.waitForIdle()
 
-        assertEquals(500, app.host.lindenLedger.spendGuardrails.value.dailyCapLinden)
-        assertEquals(500, app.host.lindenLedger.spendGuardrails.value.singlePaymentThresholdLinden)
-        composeRule.onNodeWithTag("payment_guardrail_banner").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("payment_confirm_send_button").assertIsEnabled()
+            val dailyCapField = composeRule.onNodeWithTag("guardrails_daily_cap_input")
+            dailyCapField.performTextClearance()
+            dailyCapField.performTextInput("500")
+            val singleLimitField = composeRule.onNodeWithTag("guardrails_single_limit_input")
+            singleLimitField.performTextClearance()
+            singleLimitField.performTextInput("500")
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("guardrails_save_button").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(500, app.host.lindenLedger.spendGuardrails.value.dailyCapLinden)
+            assertEquals(500, app.host.lindenLedger.spendGuardrails.value.singlePaymentThresholdLinden)
+            composeRule.onNodeWithTag("payment_guardrail_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("payment_confirm_send_button").assertIsEnabled()
+        } finally {
+            stateFlow.value = originalState
+        }
     }
 }

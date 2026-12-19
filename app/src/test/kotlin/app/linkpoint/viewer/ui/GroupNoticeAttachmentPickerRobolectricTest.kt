@@ -267,8 +267,17 @@ class GroupNoticeAttachmentPickerRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_post_notice_pick_attachment").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("group_notice_attachment_picker_search").performTextInput("sunset")
+        // Search filtering runs off the main thread; wait for the result row to
+        // be composed (and the sheet to settle at its expanded height) instead
+        // of asserting display immediately after waitForIdle.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("group_notice_attachment_picker_item_${sunsetBeach.id}")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_notice_attachment_picker_item_${sunsetBeach.id}")
+            .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()

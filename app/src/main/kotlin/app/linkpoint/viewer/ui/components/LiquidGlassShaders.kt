@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -181,7 +182,11 @@ fun Modifier.liquidGlassSurface(
     )
 
     onDrawBehind {
-        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // RuntimeShader throws on software canvases (Robolectric draw, bitmap
+        // capture, HW acceleration off); fall back to the frosted brushes there.
+        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            drawContext.canvas.nativeCanvas.isHardwareAccelerated
+        ) {
             agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
             agslShader.setFloatUniform("uCornerRadius", radiusPx)
             agslShader.setFloatUniform("uTint", tint.red, tint.green, tint.blue, tint.alpha)
@@ -244,7 +249,9 @@ fun Modifier.frutigerAeroGloss(
         ),
     )
     onDrawBehind {
-        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            drawContext.canvas.nativeCanvas.isHardwareAccelerated
+        ) {
             agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
             agslShader.setFloatUniform("uBase", base.red, base.green, base.blue, base.alpha)
             agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
