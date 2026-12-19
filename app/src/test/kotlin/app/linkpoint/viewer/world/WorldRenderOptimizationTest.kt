@@ -10,6 +10,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -1815,10 +1816,13 @@ class WorldRenderOptimizationTest {
     fun `WorldRenderer keeps main View post-processing enabled with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
         val rendererSrc = readWorldSource("WorldRenderer.kt")
         assertFalse(
-            "WorldRenderer must never disable view.isPostProcessingEnabled on the main View",
+            "WorldRenderer must never unconditionally disable view.isPostProcessingEnabled on the main View",
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
         )
-        assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
+        assertTrue(
+            "WorldRenderer must initialize view.isPostProcessingEnabled from postProcessingSupported",
+            rendererSrc.contains("view.isPostProcessingEnabled = postProcessingSupported"),
+        )
         assertTrue(
             "resolveMainViewPostProcessingEnabled must stay true with all optional passes off so Filament encodes linear world output to sRGB",
             WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
@@ -1834,9 +1838,9 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("linearPassThroughColorGrading"),
         )
         assertTrue(
-            "WorldRenderer must cache a neutral HDR fallback ColorGrading",
+            "WorldRenderer must cache a neutral HDR fallback ColorGrading when post-processing is supported",
             rendererSrc.contains("neutralFallbackColorGrading") &&
-                rendererSrc.contains("view.colorGrading = neutralFallbackColorGrading"),
+                rendererSrc.contains("view.colorGrading = if (postProcessingSupported) neutralFallbackColorGrading else null"),
         )
         assertTrue("WorldRenderer must configure view.dithering", rendererSrc.contains("view.dithering ="))
         assertTrue("WorldRenderer must configure view.shadowType from resolveViewQuality", rendererSrc.contains("FilamentRenderPolicy.resolveViewQuality("))
@@ -4285,5 +4289,128 @@ class WorldRenderOptimizationTest {
         )
         assertFalse(taaUnsupportedFxaa.fxaaEnabled)
         assertTrue(taaUnsupportedFxaa.taaEnabled)
+    }
+
+    @Test
+    fun `postProcessingSupported false disables post-processing, dithering, dynamic resolution, and all screen-space passes`() {
+        // Main view post-processing must stay false even when every pass and linear sRGB encode requests it.
+        assertFalse(
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = true,
+                colorGradingActive = true,
+                dofEnabled = true,
+                taaOrSsrRequired = true,
+                filamentViewRequiresPostProcessing = true,
+                linearOutputRequiresSrgbEncode = true,
+                postProcessingSupported = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = true,
+                postProcessingSupported = true,
+            ),
+        )
+
+        // Temporal dithering must clamp to NONE when post-processing is unsupported.
+        assertEquals(
+            FilamentDithering.NONE,
+            WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                postProcessingSupported = false,
+            ),
+        )
+
+        // Dynamic resolution must stay disabled across PiP, battery saver, thermal throttling,
+        // CONSTRAINED tier, and governor scaling so Filament never invokes blitLow/blitHigh/fsr.
+        val resCases = listOf(
+            WorldRenderOptimization.resolveRenderResolutionProfile(
+                dynamicResolutionEnabled = true,
+                drawDistanceMeters = 128f,
+                maxDrawnObjects = 1000,
+                batterySaverEnabled = false,
+                postProcessingSupported = false,
+            ),
+            WorldRenderOptimization.resolveRenderResolutionProfile(
+                dynamicResolutionEnabled = true,
+                drawDistanceMeters = 128f,
+                maxDrawnObjects = 1000,
+                batterySaverEnabled = true,
+                pictureInPictureMode = true,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+                governorMaxScale = 0.70f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = false,
+            ),
+        )
+        for (res in resCases) {
+            assertFalse(res.enabled)
+            assertEquals(1.0f, res.minScale, 1e-4f)
+            assertEquals(1.0f, res.maxScale, 1e-4f)
+            assertFalse(res.highQualityUpscaling)
+            assertTrue(res.capOptionalPostFx)
+        }
+
+        // Quality post options must disable FXAA, TAA, MSAA, SSAO, SSR, guard band, and requiresPostProcessing.
+        for (aaMode in AntiAliasingMode.entries) {
+            val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = aaMode,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                dynamicResolutionActive = true,
+                bloomEnabled = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = GraphicsPreset.ULTRA.level,
+                motionVectorsSupported = true,
+                postProcessingSupported = false,
+            )
+            assertFalse("FXAA must be off for $aaMode", profile.fxaaEnabled)
+            assertFalse("TAA must be off for $aaMode", profile.taaEnabled)
+            assertFalse("TAA upscaling must be off for $aaMode", profile.taaUpscalingEnabled)
+            assertFalse("TAA motion vectors must be off for $aaMode", profile.taaMotionVectorsEnabled)
+            assertEquals(FilamentTaaQualityPlan.DISABLED, profile.taaPlan)
+            assertEquals(1, profile.msaaSampleCount)
+            assertFalse("SSAO must be off for $aaMode", profile.ssaoEnabled)
+            assertEquals(SsaoQuality.OFF, profile.ssaoQuality)
+            assertFalse("SSAO bent normals must be off for $aaMode", profile.ssaoBentNormals)
+            assertFalse("SSAO SSCT must be off for $aaMode", profile.ssaoSsctEnabled)
+            assertFalse("SSR must be off for $aaMode", profile.ssrEnabled)
+            assertFalse("Guard band must be off for $aaMode", profile.guardBandEnabled)
+            assertFalse("requiresPostProcessing must be false for $aaMode", profile.requiresPostProcessing)
+
+            val resolvedAa = resolveWorldViewAntiAliasing(
+                profile = profile,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse(resolvedAa.fxaaEnabled)
+            assertFalse(resolvedAa.taaEnabled)
+            assertFalse(resolvedAa.taaMotionVectorsEnabled)
+            assertFalse(resolvedAa.msaaEnabled)
+            assertEquals(1, resolvedAa.msaaSampleCount)
+
+            val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            val resolvedSsao = resolveWorldViewSsaoOptions(
+                viewQuality = viewQuality,
+                profile = profile,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse(resolvedSsao.enabled)
+            assertFalse(resolvedSsao.ssctEnabled)
+            assertFalse(resolvedSsao.bentNormals)
+        }
     }
 }

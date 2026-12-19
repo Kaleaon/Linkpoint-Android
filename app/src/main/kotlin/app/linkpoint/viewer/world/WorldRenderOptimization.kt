@@ -977,6 +977,7 @@ object WorldRenderOptimization {
         motionVectorsSupported: Boolean = true,
         stereoActive: Boolean = false,
         fxaaSupported: Boolean = true,
+        postProcessingSupported: Boolean = true,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val throttled = batterySaverEnabled ||
@@ -984,8 +985,9 @@ object WorldRenderOptimization {
             thermalThrottling ||
             !tierPolicy.allowHeavyPostAndAa
         val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
-        val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
-        val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
+        val effectivePostProcessingActive = postProcessingActive && postProcessingSupported
+        val effectiveSsao = if (throttled || !postProcessingSupported) SsaoQuality.OFF else ssaoQuality
+        val effectiveSsr = !throttled && postProcessingSupported && ssrEnabled && dynamicSkyIbl
 
         val hdrColorBufferQuality = if (
             !throttled &&
@@ -997,14 +999,14 @@ object WorldRenderOptimization {
             FilamentQualityLevel.MEDIUM
         }
 
-        val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
-        val requiresPost = wantTaa || effectiveSsr
+        val wantTaa = !throttled && postProcessingSupported && antiAliasingMode == AntiAliasingMode.TAA
+        val requiresPost = postProcessingSupported && (wantTaa || effectiveSsr)
 
-        val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
+        val taaMotionVectorsEnabled = wantTaa && effectivePostProcessingActive && motionVectorsSupported && !stereoActive
         val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
             presetLevel = clampedPresetLevel,
             taaRequested = wantTaa,
-            postProcessingActive = postProcessingActive,
+            postProcessingActive = effectivePostProcessingActive,
             dynamicResolutionActive = dynamicResolutionActive,
             fsrUpscalingActive = fsrUpscalingActive,
             motionVectorsEnabled = taaMotionVectorsEnabled,
@@ -1018,20 +1020,20 @@ object WorldRenderOptimization {
         val taaUpscalingFactor = taaPlan.upscaling
         val taaFeedback = taaPlan.feedback
         // FXAA is the lightweight AA kept under throttling, but it must never be
-        // enabled where Filament's FXAA program cannot compile: on software OpenGL ES
-        // renderers (SwiftShader/emulator) compilation aborts the whole process
-        // (Publish #645), so callers pass fxaaSupported = false there and the view
-        // falls back to AntiAliasing.NONE instead of crashing.
-        val fxaaEnabled = fxaaSupported && antiAliasingMode == AntiAliasingMode.FXAA
+        // enabled where Filament's post-processing programs cannot compile: on software
+        // OpenGL ES renderers (SwiftShader/emulator) compilation aborts the whole process
+        // (Publish #645), so callers pass postProcessingSupported = false / fxaaSupported = false
+        // there and the view falls back to AntiAliasing.NONE instead of crashing.
+        val fxaaEnabled = postProcessingSupported && fxaaSupported && antiAliasingMode == AntiAliasingMode.FXAA
         val msaaSampleCount = when {
-            throttled -> 1
+            !postProcessingSupported || throttled -> 1
             antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4
-            wantTaa && !postProcessingActive -> 4
+            wantTaa && !effectivePostProcessingActive -> 4
             else -> 1
         }
 
         val ssaoEnabled = effectiveSsao != SsaoQuality.OFF
-        val guardBandEnabled = !throttled && postProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
+        val guardBandEnabled = !throttled && effectivePostProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
         val ssaoResolution = when (effectiveSsao) {
             SsaoQuality.HIGH -> 1.0f
             SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
@@ -1105,8 +1107,11 @@ object WorldRenderOptimization {
     fun resolveViewDithering(
         viewQualityDithering: FilamentDithering,
         colorGradingTemporalDitheringEnabled: Boolean,
+        postProcessingSupported: Boolean = true,
     ): FilamentDithering = if (
-        viewQualityDithering == FilamentDithering.TEMPORAL && colorGradingTemporalDitheringEnabled
+        postProcessingSupported &&
+        viewQualityDithering == FilamentDithering.TEMPORAL &&
+        colorGradingTemporalDitheringEnabled
     ) {
         FilamentDithering.TEMPORAL
     } else {
@@ -1119,6 +1124,10 @@ object WorldRenderOptimization {
      * features such as dynamic resolution, FXAA, or temporal dithering, or linear world shader
      * output that requires Filament's post-processing `ColorGrading` stage for linear-to-sRGB
      * encoding even when all optional passes are off).
+     *
+     * Returns `false` unconditionally when [postProcessingSupported] is `false` (software OpenGL ES
+     * renderers where Filament's built-in post-process shaders such as `fxaa` / `blitLow` fail to
+     * compile and abort the process).
      */
     fun resolveMainViewPostProcessingEnabled(
         bloomEnabled: Boolean,
@@ -1127,12 +1136,15 @@ object WorldRenderOptimization {
         taaOrSsrRequired: Boolean,
         filamentViewRequiresPostProcessing: Boolean,
         linearOutputRequiresSrgbEncode: Boolean = true,
-    ): Boolean = bloomEnabled ||
-        colorGradingActive ||
-        dofEnabled ||
-        taaOrSsrRequired ||
-        filamentViewRequiresPostProcessing ||
-        linearOutputRequiresSrgbEncode
+        postProcessingSupported: Boolean = true,
+    ): Boolean = postProcessingSupported && (
+        bloomEnabled ||
+            colorGradingActive ||
+            dofEnabled ||
+            taaOrSsrRequired ||
+            filamentViewRequiresPostProcessing ||
+            linearOutputRequiresSrgbEncode
+        )
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
@@ -1328,7 +1340,17 @@ object WorldRenderOptimization {
         governorMinScale: Float? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
+        postProcessingSupported: Boolean = true,
     ): RenderResolutionProfile {
+        if (!postProcessingSupported) {
+            return RenderResolutionProfile(
+                enabled = false,
+                minScale = 1.0f,
+                maxScale = 1.0f,
+                highQualityUpscaling = false,
+                capOptionalPostFx = true,
+            )
+        }
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val tierConstrained = tierPolicy.forceDynamicResolution
         val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)

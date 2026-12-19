@@ -105,6 +105,9 @@ class HudRenderer(
         hudView.scene = hudScene
         hudView.camera = hudCamera
         hudView.isPostProcessingEnabled = false // HUD faces bind uOutputLinear = 0.0 for direct sRGB output without FXAA blur
+        hudView.antiAliasing = View.AntiAliasing.NONE
+        hudView.dithering = View.Dithering.NONE
+        hudView.dynamicResolutionOptions = View.DynamicResolutionOptions().apply { enabled = false }
         hudView.blendMode = View.BlendMode.TRANSLUCENT // composite over the world pass; never clear it away
         hudCamera.lookAt(0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     }

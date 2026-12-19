@@ -77,6 +77,9 @@ class RefractionPass(
         // with linear fog, sky reflections, and GGX specular before the main
         // View applies ColorGrading, tone mapping, and OETF once per frame.
         view.isPostProcessingEnabled = false
+        view.antiAliasing = View.AntiAliasing.NONE
+        view.dithering = View.Dithering.NONE
+        view.dynamicResolutionOptions = View.DynamicResolutionOptions().apply { enabled = false }
         // Shadows OFF: the half-res refraction target only supplies behind-water
         // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
         // full directional CSM shadow-map passes on every frame for zero visual benefit.

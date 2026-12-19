@@ -963,4 +963,54 @@ class PlanetRendererTest {
             PlanetRendererConfig.resolveViewTaaPlan(constrainedPost, antiAliasingEnabled = true),
         )
     }
+
+    @Test
+    fun `PlanetRendererConfig gates post-processing, AA, dithering, and dynamic resolution off when postProcessingSupported is false`() {
+        val ultraSettings = PlanetRenderSettings.fromPreset(GraphicsPreset.ULTRA)
+        val unsupportedProfile = PlanetRendererConfig.resolveRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = false,
+        )
+        assertFalse(unsupportedProfile.postProcessingEnabled)
+        assertFalse(unsupportedProfile.antiAliasingEnabled)
+        assertFalse(unsupportedProfile.temporalDitheringEnabled)
+        assertFalse(unsupportedProfile.resolutionProfile.enabled)
+        assertEquals(1.0f, unsupportedProfile.resolutionProfile.minScale, 1e-4f)
+        assertEquals(1.0f, unsupportedProfile.resolutionProfile.maxScale, 1e-4f)
+
+        val unsupportedDynRes = PlanetRendererConfig.resolveDynamicResolutionProfile(
+            settings = ultraSettings.copy(dynamicResolutionEnabled = true),
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+            pictureInPictureMode = true,
+            postProcessingSupported = false,
+        )
+        assertFalse(unsupportedDynRes.enabled)
+        assertEquals(1.0f, unsupportedDynRes.minScale, 1e-4f)
+        assertEquals(1.0f, unsupportedDynRes.maxScale, 1e-4f)
+
+        for (aaMode in AntiAliasingMode.entries) {
+            val qualityPost = PlanetRendererConfig.resolveQualityPostOptions(
+                settings = ultraSettings.copy(antiAliasingMode = aaMode),
+                postProcessingActive = true,
+                dynamicResolutionActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = false,
+            )
+            assertFalse(qualityPost.fxaaEnabled)
+            assertFalse(qualityPost.taaEnabled)
+            assertFalse(qualityPost.taaMotionVectorsEnabled)
+            assertEquals(1, qualityPost.msaaSampleCount)
+            assertFalse(qualityPost.requiresPostProcessing)
+            assertEquals(
+                FilamentTaaQualityPlan.DISABLED,
+                PlanetRendererConfig.resolveViewTaaPlan(qualityPost, antiAliasingEnabled = unsupportedProfile.antiAliasingEnabled),
+            )
+        }
+
+        // Default hardware path remains unchanged.
+        val hardwareProfile = PlanetRendererConfig.resolveRenderProfile(deviceTier = DeviceTier.HIGH_END)
+        assertTrue(hardwareProfile.postProcessingEnabled)
+        assertTrue(hardwareProfile.antiAliasingEnabled)
+        assertTrue(hardwareProfile.temporalDitheringEnabled)
+    }
 }

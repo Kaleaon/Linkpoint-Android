@@ -214,6 +214,7 @@ internal object PlanetRendererConfig {
         batterySaverEnabled: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         pictureInPictureMode: Boolean = false,
+        postProcessingSupported: Boolean = true,
     ): PlanetRenderProfile {
         val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
         val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
@@ -224,6 +225,7 @@ internal object PlanetRendererConfig {
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = thermalTier,
             deviceTier = deviceTier,
+            postProcessingSupported = postProcessingSupported,
         )
         val reducedQuality = deviceTier == DeviceTier.CONSTRAINED || thermalTier == ThermalHeadroomTier.THROTTLED
         val capTo30Fps = deviceTier == DeviceTier.CONSTRAINED ||
@@ -235,9 +237,9 @@ internal object PlanetRendererConfig {
             terrainResolution = PlanetMeshLoader.terrainResolutionFor(deviceTier),
             seaResolution = PlanetMeshLoader.seaResolutionFor(deviceTier),
             resolutionProfile = resolutionProfile,
-            postProcessingEnabled = true,
-            antiAliasingEnabled = !reducedQuality,
-            temporalDitheringEnabled = !reducedQuality,
+            postProcessingEnabled = postProcessingSupported,
+            antiAliasingEnabled = postProcessingSupported && !reducedQuality,
+            temporalDitheringEnabled = postProcessingSupported && !reducedQuality,
             capTo30Fps = capTo30Fps,
         )
     }
@@ -306,6 +308,7 @@ internal object PlanetRendererConfig {
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         osPowerSaveMode: Boolean = false,
         pictureInPictureMode: Boolean = false,
+        postProcessingSupported: Boolean = true,
     ): WorldRenderOptimization.RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
         dynamicResolutionEnabled = settings.dynamicResolutionEnabled,
         drawDistanceMeters = settings.drawDistanceMeters,
@@ -313,6 +316,7 @@ internal object PlanetRendererConfig {
         batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
         pictureInPictureMode = pictureInPictureMode,
         thermalTier = thermalTier,
+        postProcessingSupported = postProcessingSupported,
     )
 
     /** Resolve Filament AA / post-FX options consistent with [WorldRenderer]. */
@@ -326,12 +330,13 @@ internal object PlanetRendererConfig {
         fsrUpscalingActive: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         fxaaSupported: Boolean = true,
+        postProcessingSupported: Boolean = true,
     ): WorldRenderOptimization.QualityPostOptionsProfile = WorldRenderOptimization.resolveQualityPostOptions(
         antiAliasingMode = settings.antiAliasingMode,
         ssaoQuality = SsaoQuality.OFF,
         ssrEnabled = false,
         dynamicSkyIbl = false,
-        postProcessingActive = postProcessingActive,
+        postProcessingActive = postProcessingActive && postProcessingSupported,
         batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
         thermalThrottling = thermalThrottling,
         dynamicResolutionActive = dynamicResolutionActive,
@@ -340,7 +345,8 @@ internal object PlanetRendererConfig {
         presetLevel = resolveQualityTier(settings).level,
         motionVectorsSupported = motionVectorsSupported,
         stereoActive = false,
-        fxaaSupported = fxaaSupported,
+        fxaaSupported = fxaaSupported && postProcessingSupported,
+        postProcessingSupported = postProcessingSupported,
     )
 
     /**
@@ -458,12 +464,16 @@ class PlanetRenderer(
 
     /**
      * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
-     * emulator), where Filament's FXAA program fails to compile and aborts the
-     * process (Publish #645). Vulkan and real GPUs keep FXAA.
+     * emulator), where Filament's built-in post-processing programs (`fxaa`,
+     * `blitLow`, etc.) fail to compile and abort the process (Publish #645 /
+     * run 50449567324). Vulkan and real GPUs keep full post-processing.
      */
-    private val fxaaSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isFxaaSupportedOnOpenGlEs(context)
+    private val postProcessingSupported: Boolean =
+        RenderBackendProbe.isFilamentPostProcessingSupported(
+            activeFilamentApi = activeFilamentApi,
+            openGlEsPostProcessingSupported = activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+                RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
+        )
     private var renderer: Renderer? = null
     private var scene: Scene? = null
     private var view: View? = null
@@ -557,18 +567,23 @@ class PlanetRenderer(
                 context = context,
                 deviceTier = deviceTier,
             )
-            val cg = ColorGrading.Builder()
-                .toneMapper(ToneMapper.Linear())
-                .build(engine)
-                .also { colorGrading = it }
-
             displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
             displayPowerMonitor.start()
 
             v.scene = sc
             v.camera = cam
-            v.colorGrading = cg
-            v.isPostProcessingEnabled = true
+            if (postProcessingSupported) {
+                val cg = ColorGrading.Builder()
+                    .toneMapper(ToneMapper.Linear())
+                    .build(engine)
+                    .also { colorGrading = it }
+                v.colorGrading = cg
+            } else {
+                v.colorGrading = null
+            }
+            v.isPostProcessingEnabled = postProcessingSupported
+            v.antiAliasing = View.AntiAliasing.NONE
+            v.dithering = View.Dithering.NONE
             syncViewQuality()
             syncVSyncAndDisplayInfo()
 
@@ -681,6 +696,7 @@ class PlanetRenderer(
             batterySaverEnabled = effectiveBatterySaver,
             thermalTier = powerState.thermalTier,
             pictureInPictureMode = inPip,
+            postProcessingSupported = postProcessingSupported,
         )
         activeProfile = nextProfile
         val resProfile = if (deviceTier == DeviceTier.CONSTRAINED) {
@@ -691,6 +707,7 @@ class PlanetRenderer(
                 thermalTier = powerState.thermalTier,
                 osPowerSaveMode = powerState.osPowerSaveMode,
                 pictureInPictureMode = inPip,
+                postProcessingSupported = postProcessingSupported,
             )
         }
         val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
@@ -703,7 +720,8 @@ class PlanetRenderer(
             dynamicResolutionActive = resProfile.enabled,
             fsrUpscalingActive = false,
             deviceTier = deviceTier,
-            fxaaSupported = fxaaSupported,
+            fxaaSupported = postProcessingSupported,
+            postProcessingSupported = postProcessingSupported,
         )
         val colorGradingProfile = PlanetRendererConfig.resolveColorGradingOutputProfile(
             settings = settings,

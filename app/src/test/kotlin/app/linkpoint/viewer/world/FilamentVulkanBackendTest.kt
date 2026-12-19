@@ -924,4 +924,62 @@ class FilamentVulkanBackendTest {
         )
         assertFalse(RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(gpuRenderer = ""))
     }
+
+    @Test
+    fun `filament post-processing is gated off on software OpenGL ES only and preserved on hardware GLES and Vulkan`() {
+        // Software OpenGL ES renderers (SwiftShader/llvmpipe/lavapipe/emulator builds)
+        // cannot compile Filament's built-in post-process shaders (fxaa, blitLow, etc.).
+        assertTrue(
+            RenderBackendProbe.isPostProcessingUnsupportedSoftwareGlRenderer(
+                gpuRenderer = "Android Emulator OpenGL ES Translator (Google SwiftShader)",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isPostProcessingUnsupportedSoftwareGlRenderer(
+                gpuRenderer = "lavapipe",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isPostProcessingUnsupportedSoftwareGlRenderer(
+                gpuRenderer = "",
+                buildFingerprint = "Android/sdk_slim_x86_64/emulator64_x86_64:14/UE1A.230829.036.A1/11228894:userdebug/test-keys",
+                hardware = "ranchu",
+            ),
+        )
+
+        // Real hardware GPUs keep full post-processing on OpenGL ES.
+        for (renderer in listOf("Adreno (TM) 740", "Mali-G715", "PowerVR Rogue GE8320", "Samsung Xclipse 940", "")) {
+            assertFalse(
+                "Hardware or unknown renderer '$renderer' must keep post-processing enabled",
+                RenderBackendProbe.isPostProcessingUnsupportedSoftwareGlRenderer(gpuRenderer = renderer),
+            )
+        }
+
+        // Backend gate: Vulkan always keeps post-processing even if OpenGL ES is unsupported;
+        // OpenGL ES follows the software-renderer probe.
+        assertTrue(
+            RenderBackendProbe.isFilamentPostProcessingSupported(
+                activeFilamentApi = FilamentBackendApi.VULKAN,
+                openGlEsPostProcessingSupported = false,
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentPostProcessingSupported(
+                activeFilamentApi = FilamentBackendApi.VULKAN,
+                openGlEsPostProcessingSupported = true,
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentPostProcessingSupported(
+                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                openGlEsPostProcessingSupported = true,
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentPostProcessingSupported(
+                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                openGlEsPostProcessingSupported = false,
+            ),
+        )
+    }
 }

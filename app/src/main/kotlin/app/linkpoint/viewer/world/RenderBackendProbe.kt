@@ -197,11 +197,12 @@ object RenderBackendProbe {
 
     /**
      * `GL_RENDERER` substrings for software OpenGL ES rasterizers on which Filament's
-     * built-in FXAA post-processing program fails to compile (Publish #645: SwiftShader
-     * rejects the FXAA fragment shader with a structure-constructor error and Filament
+     * built-in post-processing programs (`fxaa`, `blitLow`, etc.) fail to compile
+     * (Publish #645 / run 50449567324: SwiftShader rejects Filament's built-in
+     * post-process fragment shaders with a structure-constructor error and Filament
      * aborts the process via an uncaught `PostconditionPanic`, so there is no Java
-     * exception to catch after the fact). FXAA must be gated off before
-     * `View.antiAliasing` is set to `FXAA` on these renderers; real GPUs are unaffected.
+     * exception to catch after the fact). Post-processing must be gated off on these
+     * OpenGL ES renderers; real GPUs and Vulkan are unaffected.
      */
     internal val SOFTWARE_GL_RENDERER_TOKENS: List<String> = listOf(
         "swiftshader",
@@ -503,13 +504,14 @@ object RenderBackendProbe {
     }
 
     /**
-     * Pure classifier: true when Filament's FXAA program must not be enabled on this
-     * OpenGL ES renderer, either because [gpuRenderer] names a software rasterizer
-     * ([SOFTWARE_GL_RENDERER_TOKENS]) or because the build identity names an Android
-     * emulator image ([EMULATOR_BUILD_TOKENS]), which renders through SwiftShader.
-     * Unknown/blank inputs return false so real GPUs keep FXAA.
+     * Pure classifier: true when Filament's built-in post-processing programs (`fxaa`,
+     * `blitLow`, etc.) must not be enabled on this OpenGL ES renderer, either because
+     * [gpuRenderer] names a software rasterizer ([SOFTWARE_GL_RENDERER_TOKENS]) or
+     * because the build identity names an Android emulator image ([EMULATOR_BUILD_TOKENS]),
+     * which renders through SwiftShader. Unknown/blank inputs return false so real GPUs
+     * keep full post-processing.
      */
-    internal fun isFxaaUnsupportedSoftwareGlRenderer(
+    internal fun isPostProcessingUnsupportedSoftwareGlRenderer(
         gpuRenderer: String,
         buildFingerprint: String = "",
         deviceModel: String = "",
@@ -525,18 +527,28 @@ object RenderBackendProbe {
     }
 
     /**
-     * Resolve whether `View.AntiAliasing.FXAA` may be enabled on this device's OpenGL ES
-     * driver. Uses the cached/persisted `GL_RENDERER` probe (probing once via the
-     * existing 1x1 EGL pbuffer when nothing is cached) plus emulator build identity,
-     * so the answer is deterministic on first launch and every launch after.
+     * Pure backend gate: Vulkan always supports Filament post-processing; OpenGL ES
+     * supports it unless running on an unsupported software rasterizer.
      */
-    fun isFxaaSupportedOnOpenGlEs(context: Context): Boolean {
+    internal fun isFilamentPostProcessingSupported(
+        activeFilamentApi: FilamentBackendApi,
+        openGlEsPostProcessingSupported: Boolean,
+    ): Boolean = activeFilamentApi != FilamentBackendApi.OPENGL_ES || openGlEsPostProcessingSupported
+
+    /**
+     * Resolve whether Filament's built-in post-processing pipeline may be enabled on
+     * this device's OpenGL ES driver. Uses the cached/persisted `GL_RENDERER` probe
+     * (probing once via the existing 1x1 EGL pbuffer when nothing is cached) plus
+     * emulator build identity, so the answer is deterministic on first launch and
+     * every launch after.
+     */
+    fun isPostProcessingSupportedOnOpenGlEs(context: Context): Boolean {
         val gpuRenderer = resolveGpuRenderer(
             prefs = runCatching { Prefs(context) }.getOrNull(),
             buildFingerprint = Build.FINGERPRINT.orEmpty(),
             allowEglProbe = true,
         )
-        return !isFxaaUnsupportedSoftwareGlRenderer(
+        return !isPostProcessingUnsupportedSoftwareGlRenderer(
             gpuRenderer = gpuRenderer,
             buildFingerprint = Build.FINGERPRINT.orEmpty(),
             deviceModel = Build.MODEL.orEmpty(),
@@ -544,6 +556,30 @@ object RenderBackendProbe {
             product = Build.PRODUCT.orEmpty(),
         )
     }
+
+    /**
+     * Pure classifier alias retained for FXAA-specific callers and tests; delegates to
+     * [isPostProcessingUnsupportedSoftwareGlRenderer].
+     */
+    internal fun isFxaaUnsupportedSoftwareGlRenderer(
+        gpuRenderer: String,
+        buildFingerprint: String = "",
+        deviceModel: String = "",
+        hardware: String = "",
+        product: String = "",
+    ): Boolean = isPostProcessingUnsupportedSoftwareGlRenderer(
+        gpuRenderer = gpuRenderer,
+        buildFingerprint = buildFingerprint,
+        deviceModel = deviceModel,
+        hardware = hardware,
+        product = product,
+    )
+
+    /**
+     * Resolve whether `View.AntiAliasing.FXAA` may be enabled on this device's OpenGL ES
+     * driver; delegates to [isPostProcessingSupportedOnOpenGlEs].
+     */
+    fun isFxaaSupportedOnOpenGlEs(context: Context): Boolean = isPostProcessingSupportedOnOpenGlEs(context)
 
     /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall

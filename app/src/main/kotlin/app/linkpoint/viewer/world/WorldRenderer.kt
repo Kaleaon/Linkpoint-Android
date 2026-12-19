@@ -2172,13 +2172,18 @@ class WorldRenderer(
 
     /**
      * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
-     * emulator), where Filament's FXAA program fails to compile and aborts the
-     * process (Publish #645). Vulkan and real GPUs keep FXAA. Resolved once at
-     * construction: the renderer identity cannot change for this engine's life.
+     * emulator), where Filament's built-in post-processing programs (`fxaa`,
+     * `blitLow`, etc.) fail to compile and abort the process (Publish #645 /
+     * run 50449567324). Vulkan and real GPUs keep full post-processing.
+     * Resolved once at construction: the renderer identity cannot change for
+     * this engine's life.
      */
-    private val fxaaSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isFxaaSupportedOnOpenGlEs(context)
+    private val postProcessingSupported: Boolean =
+        RenderBackendProbe.isFilamentPostProcessingSupported(
+            activeFilamentApi = activeFilamentApi,
+            openGlEsPostProcessingSupported = activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+                RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
+        )
 
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
@@ -2899,10 +2904,13 @@ class WorldRenderer(
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
-        view.colorGrading = neutralFallbackColorGrading
-        view.isPostProcessingEnabled = true
-        view.antiAliasing = if (fxaaSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
-        view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
+        view.colorGrading = if (postProcessingSupported) neutralFallbackColorGrading else null
+        view.isPostProcessingEnabled = postProcessingSupported
+        view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
+        view.dithering = if (
+            postProcessingSupported &&
+            RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL
+        ) {
             View.Dithering.TEMPORAL
         } else {
             View.Dithering.NONE
@@ -2959,6 +2967,7 @@ class WorldRenderer(
             governorMinScale = currentBudget.dynamicResMinScale,
             deviceTier = deviceTier,
             gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
+            postProcessingSupported = postProcessingSupported,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -11134,7 +11143,7 @@ class WorldRenderer(
         syncCameraExposure()
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val powerPolicy = currentPowerLoadPolicy()
-        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
+        val capOptionalPostFx = !postProcessingSupported || !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val grade = CinematicLook.resolve(cinematicLook)
         val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
             val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
@@ -11172,23 +11181,25 @@ class WorldRenderer(
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
             dynamicSkyIbl = dynamicSkyIbl,
-            postProcessingActive = true,
+            postProcessingActive = postProcessingSupported,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
-            fxaaSupported = fxaaSupported,
+            fxaaSupported = postProcessingSupported,
+            postProcessingSupported = postProcessingSupported,
         ).requiresPostProcessing
-        val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
+        val postRequiredByPasses = postProcessingSupported &&
+            ((plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost)
         val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
-            requestedEnabled = grade.dofEnabled && postRequiredByPasses,
+            requestedEnabled = postProcessingSupported && grade.dofEnabled && postRequiredByPasses,
             deviceTier = deviceTier,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             capOptionalPostFx = capOptionalPostFx,
             powerPolicy = powerPolicy,
         )
         val vignettePlan = FilamentRenderPolicy.resolveVignette(
-            enabled = grade.vignetteEnabled,
+            enabled = postProcessingSupported && grade.vignetteEnabled,
             midPoint = grade.vignetteMidPoint,
             roundness = grade.vignetteRoundness,
             feather = grade.vignetteFeather,
@@ -11220,7 +11231,7 @@ class WorldRenderer(
         if (bloomDirty) {
             appliedPostProcessPlan = plan
             val bloom = View.BloomOptions()
-            if (plan.bloomEnabled && plan.postProcessingEnabled) {
+            if (postProcessingSupported && plan.bloomEnabled && plan.postProcessingEnabled) {
                 bloom.enabled = true
                 bloom.strength = plan.bloomStrength
                 bloom.resolution = plan.bloomResolution
@@ -11286,71 +11297,83 @@ class WorldRenderer(
             appliedVignettePlan = vignettePlan
         }
 
-        val nowNanos = System.nanoTime()
-        val previousColorGradingKey = appliedColorGradingKey
-        val candidateColorGradingKey = WorldRenderOptimization.buildColorGradingKey(
-            grade = grade,
-            lutQuality = colorGradingProfile.lutQuality,
-            wideColorGamutEnabled = colorGradingProfile.wideColorGamutEnabled,
-        )
-        if (previousColorGradingKey != null && !previousColorGradingKey.hasSameGradingInputs(candidateColorGradingKey)) {
-            lastColorGradingInputChangeNanos = nowNanos
-        }
-        val effectiveLutQuality = WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
-            requestedLutQuality = colorGradingProfile.lutQuality,
-            hasAppliedColorGrading = previousColorGradingKey != null,
-            nowNanos = nowNanos,
-            lastGradingInputChangeNanos = lastColorGradingInputChangeNanos,
-        )
-        val targetColorGradingKey = candidateColorGradingKey.copy(lutQuality = effectiveLutQuality)
-        val effectiveColorGradingProfile = if (effectiveLutQuality == colorGradingProfile.lutQuality) {
-            colorGradingProfile
-        } else {
-            colorGradingProfile.copy(lutQuality = effectiveLutQuality)
-        }
-        if (previousColorGradingKey != targetColorGradingKey) {
-            val oldGrading = appliedColorGrading
-            val toneMapper: ToneMapper = when (grade.toneMapper) {
-                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
-                ToneMapperCurve.ACES -> ToneMapper.ACES()
-                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
-                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+        val effectiveColorGradingProfile = if (postProcessingSupported) {
+            val nowNanos = System.nanoTime()
+            val previousColorGradingKey = appliedColorGradingKey
+            val candidateColorGradingKey = WorldRenderOptimization.buildColorGradingKey(
+                grade = grade,
+                lutQuality = colorGradingProfile.lutQuality,
+                wideColorGamutEnabled = colorGradingProfile.wideColorGamutEnabled,
+            )
+            if (previousColorGradingKey != null && !previousColorGradingKey.hasSameGradingInputs(candidateColorGradingKey)) {
+                lastColorGradingInputChangeNanos = nowNanos
             }
-            val threeWay = CinematicLook.threeWayWeights(grade)
-            val lutQuality = when (effectiveLutQuality) {
-                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
-                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
-                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+            val effectiveLutQuality = WorldRenderOptimization.resolveInteractiveColorGradingLutQuality(
+                requestedLutQuality = colorGradingProfile.lutQuality,
+                hasAppliedColorGrading = previousColorGradingKey != null,
+                nowNanos = nowNanos,
+                lastGradingInputChangeNanos = lastColorGradingInputChangeNanos,
+            )
+            val targetColorGradingKey = candidateColorGradingKey.copy(lutQuality = effectiveLutQuality)
+            if (previousColorGradingKey != targetColorGradingKey) {
+                val oldGrading = appliedColorGrading
+                val toneMapper: ToneMapper = when (grade.toneMapper) {
+                    ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+                    ToneMapperCurve.ACES -> ToneMapper.ACES()
+                    ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                    ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+                }
+                val threeWay = CinematicLook.threeWayWeights(grade)
+                val lutQuality = when (effectiveLutQuality) {
+                    ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+                    ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+                    ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+                }
+                val newGrading = ColorGrading.Builder()
+                    .quality(lutQuality)
+                    .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
+                    .toneMapper(toneMapper)
+                    .exposure(grade.exposureEv)
+                    .contrast(grade.contrast)
+                    .saturation(grade.saturation)
+                    .whiteBalance(grade.temperature, grade.tint)
+                    .shadowsMidtonesHighlights(
+                        threeWay.shadows,
+                        threeWay.midtones,
+                        threeWay.highlights,
+                        threeWay.ranges,
+                    )
+                    .build(engine)
+                view.colorGrading = newGrading
+                appliedColorGrading = newGrading
+                appliedColorGradingKey = targetColorGradingKey
+                if (effectiveLutQuality == colorGradingProfile.lutQuality) {
+                    lastColorGradingInputChangeNanos = null
+                }
+                if (oldGrading != null) {
+                    engine.destroyColorGrading(oldGrading)
+                }
             }
-            val newGrading = ColorGrading.Builder()
-                .quality(lutQuality)
-                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
-                .toneMapper(toneMapper)
-                .exposure(grade.exposureEv)
-                .contrast(grade.contrast)
-                .saturation(grade.saturation)
-                .whiteBalance(grade.temperature, grade.tint)
-                .shadowsMidtonesHighlights(
-                    threeWay.shadows,
-                    threeWay.midtones,
-                    threeWay.highlights,
-                    threeWay.ranges,
-                )
-                .build(engine)
-            view.colorGrading = newGrading
-            appliedColorGrading = newGrading
-            appliedColorGradingKey = targetColorGradingKey
             if (effectiveLutQuality == colorGradingProfile.lutQuality) {
-                lastColorGradingInputChangeNanos = null
+                colorGradingProfile
+            } else {
+                colorGradingProfile.copy(lutQuality = effectiveLutQuality)
             }
-            if (oldGrading != null) {
+        } else {
+            view.colorGrading = null
+            appliedColorGrading?.let { oldGrading ->
                 engine.destroyColorGrading(oldGrading)
+                appliedColorGrading = null
             }
+            appliedColorGradingKey = null
+            lastColorGradingInputChangeNanos = null
+            colorGradingProfile
         }
 
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = tierPolicy.dithering,
             colorGradingTemporalDitheringEnabled = effectiveColorGradingProfile.temporalDitheringEnabled,
+            postProcessingSupported = postProcessingSupported,
         )
         if (appliedViewDithering != resolvedDithering) {
             view.dithering = when (resolvedDithering) {
@@ -11376,6 +11399,7 @@ class WorldRenderer(
             taaOrSsrRequired = qualityRequiresPost,
             filamentViewRequiresPostProcessing = filamentViewRequiresPost,
             linearOutputRequiresSrgbEncode = true,
+            postProcessingSupported = postProcessingSupported,
         )
         if (appliedPostProcessingEnabled != targetPostProcessingEnabled) {
             view.isPostProcessingEnabled = targetPostProcessingEnabled
@@ -11448,7 +11472,7 @@ class WorldRenderer(
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
             dynamicSkyIbl = dynamicSkyIbl,
-            postProcessingActive = true,
+            postProcessingActive = postProcessingSupported,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
@@ -11459,12 +11483,14 @@ class WorldRenderer(
             presetLevel = effectiveTier,
             motionVectorsSupported = motionVectorsSupported,
             stereoActive = stereoPreviewEnabled,
-            fxaaSupported = fxaaSupported,
+            fxaaSupported = postProcessingSupported,
+            postProcessingSupported = postProcessingSupported,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,
             colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled
                 ?: (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL),
+            postProcessingSupported = postProcessingSupported,
         )
         if (
             !qualityPostDirty &&
