@@ -1,6 +1,8 @@
 package app.linkpoint.macrobenchmark
 
 import android.graphics.Point
+import android.util.Log
+import java.io.ByteArrayOutputStream
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -63,9 +65,49 @@ internal object BenchmarkConfig {
      * Waits until the Linkpoint login screen is rendered and ready for interaction.
      */
     fun waitForLoginScreen(device: UiDevice, timeoutMs: Long = UI_WAIT_TIMEOUT_MS): Boolean {
+        // MainActivity auto-requests POST_NOTIFICATIONS on first launch
+        // (Publish #671/#672 FrameTimingBenchmark never saw the login
+        // screen). The app instrumentation suite grants it by rule; the
+        // benchmark must do the same, and keep dismissing inside the same
+        // wait budget in case the prompt lands after the first check.
+        val _ = runCatching {
+            device.executeShellCommand(
+                "pm grant $TARGET_PACKAGE android.permission.POST_NOTIFICATIONS",
+            )
+        }
+        val deadlineMs = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadlineMs) {
+            dismissPermissionDialogIfPresent(device)
+            if (device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
+                device.hasObject(By.res(TAG_LOGIN_NAME_INPUT))
+            ) {
+                return true
+            }
+            val remainingMs = deadlineMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) break
+            val _ = device.wait(
+                Until.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)),
+                minOf(1_000L, remainingMs),
+            )
+        }
         dismissPermissionDialogIfPresent(device)
-        return device.wait(Until.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)), timeoutMs) ||
+        val found = device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
             device.wait(Until.hasObject(By.res(TAG_LOGIN_NAME_INPUT)), 2_000L)
+        if (!found) {
+            // Name what was actually on screen so the next failure is
+            // diagnosable from CI logs instead of a bare assertion.
+            val hierarchy = runCatching {
+                val out = ByteArrayOutputStream()
+                device.dumpWindowHierarchy(out)
+                out.toString(Charsets.UTF_8.name())
+            }.getOrDefault("<hierarchy dump failed>")
+            Log.e(
+                "BenchmarkConfig",
+                "login screen not found; currentPackage=${device.currentPackageName} " +
+                    "hierarchy[0..4000]=${hierarchy.take(4000)}",
+            )
+        }
+        return found
     }
 
     /**

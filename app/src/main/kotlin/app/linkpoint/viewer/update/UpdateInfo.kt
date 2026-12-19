@@ -77,7 +77,8 @@ fun runFromVersion(version: String?): Int? {
 }
 
 /**
- * The installed build's publish run. CI stamps versionName `2.0.<run-102>`
+ * The installed build's publish run. CI stamps versionName
+ * `2.((run-102)/1000).((run-102)%1000)` (2.0.999 rolls to 2.1.0)
  * (pre-roll builds used `2.0.0.<run>`) and versionCode `1000 + <run>`, with
  * release tags staying `v2.0.0.<run>`; when the name carries no run, fall back to the
  * versionCode. Plain local builds (versionName `"2.0.0"`, versionCode 1)
