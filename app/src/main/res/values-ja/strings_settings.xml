@@ -383,11 +383,13 @@
     <string name="settings_appearance_density_value">密度: %1$s</string>
     <string name="settings_appearance_effects_paused_note">バッテリーセーバーまたは発熱保護の有効中は一時停止されます</string>
     <string name="settings_appearance_expand_all">すべて展開</string>
+    <string name="settings_appearance_expand_group_action">%1$sを展開</string>
     <string name="settings_appearance_featured_combos_title">おすすめデザイン構成</string>
     <string name="settings_appearance_glass_summary">Android 13 以降での AGSL 流体屈折（非対応時は鮮明な鏡面ガラス表示）</string>
     <string name="settings_appearance_glass_title">屈折ガラスと鏡面ブラー</string>
     <string name="settings_appearance_layout_pack_title">レイアウトパック (%1$d)</string>
     <string name="settings_appearance_minimize_all">すべて折りたたむ</string>
+    <string name="settings_appearance_minimize_group_action">%1$sを折りたたむ</string>
     <string name="settings_appearance_motion_value">モーション: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">ダークパレット</string>
     <string name="settings_appearance_palette_light_cd">ライトパレット</string>
@@ -612,6 +614,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">電池 無制限</string>
     <string name="settings_connection_subtitle_reconnect_off">自動再接続オフ</string>
     <string name="settings_connection_subtitle_reconnect_on">自動再接続</string>
+    <string name="settings_controller_map_button_action">%1$sを割り当て</string>
     <string name="settings_controller_mapping_custom_summary">カスタム割り当て — 図上のコントローラーボタンをタップして編集または入れ替え。</string>
     <string name="settings_controller_mapping_dia_actions">アクション</string>
     <string name="settings_controller_mapping_dia_all">すべて</string>
@@ -635,6 +638,9 @@
     <string name="settings_controls_keyboard_turn_speed">キーボード旋回速度</string>
     <string name="settings_controls_panel_title">操作と入力</string>
     <string name="settings_controls_primary_key_cd">%1$s、%2$s のメインキー</string>
+    <string name="settings_controls_rebind_alternate_action">%1$sの代替キーを再割り当て</string>
+    <string name="settings_controls_rebind_controller_action">%1$sのコントローラーボタンを再割り当て</string>
+    <string name="settings_controls_rebind_primary_action">%1$sの主キーを再割り当て</string>
     <string name="settings_controls_reset_defaults_undo">キーボードとゲームパッドのバインディングをデフォルトにリセット</string>
     <string name="settings_controls_scan_controllers_cd">コントローラーをスキャン</string>
     <string name="settings_controls_sensitivity_axes_title">感度と軸</string>
@@ -1290,6 +1296,7 @@
     <string name="settings_panel_expand_cd">%1$sを展開</string>
     <string name="settings_panel_state_collapsed">折りたたみ済み</string>
     <string name="settings_panel_state_expanded">展開済み</string>
+    <string name="settings_panel_state_minimized">折りたたみ済み</string>
     <string name="settings_parcel_admin_access_gates_apply">アクセス設定を適用</string>
     <string name="settings_parcel_admin_access_gates_title">アカウント確認ゲート</string>
     <string name="settings_parcel_admin_access_pass_apply">アクセスとパスを適用</string>

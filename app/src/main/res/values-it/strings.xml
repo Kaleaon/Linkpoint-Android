@@ -1307,6 +1307,8 @@
     <string name="service_action_unmute_readout">Riattiva lettura</string>
     <string name="service_channel">Connessione</string>
     <string name="service_title">Linkpoint è connesso</string>
+    <string name="settings_backup_auto_backup_summary">Includi le preferenze non segrete del viewer nel backup automatico crittografato di Android e nel trasferimento del dispositivo. Disattiva per mantenere le impostazioni locali conservando l\'esportazione manuale.</string>
+    <string name="settings_backup_auto_backup_title">Backup automatico impostazioni Android</string>
     <string name="settings_backup_cancel">Annulla</string>
     <string name="settings_backup_cat_advanced_storage">Avanzate e archiviazione</string>
     <string name="settings_backup_cat_advanced_storage_summary">Limiti cache e selettori bucket, modalità sviluppatore, segnalazione bug e impostazioni server MCP</string>
@@ -1380,6 +1382,9 @@
     <string name="shortcut_teleport_landmark_long">Teletrasporta a %1$s</string>
     <string name="shortcut_upload_texture_long">Carica texture</string>
     <string name="shortcut_upload_texture_short">Carica texture</string>
+    <string name="snapshot_preview_animated_webp_failed">Impossibile esportare il loop WebP animato</string>
+    <string name="snapshot_preview_animated_webp_label">Loop WebP animato</string>
+    <string name="snapshot_preview_animated_webp_summary">Esporta un WebP in loop a 15 fps (max 3 s, 5 MB) per Discord e messaggistica</string>
     <string name="snapshot_preview_capturing">Acquisizione vista…</string>
     <string name="snapshot_preview_close_cd">Chiudi anteprima istantanea</string>
     <string name="snapshot_preview_confirm_upload_fee">Conferma caricamento (L$%1$d)</string>
@@ -1402,6 +1407,10 @@
     <string name="snapshot_preview_include_location_summary">Incorpora regione, parcella e SLURL nei metadati e nella didascalia</string>
     <string name="snapshot_preview_include_photographer_label">Includi nome del fotografo</string>
     <string name="snapshot_preview_include_photographer_summary">Aggiungi il nome del tuo avatar ai metadati e alla cornice cartolina</string>
+    <string name="snapshot_preview_loop_badge">Loop</string>
+    <string name="snapshot_preview_motion_badge">Movimento</string>
+    <string name="snapshot_preview_motion_photo_label">Foto in movimento</string>
+    <string name="snapshot_preview_motion_photo_summary">Allega la clip di replay recente per Google Foto e la galleria</string>
     <string name="snapshot_preview_name_label">Nome istantanea</string>
     <string name="snapshot_preview_postcard_label">Cornice cartolina</string>
     <string name="snapshot_preview_postcard_summary">Aggiungi un discreto piè di foto con regione, parcella e SLURL</string>

@@ -945,6 +945,20 @@
     <string name="world_build_studio_loading_object_contents_from_simulator">Loading object contents from simulator…</string>
     <string name="world_build_studio_local_offset_section">Local Offset (m)</string>
     <string name="world_build_studio_local_offset_subtitle">Local Offset %1$s, %2$s, %3$s</string>
+    <string name="world_build_studio_local_texture">Local Texture</string>
+    <string name="world_build_studio_local_texture_applied_status">Applied Local Texture "%1$s" client-side (L$0). Remote viewers are unaffected.</string>
+    <string name="world_build_studio_local_texture_apply">Apply</string>
+    <string name="world_build_studio_local_texture_badge">Local Preview · L$0</string>
+    <string name="world_build_studio_local_texture_capture_camera">Capture Camera</string>
+    <string name="world_build_studio_local_texture_empty">No Local Textures in this session yet. Pick a photo or capture one with your camera to preview on this prim face.</string>
+    <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
+    <string name="world_build_studio_local_texture_pick_photo">Pick Photo</string>
+    <string name="world_build_studio_local_texture_remove">Remove</string>
+    <string name="world_build_studio_local_texture_revert">Revert</string>
+    <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>
+    <string name="world_build_studio_local_texture_subtitle">Preview images from your device or camera on this prim face client-side at zero L$ cost. Only you see Local Textures until you upload them.</string>
+    <string name="world_build_studio_local_texture_title">Local Texture Preview (L$0)</string>
+    <string name="world_build_studio_local_texture_upload">Upload Texture</string>
     <string name="world_build_studio_locked_notice">Object is locked. Unlock it under Prim Flags to edit transforms.</string>
     <string name="world_build_studio_locked_status">Object locked</string>
     <string name="world_build_studio_manual_uuid">Manual UUID</string>
@@ -1226,6 +1240,7 @@
     <string name="world_eep_editor_revert">Revert</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">Save to Inventory Settings Folder</string>
     <string name="world_eep_editor_settings_asset_name">Settings Asset Name</string>
+    <string name="world_eep_editor_syncing_loading">Syncing EEP environment with grid…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Atmosphere, Clouds &amp; IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Day Cycle Mode &amp; Scrubber</string>
     <string name="world_eep_section_save_settings_asset">Save Settings Asset to Inventory</string>
@@ -1252,6 +1267,7 @@
     <string name="world_estate_status_updated_list">Updated estate list for %1$s.</string>
     <string name="world_fire_button_state_firing">Firing</string>
     <string name="world_fire_button_state_ready">Ready</string>
+    <string name="world_fly_parcel_restricted_cd">Fly (parcel restricts flying)</string>
     <string name="world_gesture_editor_action_create">Create</string>
     <string name="world_gesture_editor_action_playing">Playing…</string>
     <string name="world_gesture_editor_action_preview">Preview</string>
@@ -1578,6 +1594,7 @@
     <string name="world_map_scan_qr_prompt">Scan a SLurl QR code to populate a map destination.</string>
     <string name="world_map_scanned_slurl">Scanned SLurl: %1$s</string>
     <string name="world_map_searching_regions">Searching regions…</string>
+    <string name="world_map_select_region_center_teleport_action">Select region center for teleport</string>
     <string name="world_map_selected_region_cd">Selected region</string>
     <string name="world_map_set_home">Set Home</string>
     <string name="world_map_sim_clear_beacon">Clear Beacon</string>
@@ -1600,7 +1617,13 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleport to region or SLurl</string>
     <string name="world_map_teleporting_to">Teleporting to %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleporting to %1$s at %2$s</string>
+    <string name="world_map_waiting_region_data">Waiting for region data.</string>
     <string name="world_minimap_about_land">About Land</string>
+    <string name="world_minimap_action_inspect_target">Inspect %1$s</string>
+    <string name="world_minimap_action_teleport_center">Teleport to region center</string>
+    <string name="world_minimap_action_teleport_target">Teleport to %1$s</string>
+    <string name="world_minimap_action_walk_center">Walk to region center</string>
+    <string name="world_minimap_action_walk_target">Walk to %1$s</string>
     <string name="world_minimap_altitude_above">Above (+%1$dm)</string>
     <string name="world_minimap_altitude_below">Below (-%1$dm)</string>
     <string name="world_minimap_altitude_level">Level</string>
@@ -1626,6 +1649,7 @@
         <item quantity="one">%1$d nearby avatar</item>
         <item quantity="other">%1$d nearby avatars</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">nearest avatar</string>
     <string name="world_minimap_north_up">North up</string>
     <string name="world_minimap_north_up_short">N↑</string>
     <string name="world_minimap_recenter">Re-center</string>
@@ -1851,6 +1875,7 @@
     <string name="world_places_tab_favorites">Favorites</string>
     <string name="world_places_tab_history">History</string>
     <string name="world_places_tab_landmarks">Landmarks</string>
+    <string name="world_places_unpin_from_favorites">Unpin from Favorites</string>
     <string name="world_planet_leave">Leave</string>
     <string name="world_planet_leave_confirm_message">Leave %1$s and return to the login screen?</string>
     <string name="world_planet_leave_confirm_title">Leave world?</string>
@@ -2020,6 +2045,8 @@
     <string name="world_radial_pie_slice_unmute">UNMUTE</string>
     <string name="world_radial_pie_state_rlva_blocked">Blocked by RLVa</string>
     <string name="world_radial_pie_state_unavailable">Unavailable</string>
+    <string name="world_render_stats_hidden_state">Filament and OpenGL ES render stats hidden</string>
+    <string name="world_render_stats_visible_state">Filament and OpenGL ES render stats visible</string>
     <string name="world_rlva_inventory_locked_message">Inventory access is currently restricted by an active RLVa session.</string>
     <string name="world_rlva_location_locked_message">Region location details are currently hidden by an active RLVa session.</string>
     <string name="world_rlva_location_locked_title">Location Hidden</string>
@@ -2198,11 +2225,18 @@
     <string name="world_sound_world_master_volume">World master volume</string>
     <string name="world_teleport_destination_fallback">Destination</string>
     <string name="world_teleport_failed_destination">Teleport failed · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">Collapse recent teleport locations dropdown</string>
     <string name="world_teleport_history_empty">No locations visited yet</string>
+    <string name="world_teleport_history_hide_cd">Hide recent teleport locations</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="one">Open recent teleport locations dropdown (%1$d saved)</item>
+        <item quantity="other">Open recent teleport locations dropdown (%1$d saved)</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="one">%1$d recent · %2$s</item>
         <item quantity="other">%1$d recent · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">Search recent teleport locations</string>
     <string name="world_teleporting_to_destination">Teleporting to %1$s</string>
     <string name="world_theater_mode_cd">Project 3D world to external display in Theater Mode</string>
     <string name="world_theater_mode_chip">Theater</string>
@@ -2279,6 +2313,7 @@
     <string name="world_touch_joystick_action_strafe_left">Strafe left</string>
     <string name="world_touch_joystick_action_strafe_right">Strafe right</string>
     <string name="world_touch_joystick_action_switch_dpad">Switch to D-Pad</string>
+    <string name="world_touch_joystick_action_switch_joystick">Switch to Touch Joystick</string>
     <string name="world_touch_joystick_action_turn_left">Turn left</string>
     <string name="world_touch_joystick_action_turn_right">Turn right</string>
     <string name="world_touch_joystick_state_active">Moving</string>
@@ -2396,4 +2431,6 @@
     <string name="world_world_up">Up</string>
     <string name="world_xr_head_track_off">Head Track: Off</string>
     <string name="world_xr_head_track_on">Head Track: On</string>
+    <string name="world_zen_mode_enter_cd">Enter Zen 3D mode</string>
+    <string name="world_zen_mode_exit_cd">Exit Zen 3D mode</string>
 </resources>

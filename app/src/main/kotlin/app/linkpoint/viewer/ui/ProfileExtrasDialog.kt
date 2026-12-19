@@ -63,6 +63,8 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -1483,7 +1485,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = if (selectedPick?.pickId == pk.pickId) {
-                        cs.primaryContainer.copy(alpha = 0.45f)
+                        cs.subtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerLow
                     },
@@ -1542,7 +1544,10 @@ private fun ProfileExtrasDialogState.PicksTabContent(
     }
 
     if (pickDetailLoading) {
-        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading pick details…")
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = stringResource(R.string.social_profile_loading_pick_details),
+        )
     }
     selectedPick?.let { d ->
         HorizontalDivider(color = cs.outlineVariant)
@@ -1872,7 +1877,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = if (selectedClassified?.classifiedId == ad.classifiedId) {
-                        cs.primaryContainer.copy(alpha = 0.45f)
+                        cs.subtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerLow
                     },
@@ -1933,7 +1938,10 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
     }
 
     if (classifiedDetailLoading) {
-        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading listing details…")
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = stringResource(R.string.social_profile_loading_listing_details),
+        )
     }
     selectedClassified?.let { d ->
         HorizontalDivider(color = cs.outlineVariant)
@@ -2483,5 +2491,57 @@ private fun ProfileAboutHeader(
                 Text(stringResource(R.string.social_profile_extras_copy_uuid), style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileExtrasTabBar(
+    selectedTab: ProfileTab,
+    onSelectTab: (ProfileTab) -> Unit,
+) {
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        ThemedHudChip(
+            label = stringResource(ProfileTab.ABOUT.labelRes),
+            icon = Icons.Filled.Person,
+            selected = selectedTab == ProfileTab.ABOUT,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.ABOUT) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.GROUPS.labelRes),
+            icon = Icons.Filled.Groups,
+            selected = selectedTab == ProfileTab.GROUPS,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.GROUPS) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.PICKS.labelRes),
+            icon = Icons.Filled.Star,
+            selected = selectedTab == ProfileTab.PICKS,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.PICKS) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
+            icon = Icons.Filled.Campaign,
+            selected = selectedTab == ProfileTab.CLASSIFIEDS,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.CLASSIFIEDS) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.NOTES.labelRes),
+            icon = Icons.Filled.EditNote,
+            selected = selectedTab == ProfileTab.NOTES,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.NOTES) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
+        )
     }
 }

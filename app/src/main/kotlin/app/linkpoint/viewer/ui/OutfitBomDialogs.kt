@@ -59,6 +59,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -449,7 +451,7 @@ internal fun AppearanceSyncStatusBanner(
         is AppearanceSyncState.Failed -> {
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.35f),
+                color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
                 modifier = modifier.fillMaxWidth().testTag("bom_rebake_error_banner"),
             ) {

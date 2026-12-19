@@ -264,6 +264,7 @@ internal class ViewerHostSettingsBackupController(
         host.biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
         host.biometricSavedAccountUnlockEnabled.value = prefs.biometricSavedAccountUnlockEnabled
+        host.autoBackupSettingsEnabled.value = prefs.autoBackupSettingsEnabled
         host.bugReporter.reloadPreferences()
         val scopePref = prefs.mcpAccessScope
         host.mcpAccessScope.value = scopePref

@@ -68,7 +68,9 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -562,13 +564,13 @@ private fun RecentPersonRow(
     val badgeShape = look.chipShape
     val rowBg = if (isSelected) cs.surfaceContainerLow else cs.surface
     val avatarBg = when {
-        isBlocked -> cs.errorContainer.copy(alpha = 0.25f)
-        isSelected || isFriend -> cs.primaryContainer.copy(alpha = 0.2f)
+        isBlocked -> cs.subtleContainerTint(ContainerTone.ERROR)
+        isSelected || isFriend -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
         else -> cs.surfaceContainerHigh
     }
     val avatarBorder = when {
         isBlocked -> cs.error.copy(alpha = 0.45f)
-        isSelected || isFriend -> cs.primaryContainer.copy(alpha = 0.5f)
+        isSelected || isFriend -> cs.primary.copy(alpha = 0.45f)
         else -> cs.outlineVariant
     }
     val avatarTextColor = when {
@@ -583,13 +585,13 @@ private fun RecentPersonRow(
         else -> stringResource(R.string.social_recent_status_non_friend)
     }
     val statusBg = when {
-        isBlocked -> cs.errorContainer.copy(alpha = 0.25f)
-        isFriend -> cs.primaryContainer.copy(alpha = 0.18f)
+        isBlocked -> cs.subtleContainerTint(ContainerTone.ERROR)
+        isFriend -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
         else -> cs.surfaceContainerHigh
     }
     val statusBorder = when {
         isBlocked -> cs.error.copy(alpha = 0.4f)
-        isFriend -> cs.primaryContainer.copy(alpha = 0.45f)
+        isFriend -> cs.primary.copy(alpha = 0.4f)
         else -> cs.outlineVariant
     }
     val statusContentColor = when {

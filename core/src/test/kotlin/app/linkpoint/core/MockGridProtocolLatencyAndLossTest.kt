@@ -45,7 +45,7 @@ class MockGridProtocolLatencyAndLossTest {
         }.start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope)
             try {
                 val loginStartMs = System.currentTimeMillis()
                 val result = LoginClient.login(

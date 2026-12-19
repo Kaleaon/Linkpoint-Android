@@ -107,11 +107,13 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -618,7 +620,7 @@ fun MapScreen(host: ViewerHost) {
     val r = region
     if (r == null || r.handle == 0L) {
         LinkpointStateBlock(
-            message = "Waiting for region data.",
+            message = stringResource(R.string.world_map_waiting_region_data),
             kind = StateBlockKind.LOADING,
             modifier = Modifier.fillMaxSize(),
         )
@@ -1924,7 +1926,7 @@ private fun MapInspectorTeleportHeader(
             val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = if (isUnavailable) cs.errorContainer.copy(alpha = 0.45f) else cs.tertiaryContainer.copy(alpha = 0.35f),
+                color = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
                 border = BorderStroke(1.dp, if (isUnavailable) cs.error else cs.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3508,7 +3510,7 @@ internal fun WorldMapTile(
             .audioClickable(
                 enabled = isOnline,
                 role = Role.Button,
-                onClickLabel = "Select region center for teleport",
+                onClickLabel = stringResource(R.string.world_map_select_region_center_teleport_action),
             ) {
                 selectTileCoords(128f, 128f)
             }

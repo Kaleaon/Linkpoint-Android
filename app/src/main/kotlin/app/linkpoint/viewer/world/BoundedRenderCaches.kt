@@ -319,6 +319,19 @@ internal class ActiveRenderEngineRegistry {
         return true
     }
 
+    fun dispatchEvictTextures(ids: Collection<java.util.UUID>): Boolean {
+        if (ids.isEmpty()) return false
+        val engine = current() as? WorldRenderEngine ?: return false
+        engine.evictTextures(ids)
+        return true
+    }
+
+    fun dispatchEvictLocalTextures(): Boolean {
+        val engine = current() as? WorldRenderEngine ?: return false
+        engine.evictLocalTextures()
+        return true
+    }
+
     fun currentCameraEyePosition(): app.linkpoint.core.scene.Vec3? = (current() as? WorldRenderEngine)?.currentEyePosition()
 }
 

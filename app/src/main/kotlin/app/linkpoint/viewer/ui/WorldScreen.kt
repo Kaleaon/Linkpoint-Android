@@ -431,7 +431,11 @@ internal fun WorldZenToggleButton(
     ) {
         Icon(
             imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-            contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
+            contentDescription = if (zenMode) {
+                stringResource(R.string.world_zen_mode_exit_cd)
+            } else {
+                stringResource(R.string.world_zen_mode_enter_cd)
+            },
         )
     }
 }
@@ -838,6 +842,7 @@ private class WorldScreenState(
     var lastObservedVideoState by mutableStateOf(VideoRecordingState.IDLE)
     var showSnapshotPreview by mutableStateOf(false)
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
+    var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
     var snapshotPreviewIs360 by mutableStateOf(false)
     var hideHudBeforeSnapshotCapture by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
@@ -1300,8 +1305,23 @@ private class WorldScreenState(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val motionClip = if (
+                        videoRecordingState.isReplayArmed &&
+                        videoRecordingState.replayBufferedBytes > 0L &&
+                        SnapshotCapture.isMotionExportSupported(
+                            is360Panorama = false,
+                            deviceTier = host.deviceTierState.value,
+                            batterySaverEnabled = batterySaver,
+                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
+                        )
+                    ) {
+                        renderer.extractTrailingReplayMp4()
+                    } else {
+                        null
+                    }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
                     activeTool = ActiveWorldTool.NONE
@@ -1347,8 +1367,23 @@ private class WorldScreenState(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val motionClip = if (
+                        videoRecordingState.isReplayArmed &&
+                        videoRecordingState.replayBufferedBytes > 0L &&
+                        SnapshotCapture.isMotionExportSupported(
+                            is360Panorama = false,
+                            deviceTier = host.deviceTierState.value,
+                            batterySaverEnabled = batterySaver,
+                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
+                        )
+                    ) {
+                        renderer.extractTrailingReplayMp4()
+                    } else {
+                        null
+                    }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                 } else {
                     performHaptic(HapticEffect.REJECT)
@@ -1416,6 +1451,7 @@ private class WorldScreenState(
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
                         captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
                         snapshotPreviewIs360 = true
+                        snapshotPreviewMotionClip = null
                         snapshotPreviewBitmap = stitched
                         showSnapshotPreview = true
                         activeTool = ActiveWorldTool.NONE
@@ -4456,7 +4492,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                                     }
                                 },
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
+                                    containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                     contentColor = cs.onTertiaryContainer,
                                 ),
                                 border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
@@ -5794,9 +5830,11 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             onDismiss = {
                 showSnapshotPreview = false
                 snapshotPreviewBitmap = null
+                snapshotPreviewMotionClip = null
                 snapshotPreviewIs360 = false
             },
             is360Panorama = snapshotPreviewIs360,
+            motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
         )
     }
@@ -6064,7 +6102,11 @@ private fun BoxScope.WorldMovementPadOverlay(
                     ) {
                         Icon(
                             imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else Icons.Filled.Gamepad,
-                            contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) "Switch to D-Pad" else "Switch to Touch Joystick",
+                            contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                stringResource(R.string.world_touch_joystick_action_switch_dpad)
+                            } else {
+                                stringResource(R.string.world_touch_joystick_action_switch_joystick)
+                            },
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -6119,7 +6161,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                                 cs.surfaceContainerLow.copy(alpha = 0.78f)
                             },
                             contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
-                            disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f),
+                            disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f), // guardrail-allow-container-alpha: disabled button container alpha over 3D viewport HUD
                             disabledContentColor = cs.onPrimaryContainer.copy(alpha = 0.85f),
                         ),
                         modifier = Modifier
@@ -6726,19 +6768,22 @@ private fun BoxScope.WorldCamFlyActionCluster(
                     },
                     shape = MaterialTheme.shapes.small,
                     label = { Text(stringResource(R.string.world_world_fly)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics {
-                            contentDescription = if (!parcelAllowsFly) {
-                                "Fly (parcel restricts flying)"
-                            } else {
-                                "Fly"
-                            }
-                            if (flyRlvaLocked) {
-                                stateDescription = flyLockedState
-                            }
+                    modifier = run {
+                        val flyContentDescription = if (!parcelAllowsFly) {
+                            stringResource(R.string.world_fly_parcel_restricted_cd)
+                        } else {
+                            stringResource(R.string.world_world_fly)
                         }
-                        .testTag("world_fly_chip"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = flyContentDescription
+                                if (flyRlvaLocked) {
+                                    stateDescription = flyLockedState
+                                }
+                            }
+                            .testTag("world_fly_chip")
+                    },
                 )
             }
         }
@@ -7980,7 +8025,7 @@ internal fun HudAdjustModeBanner(
                 )
                 Surface(
                     shape = look.badgeShape,
-                    color = cs.primaryContainer.copy(alpha = 0.92f),
+                    color = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                     contentColor = cs.onPrimaryContainer,
                     modifier = Modifier.testTag("world_hud_scale_badge"),
                 ) {
@@ -8031,7 +8076,7 @@ internal fun DiagnosticPickModeBanner(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.95f),
+        color = cs.tertiaryContainer.copy(alpha = 0.95f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
         border = BorderStroke(1.5.dp, cs.tertiary),
         modifier = Modifier
@@ -8092,7 +8137,7 @@ internal fun RenderFallbackModeBanner(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.94f),
+        color = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
         border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
         modifier = Modifier
@@ -8546,7 +8591,7 @@ internal fun WorldCaptureStatusBanner(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = cs.secondaryContainer.copy(alpha = 0.92f),
+        color = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onSecondaryContainer,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -9283,16 +9328,19 @@ private fun WorldToolsMenuSheetContent(
                         icon = Icons.Filled.Speed,
                         selected = statsVisible,
                         onClick = onToggleStats,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics {
-                                stateDescription = if (statsVisible) {
-                                    "Filament and OpenGL ES render stats visible"
-                                } else {
-                                    "Filament and OpenGL ES render stats hidden"
-                                }
+                        modifier = run {
+                            val statsStateDescription = if (statsVisible) {
+                                stringResource(R.string.world_render_stats_visible_state)
+                            } else {
+                                stringResource(R.string.world_render_stats_hidden_state)
                             }
-                            .testTag("world_stats_toggle_chip"),
+                            Modifier
+                                .weight(1f)
+                                .semantics {
+                                    stateDescription = statsStateDescription
+                                }
+                                .testTag("world_stats_toggle_chip")
+                        },
                     )
                     WorldToolGridChip(
                         label = stringResource(R.string.world_tools_avatar_health),

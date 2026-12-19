@@ -1227,6 +1227,7 @@
     <string name="world_eep_editor_revert">Rückkauf</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">Speichern im Ordner für die Inventareinstellungen</string>
     <string name="world_eep_editor_settings_asset_name">Einstellungen Asset Name</string>
+    <string name="world_eep_editor_syncing_loading">EEP-Umgebung wird mit dem Grid synchronisiert…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Atmosphäre, Wolken &amp; IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Tageszyklus-Modus &amp; Zeitregler</string>
     <string name="world_eep_section_save_settings_asset">Einstellungs-Asset im Inventar speichern</string>
@@ -1253,6 +1254,7 @@
     <string name="world_estate_status_updated_list">Estate-Liste für %1$s aktualisiert.</string>
     <string name="world_fire_button_state_firing">Verfeuerung</string>
     <string name="world_fire_button_state_ready">Fertig</string>
+    <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
     <string name="world_gesture_editor_action_playing">Wird abgespielt…</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
@@ -1579,6 +1581,7 @@
     <string name="world_map_scan_qr_prompt">SLurl-QR-Code scannen, um ein Kartenziel auszufüllen.</string>
     <string name="world_map_scanned_slurl">Gescannte SLurl: %1$s</string>
     <string name="world_map_searching_regions">Regionen durchsuchen…</string>
+    <string name="world_map_select_region_center_teleport_action">Regionsmitte für Teleport auswählen</string>
     <string name="world_map_selected_region_cd">Ausgewählte Region</string>
     <string name="world_map_set_home">Zuhause setzen</string>
     <string name="world_map_sim_clear_beacon">Bake entfernen</string>
@@ -1601,7 +1604,13 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleportieren Sie in die Region oder SLurl</string>
     <string name="world_map_teleporting_to">Teleportiere nach %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleportiere zu %1$s bei %2$s</string>
+    <string name="world_map_waiting_region_data">Warten auf Regionsdaten.</string>
     <string name="world_minimap_about_land">Land-Info</string>
+    <string name="world_minimap_action_inspect_target">%1$s untersuchen</string>
+    <string name="world_minimap_action_teleport_center">Zur Regionsmitte teleportieren</string>
+    <string name="world_minimap_action_teleport_target">Zu %1$s teleportieren</string>
+    <string name="world_minimap_action_walk_center">Zur Regionsmitte gehen</string>
+    <string name="world_minimap_action_walk_target">Zu %1$s gehen</string>
     <string name="world_minimap_altitude_above">Darüber (+%1$dm)</string>
     <string name="world_minimap_altitude_below">Darunter (-%1$dm)</string>
     <string name="world_minimap_altitude_level">Ebene</string>
@@ -1625,6 +1634,7 @@
         <item quantity="one">%1$d Avatar in der Nähe</item>
         <item quantity="other">%1$d Avatare in der Nähe</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">nächster Avatar</string>
     <string name="world_minimap_north_up">Norden oben</string>
     <string name="world_minimap_north_up_short">N↑</string>
     <string name="world_minimap_recenter">Neu zentrieren</string>
@@ -1850,6 +1860,7 @@
     <string name="world_places_tab_favorites">Favoriten</string>
     <string name="world_places_tab_history">Geschichte</string>
     <string name="world_places_tab_landmarks">Sehenswürdigkeiten</string>
+    <string name="world_places_unpin_from_favorites">Aus Favoriten lösen</string>
     <string name="world_planet_leave">Verlassen</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
@@ -2018,6 +2029,8 @@
     <string name="world_radial_pie_slice_unmute">LAUT</string>
     <string name="world_radial_pie_state_rlva_blocked">Durch RLVa gesperrt</string>
     <string name="world_radial_pie_state_unavailable">Nicht verfügbar</string>
+    <string name="world_render_stats_hidden_state">Filament- und OpenGL ES-Renderstatistiken ausgeblendet</string>
+    <string name="world_render_stats_visible_state">Filament- und OpenGL ES-Renderstatistiken sichtbar</string>
     <string name="world_rlva_inventory_locked_message">Der Zugriff auf das Inventar ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
     <string name="world_rlva_location_locked_message">Details zum Regionsstandort sind derzeit durch eine aktive RLVa-Sitzung ausgeblendet.</string>
     <string name="world_rlva_location_locked_title">Standort verborgen</string>
@@ -2195,11 +2208,18 @@
     <string name="world_sound_world_master_volume">Welt-Master-Lautstärke</string>
     <string name="world_teleport_destination_fallback">Ziel</string>
     <string name="world_teleport_failed_destination">Teleport fehlgeschlagen · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">Auswahlmenü für letzte Teleportorte einklappen</string>
     <string name="world_teleport_history_empty">Noch keine Orte besucht</string>
+    <string name="world_teleport_history_hide_cd">Letzte Teleportorte ausblenden</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="one">Auswahlmenü für letzte Teleportorte öffnen (%1$d gespeichert)</item>
+        <item quantity="other">Auswahlmenü für letzte Teleportorte öffnen (%1$d gespeichert)</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="one">%1$d kürzlich · %2$s</item>
         <item quantity="other">%1$d kürzlich · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">Letzte Teleportorte durchsuchen</string>
     <string name="world_teleporting_to_destination">Teleportiere nach %1$s</string>
     <string name="world_theater_mode_cd">3D-Welt im Kinomodus auf externem Display anzeigen</string>
     <string name="world_theater_mode_chip">Kino</string>
@@ -2273,6 +2293,7 @@
     <string name="world_touch_joystick_action_strafe_left">Strafe links</string>
     <string name="world_touch_joystick_action_strafe_right">Verzugsrecht</string>
     <string name="world_touch_joystick_action_switch_dpad">Wechsel zu D-Pad</string>
+    <string name="world_touch_joystick_action_switch_joystick">Zum Touch-Joystick wechseln</string>
     <string name="world_touch_joystick_action_turn_left">Abbiegen nach links</string>
     <string name="world_touch_joystick_action_turn_right">Abbiegerecht</string>
     <string name="world_touch_joystick_state_active">Umzug</string>
@@ -2390,4 +2411,6 @@
     <string name="world_world_up">Aufwärts</string>
     <string name="world_xr_head_track_off">Head Track: Aus</string>
     <string name="world_xr_head_track_on">Head Track: Auf</string>
+    <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
+    <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
 </resources>

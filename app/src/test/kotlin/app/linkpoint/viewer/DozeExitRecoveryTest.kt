@@ -130,6 +130,7 @@ class DozeExitRecoveryTest {
         val acquiredTimeouts = CopyOnWriteArrayList<Long>()
         var wakeHeld = false
         var wakeReleaseCalls = 0
+        val wakeReleased = CompletableDeferred<Unit>()
         val fakeWakeLock = object : WakeLockHandle {
             override val isHeld: Boolean get() = wakeHeld
             override fun acquire(timeoutMs: Long) {
@@ -140,6 +141,7 @@ class DozeExitRecoveryTest {
             override fun release() {
                 wakeHeld = false
                 wakeReleaseCalls++
+                wakeReleased.complete(Unit)
             }
         }
         val locks = PowerAndWifiLockManager(
@@ -189,11 +191,8 @@ class DozeExitRecoveryTest {
 
             probeRelease.complete(Unit)
             withTimeout(1_000L) { probeFinished.await() }
-            withTimeout(1_000L) {
-                while (locks.isWakeLockHeld) {
-                    kotlinx.coroutines.delay(5L)
-                }
-            }
+            // Wake on the release itself, not by polling isWakeLockHeld.
+            withTimeout(1_000L) { wakeReleased.await() }
             assertFalse(locks.isWakeLockHeld)
             assertEquals(1, wakeReleaseCalls)
             assertEquals(1, probeCalls.get())

@@ -1331,6 +1331,7 @@
     <string name="world_eep_editor_revert">Сбросить</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">Сохранить в папку «Настройки» инвентаря</string>
     <string name="world_eep_editor_settings_asset_name">Имя ресурса настроек</string>
+    <string name="world_eep_editor_syncing_loading">Синхронизация среды EEP с гридом…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Атмосфера, облака и IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Режим смены дня и ползунок</string>
     <string name="world_eep_section_save_settings_asset">Сохранить настройки в инвентарь</string>
@@ -1357,6 +1358,7 @@
     <string name="world_estate_status_updated_list">Список владения обновлён для %1$s.</string>
     <string name="world_fire_button_state_firing">Стрельба</string>
     <string name="world_fire_button_state_ready">Готово</string>
+    <string name="world_fly_parcel_restricted_cd">Полёт (на участке запрещено летать)</string>
     <string name="world_gesture_editor_action_create">Создать</string>
     <string name="world_gesture_editor_action_playing">Воспроизведение…</string>
     <string name="world_gesture_editor_action_preview">Предпросмотр</string>
@@ -1701,6 +1703,7 @@
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>
     <string name="world_map_searching_regions">Поиск регионов…</string>
+    <string name="world_map_select_region_center_teleport_action">Выбрать центр региона для телепортации</string>
     <string name="world_map_selected_region_cd">Выбранный регион</string>
     <string name="world_map_set_home">Задать дом</string>
     <string name="world_map_sim_clear_beacon">Убрать маяк</string>
@@ -1723,7 +1726,13 @@
     <string name="world_map_teleport_to_region_or_slurl">Телепорт в регион или по SLurl</string>
     <string name="world_map_teleporting_to">Телепортация в %1$s</string>
     <string name="world_map_teleporting_to_friend">Телепортация к %1$s в %2$s</string>
+    <string name="world_map_waiting_region_data">Ожидание данных региона.</string>
     <string name="world_minimap_about_land">О земле</string>
+    <string name="world_minimap_action_inspect_target">Осмотреть %1$s</string>
+    <string name="world_minimap_action_teleport_center">Телепортироваться в центр региона</string>
+    <string name="world_minimap_action_teleport_target">Телепортироваться к %1$s</string>
+    <string name="world_minimap_action_walk_center">Идти к центру региона</string>
+    <string name="world_minimap_action_walk_target">Идти к %1$s</string>
     <string name="world_minimap_altitude_above">Выше (+%1$dм)</string>
     <string name="world_minimap_altitude_below">Ниже (-%1$dм)</string>
     <string name="world_minimap_altitude_level">На уровне</string>
@@ -1751,6 +1760,7 @@
         <item quantity="many">%1$d аватаров рядом</item>
         <item quantity="other">%1$d аватара рядом</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">ближайший аватар</string>
     <string name="world_minimap_north_up">Север сверху</string>
     <string name="world_minimap_north_up_short">С↑</string>
     <string name="world_minimap_recenter">В центр</string>
@@ -1980,6 +1990,7 @@
     <string name="world_places_tab_favorites">Избранное</string>
     <string name="world_places_tab_history">История</string>
     <string name="world_places_tab_landmarks">Закладки</string>
+    <string name="world_places_unpin_from_favorites">Открепить от избранного</string>
     <string name="world_planet_leave">Выйти</string>
     <string name="world_planet_leave_confirm_message">Выйти из %1$s и вернуться на экран входа?</string>
     <string name="world_planet_leave_confirm_title">Выйти из мира?</string>
@@ -2162,6 +2173,8 @@
     <string name="world_radial_pie_slice_unmute">РАЗБЛОК</string>
     <string name="world_radial_pie_state_rlva_blocked">Заблокировано RLVa</string>
     <string name="world_radial_pie_state_unavailable">Недоступно</string>
+    <string name="world_render_stats_hidden_state">Статистика рендеринга Filament и OpenGL ES скрыта</string>
+    <string name="world_render_stats_visible_state">Статистика рендеринга Filament и OpenGL ES видна</string>
     <string name="world_rlva_inventory_locked_message">Доступ к инвентарю сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_title">Местоположение скрыто</string>
@@ -2345,13 +2358,22 @@
     <string name="world_sound_world_master_volume">Общая громкость мира</string>
     <string name="world_teleport_destination_fallback">Пункт назначения</string>
     <string name="world_teleport_failed_destination">Телепортация не удалась · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">Свернуть список недавних точек телепортации</string>
     <string name="world_teleport_history_empty">Вы ещё не посещали локации</string>
+    <string name="world_teleport_history_hide_cd">Скрыть недавние точки телепортации</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="one">Открыть список недавних точек телепортации (сохранена %1$d)</item>
+        <item quantity="few">Открыть список недавних точек телепортации (сохранено %1$d)</item>
+        <item quantity="many">Открыть список недавних точек телепортации (сохранено %1$d)</item>
+        <item quantity="other">Открыть список недавних точек телепортации (сохранено %1$d)</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="one">Недавних: %1$d · %2$s</item>
         <item quantity="few">Недавних: %1$d · %2$s</item>
         <item quantity="many">Недавних: %1$d · %2$s</item>
         <item quantity="other">Недавних: %1$d · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">Поиск по недавним точкам телепортации</string>
     <string name="world_teleporting_to_destination">Телепортация в %1$s</string>
     <string name="world_theater_mode_cd">Вывести 3D-мир на внешний экран в режиме театра</string>
     <string name="world_theater_mode_chip">Театр</string>
@@ -2425,6 +2447,7 @@
     <string name="world_touch_joystick_action_strafe_left">Шаг влево</string>
     <string name="world_touch_joystick_action_strafe_right">Шаг вправо</string>
     <string name="world_touch_joystick_action_switch_dpad">Переключить на крестовину</string>
+    <string name="world_touch_joystick_action_switch_joystick">Переключиться на сенсорный джойстик</string>
     <string name="world_touch_joystick_action_turn_left">Повернуть влево</string>
     <string name="world_touch_joystick_action_turn_right">Повернуть вправо</string>
     <string name="world_touch_joystick_state_active">Движение</string>
@@ -2546,4 +2569,6 @@
     <string name="world_world_up">Вверх</string>
     <string name="world_xr_head_track_off">Трекинг головы: Выкл.</string>
     <string name="world_xr_head_track_on">Трекинг головы: Вкл.</string>
+    <string name="world_zen_mode_enter_cd">Включить режим Zen 3D</string>
+    <string name="world_zen_mode_exit_cd">Выйти из режима Zen 3D</string>
 </resources>

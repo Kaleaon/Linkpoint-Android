@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,6 +85,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
@@ -1860,34 +1863,33 @@ fun BuildStudioSheet(
                     }
                 }
 
-                BuildStudioTab.TEXTURE -> {
-                    if (selectedObject != null) {
-                        BuildStudioTextureTab(
-                            host = host,
-                            selectedObject = selectedObject,
-                            isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
-                            initialFaceIndex = initialFaceIndex,
-                            extendedFields = extendedFields,
-                            historyRevision = historyRevision,
-                            copiedFace = copiedFace,
-                            onCopiedFaceChange = { copiedFace = it },
-                            capabilities = capabilities,
-                            assetDisplayNames = assetDisplayNames,
-                            isConnected = isConnected,
-                            disconnectedMsg = disconnectedMsg,
-                            onOpenAssetPicker = { assetType, title, onPicked ->
-                                activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
-                            },
-                            onRecordTextureEdit = { prevTex, nextTex ->
-                                recordEditTransition(
-                                    kind = BuildEditKind.TEXTURE,
-                                    beforeTransform = { it.copy(texture = prevTex) },
-                                    afterTransform = { it.copy(texture = nextTex) },
-                                )
-                            },
-                            onStatus = { msg, isError -> setStatus(msg, isError) },
-                        )
-                    }
+                BuildStudioTab.TEXTURE -> if (selectedObject != null) {
+                    BuildStudioTextureTab(
+                        host = host,
+                        selectedObject = selectedObject,
+                        isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
+                        initialFaceIndex = initialFaceIndex,
+                        extendedFields = extendedFields,
+                        historyRevision = historyRevision,
+                        copiedFace = copiedFace,
+                        onCopiedFaceChange = { copiedFace = it },
+                        capabilities = capabilities,
+                        assetDisplayNames = assetDisplayNames,
+                        isConnected = isConnected,
+                        disconnectedMsg = disconnectedMsg,
+                        onOpenAssetPicker = { assetType, title, onPicked ->
+                            activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                        },
+                        onRecordTextureEdit = { prevTex, nextTex ->
+                            recordEditTransition(
+                                kind = BuildEditKind.TEXTURE,
+                                beforeTransform = { it.copy(texture = prevTex) },
+                                afterTransform = { it.copy(texture = nextTex) },
+                            )
+                        },
+                        onStatus = { msg, isError -> setStatus(msg, isError) },
+                        onClose = onClose,
+                    )
                 }
 
                 BuildStudioTab.FEATURES -> {
@@ -5038,10 +5040,13 @@ private fun BuildStudioTextureTab(
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    onClose: () -> Unit,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
+    val localTextureEntries by session.localTextures.activeEntries.collectAsState()
+    var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
         while (isTextureTabActive) {
@@ -5285,116 +5290,53 @@ private fun BuildStudioTextureTab(
                     )
                 }
             }
-            val resolvedLegacyName =
-                remember(assetDisplayNames, texUuidStr, pickedLegacyTexName) {
-                    pickedLegacyTexName
-                        ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                            assetDisplayNames,
-                            BuildStudioTextureLogic.parseRequiredUuid(texUuidStr),
-                        )
-                }
-            Surface(
-                color = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Image,
-                            contentDescription = null,
-                            tint = cs.primary,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text =
-                                resolvedLegacyName
-                                    ?: if (texUuidStr.isBlank()) {
-                                        stringResource(
-                                            R.string.world_build_studio_no_asset_selected,
-                                        )
-                                    } else {
-                                        stringResource(R.string.world_build_studio_custom_uuid)
-                                    },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("build_legacy_tex_name"),
-                            )
-                            ThemedButton(
-                                onClick = { showLegacyManualUuid = !showLegacyManualUuid },
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("build_legacy_manual_uuid_toggle"),
-                            ) {
-                                Text(
-                                    stringResource(
-                                        if (showLegacyManualUuid) {
-                                            R.string.world_build_studio_hide_uuid
-                                        } else {
-                                            R.string.world_build_studio_manual_uuid
-                                        },
-                                    ),
-                                )
-                            }
-                        }
-                        ThemedButton(
-                            onClick = {
-                                onOpenAssetPicker(
-                                    InventoryActionLogic.ASSET_TEXTURE,
-                                    pickTextureTitle,
-                                ) { assetId, itemName ->
-                                    texUuidStr = assetId.toString()
-                                    pickedLegacyTexName = itemName
-                                    legacyTexUuidError = null
-                                }
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("build_legacy_tex_browse"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_browse))
-                        }
+            BuildStudioLegacyTextureCard(
+                host = host,
+                texUuidStr = texUuidStr,
+                pickedLegacyTexName = pickedLegacyTexName,
+                assetDisplayNames = assetDisplayNames,
+                localTextureEntries = localTextureEntries,
+                showLegacyManualUuid = showLegacyManualUuid,
+                legacyTexUuidError = legacyTexUuidError,
+                onToggleManualUuid = { showLegacyManualUuid = !showLegacyManualUuid },
+                onManualUuidChange = {
+                    texUuidStr = it.trim()
+                    pickedLegacyTexName = null
+                    legacyTexUuidError = null
+                },
+                onBrowseInventory = {
+                    onOpenAssetPicker(
+                        InventoryActionLogic.ASSET_TEXTURE,
+                        pickTextureTitle,
+                    ) { assetId, itemName ->
+                        texUuidStr = assetId.toString()
+                        pickedLegacyTexName = itemName
+                        legacyTexUuidError = null
                     }
-
-                    if (showLegacyManualUuid || legacyTexUuidError != null) {
-                        ThemedTextField(
-                            value = texUuidStr,
-                            onValueChange = {
-                                texUuidStr = it.trim()
-                                pickedLegacyTexName = null
-                                legacyTexUuidError = null
-                            },
-                            label = {
-                                Text(
-                                    stringResource(R.string.world_build_studio_texture_uuid),
-                                )
-                            },
-                            isError = legacyTexUuidError != null,
-                            errorMessage = legacyTexUuidError,
-                            singleLine = true,
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("build_legacy_tex_uuid"),
-                        )
+                },
+                onOpenLocalTexturePicker = { showLocalTexturePicker = true },
+                onPromoteLocalTexture = { localId ->
+                    host.promoteLocalTextureToUpload(localId)
+                    onClose()
+                },
+                onRevertLocalTexture = {
+                    session.clearLocalTextureOverride(liveObject.localId, faceIdx)
+                    val restoredUuid = session.scene.get(liveObject.localId)
+                        ?.textures
+                        ?.let { entry ->
+                            if (faceIdx < 0) entry.default.textureId else entry.face(faceIdx).textureId
+                        }
+                    if (restoredUuid != null) {
+                        texUuidStr = restoredUuid.toString()
                     }
-                }
-            }
+                    pickedLegacyTexName = null
+                    sceneVersion = session.scene.version
+                    onStatus(
+                        resources.getString(R.string.world_build_studio_local_texture_reverted_status),
+                        false,
+                    )
+                },
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedTextField(
                     repU,
@@ -5623,6 +5565,244 @@ private fun BuildStudioTextureTab(
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
             )
+        }
+    }
+
+    if (showLocalTexturePicker) {
+        LocalTexturePickerSheet(
+            host = host,
+            onApplyLocalTexture = { entry ->
+                val applied = session.applyLocalTextureOverride(liveObject.localId, faceIdx, entry.id)
+                if (applied) {
+                    texUuidStr = entry.id.toString()
+                    pickedLegacyTexName = entry.displayName
+                    legacyTexUuidError = null
+                    sceneVersion = session.scene.version
+                    onStatus(
+                        resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
+                        false,
+                    )
+                }
+                showLocalTexturePicker = false
+            },
+            onPromoteToUpload = { localId ->
+                showLocalTexturePicker = false
+                host.promoteLocalTextureToUpload(localId)
+                onClose()
+            },
+            onDismiss = { showLocalTexturePicker = false },
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioLegacyTextureCard(
+    host: ViewerHost,
+    texUuidStr: String,
+    pickedLegacyTexName: String?,
+    assetDisplayNames: Map<UUID, String>,
+    localTextureEntries: List<app.linkpoint.core.image.LocalTextureEntry>,
+    showLegacyManualUuid: Boolean,
+    legacyTexUuidError: String?,
+    onToggleManualUuid: () -> Unit,
+    onManualUuidChange: (String) -> Unit,
+    onBrowseInventory: () -> Unit,
+    onOpenLocalTexturePicker: () -> Unit,
+    onPromoteLocalTexture: (UUID) -> Unit,
+    onRevertLocalTexture: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val parsedLegacyUuid =
+        remember(texUuidStr) {
+            BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
+        }
+    val isLocalLegacyTexture =
+        remember(parsedLegacyUuid) {
+            parsedLegacyUuid != null && LocalTextureRegistry.isLocalTextureId(parsedLegacyUuid)
+        }
+    val activeLocalEntry =
+        remember(parsedLegacyUuid, localTextureEntries) {
+            parsedLegacyUuid?.let { id -> localTextureEntries.firstOrNull { it.id == id } }
+        }
+    val resolvedLegacyName =
+        remember(assetDisplayNames, parsedLegacyUuid, pickedLegacyTexName, activeLocalEntry) {
+            activeLocalEntry?.displayName
+                ?: pickedLegacyTexName
+                ?: BuildStudioTextureLogic.resolveAssetDisplayName(
+                    assetDisplayNames,
+                    parsedLegacyUuid,
+                )
+        }
+    Surface(
+        color = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(
+            1.dp,
+            if (isLocalLegacyTexture) cs.tertiary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.45f),
+        ),
+        modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Image,
+                    contentDescription = null,
+                    tint = if (isLocalLegacyTexture) cs.tertiary else cs.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text =
+                        resolvedLegacyName
+                            ?: if (texUuidStr.isBlank()) {
+                                stringResource(
+                                    R.string.world_build_studio_no_asset_selected,
+                                )
+                            } else {
+                                stringResource(R.string.world_build_studio_custom_uuid)
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("build_legacy_tex_name"),
+                    )
+                    ThemedButton(
+                        onClick = onToggleManualUuid,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_legacy_manual_uuid_toggle"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (showLegacyManualUuid) {
+                                    R.string.world_build_studio_hide_uuid
+                                } else {
+                                    R.string.world_build_studio_manual_uuid
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = onBrowseInventory,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier =
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_legacy_tex_browse"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_browse))
+                }
+                ThemedButton(
+                    onClick = onOpenLocalTexturePicker,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier =
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_legacy_tex_local"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_local_texture))
+                }
+            }
+
+            if (isLocalLegacyTexture && parsedLegacyUuid != null) {
+                Surface(
+                    color = cs.tertiaryContainer.copy(alpha = 0.28f),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_build_studio_local_texture_badge),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.tertiary,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedButton(
+                                onClick = { onPromoteLocalTexture(parsedLegacyUuid) },
+                                modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("build_local_tex_upload"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CloudUpload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.world_build_studio_local_texture_upload),
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                            ThemedButton(
+                                onClick = onRevertLocalTexture,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("build_local_tex_revert"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Restore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.world_build_studio_local_texture_revert),
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showLegacyManualUuid || legacyTexUuidError != null) {
+                ThemedTextField(
+                    value = texUuidStr,
+                    onValueChange = onManualUuidChange,
+                    label = {
+                        Text(
+                            stringResource(R.string.world_build_studio_texture_uuid),
+                        )
+                    },
+                    isError = legacyTexUuidError != null,
+                    errorMessage = legacyTexUuidError,
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("build_legacy_tex_uuid"),
+                )
+            }
         }
     }
 }

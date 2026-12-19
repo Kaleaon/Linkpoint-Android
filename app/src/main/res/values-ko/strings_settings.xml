@@ -383,11 +383,13 @@
     <string name="settings_appearance_density_value">밀도: %1$s</string>
     <string name="settings_appearance_effects_paused_note">배터리 절약 모드 또는 발열 보호가 활성화된 동안 일시 중지됩니다</string>
     <string name="settings_appearance_expand_all">모두 펼치기</string>
+    <string name="settings_appearance_expand_group_action">%1$s 펼치기</string>
     <string name="settings_appearance_featured_combos_title">추천 디자인 조합</string>
     <string name="settings_appearance_glass_summary">Android 13 이상에서 AGSL 유체 굴절 지원(미지원 시 선명한 반사 유리 대체)</string>
     <string name="settings_appearance_glass_title">굴절 유리 및 반사 블러</string>
     <string name="settings_appearance_layout_pack_title">레이아웃 팩 (%1$d)</string>
     <string name="settings_appearance_minimize_all">모두 접기</string>
+    <string name="settings_appearance_minimize_group_action">%1$s 접기</string>
     <string name="settings_appearance_motion_value">모션: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">다크 팔레트</string>
     <string name="settings_appearance_palette_light_cd">라이트 팔레트</string>
@@ -612,6 +614,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">배터리 제한 없음</string>
     <string name="settings_connection_subtitle_reconnect_off">자동 연결 해제</string>
     <string name="settings_connection_subtitle_reconnect_on">자동 연결</string>
+    <string name="settings_controller_map_button_action">%1$s 매핑</string>
     <string name="settings_controller_mapping_custom_summary">사용자 지정 매핑 — 다이어그램의 컨트롤러 버튼을 탭해 편집하거나 교체하세요.</string>
     <string name="settings_controller_mapping_dia_actions">동작</string>
     <string name="settings_controller_mapping_dia_all">전체</string>
@@ -635,6 +638,9 @@
     <string name="settings_controls_keyboard_turn_speed">키보드 회전 속도</string>
     <string name="settings_controls_panel_title">제어 및 입력</string>
     <string name="settings_controls_primary_key_cd">%1$s, %2$s 기본 키</string>
+    <string name="settings_controls_rebind_alternate_action">%1$s 보조 키 다시 지정</string>
+    <string name="settings_controls_rebind_controller_action">%1$s 컨트롤러 버튼 다시 지정</string>
+    <string name="settings_controls_rebind_primary_action">%1$s 기본 키 다시 지정</string>
     <string name="settings_controls_reset_defaults_undo">키보드와 gamepad 바인딩을 기본적으로 재설정</string>
     <string name="settings_controls_scan_controllers_cd">컨트롤러 검색</string>
     <string name="settings_controls_sensitivity_axes_title">감도 및 축</string>
@@ -1290,6 +1296,7 @@
     <string name="settings_panel_expand_cd">%1$s 펼치기</string>
     <string name="settings_panel_state_collapsed">접힘</string>
     <string name="settings_panel_state_expanded">펼쳐짐</string>
+    <string name="settings_panel_state_minimized">접힘</string>
     <string name="settings_parcel_admin_access_gates_apply">접근 설정 적용</string>
     <string name="settings_parcel_admin_access_gates_title">계정 확인 제한</string>
     <string name="settings_parcel_admin_access_pass_apply">접근 및 패스 적용</string>

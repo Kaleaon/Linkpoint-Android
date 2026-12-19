@@ -366,6 +366,8 @@
     <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
     <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="social_blocked_list_empty">ブロックされている人やオブジェクトはありません。</string>
+    <string name="social_blocked_list_filter_empty">現在のフィルターに一致するブロック項目はありません。</string>
     <string name="social_calendar_start_format_error">2026-11-05 19:30 の形式で入力してください。</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
@@ -417,6 +419,7 @@
     <string name="social_chat_group_roster_unblock_personally_cd">%1$sの個人ブロックを解除</string>
     <string name="social_chat_group_roster_unmute_text_cd">%1$sのグループテキストのミュートを解除</string>
     <string name="social_chat_group_roster_unmute_voice_cd">%1$sのグループボイスのミュートを解除</string>
+    <string name="social_chat_group_session_joined_empty">グループセッションに参加しました。接続中に送信されたメッセージはここに表示されます。</string>
     <string name="social_chat_groups">グループ</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP招待</string>
     <string name="social_chat_is_typing">%1$s は、…</string>
@@ -429,6 +432,7 @@
     <string name="social_chat_loading_older_messages">過去のメッセージを読み込み中…</string>
     <string name="social_chat_local">ローカルエリア</string>
     <string name="social_chat_logs_chip">ログ</string>
+    <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
     <string name="social_chat_message_actions">メッセージのアクション</string>
     <string name="social_chat_messages">メッセージ</string>
@@ -453,8 +457,10 @@
     <string name="social_chat_send_im">IM を送信</string>
     <string name="social_chat_show_original">原文を表示</string>
     <string name="social_chat_show_translation">翻訳を表示</string>
+    <string name="social_chat_switch_range_action">%1$sの範囲に切り替え</string>
     <string name="social_chat_tap_to_open_conversation">タップして会話を開く</string>
     <string name="social_chat_teleport_offer">テレポートオファー</string>
+    <string name="social_chat_transcript_empty">まだメッセージはありません。</string>
     <string name="social_chat_translate_action">翻訳</string>
     <string name="social_chat_translated_from">%1$sから翻訳</string>
     <string name="social_chat_translating">翻訳中…</string>
@@ -510,6 +516,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">セットをテレポート</string>
     <string name="social_contact_sets_title">コンタクトセット</string>
+    <string name="social_contacts_empty_hint">「人々」タブからフレンドを保存するとここに表示されます。</string>
     <string name="social_contacts_no_note_or_links">メモやリンクはありません</string>
     <string name="social_contacts_open_profile_cd">%1$s のプロフィールを開く</string>
     <string name="social_contacts_send_im_cd">%1$s に IM を送信</string>
@@ -517,6 +524,7 @@
     <string name="social_display_name_format_display_only">表示名だけ</string>
     <string name="social_display_name_format_legacy_only">レガシーのユーザー名のみ</string>
     <string name="social_display_name_format_title">表示名 フォーマット</string>
+    <string name="social_groups_grid_sent_no_groups">グリッドからグループ一覧がまだ送信されていません。</string>
     <string name="social_info_activate_gesture">ゲスチャーを活性化</string>
     <string name="social_info_add_event_ics">イベントの追加(.ics)</string>
     <string name="social_info_add_layer">レイヤーの追加</string>
@@ -715,6 +723,9 @@
     <string name="social_outfits_status_saved_and_wearing">「%1$s」を保存して着用しました</string>
     <string name="social_people_badge_blocked">ブロック中</string>
     <string name="social_people_badge_friend">フレンド</string>
+    <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
+    <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
+    <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
     <string name="social_people_friends_search_clear">フレンド検索をクリア</string>
     <string name="social_people_friends_search_empty">検索に一致するフレンドがいません。</string>
     <string name="social_people_friends_search_label">フレンドを検索</string>
@@ -921,6 +932,8 @@
     <string name="social_profile_hide_pick_form">ピックフォームを隠す</string>
     <string name="social_profile_invite_to_group">グループに招待</string>
     <string name="social_profile_listed_in_search">グリッド検索に掲載中</string>
+    <string name="social_profile_loading_listing_details">掲載詳細を読み込み中…</string>
+    <string name="social_profile_loading_pick_details">ピックの詳細を読み込み中…</string>
     <string name="social_profile_more_actions_cd">その他のプロフィール操作</string>
     <string name="social_profile_new_classified_listing">新規クラシファイド</string>
     <string name="social_profile_new_pick">新規ピック</string>
@@ -967,6 +980,9 @@
     <string name="social_profile_update_classified">クラシファイドを更新</string>
     <string name="social_profile_update_pick">ピックを更新</string>
     <string name="social_profile_your_resident_profile">在留資格者プロフィール</string>
+    <string name="social_radar_action_select_target">%1$sを選択</string>
+    <string name="social_radar_action_teleport_center">リージョン中央へテレポート</string>
+    <string name="social_radar_action_walk_center">リージョン中央へ歩く</string>
     <plurals name="social_radar_avatars_nearby">
         <item quantity="other">近くのアバター%1$d人</item>
     </plurals>
@@ -982,9 +998,14 @@
     <plurals name="social_radar_meters">
         <item quantity="other">%1$dメートル</item>
     </plurals>
+    <string name="social_radar_nearest_object_fallback">最も近いオブジェクト</string>
+    <string name="social_radar_nearest_resident_fallback">最も近い住人</string>
     <plurals name="social_radar_objects_nearby">
         <item quantity="other">近くのオブジェクト%1$d件</item>
     </plurals>
+    <string name="social_radar_state_object_mode">オブジェクトレーダーモード</string>
+    <string name="social_radar_state_tap_teleport">タップ動作：テレポート</string>
+    <string name="social_radar_state_tap_walk">タップ動作：歩く</string>
     <string name="social_radar_summary_base">リージョンレーダー：%1$s</string>
     <string name="social_radar_summary_nearest">リージョンレーダー：%1$s、最寄り%2$s</string>
     <string name="social_radar_summary_nearest_bearing">リージョンレーダー：%1$s、最寄り%2$s %3$s</string>

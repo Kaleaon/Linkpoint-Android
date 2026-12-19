@@ -1238,6 +1238,8 @@
     <string name="service_action_unmute_readout">読み上げミュート解除</string>
     <string name="service_channel">コネクション</string>
     <string name="service_title">Linkpoint は接続されます</string>
+    <string name="settings_backup_auto_backup_summary">機密ではないビューア設定を暗号化されたAndroid自動バックアップとデバイス転送に含めます。オフにすると設定を端末内に保持し、手動エクスポートのみ利用できます。</string>
+    <string name="settings_backup_auto_backup_title">Android設定の自動バックアップ</string>
     <string name="settings_backup_cancel">キャンセル</string>
     <string name="settings_backup_cat_advanced_storage">詳細とストレージ</string>
     <string name="settings_backup_cat_advanced_storage_summary">キャッシュ上限とバケット切替、開発者モード、バグ報告、MCPサーバー設定</string>
@@ -1305,6 +1307,9 @@
     <string name="shortcut_teleport_landmark_long">%1$s へテレポート</string>
     <string name="shortcut_upload_texture_long">テクスチャをアップロード</string>
     <string name="shortcut_upload_texture_short">テクスチャをアップロード</string>
+    <string name="snapshot_preview_animated_webp_failed">アニメーション WebP ループを書き出せませんでした</string>
+    <string name="snapshot_preview_animated_webp_label">アニメーション WebP ループ</string>
+    <string name="snapshot_preview_animated_webp_summary">Discord やメッセージアプリ向けに 15 fps のループ WebP（最大 3 秒・5 MB）を書き出し</string>
     <string name="snapshot_preview_capturing">ビューポートをキャプチャ…</string>
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
@@ -1327,6 +1332,10 @@
     <string name="snapshot_preview_include_location_summary">写真のメタデータと共有テキストにリージョン・区画・SLURL を埋め込みます</string>
     <string name="snapshot_preview_include_photographer_label">撮影者名を含める</string>
     <string name="snapshot_preview_include_photographer_summary">写真のメタデータとポストカードバッジにアバター名を追加します</string>
+    <string name="snapshot_preview_loop_badge">ループ</string>
+    <string name="snapshot_preview_motion_badge">モーション</string>
+    <string name="snapshot_preview_motion_photo_label">モーションフォト</string>
+    <string name="snapshot_preview_motion_photo_summary">Google フォトやギャラリー用に直前のリプレイクリップを添付</string>
     <string name="snapshot_preview_name_label">スナップショット名</string>
     <string name="snapshot_preview_postcard_label">ポストカードバッジ</string>
     <string name="snapshot_preview_postcard_summary">リージョン、区画、SLURL の控えめなフッターを写真に追加します</string>

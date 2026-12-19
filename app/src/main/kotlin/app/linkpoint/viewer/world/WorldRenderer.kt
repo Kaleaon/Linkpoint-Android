@@ -83,10 +83,13 @@ import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -1093,12 +1096,14 @@ class WorldRenderer(
             val blockReason = decision.blockReason
             val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
             val message = blockReason?.statusMessage ?: "Video recording is currently unavailable"
-            _videoRecordingState.value = _videoRecordingState.value.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = stopReason,
-                lastBlockReason = blockReason,
-                errorMessage = message,
-            )
+            _videoRecordingState.update {
+                it.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = stopReason,
+                    lastBlockReason = blockReason,
+                    errorMessage = message,
+                )
+            }
             return false
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
@@ -1170,12 +1175,14 @@ class WorldRenderer(
             val blockReason = decision.blockReason
             val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
             val message = blockReason?.statusMessage ?: "Instant Replay is currently unavailable"
-            _videoRecordingState.value = _videoRecordingState.value.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = stopReason,
-                lastBlockReason = blockReason,
-                errorMessage = message,
-            )
+            _videoRecordingState.update {
+                it.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = stopReason,
+                    lastBlockReason = blockReason,
+                    errorMessage = message,
+                )
+            }
             return false
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
@@ -1219,6 +1226,14 @@ class WorldRenderer(
             metadata = metadata,
             minFreeStorageBytes = decision.minFreeStorageBytes,
         )
+    }
+
+    override suspend fun extractTrailingReplayMp4(trailingDurationMs: Long): ReplayMicroVideoClip? {
+        if (destroyed) return null
+        val recorder = videoRecorder ?: return null
+        return withContext(Dispatchers.IO) {
+            recorder.extractTrailingReplayMp4(trailingDurationMs = trailingDurationMs)
+        }
     }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
@@ -3300,9 +3315,11 @@ class WorldRenderer(
                     activeBufferMaxBytes = activeRecorder.activeReplayBufferMaxBytes,
                 )
                 if (trigger != null && liveReplayDecision.blockReason != null) {
-                    _videoRecordingState.value = _videoRecordingState.value.copy(
-                        lastBlockReason = liveReplayDecision.blockReason,
-                    )
+                    _videoRecordingState.update {
+                        it.copy(
+                            lastBlockReason = liveReplayDecision.blockReason,
+                        )
+                    }
                 }
                 trigger
             } else {
@@ -12097,7 +12114,29 @@ class WorldRenderer(
         ) { it.destroy(engine) }
     }
 
+    private val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun evictTextures(ids: Collection<UUID>) {
+        if (destroyed || ids.isEmpty()) return
+        for (id in ids) {
+            val _ = pendingTextureEvictions.add(id)
+        }
+    }
+
+    override fun evictLocalTextures() {
+        if (destroyed) return
+        pendingLocalTextureEviction.set(true)
+    }
+
     private fun drainPendingGpuCacheFlush() {
+        if (pendingLocalTextureEviction.getAndSet(false)) {
+            val _ = gpuTextures.evictLocalTextures()
+        }
+        while (true) {
+            val id = pendingTextureEvictions.poll() ?: break
+            val _ = gpuTextures.evictTexture(id)
+        }
         val request = pendingGpuCacheFlush.consume() ?: return
         if (request.flushTextures) {
             preparedStaticCandidateCache.clear()

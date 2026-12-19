@@ -61,7 +61,9 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -344,7 +346,7 @@ internal fun ColladaToGltfPipelineCard(
                 val diag = mesh.diagnostics
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = if (diag.isHealthy) lp.ok.copy(alpha = 0.14f) else cs.errorContainer.copy(alpha = 0.45f),
+                    color = if (diag.isHealthy) lp.ok.copy(alpha = 0.14f) else cs.subtleContainerTint(ContainerTone.ERROR),
                     border = BorderStroke(1.dp, if (diag.isHealthy) lp.ok.copy(alpha = 0.5f) else cs.error.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -465,7 +467,7 @@ private fun PipelineStepPill(
     }
     val bg = when {
         done -> lp.ok.copy(alpha = 0.14f)
-        active -> cs.primaryContainer.copy(alpha = 0.45f)
+        active -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerLowest
     }
     val milestoneState = when {
