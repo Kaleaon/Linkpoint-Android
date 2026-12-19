@@ -2859,8 +2859,12 @@ object GroupPowers {
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
 
-    /** Manage the group ban list (`GP_GROUP_BAN_ACCESS = 0x1 << 47`). */
-    const val GROUP_BAN_ACCESS: Long = 1L shl 47
+    /**
+     * Manage the group ban list (`GP_GROUP_BAN_ACCESS = 0x1LL << 51` in
+     * official `roles_constants.h`; bit 47 is `GP_MEMBER_VISIBLE_IN_DIR`,
+     * which must not read as ban access).
+     */
+    const val GROUP_BAN_ACCESS: Long = 1L shl 51
     const val ALL_POWERS: Long = -1L
 
     fun hasPower(
