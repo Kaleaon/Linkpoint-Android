@@ -534,6 +534,7 @@
     <string name="service_title_reconnecting_grid">%1$s · Verbinde neu (%2$s)</string>
     <string name="shell_action_copy_link">Link kopieren</string>
     <string name="shell_action_link_copied">Link kopiert</string>
+    <string name="shell_appearance_canonical_badge">Kanonisch</string>
     <string name="shell_apply_action">Anwenden</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">%1$d Objektname auflösen…</item>
@@ -769,11 +770,13 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Wiederherstellungs-Fehlerbericht an Melde-Endpunkt senden</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Bericht</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
+    <string name="shell_grid_console_logs_clipboard_label">Grid-Konsolenprotokolle</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>
     <string name="shell_grid_splash_endpoint_reset_password">Passwort zurücksetzen</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrieren</string>
     <string name="shell_grid_splash_endpoints">Endpunkte</string>
+    <string name="shell_grid_splash_link_clipboard_label">Grid-Link</string>
     <string name="shell_grid_splash_live_status_unavailable">Live-Status nicht verfügbar</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Für %1$s ist keine Reiseziel-Guide-URL konfiguriert.</string>
     <string name="shell_grid_splash_note">Hinweis: %1$s</string>
@@ -1024,6 +1027,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_response">Antwort</string>
     <string name="shell_notification_center_submit">Einreichung</string>
     <string name="shell_notification_center_this_link_will_open_in">Dieser Link öffnet sich in Ihrem Gerätebrowser außerhalb von Linkpoint. Überprüfen Sie den Host, bevor Sie fortfahren.</string>
+    <string name="shell_notification_web_link_clipboard_label">Weblink</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
@@ -1087,6 +1091,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Stimme (%1$s)</string>
     <string name="shell_root_voice_status_cd">Sprachsteuerung</string>
+    <string name="shell_script_debug_clipboard_label">Skript-Debug</string>
     <string name="shell_skin_switch_metro_off">Aus</string>
     <string name="shell_skin_switch_metro_on">Ein</string>
     <string name="shell_skin_switch_off">AUS</string>

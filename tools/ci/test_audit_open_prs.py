@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -163,6 +164,8 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             ".github/workflows/ci.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/audit_open_prs.py",
+            "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/filament_matc.sha256",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
             ".github/CODEOWNERS",
@@ -210,6 +213,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "README.md",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
             "app/src/main/res/xml/other_config.xml",
+            "tools/ci/composable_size_allowlist.txt",
         )
         for path in safe_samples:
             with self.subTest(path=path):
@@ -406,15 +410,28 @@ class ClassificationTest(unittest.TestCase):
         pending_checks = tuple(
             c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
         )
+        pending_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": None,
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in pending_checks
+        )
         scenarios = (
             ("merge_state_clean", {"merge_state_status": "CLEAN", "check_contexts": pending_checks}),
             ("is_draft", {"is_draft": True, "check_contexts": pending_checks}),
             ("cross_repo_fork", {"is_cross_repository": True, "check_contexts": pending_checks}),
             (
-                "protected_path",
+                "protected_path_pending_gate",
                 {
                     "changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",),
-                    "check_contexts": pending_checks,
+                    "check_contexts": pending_gate_checks,
                 },
             ),
             ("conflicting", {"mergeable": "CONFLICTING", "merge_state_status": "DIRTY", "check_contexts": pending_checks}),
@@ -598,7 +615,20 @@ class ClassificationTest(unittest.TestCase):
                 self.assertEqual(failing, ())
                 self.assertEqual(pending, ())
 
-    def test_excluded_protocol_filament_security_paths_never_auto_merge(self) -> None:
+    def test_excluded_protocol_filament_security_paths_never_auto_merge_without_passing_gate(self) -> None:
+        failing_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:05:00Z",
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
+        )
         for rel_path in (
             "core/src/main/kotlin/app/linkpoint/core/net/Protocol.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
@@ -624,16 +654,181 @@ class ClassificationTest(unittest.TestCase):
             ".github/workflows/pr-audit.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/filament_matc.sha256",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
         ):
             with self.subTest(rel_path=rel_path):
-                pr = make_pr(changed_files=(rel_path,))
+                pr = make_pr(changed_files=(rel_path,), check_contexts=failing_gate_checks)
                 decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
                 self.assertEqual(decision.classification, "excluded")
                 self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
                 self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
                 self.assertEqual(decision.protected_paths, (rel_path,))
+
+    def test_protected_path_stays_excluded_when_gate_pending_missing_failing_or_incomplete(self) -> None:
+        base_other_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
+        pending_gate = base_other_checks + (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": None,
+            },
+        )
+        failing_gate = base_other_checks + (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": "2026-12-14T10:31:00Z",
+            },
+        )
+        scenarios = (
+            ("pending_gate", {"check_contexts": pending_gate}),
+            ("missing_gate", {"check_contexts": base_other_checks}),
+            ("failing_gate", {"check_contexts": failing_gate}),
+            ("incomplete_check_contexts", {"check_contexts": make_passing_checks(), "check_contexts_complete": False}),
+            ("missing_head_ref_oid", {"check_contexts": make_passing_checks(), "head_ref_oid": ""}),
+        )
+        for label, overrides in scenarios:
+            with self.subTest(case=label):
+                pr = make_pr(
+                    changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
+                    **overrides,
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertEqual(decision.classification, "excluded")
+                self.assertTrue(decision.is_excluded)
+                self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+
+    def test_protected_path_unlocks_auto_merge_and_clears_label_once_gate_succeeds(self) -> None:
+        protected_file = "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
+        # Case 1: All checks pass, BEHIND -> queue-eligible + enable auto-merge + remove excluded label
+        pr_behind = make_pr(
+            changed_files=(protected_file,),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="BEHIND",
+            check_contexts=make_passing_checks(),
+        )
+        decision_behind = audit.classify_pr(pr_behind, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision_behind.classification, "queue-eligible")
+        self.assertFalse(decision_behind.is_excluded)
+        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_behind.desired_labels)
+        self.assertTrue(decision_behind.should_enable_auto_merge)
+        self.assertFalse(decision_behind.should_direct_merge)
+        plan_behind = audit.plan_actions(pr_behind, decision_behind)
+        self.assertEqual(plan_behind.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan_behind.enable_auto_merge)
+
+        # Case 2: All checks pass, CLEAN -> queue-eligible + direct merge + remove excluded label
+        pr_clean = make_pr(
+            changed_files=(protected_file,),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="CLEAN",
+            check_contexts=make_passing_checks(),
+        )
+        decision_clean = audit.classify_pr(pr_clean, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision_clean.classification, "queue-eligible")
+        self.assertFalse(decision_clean.is_excluded)
+        self.assertTrue(decision_clean.should_direct_merge)
+        self.assertFalse(decision_clean.should_enable_auto_merge)
+        plan_clean = audit.plan_actions(pr_clean, decision_clean)
+        self.assertEqual(plan_clean.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan_clean.direct_merge)
+
+        # Case 3: Sensitive Path Gate passed on headRefOid while verify is still pending -> waiting + eager auto-merge
+        gate_passed_verify_pending = tuple(
+            c for c in make_passing_checks() if c["name"] != "verify / Verify Gate"
+        )
+        pr_waiting = make_pr(
+            changed_files=(protected_file,),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="BLOCKED",
+            check_contexts=gate_passed_verify_pending,
+        )
+        decision_waiting = audit.classify_pr(pr_waiting, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision_waiting.classification, "waiting")
+        self.assertFalse(decision_waiting.is_excluded)
+        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_waiting.desired_labels)
+        self.assertTrue(decision_waiting.should_enable_auto_merge)
+        self.assertFalse(decision_waiting.should_direct_merge)
+        plan_waiting = audit.plan_actions(pr_waiting, decision_waiting)
+        self.assertEqual(plan_waiting.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan_waiting.enable_auto_merge)
+
+    def test_protected_path_with_passing_gate_still_blocked_by_reviews_threads_or_fork(self) -> None:
+        protected_file = "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"
+        blocked_scenarios = (
+            ("cross_repo_fork", {"is_cross_repository": True}, "excluded"),
+            ("changes_requested_decision", {"review_decision": "CHANGES_REQUESTED"}, "waiting"),
+            (
+                "reviewer_requested_changes",
+                {
+                    "latest_reviews": (
+                        audit.PullRequestReview(author_login="reviewer1", state="CHANGES_REQUESTED"),
+                    )
+                },
+                "waiting",
+            ),
+            ("unresolved_threads", {"unresolved_thread_count": 1}, "waiting"),
+            ("threads_incomplete", {"threads_complete": False}, "waiting"),
+            ("reviews_incomplete", {"reviews_complete": False}, "waiting"),
+            ("files_incomplete", {"files_complete": False}, "excluded"),
+        )
+        for label, overrides, expected_classification in blocked_scenarios:
+            with self.subTest(case=label):
+                pr = make_pr(
+                    changed_files=(protected_file,),
+                    check_contexts=make_passing_checks(),
+                    **overrides,
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertEqual(decision.classification, expected_classification)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+
+    def test_new_commit_invalidating_gate_disables_auto_merge_and_readds_excluded_label(self) -> None:
+        protected_file = "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"
+        pending_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T11:00:00Z",
+                "completedAt": None,
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
+        )
+        pr = make_pr(
+            changed_files=(protected_file,),
+            auto_merge_enabled=True,
+            labels=(),
+            check_contexts=pending_gate_checks,
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "excluded")
+        self.assertTrue(decision.is_excluded)
+        self.assertTrue(decision.should_disable_auto_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_direct_merge)
+        self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+
+        plan = audit.plan_actions(pr, decision)
+        self.assertEqual(plan.labels_to_add, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan.disable_auto_merge)
 
     def test_missing_or_malformed_sensitive_paths_policy_fails_closed(self) -> None:
         pr = make_pr(changed_files=("app/src/main/kotlin/app/linkpoint/viewer/ui/HudScreen.kt",))
@@ -683,11 +878,15 @@ class ClassificationTest(unittest.TestCase):
             self.assertIn(("add_labels", 101, [audit.LABEL_AUTO_MERGE_EXCLUDED]), client.calls)
 
     def test_conflicting_pr_touching_protected_path_gets_both_labels(self) -> None:
+        unapproved_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
         pr = make_pr(
             mergeable="CONFLICTING",
             merge_state_status="DIRTY",
             behind_by=40,
             changed_files=("core/src/main/kotlin/app/linkpoint/core/login/Login.kt",),
+            check_contexts=unapproved_checks,
         )
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
@@ -1166,10 +1365,16 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertTrue(all(a.startswith("[dry-run] ") for a in results[0]["actions"]))
 
     def test_regressed_auto_merge_pr_disables_auto_merge_for_excluded_conflicting_and_waiting(self) -> None:
+        unapproved_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
         scenarios = (
             (
                 "excluded",
-                {"changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",)},
+                {
+                    "changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",),
+                    "check_contexts": unapproved_checks,
+                },
                 (audit.LABEL_AUTO_MERGE_EXCLUDED,),
             ),
             (
@@ -1237,9 +1442,13 @@ class IdempotentActionsTest(unittest.TestCase):
 
     def test_dry_run_logs_disable_auto_merge_without_mutating_calls(self) -> None:
         client = RecordingClient()
+        unapproved_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
         pr = make_pr(
             auto_merge_enabled=True,
             changed_files=("tools/ci/audit_open_prs.py",),
+            check_contexts=unapproved_checks,
         )
         results = audit.audit_pull_requests(
             client=client,
@@ -2024,6 +2233,51 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
 
+    def test_fetch_open_pull_requests_fails_closed_on_stale_or_missing_commit_oid(self) -> None:
+        scenarios = (
+            ("mismatched_commit_oid", "2222222222222222222222222222222222222222", "9999999999999999999999999999999999999999"),
+            ("missing_commit_oid", "2222222222222222222222222222222222222222", ""),
+            ("missing_head_ref_oid", "", "2222222222222222222222222222222222222222"),
+        )
+        for label, head_oid, commit_oid in scenarios:
+            with self.subTest(case=label):
+                pr_node = self._make_open_pr_node(contexts_page1=list(make_passing_checks()))
+                pr_node["headRefOid"] = head_oid
+                pr_node["files"]["nodes"] = [
+                    {"path": "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"}
+                ]
+                pr_node["commits"]["nodes"][0]["commit"]["oid"] = commit_oid
+
+                class StaleOidClient(audit.GitHubClient):
+                    def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                        if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                            return {
+                                "repository": {
+                                    "pullRequests": {
+                                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                        "nodes": [pr_node],
+                                    }
+                                }
+                            }
+                        raise AssertionError(f"Unexpected query: {query}")
+
+                    def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                        return 0
+
+                client = StaleOidClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                snapshots = client.fetch_open_pull_requests(base_branch="main")
+                self.assertEqual(len(snapshots), 1)
+                snap = snapshots[0]
+                self.assertFalse(snap.check_contexts_complete)
+                self.assertEqual(snap.check_contexts, ())
+
+                decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertEqual(decision.classification, "excluded")
+                self.assertTrue(decision.is_excluded)
+                self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+
     def test_fetch_open_pull_requests_paginates_latest_reviews_and_detects_blocker(self) -> None:
         pr_node = self._make_open_pr_node(
             contexts_page1=list(make_passing_checks()),
@@ -2640,6 +2894,445 @@ class WorkflowConfigTest(unittest.TestCase):
         )
         self.assertIn("cancel-in-progress: false", concurrency_lines)
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
+
+
+class DependabotAutoRebaseTest(unittest.TestCase):
+    @staticmethod
+    def _failing_checks() -> tuple[dict[str, Any], ...]:
+        return (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-18T10:00:00Z",
+                "completedAt": "2026-12-18T10:01:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-18T10:00:00Z",
+                "completedAt": "2026-12-18T10:15:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-18T10:00:00Z",
+                "completedAt": "2026-12-18T10:10:00Z",
+            },
+        )
+
+    @staticmethod
+    def _pending_and_failing_checks() -> tuple[dict[str, Any], ...]:
+        return (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-18T10:00:00Z",
+                "completedAt": "2026-12-18T10:01:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-18T10:00:00Z",
+                "completedAt": "2026-12-18T10:15:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "OpenSim Live Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-18T10:16:00Z",
+                "completedAt": None,
+            },
+        )
+
+    def test_graphql_queries_and_fetch_populate_author_login_and_comment_created_at(self) -> None:
+        self.assertIn("author {\n          login\n        }", audit.OPEN_PRS_GRAPHQL_QUERY)
+        self.assertIn("createdAt", audit.OPEN_PRS_GRAPHQL_QUERY)
+        self.assertIn("createdAt", audit.PR_COMMENTS_PAGE_QUERY)
+
+        class FakeGraphQLClient(audit.GitHubClient):
+            def __init__(self) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [
+                                    {
+                                        "id": "PR_1982",
+                                        "number": 1982,
+                                        "title": "Bump deps",
+                                        "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/1982",
+                                        "author": {"login": "dependabot"},
+                                        "isDraft": False,
+                                        "isCrossRepository": False,
+                                        "mergeable": "MERGEABLE",
+                                        "mergeStateStatus": "BEHIND",
+                                        "reviewDecision": "",
+                                        "baseRefName": "main",
+                                        "baseRefOid": "1" * 40,
+                                        "headRefName": "dependabot/gradle/deps",
+                                        "headRefOid": "a" * 40,
+                                        "autoMergeRequest": None,
+                                        "mergeQueueEntry": None,
+                                        "labels": {"nodes": []},
+                                        "files": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [{"path": "gradle/libs.versions.toml"}],
+                                        },
+                                        "reviewThreads": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [],
+                                        },
+                                        "latestReviews": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [],
+                                        },
+                                        "comments": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [
+                                                {
+                                                    "id": "IC_1",
+                                                    "databaseId": 555,
+                                                    "body": audit.render_dependabot_rebase_comment("b" * 40),
+                                                    "createdAt": "2026-12-18T12:00:00Z",
+                                                    "author": {"login": "github-actions"},
+                                                }
+                                            ],
+                                        },
+                                        "commits": {"nodes": []},
+                                    }
+                                ],
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 25
+
+        snapshots = FakeGraphQLClient().fetch_open_pull_requests(base_branch="main")
+        self.assertEqual(len(snapshots), 1)
+        self.assertEqual(snapshots[0].author_login, "dependabot")
+        self.assertEqual(len(snapshots[0].comments), 1)
+        self.assertEqual(snapshots[0].comments[0].created_at, "2026-12-18T12:00:00Z")
+
+    def test_stale_failing_dependabot_pr_triggers_rebase_comment_for_both_login_forms(self) -> None:
+        for login in ("dependabot", "dependabot[bot]"):
+            with self.subTest(login=login):
+                pr = make_pr(
+                    number=1982,
+                    author_login=login,
+                    behind_by=25,
+                    head_ref_oid="deadbeef" * 5,
+                    check_contexts=self._failing_checks(),
+                    labels=(audit.LABEL_STALE_BRANCH,),
+                    comments=(
+                        audit.ExistingComment(
+                            database_id=10,
+                            author_login="github-actions",
+                            body=audit.render_triage_comment(
+                                audit.classify_pr(
+                                    make_pr(
+                                        number=1982,
+                                        author_login=login,
+                                        behind_by=25,
+                                        head_ref_oid="deadbeef" * 5,
+                                        check_contexts=self._failing_checks(),
+                                    ),
+                                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                                    sensitive_policy={},
+                                ),
+                                make_pr(number=1982, behind_by=25),
+                            ),
+                        ),
+                    ),
+                )
+                client = RecordingClient()
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy={},
+                    now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+                )
+                self.assertTrue(results[0]["dependabot_rebase"])
+                rebase_calls = [
+                    call
+                    for call in client.calls
+                    if call[0] == "create_comment" and "@dependabot rebase" in call[2]
+                ]
+                self.assertEqual(len(rebase_calls), 1)
+                self.assertEqual(rebase_calls[0][1], 1982)
+                self.assertIn(audit.format_dependabot_rebase_marker("deadbeef" * 5), rebase_calls[0][2])
+                self.assertNotIn(audit.COMMENT_MARKER, rebase_calls[0][2])
+
+    def test_non_dependabot_and_ineligible_dependabot_prs_do_not_trigger_rebase(self) -> None:
+        cases = (
+            ("human author", {"author_login": "octocat", "behind_by": 30, "check_contexts": self._failing_checks()}),
+            ("empty author", {"author_login": "", "behind_by": 30, "check_contexts": self._failing_checks()}),
+            ("not stale", {"author_login": "dependabot", "behind_by": 5, "check_contexts": self._failing_checks()}),
+            ("no failing checks", {"author_login": "dependabot", "behind_by": 30, "check_contexts": make_passing_checks()}),
+            (
+                "merge conflict without failing checks",
+                {
+                    "author_login": "dependabot",
+                    "behind_by": 30,
+                    "mergeable": "CONFLICTING",
+                    "merge_state_status": "DIRTY",
+                    "check_contexts": make_passing_checks(),
+                },
+            ),
+            (
+                "pending checks present",
+                {"author_login": "dependabot", "behind_by": 30, "check_contexts": self._pending_and_failing_checks()},
+            ),
+            (
+                "already in merge queue",
+                {"author_login": "dependabot", "behind_by": 30, "in_merge_queue": True, "check_contexts": self._failing_checks()},
+            ),
+            (
+                "truncated check contexts",
+                {"author_login": "dependabot", "behind_by": 30, "check_contexts_complete": False, "check_contexts": self._failing_checks()},
+            ),
+        )
+        for label, overrides in cases:
+            with self.subTest(case=label):
+                pr = make_pr(number=2001, **overrides)
+                decision = audit.classify_pr(
+                    pr,
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    sensitive_policy={},
+                )
+                plan = audit.plan_actions(
+                    pr,
+                    decision,
+                    now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+                )
+                self.assertFalse(plan.request_dependabot_rebase)
+                self.assertIsNone(plan.dependabot_rebase_comment_body)
+
+    def test_duplicate_sha_suppression_ignores_non_bot_markers(self) -> None:
+        head_sha = "c" * 40
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+
+        # Bot comment with matching head SHA suppresses duplicate rebase comment.
+        pr_with_bot_marker = make_pr(
+            number=1904,
+            author_login="dependabot",
+            behind_by=25,
+            head_ref_oid=head_sha,
+            check_contexts=self._failing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=101,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-18T00:00:00Z",
+                    body=audit.render_dependabot_rebase_comment(head_sha),
+                ),
+            ),
+        )
+        decision = audit.classify_pr(
+            pr_with_bot_marker,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        plan = audit.plan_actions(pr_with_bot_marker, decision, now=now)
+        self.assertFalse(plan.request_dependabot_rebase)
+
+        # External user comment containing the marker does NOT suppress rebase.
+        pr_with_user_marker = make_pr(
+            number=1904,
+            author_login="dependabot",
+            behind_by=25,
+            head_ref_oid=head_sha,
+            check_contexts=self._failing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=102,
+                    author_login="external-user",
+                    created_at="2026-12-19T11:55:00Z",
+                    body=audit.render_dependabot_rebase_comment(head_sha),
+                ),
+            ),
+        )
+        plan2 = audit.plan_actions(pr_with_user_marker, decision, now=now)
+        self.assertTrue(plan2.request_dependabot_rebase)
+
+    def test_cooldown_throttling_and_expiration(self) -> None:
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+        old_sha = "1" * 40
+        new_sha = "2" * 40
+
+        # 3 hours ago (< 6h default cooldown) -> suppressed even for a new head SHA.
+        pr_recent = make_pr(
+            number=1905,
+            author_login="dependabot",
+            behind_by=25,
+            head_ref_oid=new_sha,
+            check_contexts=self._failing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=201,
+                    author_login="github-actions",
+                    created_at="2026-12-19T09:00:00Z",
+                    body=audit.render_dependabot_rebase_comment(old_sha),
+                ),
+            ),
+        )
+        decision = audit.classify_pr(
+            pr_recent,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        plan_throttled = audit.plan_actions(pr_recent, decision, now=now, rebase_cooldown_hours=6.0)
+        self.assertFalse(plan_throttled.request_dependabot_rebase)
+
+        # 6 hours and 1 minute ago (>= 6h cooldown) -> allowed for a new head SHA.
+        pr_expired = make_pr(
+            number=1905,
+            author_login="dependabot",
+            behind_by=25,
+            head_ref_oid=new_sha,
+            check_contexts=self._failing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=202,
+                    author_login="github-actions",
+                    created_at="2026-12-19T05:59:00Z",
+                    body=audit.render_dependabot_rebase_comment(old_sha),
+                ),
+            ),
+        )
+        plan_allowed = audit.plan_actions(pr_expired, decision, now=now, rebase_cooldown_hours=6.0)
+        self.assertTrue(plan_allowed.request_dependabot_rebase)
+
+    def test_per_run_cap_and_cli_flags(self) -> None:
+        args = audit.parse_args(["--max-dependabot-rebases", "3", "--dependabot-rebase-cooldown-hours", "12"])
+        self.assertEqual(args.max_dependabot_rebases, 3)
+        self.assertEqual(args.dependabot_rebase_cooldown_hours, 12.0)
+
+        default_args = audit.parse_args([])
+        self.assertEqual(default_args.max_dependabot_rebases, audit.DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN)
+        self.assertEqual(default_args.dependabot_rebase_cooldown_hours, audit.DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS)
+
+        prs = tuple(
+            make_pr(
+                number=1900 + i,
+                author_login="dependabot",
+                behind_by=25,
+                head_ref_oid=f"{i}" * 40,
+                check_contexts=self._failing_checks(),
+            )
+            for i in range(1, 4)
+        )
+        client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=prs,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_dependabot_rebases=2,
+            now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual([r["dependabot_rebase"] for r in results], [True, True, False])
+        rebase_calls = [
+            call for call in client.calls if call[0] == "create_comment" and "@dependabot rebase" in call[2]
+        ]
+        self.assertEqual([call[1] for call in rebase_calls], [1901, 1902])
+
+    def test_dry_run_logs_rebase_without_posting_and_respects_cap(self) -> None:
+        prs = tuple(
+            make_pr(
+                number=1910 + i,
+                author_login="dependabot",
+                behind_by=30,
+                head_ref_oid=f"{i}" * 40,
+                check_contexts=self._failing_checks(),
+            )
+            for i in range(1, 4)
+        )
+        client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=prs,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=True,
+            sensitive_policy={},
+            max_dependabot_rebases=2,
+            now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual(client.calls, [])
+        self.assertEqual([r["dependabot_rebase"] for r in results], [True, True, False])
+        self.assertTrue(any("[dry-run] post @dependabot rebase comment" in a for a in results[0]["actions"]))
+        self.assertTrue(any("[dry-run] post @dependabot rebase comment" in a for a in results[1]["actions"]))
+        self.assertFalse(any("@dependabot rebase" in a for a in results[2]["actions"]))
+
+    def test_create_comment_http_403_and_422_warns_and_continues_remaining_prs(self) -> None:
+        for code in (403, 422):
+            with self.subTest(http_code=code):
+                class FlakyRebaseClient(RecordingClient):
+                    def create_comment(self, pr_number: int, body: str) -> None:
+                        if pr_number == 1920 and "@dependabot rebase" in body:
+                            raise RuntimeError(
+                                f"GitHub API POST /issues/1920/comments failed ({code}): cannot comment"
+                            )
+                        super().create_comment(pr_number, body)
+
+                pr1 = make_pr(
+                    number=1920,
+                    author_login="dependabot",
+                    behind_by=25,
+                    head_ref_oid="a" * 40,
+                    check_contexts=self._failing_checks(),
+                )
+                pr2 = make_pr(
+                    number=1921,
+                    author_login="dependabot",
+                    behind_by=25,
+                    head_ref_oid="b" * 40,
+                    check_contexts=self._failing_checks(),
+                )
+                client = FlakyRebaseClient()
+                stderr_buf = io.StringIO()
+                with redirect_stderr(stderr_buf):
+                    results = audit.audit_pull_requests(
+                        client=client,
+                        pull_requests=(pr1, pr2),
+                        required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                        merge_method="MERGE",
+                        sensitive_policy={},
+                        max_dependabot_rebases=1,
+                        now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+                    )
+                self.assertIsNone(results[0]["error"])
+                self.assertFalse(results[0]["dependabot_rebase"])
+                self.assertIn(f"HTTP {code}", stderr_buf.getvalue())
+                self.assertTrue(
+                    any(f"warning: failed to post Dependabot rebase comment (HTTP {code})" in a for a in results[0]["actions"])
+                )
+                # Failed PR does not abort or consume cap, so PR #1921 still gets rebased.
+                self.assertTrue(results[1]["dependabot_rebase"])
+                rebase_calls = [
+                    c for c in client.calls if c[0] == "create_comment" and "@dependabot rebase" in c[2]
+                ]
+                self.assertEqual([c[1] for c in rebase_calls], [1921])
 
 
 if __name__ == "__main__":

@@ -707,6 +707,211 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
     }
 
     @Test
+    fun distantAnimeshFreezesPoseRevisionBeyondSkinCutoffAndRefreshesOnRangeReentry() {
+        val scene = SceneStore()
+        val nearId = UUID.randomUUID()
+        val midId = UUID.randomUUID()
+        val farId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+        val camPos = Vec3(0f, 0f, 25f)
+
+        scene.putForTest(
+            SimObject(
+                localId = 401L,
+                fullId = nearId,
+                pcode = PCode.PRIM,
+                position = Vec3(20f, 0f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 402L,
+                fullId = midId,
+                pcode = PCode.PRIM,
+                position = Vec3(70f, 0f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 403L,
+                fullId = farId,
+                pcode = PCode.PRIM,
+                position = Vec3(120f, 0f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.applyObjectAnimation(nearId, listOf(animId))
+        scene.applyObjectAnimation(midId, listOf(animId))
+        scene.applyObjectAnimation(farId, listOf(animId))
+
+        val coordinator = SharedAvatarPoseCoordinator()
+
+        // Frame 1 with CPU cutoff (48m): all three initialize with bind poseRevision == 1L.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 48f,
+        )
+        assertEquals(1L, coordinator.animeshPoseRevision(401L))
+        assertEquals(1L, coordinator.animeshPoseRevision(402L))
+        assertEquals(1L, coordinator.animeshPoseRevision(403L))
+        assertFalse(coordinator.animeshStateFor(401L)!!.wasBeyondSkinDistance)
+        assertTrue(coordinator.animeshStateFor(402L)!!.wasBeyondSkinDistance)
+        assertTrue(coordinator.animeshStateFor(403L)!!.wasBeyondSkinDistance)
+
+        // Advance past cadence: near (20m) keeps animating, while 70m and 120m Animesh stay frozen.
+        var now = 1_000_000_000L
+        repeat(4) {
+            now += 150_000_000L
+            coordinator.updatePoses(
+                scene = scene,
+                dt = 0.150f,
+                nowNanos = now,
+                cameraPos = camPos,
+                maxSkinDistanceMeters = 48f,
+            )
+        }
+        assertTrue("In-range Animesh at 20m must keep animating", coordinator.animeshPoseRevision(401L) > 1L)
+        assertEquals("Animesh at 70m must stay frozen under 48m cutoff", 1L, coordinator.animeshPoseRevision(402L))
+        assertEquals("Animesh at 120m must stay frozen under 48m cutoff", 1L, coordinator.animeshPoseRevision(403L))
+
+        // Move mid Animesh inside 48m range: must refresh immediately on first frame even 8ms later.
+        scene.putForTest(
+            SimObject(
+                localId = 402L,
+                fullId = midId,
+                pcode = PCode.PRIM,
+                position = Vec3(30f, 0f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        now += 8_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.008f,
+            nowNanos = now,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 48f,
+        )
+        assertEquals("Animesh re-entering 48m skin range must refresh immediately", 2L, coordinator.animeshPoseRevision(402L))
+        assertFalse(coordinator.animeshStateFor(402L)!!.wasBeyondSkinDistance)
+
+        // With GPU cutoff (96m), far Animesh at 120m stays frozen, then refreshes immediately when moved to 80m.
+        now += 300_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.300f,
+            nowNanos = now,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 96f,
+        )
+        assertEquals("Animesh at 120m must stay frozen under 96m cutoff", 1L, coordinator.animeshPoseRevision(403L))
+
+        scene.putForTest(
+            SimObject(
+                localId = 403L,
+                fullId = farId,
+                pcode = PCode.PRIM,
+                position = Vec3(80f, 0f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        now += 8_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.008f,
+            nowNanos = now,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 96f,
+        )
+        assertEquals("Animesh re-entering 96m skin range must refresh immediately", 2L, coordinator.animeshPoseRevision(403L))
+    }
+
+    @Test
+    fun flatListUpdatePosesEnforcesAnimeshSkinDistanceCutoffAndNullCameraSkipsCutoff() {
+        val scene = SceneStore()
+        val farId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+        val camPos = Vec3(0f, 0f, 25f)
+
+        val farObj = SimObject(
+            localId = 501L,
+            fullId = farId,
+            pcode = PCode.PRIM,
+            position = Vec3(70f, 0f, 25f),
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        scene.putForTest(farObj)
+        scene.applyObjectAnimation(farId, listOf(animId))
+
+        val coordinator = SharedAvatarPoseCoordinator()
+
+        // Frame 1 via flat-list overload under 48m cutoff.
+        coordinator.updatePoses(
+            all = listOf(farObj),
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 48f,
+        )
+        assertEquals(1L, coordinator.animeshPoseRevision(501L))
+        assertTrue(coordinator.animeshStateFor(501L)!!.wasBeyondSkinDistance)
+
+        // Advance well past cadence via flat-list overload: must remain frozen beyond 48m.
+        var now = 1_000_000_000L
+        repeat(3) {
+            now += 150_000_000L
+            coordinator.updatePoses(
+                all = listOf(farObj),
+                scene = scene,
+                dt = 0.150f,
+                nowNanos = now,
+                cameraPos = camPos,
+                maxSkinDistanceMeters = 48f,
+            )
+        }
+        assertEquals("Flat-list updatePoses must freeze Animesh beyond 48m cutoff", 1L, coordinator.animeshPoseRevision(501L))
+
+        // Move inside 48m range via flat-list overload: must refresh immediately even 8ms later.
+        val nearObj = farObj.copy(position = Vec3(30f, 0f, 25f))
+        scene.putForTest(nearObj)
+        now += 8_000_000L
+        coordinator.updatePoses(
+            all = listOf(nearObj),
+            scene = scene,
+            dt = 0.008f,
+            nowNanos = now,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 48f,
+        )
+        assertEquals("Flat-list updatePoses must refresh Animesh immediately on reentry", 2L, coordinator.animeshPoseRevision(501L))
+
+        // Move back beyond 48m, but call with cameraPos == null: distance cutoff must be skipped.
+        scene.putForTest(farObj)
+        now += 150_000_000L
+        coordinator.updatePoses(
+            all = listOf(farObj),
+            scene = scene,
+            dt = 0.150f,
+            nowNanos = now,
+            cameraPos = null,
+            maxSkinDistanceMeters = 48f,
+        )
+        assertEquals("Null cameraPos must skip distance cutoff for Animesh", 3L, coordinator.animeshPoseRevision(501L))
+    }
+
+    @Test
     fun bothWorldRendererAndGlesWorldRendererWireDecodedTrianglesAndThrottlingInputs() {
         val root = File(System.getProperty("user.dir") ?: ".")
         val worldRenderer = File(root, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()

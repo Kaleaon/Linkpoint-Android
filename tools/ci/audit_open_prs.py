@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -38,11 +39,21 @@ import sensitive_paths  # noqa: E402
 _sensitive_paths = sensitive_paths
 
 COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
+DEPENDABOT_REBASE_MARKER_PREFIX = "<!-- linkpoint-pr-audit-dependabot-rebase:"
+_DEPENDABOT_REBASE_MARKER_RE = re.compile(
+    r"<!--\s*linkpoint-pr-audit-dependabot-rebase:([^\s>]+)\s*-->"
+)
 
 DEFAULT_BOT_AUTHOR_LOGINS: frozenset[str] = frozenset(
     {
         "github-actions",
         "github-actions[bot]",
+    }
+)
+DEPENDABOT_AUTHOR_LOGINS: frozenset[str] = frozenset(
+    {
+        "dependabot",
+        "dependabot[bot]",
     }
 )
 
@@ -67,14 +78,18 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
+SENSITIVE_PATH_GATE_CHECK = "Sensitive Path Gate"
+
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
-    "Sensitive Path Gate",
+    SENSITIVE_PATH_GATE_CHECK,
     "verify / Verify Gate",
     "OpenSim Live Gate",
 )
 
 DEFAULT_MERGE_METHOD = "MERGE"
 DEFAULT_STALE_THRESHOLD = 20
+DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS = 6.0
+DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN = 2
 MAX_PAGINATION_PAGES = 20
 
 OPEN_PRS_GRAPHQL_QUERY = """
@@ -96,6 +111,9 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
         number
         title
         url
+        author {
+          login
+        }
         isDraft
         isCrossRepository
         mergeable
@@ -158,6 +176,7 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
             id
             databaseId
             body
+            createdAt
             author {
               login
             }
@@ -249,6 +268,7 @@ query($id: ID!, $cursor: String!) {
           id
           databaseId
           body
+          createdAt
           author {
             login
           }
@@ -416,6 +436,7 @@ class ExistingComment:
     database_id: int
     body: str
     author_login: str = ""
+    created_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -453,6 +474,7 @@ class PullRequestSnapshot:
     latest_reviews: tuple[PullRequestReview, ...] = ()
     reviews_complete: bool = True
     check_contexts_complete: bool = True
+    author_login: str = ""
 
 
 @dataclass(frozen=True)
@@ -490,6 +512,8 @@ class AuditActionPlan:
     enable_auto_merge: bool = False
     disable_auto_merge: bool = False
     direct_merge: bool = False
+    request_dependabot_rebase: bool = False
+    dependabot_rebase_comment_body: str | None = None
 
 
 def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
@@ -835,25 +859,34 @@ def classify_pr(
         except Exception as exc:
             effective_policy_error = str(exc) or exc.__class__.__name__
 
+    passing_checks, failing_checks, pending_checks = evaluate_required_checks(
+        required_checks,
+        pr.check_contexts,
+    )
+    gate_passing, _, _ = evaluate_required_checks(
+        (SENSITIVE_PATH_GATE_CHECK,),
+        pr.check_contexts,
+    )
+    sensitive_path_gate_passed = (
+        bool(pr.head_ref_oid.strip())
+        and pr.check_contexts_complete
+        and SENSITIVE_PATH_GATE_CHECK in gate_passing
+    )
+
     if pr.is_cross_repository:
         exclusion_reasons.append("PR originates from an external fork")
     if effective_policy_error is not None:
         exclusion_reasons.append(
             f"Failed to load sensitive-paths policy ({effective_policy_error}); failing closed for safety"
         )
-    if protected_paths:
+    if protected_paths and not sensitive_path_gate_passed:
         exclusion_reasons.append(
-            f"PR modifies protected path(s): {', '.join(protected_paths)}"
+            f"PR modifies protected path(s) awaiting passing '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
         )
     if not pr.files_complete:
         exclusion_reasons.append("Changed file list was truncated; failing closed for safety")
 
     is_excluded = bool(exclusion_reasons)
-
-    passing_checks, failing_checks, pending_checks = evaluate_required_checks(
-        required_checks,
-        pr.check_contexts,
-    )
 
     desired_labels: set[str] = set()
     if is_conflicting:
@@ -920,6 +953,7 @@ def classify_pr(
         not pr.is_draft
         and not is_conflicting
         and not is_excluded
+        and (not protected_paths or sensitive_path_gate_passed)
         and not is_empty_diff
         and mergeable == "MERGEABLE"
         and pr.check_contexts_complete
@@ -1092,13 +1126,86 @@ def is_allowed_bot_author(
     return cleaned in _normalize_allowed_bot_logins(allowed_bot_logins)
 
 
+def is_dependabot_author(author_login: str) -> bool:
+    """Return True when author_login matches Dependabot (`dependabot` or `dependabot[bot]`)."""
+    cleaned = str(author_login or "").strip().lower()
+    return cleaned in DEPENDABOT_AUTHOR_LOGINS
+
+
+def format_dependabot_rebase_marker(head_ref_oid: str) -> str:
+    """Build the hidden HTML marker embedding the PR head SHA for rebase idempotency."""
+    return f"{DEPENDABOT_REBASE_MARKER_PREFIX}{head_ref_oid} -->"
+
+
+def render_dependabot_rebase_comment(head_ref_oid: str) -> str:
+    """Render an idempotent `@dependabot rebase` comment tagged with the current head SHA."""
+    return f"@dependabot rebase\n\n{format_dependabot_rebase_marker(head_ref_oid)}\n"
+
+
+def _parse_iso_timestamp(value: str) -> datetime | None:
+    """Parse an ISO-8601 timestamp string into a UTC-aware datetime, or None if invalid."""
+    cleaned = str(value or "").strip()
+    if not cleaned:
+        return None
+    if cleaned.endswith(("Z", "z")):
+        cleaned = cleaned[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(cleaned)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def should_request_dependabot_rebase(
+    pr: PullRequestSnapshot,
+    decision: AuditDecision,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+    now: datetime | None = None,
+    cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+) -> bool:
+    """Return True if a stale, failing Dependabot PR should receive `@dependabot rebase`."""
+    if pr.is_draft or not is_dependabot_author(pr.author_login):
+        return False
+    if not decision.is_stale or not decision.failing_checks:
+        return False
+    if decision.pending_checks or pr.in_merge_queue or not pr.check_contexts_complete:
+        return False
+    if not pr.head_ref_oid:
+        return False
+
+    current_time = (
+        now.astimezone(timezone.utc)
+        if now is not None and now.tzinfo is not None
+        else (now.replace(tzinfo=timezone.utc) if now is not None else datetime.now(timezone.utc))
+    )
+    cooldown = timedelta(hours=cooldown_hours) if cooldown_hours > 0 else timedelta(0)
+
+    for comment in pr.comments:
+        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        match = _DEPENDABOT_REBASE_MARKER_RE.search(comment.body)
+        if not match:
+            continue
+        if match.group(1) == pr.head_ref_oid:
+            return False
+        if cooldown > timedelta(0):
+            comment_ts = _parse_iso_timestamp(comment.created_at)
+            if comment_ts is not None and (current_time - comment_ts) < cooldown:
+                return False
+
+    return True
+
+
 def _extract_http_status_code(exc: Exception) -> int | None:
     """Extract an HTTP status code from urllib HTTPError or GitHubClient RuntimeError."""
     if isinstance(exc, urllib.error.HTTPError):
         return int(exc.code)
     message = str(exc)
     lowered = message.lower()
-    for code in (403, 404):
+    for code in (403, 404, 422):
         if f"({code})" in message or f"http {code}" in lowered:
             return code
     return None
@@ -1115,8 +1222,11 @@ def plan_actions(
     decision: AuditDecision,
     *,
     allowed_bot_logins: Iterable[str] | None = None,
+    allow_dependabot_rebase: bool = True,
+    now: datetime | None = None,
+    rebase_cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
 ) -> AuditActionPlan:
-    """Compute idempotent label, comment, auto-merge, and direct-merge mutations for a PR."""
+    """Compute idempotent label, comment, auto-merge, direct-merge, and Dependabot rebase mutations."""
     current_labels = set(pr.labels)
     managed_names = set(MANAGED_LABELS.keys())
 
@@ -1157,6 +1267,19 @@ def plan_actions(
         comment_action = "create"
         comment_body = render_triage_comment(decision, pr)
 
+    request_dependabot_rebase = allow_dependabot_rebase and should_request_dependabot_rebase(
+        pr,
+        decision,
+        allowed_bot_logins=allowed_bot_logins,
+        now=now,
+        cooldown_hours=rebase_cooldown_hours,
+    )
+    dependabot_rebase_comment_body = (
+        render_dependabot_rebase_comment(pr.head_ref_oid)
+        if request_dependabot_rebase
+        else None
+    )
+
     return AuditActionPlan(
         labels_to_add=labels_to_add,
         labels_to_remove=labels_to_remove,
@@ -1166,6 +1289,8 @@ def plan_actions(
         enable_auto_merge=decision.should_enable_auto_merge,
         disable_auto_merge=decision.should_disable_auto_merge,
         direct_merge=decision.should_direct_merge,
+        request_dependabot_rebase=request_dependabot_rebase,
+        dependabot_rebase_comment_body=dependabot_rebase_comment_body,
     )
 
 
@@ -1280,8 +1405,8 @@ class GitHubClient:
             if not commits_nodes:
                 return nodes, False
             commit = commits_nodes[-1].get("commit") or {}
-            page_oid = str(commit.get("oid") or "")
-            if expected_commit_oid and page_oid and page_oid != expected_commit_oid:
+            page_oid = str(commit.get("oid") or "").strip()
+            if expected_commit_oid and page_oid != expected_commit_oid:
                 return nodes, False
             rollup = commit.get("statusCheckRollup") or {}
             conn = rollup.get("contexts") or {}
@@ -1344,21 +1469,25 @@ class GitHubClient:
                     pr_id, PR_COMMENTS_PAGE_QUERY, "comments", node.get("comments") or {}
                 )
 
-                head_oid = str(node.get("headRefOid") or "")
+                head_oid = str(node.get("headRefOid") or "").strip()
                 commits_nodes = (node.get("commits") or {}).get("nodes") or []
                 latest_commit = (
                     (commits_nodes[-1].get("commit") or {})
-                    if commits_nodes
+                    if commits_nodes and isinstance(commits_nodes[-1], dict)
                     else {}
                 )
-                latest_commit_oid = str(latest_commit.get("oid") or head_oid)
-                rollup = latest_commit.get("statusCheckRollup") or {}
-                check_context_nodes, check_contexts_complete = self._paginate_check_contexts(
-                    pr_id,
-                    rollup.get("contexts") or {},
-                    expected_commit_oid=latest_commit_oid,
-                )
-                check_contexts = tuple(check_context_nodes)
+                latest_commit_oid = str(latest_commit.get("oid") or "").strip()
+                if not head_oid or not latest_commit_oid or latest_commit_oid != head_oid:
+                    check_contexts = ()
+                    check_contexts_complete = False
+                else:
+                    rollup = latest_commit.get("statusCheckRollup") or {}
+                    check_context_nodes, check_contexts_complete = self._paginate_check_contexts(
+                        pr_id,
+                        rollup.get("contexts") or {},
+                        expected_commit_oid=head_oid,
+                    )
+                    check_contexts = tuple(check_context_nodes)
 
                 unresolved_count = sum(
                     1 for t in thread_nodes if isinstance(t, dict) and not bool(t.get("isResolved"))
@@ -1376,6 +1505,7 @@ class GitHubClient:
                         database_id=int(c["databaseId"]),
                         body=str(c.get("body") or ""),
                         author_login=str((c.get("author") or {}).get("login") or ""),
+                        created_at=str(c.get("createdAt") or ""),
                     )
                     for c in comment_nodes
                     if isinstance(c, dict) and c.get("databaseId") is not None
@@ -1421,6 +1551,7 @@ class GitHubClient:
                         latest_reviews=latest_reviews,
                         reviews_complete=reviews_complete,
                         check_contexts_complete=check_contexts_complete,
+                        author_login=str((node.get("author") or {}).get("login") or ""),
                     )
                 )
 
@@ -1626,6 +1757,33 @@ def apply_actions(
         else:
             executed.append(f"{prefix}update triage comment #{plan.comment_id}")
 
+    if plan.request_dependabot_rebase and plan.dependabot_rebase_comment_body is not None:
+        head_short = pr.head_ref_oid[:12]
+        if not dry_run:
+            try:
+                client.create_comment(pr.number, plan.dependabot_rebase_comment_body)
+            except (RuntimeError, urllib.error.HTTPError) as exc:
+                status_code = _extract_http_status_code(exc)
+                if status_code in (403, 422):
+                    print(
+                        f"[audit_open_prs] warning: failed to post Dependabot rebase comment "
+                        f"on PR #{pr.number} (HTTP {status_code}): {exc}",
+                        file=sys.stderr,
+                    )
+                    executed.append(
+                        f"warning: failed to post Dependabot rebase comment (HTTP {status_code})"
+                    )
+                else:
+                    raise
+            else:
+                executed.append(
+                    f"{prefix}post @dependabot rebase comment (head={head_short})"
+                )
+        else:
+            executed.append(
+                f"{prefix}post @dependabot rebase comment (head={head_short})"
+            )
+
     if plan.disable_auto_merge:
         if not dry_run:
             client.disable_auto_merge(pr.node_id)
@@ -1690,6 +1848,9 @@ def audit_pull_requests(
     policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
     allowed_bot_logins: Iterable[str] | None = None,
+    max_dependabot_rebases: int = DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN,
+    dependabot_rebase_cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+    now: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
     resolved_policy = sensitive_policy
@@ -1712,6 +1873,7 @@ def audit_pull_requests(
             policy_error = str(exc) or exc.__class__.__name__
 
     results: list[dict[str, Any]] = []
+    rebases_triggered = 0
     for pr in sorted(pull_requests, key=lambda item: item.number):
         enriched = pr
         if (
@@ -1742,6 +1904,12 @@ def audit_pull_requests(
             enriched,
             decision,
             allowed_bot_logins=allowed_bot_logins,
+            allow_dependabot_rebase=(
+                max_dependabot_rebases > 0
+                and rebases_triggered < max_dependabot_rebases
+            ),
+            now=now,
+            rebase_cooldown_hours=dependabot_rebase_cooldown_hours,
         )
         error_message: str | None = None
         try:
@@ -1765,6 +1933,17 @@ def audit_pull_requests(
         direct_merge_skipped = any(
             action.startswith("skip direct merge") for action in actions
         )
+        dependabot_rebase_failed = any(
+            action.startswith("warning: failed to post Dependabot rebase comment")
+            for action in actions
+        )
+        dependabot_rebase_applied = (
+            plan.request_dependabot_rebase
+            and not dependabot_rebase_failed
+            and error_message is None
+        )
+        if dependabot_rebase_applied:
+            rebases_triggered += 1
         if direct_merge_skipped:
             auto_merge_action = "skip-merge"
         elif plan.direct_merge:
@@ -1797,6 +1976,7 @@ def audit_pull_requests(
                 "enable_auto_merge": plan.enable_auto_merge and not auto_merge_skipped,
                 "disable_auto_merge": plan.disable_auto_merge,
                 "direct_merge": plan.direct_merge and not direct_merge_skipped and error_message is None,
+                "dependabot_rebase": dependabot_rebase_applied,
                 "actions": actions,
                 "error": error_message,
             }
@@ -1884,6 +2064,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help=f"Commits behind base branch before applying {LABEL_STALE_BRANCH} (default: {DEFAULT_STALE_THRESHOLD}).",
     )
     parser.add_argument(
+        "--max-dependabot-rebases",
+        type=int,
+        default=DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN,
+        help=(
+            "Maximum number of stale failing Dependabot PRs to request '@dependabot rebase' "
+            f"for per audit run (default: {DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN}; 0 disables)."
+        ),
+    )
+    parser.add_argument(
+        "--dependabot-rebase-cooldown-hours",
+        type=float,
+        default=DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+        help=(
+            "Minimum hours between '@dependabot rebase' comments on the same PR "
+            f"(default: {DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS:g})."
+        ),
+    )
+    parser.add_argument(
         "--pr-number",
         type=int,
         default=None,
@@ -1960,6 +2158,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         repo_root=args.repo_root,
         sensitive_policy=sensitive_policy,
         allowed_bot_logins=allowed_bot_logins,
+        max_dependabot_rebases=args.max_dependabot_rebases,
+        dependabot_rebase_cooldown_hours=args.dependabot_rebase_cooldown_hours,
     )
 
     if args.json:

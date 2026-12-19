@@ -2,7 +2,9 @@
 # Applies or verifies the declarative GitHub Repository Rulesets defined in
 # .github/rulesets/main-protection.json, .github/rulesets/shared-branches-protection.json,
 # and .github/rulesets/sync-branches-protection.json,
-# and enables native automatic head-branch deletion (delete_branch_on_merge=true).
+# enables native automatic head-branch deletion (delete_branch_on_merge=true),
+# and enforces a main-only deployment branch policy on the `production-release`
+# GitHub Environment.
 #
 # Usage:
 #   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--phase phase1|phase2] [--dry-run | --verify | --verify-effective]
@@ -10,14 +12,16 @@
 # Rollout phases:
 #   --phase phase1  Enforce deletion, non_fast_forward, and pull_request on main
 #                   (omitting required_status_checks and merge_queue while CI stabilizes),
-#                   plus shared-branches, sync-branches, and delete_branch_on_merge=true.
-#   --phase phase2  Full declarative rulesets from .github/rulesets/ (default).
+#                   plus shared-branches, sync-branches, delete_branch_on_merge=true,
+#                   and the production-release main-only deployment branch policy.
+#   --phase phase2  Full declarative rulesets from .github/rulesets/ (default),
+#                   plus delete_branch_on_merge=true and production-release policy.
 #
 # Requires an authenticated GitHub CLI (`gh auth login`) with repository
-# administration permissions for apply and `--verify`.
+# administration and environments permissions for apply and `--verify`.
 # `--verify-effective` is read-only and only requires `GITHUB_TOKEN` (or
 # `gh auth login`) to query `GET /repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}`
-# against `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`.
+# and `GET /repos/<owner>/<repo>/environments/production-release{,/deployment-branch-policies}`.
 
 set -euo pipefail
 
@@ -33,6 +37,7 @@ RULESET_FILES=(
 )
 
 REPO="Kaleaon/Linkpoint-Android"
+PRODUCTION_RELEASE_ENV="production-release"
 MODE="apply"
 PHASE="phase2"
 
@@ -67,7 +72,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -95,9 +100,13 @@ done
 
 EFFECTIVE_MAIN_RULESET_FILE="$MAIN_RULESET_FILE"
 PHASE1_TEMP_FILE=""
+ENV_PAYLOAD_TEMP_FILE=""
 cleanup_temp_files() {
     if [ -n "$PHASE1_TEMP_FILE" ] && [ -f "$PHASE1_TEMP_FILE" ]; then
         rm -f "$PHASE1_TEMP_FILE"
+    fi
+    if [ -n "$ENV_PAYLOAD_TEMP_FILE" ] && [ -f "$ENV_PAYLOAD_TEMP_FILE" ]; then
+        rm -f "$ENV_PAYLOAD_TEMP_FILE"
     fi
 }
 trap cleanup_temp_files EXIT
@@ -135,8 +144,10 @@ if [ "$MODE" = "dry-run" ]; then
     done
     if [ "$PHASE" = "phase1" ]; then
         echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (repository setting: delete_branch_on_merge=true)"
+        echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
     else
         echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
+        echo "[apply_main_ruleset] Dry-run OK for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
     fi
     exit 0
 fi
@@ -301,6 +312,202 @@ verify_repo_settings() {
         end
         puts "[apply_main_ruleset] Verified delete_branch_on_merge=true on #{ARGV[0]}."
     ' "$REPO"
+}
+
+verify_production_release_environment() {
+    local env_json
+    if ! env_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}")"; then
+        echo "apply_main_ruleset verify error (environment ${PRODUCTION_RELEASE_ENV}): failed to query GET /repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}." >&2
+        return 1
+    fi
+
+    local custom_enabled
+    local env_check_failed=0
+    if ! custom_enabled="$(printf '%s' "$env_json" | ruby -rjson -e '
+        env_name = ARGV[0]
+        errors = []
+        begin
+            data = JSON.parse(STDIN.read)
+        rescue JSON::ParserError => e
+            STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): invalid JSON API response: #{e.message}"
+            exit 1
+        end
+
+        unless data.is_a?(Hash)
+            STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): unexpected API response type #{data.class}"
+            exit 1
+        end
+
+        policy = data["deployment_branch_policy"]
+        if !policy.is_a?(Hash)
+            errors << "deployment_branch_policy=#{policy.inspect} (expected custom_branch_policies=true, protected_branches=false)"
+            custom_flag = "false"
+        else
+            custom_flag = policy["custom_branch_policies"] == true ? "true" : "false"
+            unless policy["custom_branch_policies"] == true
+                errors << "deployment_branch_policy.custom_branch_policies=#{policy["custom_branch_policies"].inspect} (expected true)"
+            end
+            unless policy["protected_branches"] == false
+                errors << "deployment_branch_policy.protected_branches=#{policy["protected_branches"].inspect} (expected false)"
+            end
+        end
+
+        puts custom_flag
+        unless errors.empty?
+            errors.each { |e| STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): #{e}" }
+            exit 1
+        end
+    ' "$PRODUCTION_RELEASE_ENV")"; then
+        env_check_failed=1
+    fi
+
+    if [ "${custom_enabled}" = "true" ]; then
+        local policies_json
+        if ! policies_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies")"; then
+            echo "apply_main_ruleset verify error (environment ${PRODUCTION_RELEASE_ENV}): failed to query GET /repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies." >&2
+            env_check_failed=1
+        else
+            if ! printf '%s' "$policies_json" | ruby -rjson -e '
+                env_name = ARGV[0]
+                errors = []
+                begin
+                    data = JSON.parse(STDIN.read)
+                rescue JSON::ParserError => e
+                    STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): invalid JSON branch-policies response: #{e.message}"
+                    exit 1
+                end
+
+                policies = data.is_a?(Hash) ? data["branch_policies"] : nil
+                unless policies.is_a?(Array)
+                    STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): unexpected branch_policies response #{data.inspect}"
+                    exit 1
+                end
+
+                normalized = policies.map do |p|
+                    p.is_a?(Hash) ? { "name" => p["name"], "type" => p["type"] } : p
+                end
+                unless normalized == [{ "name" => "main", "type" => "branch" }]
+                    errors << "deployment-branch-policies mismatch: live=#{normalized.inspect}, expected=[{\"name\"=>\"main\", \"type\"=>\"branch\"}]"
+                end
+
+                unless errors.empty?
+                    errors.each { |e| STDERR.puts "apply_main_ruleset verify error (environment #{env_name}): #{e}" }
+                    exit 1
+                end
+            ' "$PRODUCTION_RELEASE_ENV"; then
+                env_check_failed=1
+            fi
+        fi
+    fi
+
+    if [ "$env_check_failed" -ne 0 ]; then
+        echo "" >&2
+        echo "Remediation: Environment '${PRODUCTION_RELEASE_ENV}' on ${REPO} must enforce a main-only custom deployment branch policy." >&2
+        echo "A repository administrator should dispatch .github/workflows/ruleset-sync.yml (dry_run=false) or re-apply and verify locally with:" >&2
+        echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO}" >&2
+        echo "  ./tools/ci/apply_main_ruleset.sh --repo ${REPO} --verify" >&2
+        return 1
+    fi
+
+    echo "[apply_main_ruleset] Verified environment '${PRODUCTION_RELEASE_ENV}' deployment branch policy (main-only) on ${REPO}."
+}
+
+apply_production_release_environment() {
+    local existing_env_json
+    existing_env_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}" 2>/dev/null || true)"
+
+    if [ -n "$ENV_PAYLOAD_TEMP_FILE" ] && [ -f "$ENV_PAYLOAD_TEMP_FILE" ]; then
+        rm -f "$ENV_PAYLOAD_TEMP_FILE"
+    fi
+    ENV_PAYLOAD_TEMP_FILE="$(mktemp)"
+
+    printf '%s' "$existing_env_json" | ruby -rjson -e '
+        raw = STDIN.read
+        payload = {
+            "deployment_branch_policy" => {
+                "protected_branches" => false,
+                "custom_branch_policies" => true
+            }
+        }
+        unless raw.strip.empty?
+            existing = begin
+                JSON.parse(raw)
+            rescue JSON::ParserError
+                nil
+            end
+            if existing.is_a?(Hash)
+                rules = existing["protection_rules"].is_a?(Array) ? existing["protection_rules"] : []
+                wait_rule = rules.find { |r| r.is_a?(Hash) && r["type"] == "wait_timer" }
+                if wait_rule && wait_rule["wait_timer"].is_a?(Integer)
+                    payload["wait_timer"] = wait_rule["wait_timer"]
+                elsif existing["wait_timer"].is_a?(Integer)
+                    payload["wait_timer"] = existing["wait_timer"]
+                end
+
+                rev_rule = rules.find { |r| r.is_a?(Hash) && r["type"] == "required_reviewers" }
+                if rev_rule
+                    if rev_rule.key?("prevent_self_review") && !rev_rule["prevent_self_review"].nil?
+                        payload["prevent_self_review"] = rev_rule["prevent_self_review"]
+                    end
+                    if rev_rule["reviewers"].is_a?(Array)
+                        mapped = rev_rule["reviewers"].filter_map do |entry|
+                            next unless entry.is_a?(Hash)
+                            rev_type = entry["type"]
+                            rev_id = entry.dig("reviewer", "id") || entry["id"]
+                            next unless rev_type.is_a?(String) && !rev_type.empty? && rev_id.is_a?(Integer)
+                            { "type" => rev_type, "id" => rev_id }
+                        end
+                        payload["reviewers"] = mapped unless mapped.empty?
+                    end
+                else
+                    if existing.key?("prevent_self_review") && !existing["prevent_self_review"].nil?
+                        payload["prevent_self_review"] = existing["prevent_self_review"]
+                    end
+                    if existing["reviewers"].is_a?(Array) && !existing["reviewers"].empty?
+                        payload["reviewers"] = existing["reviewers"]
+                    end
+                end
+            end
+        end
+        File.write(ARGV[0], JSON.pretty_generate(payload) + "\n")
+    ' "$ENV_PAYLOAD_TEMP_FILE"
+
+    echo "[apply_main_ruleset] Configuring environment '${PRODUCTION_RELEASE_ENV}' deployment branch policy on ${REPO}..."
+    gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}" --input "$ENV_PAYLOAD_TEMP_FILE" > /dev/null
+
+    local policies_json
+    policies_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies")"
+
+    local reconcile_lines
+    reconcile_lines="$(printf '%s' "$policies_json" | ruby -rjson -e '
+        data = JSON.parse(STDIN.read)
+        policies = (data.is_a?(Hash) && data["branch_policies"].is_a?(Array)) ? data["branch_policies"] : []
+        has_main = false
+        delete_ids = []
+        policies.each do |p|
+            next unless p.is_a?(Hash)
+            if p["name"] == "main" && p["type"] == "branch" && !has_main
+                has_main = true
+            elsif !p["id"].nil?
+                delete_ids << p["id"]
+            end
+        end
+        delete_ids.each { |id| puts "DELETE #{id}" }
+        puts "CREATE_MAIN" unless has_main
+    ')"
+
+    local action
+    local target_id
+    while IFS=' ' read -r action target_id; do
+        [ -z "$action" ] && continue
+        if [ "$action" = "DELETE" ]; then
+            echo "[apply_main_ruleset] Removing non-main deployment branch policy #${target_id} from '${PRODUCTION_RELEASE_ENV}'..."
+            gh api --method DELETE "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies/${target_id}" > /dev/null
+        elif [ "$action" = "CREATE_MAIN" ]; then
+            echo "[apply_main_ruleset] Creating main-only deployment branch policy on '${PRODUCTION_RELEASE_ENV}'..."
+            gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/environments/${PRODUCTION_RELEASE_ENV}/deployment-branch-policies" -f name=main -f type=branch > /dev/null
+        fi
+    done <<< "$reconcile_lines"
 }
 
 apply_ruleset() {
@@ -527,6 +734,10 @@ verify_effective_rules() {
         fi
     done
 
+    if ! verify_production_release_environment; then
+        verify_failed=1
+    fi
+
     return "$verify_failed"
 }
 
@@ -541,6 +752,9 @@ if [ "$MODE" = "verify" ]; then
         fi
     done
     if ! verify_repo_settings; then
+        verify_failed=1
+    fi
+    if ! verify_production_release_environment; then
         verify_failed=1
     fi
     exit "$verify_failed"
@@ -560,6 +774,8 @@ done
 echo "[apply_main_ruleset] Enabling delete_branch_on_merge=true on ${REPO}..."
 gh api --method PATCH "${API_HEADERS[@]}" "/repos/${REPO}" -F delete_branch_on_merge=true > /dev/null
 
+apply_production_release_environment
+
 verify_failed=0
 for ruleset_file in "${RULESET_FILES[@]}"; do
     if ! verify_live_ruleset "$ruleset_file"; then
@@ -567,6 +783,9 @@ for ruleset_file in "${RULESET_FILES[@]}"; do
     fi
 done
 if ! verify_repo_settings; then
+    verify_failed=1
+fi
+if ! verify_production_release_environment; then
     verify_failed=1
 fi
 exit "$verify_failed"
