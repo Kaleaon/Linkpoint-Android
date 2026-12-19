@@ -1329,6 +1329,23 @@ class GlesWorldRenderer(
                 retainedDrawCache.invalidate()
             }
         }
+        legacyBumpCache.onBeforeDestroyTexture = { oldGlId ->
+            if (isBuildingDrawItems) {
+                val _ =
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = null,
+                        whiteTextureId = texCache.whiteTextureId,
+                    )
+            } else {
+                retainedDrawCache.onBeforeDestroyTexture(
+                    oldGlId = oldGlId,
+                    replacementGlId = null,
+                    whiteTextureId = texCache.whiteTextureId,
+                )
+            }
+        }
         val hud =
             GlesHudPass(
                 session = session,
@@ -1385,6 +1402,7 @@ class GlesWorldRenderer(
         parcelOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
+        legacyBumpCache.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
         hudPass?.handleContextLost()
         hudPass = null
@@ -5890,6 +5908,7 @@ class GlesWorldRenderer(
             postBloomPass = null
             textures?.collectActiveTextureIds = null
             textures?.onBeforeDestroyTexture = null
+            legacyBumpCache.onBeforeDestroyTexture = null
             envPasses?.destroy()
             envPasses = null
             textures?.destroy()
