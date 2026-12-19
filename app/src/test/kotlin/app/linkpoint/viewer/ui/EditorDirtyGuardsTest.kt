@@ -403,14 +403,20 @@ class EditorDirtyGuardsTest {
         // Requirement 4: Hoisted shape state in ViewerHost + AppearanceEditorTab discard undo + no DisposableEffect bug
         assertTrue(hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
         assertTrue(hostSrc.contains("setSessionEditingDirty = session::setAppearanceEditingDirty"))
-        assertTrue(outfitsSrc.contains("host.appearanceDraft.state.collectAsState()"))
-        assertTrue(studioSrc.contains("host.appearanceDraft.state.collectAsState()"))
+        assertTrue(
+            listOf(outfitsSrc, studioSrc)
+                .all { it.contains("host.appearanceDraft.state.collectAsState()") },
+        )
         assertFalse(
             "AppearanceEditorTab must not rely on DisposableEffect to clear appearanceEditingDirty",
             outfitsSrc.contains("setAppearanceEditingDirty"),
         )
-        val discardFn = outfitsSrc.substringAfter("private fun discardAppearanceEditorSlot(")
-        assertTrue("discardAppearanceEditorSlot must show undo snackbar", discardFn.contains("showUndoSnackbar("))
-        assertTrue("discardAppearanceEditorSlot must restore via restoreSlotSnapshot", discardFn.contains("restoreSlotSnapshot("))
+        val discardFn = outfitsSrc.substringAfter("fun discardCurrentSlot()").substringBefore("val groupedSliders")
+        assertTrue("discardCurrentSlot must delegate to discardAppearanceEditorSlot", discardFn.contains("discardAppearanceEditorSlot("))
+        val discardHelper = outfitsSrc.substringAfter("private fun discardAppearanceEditorSlot(")
+        assertTrue(
+            "discardAppearanceEditorSlot must show undo snackbar and restore via restoreSlotSnapshot",
+            listOf("showUndoSnackbar(", "restoreSlotSnapshot(").all { discardHelper.contains(it) },
+        )
     }
 }

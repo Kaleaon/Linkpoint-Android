@@ -98,8 +98,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -110,8 +112,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -1997,10 +1997,9 @@ private fun UploadStudioHeaderBalancePill(
 @Composable
 private fun LocalTexturePromotionBanner(localName: String) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.tertiaryContainer,
-        contentColor = cs.onTertiaryContainer,
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.subtleContainerTint(ContainerTone.TERTIARY),
         border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -2016,13 +2015,13 @@ private fun LocalTexturePromotionBanner(localName: String) {
             Icon(
                 imageVector = Icons.Filled.Image,
                 contentDescription = null,
-                tint = cs.onTertiaryContainer,
+                tint = cs.tertiary,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = stringResource(R.string.upload_local_texture_promoted_banner, localName),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onTertiaryContainer,
+                color = cs.onSurface,
             )
         }
     }

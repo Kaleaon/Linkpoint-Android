@@ -259,7 +259,7 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(infoSrc.contains("inventory_notecard_edit_load_modal"))
         assertTrue(infoSrc.contains("inventory_notecard_edit_retry"))
         assertTrue(infoSrc.contains("inventory_sheet_add_layer"))
-        assertTrue(infoSrc.contains("wornWearableType = wornHeaderEntry?.wearableType"))
+        assertTrue(infoSrc.contains("wornWearableType ?: inv.resolveWearableType(target.item)"))
         assertTrue(infoSrc.contains("wornEntry?.wearableType ?: inv.resolveWearableType(item)"))
         assertTrue(infoSrc.contains("wt == null || wt.isStackable"))
         assertTrue(infoSrc.contains("wearItemResult(item, replace = false)"))

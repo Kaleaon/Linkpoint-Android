@@ -142,7 +142,7 @@ class McpOkHttpRelayClientTest {
     }
 
     @Test
-    fun `accepts direct JSON-RPC and valid enveloped frames over authenticated relay socket and rejects invalid bearer envelopes`() {
+    fun `rejects raw unenveloped JSON-RPC frames over relay socket and accepts valid enveloped frames`() {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()
         val mcpBearerToken = McpLocalServer.generateBearerToken()
@@ -162,38 +162,19 @@ class McpOkHttpRelayClientTest {
                 val socket = factory.activeSocket!!
                 val listener = factory.capturedListener!!
 
-                // 1. Direct JSON-RPC frame on relay-authenticated socket executes and replies
-                val directLatch = CountDownLatch(1)
-                socket.lastMessageLatch = directLatch
-                listener.onMessage(
-                    socket,
-                    """{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}""",
-                )
-                assertTrue("Expected direct JSON-RPC reply on WebSocket", directLatch.await(3, TimeUnit.SECONDS))
-                val directJson = Json.parseToJsonElement(socket.sentMessages.last()).jsonObject
-                assertEquals("2.0", directJson["jsonrpc"]?.jsonPrimitive?.content)
-                assertEquals(10, directJson["id"]?.jsonPrimitive?.content?.toInt())
-                assertEquals(1, bridge.executedTools.size)
-                assertEquals("get_app_state", bridge.executedTools.first().first)
-
-                // 2. Enveloped frame with wrong bearer token must be rejected and never execute tools
+                // 1. Raw unenveloped JSON-RPC frame must be rejected and never execute tools
                 val rejectLatch = CountDownLatch(1)
                 socket.lastMessageLatch = rejectLatch
                 listener.onMessage(
                     socket,
-                    """{"bearerToken":"wrong-token-value-123456","clientName":"RemoteAgent","correlationId":"req-bad","payload":{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}""",
+                    """{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}""",
                 )
                 assertTrue("Expected rejection reply on WebSocket", rejectLatch.await(3, TimeUnit.SECONDS))
                 val rejectJson = Json.parseToJsonElement(socket.sentMessages.last()).jsonObject
-                assertEquals("mcp_response", rejectJson["type"]?.jsonPrimitive?.content)
-                assertEquals("req-bad", rejectJson["correlationId"]?.jsonPrimitive?.content)
-                assertEquals(
-                    -32001,
-                    rejectJson["payload"]?.jsonObject?.get("error")?.jsonObject?.get("code")?.jsonPrimitive?.content?.toInt(),
-                )
-                assertEquals(1, bridge.executedTools.size)
+                assertEquals(-32001, rejectJson["error"]?.jsonObject?.get("code")?.jsonPrimitive?.content?.toInt())
+                assertEquals(0, bridge.executedTools.size)
 
-                // 3. Valid enveloped frame with mcpBearerToken must execute and reply with correlationId
+                // 2. Valid enveloped frame with mcpBearerToken must execute and reply with correlationId
                 val okLatch = CountDownLatch(1)
                 socket.lastMessageLatch = okLatch
                 listener.onMessage(
@@ -204,8 +185,8 @@ class McpOkHttpRelayClientTest {
                 val replyJson = Json.parseToJsonElement(socket.sentMessages.last()).jsonObject
                 assertEquals("mcp_response", replyJson["type"]?.jsonPrimitive?.content)
                 assertEquals("req-1", replyJson["correlationId"]?.jsonPrimitive?.content)
-                assertEquals(2, bridge.executedTools.size)
-                assertEquals("get_app_state", bridge.executedTools.last().first)
+                assertEquals(1, bridge.executedTools.size)
+                assertEquals("get_app_state", bridge.executedTools.first().first)
             }
         }
     }

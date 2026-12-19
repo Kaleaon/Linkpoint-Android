@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class InventoryLibraryUiTest {
 
     @get:Rule
@@ -156,7 +156,6 @@ class InventoryLibraryUiTest {
         assertTrue(InventoryActionLogic.reconcileNavigationPath(noLibState, listOf(libClothingId), rootId = noLibState.libraryRootId).isEmpty())
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun inventoryScreenLibraryTabBrowsesSubfoldersHidesWriteControlsAndOffersCopyToMyInventory() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

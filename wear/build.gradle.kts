@@ -267,3 +267,14 @@ kotlin {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
     }
 }
+
+composeCompiler {
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("compose_stability.conf"),
+    )
+    if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
+        val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")
+        reportsDestination.set(composeCompilerOut)
+        metricsDestination.set(composeCompilerOut)
+    }
+}

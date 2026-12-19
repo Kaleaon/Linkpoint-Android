@@ -2456,18 +2456,19 @@ class InventoryActionLogicTest {
             sheetFolderLinkBlock.contains("canCreateSubfolder"),
         )
         assertTrue(
-            "InventoryActionBottomSheet must delegate folder link outfit actions to InventoryLinkedFolderOutfitActions",
-            sheetFolderLinkBlock.contains("InventoryLinkedFolderOutfitActions("),
+            "InventoryActionBottomSheet must delegate linked-folder outfit actions",
+            sheetFolderLinkBlock.contains("InventoryLinkedFolderOutfitActions(") &&
+                sheetFolderLinkBlock.contains("onWearFolderOutfit = onWearFolderOutfit"),
         )
-        val folderOutfitActionsBlock = infoSrc.substringAfter("private fun InventoryLinkedFolderOutfitActions(")
-            .substringBefore("@Composable")
+        val linkedFolderActionsBlock = infoSrc.substringAfter("private fun InventoryLinkedFolderOutfitActions(")
+            .substringBefore("private fun InventoryActionFolderCreateRows(")
         assertTrue(
             "InventoryLinkedFolderOutfitActions must invoke onWearFolderOutfit for Wear",
-            folderOutfitActionsBlock.contains("onWearFolderOutfit(linkedFolder, true)"),
+            linkedFolderActionsBlock.contains("onWearFolderOutfit(linkedFolder, true)"),
         )
         assertTrue(
             "InventoryLinkedFolderOutfitActions must invoke onWearFolderOutfit for Add",
-            folderOutfitActionsBlock.contains("onWearFolderOutfit(linkedFolder, false)"),
+            linkedFolderActionsBlock.contains("onWearFolderOutfit(linkedFolder, false)"),
         )
     }
 

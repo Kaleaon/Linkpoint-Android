@@ -47,6 +47,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             # import-build allowlisted exact files
             "settings.gradle.kts": ('rootProject.name = "demo"\n', False),
             "build.gradle.kts": ("// root build\n", False),
+            "compose_stability.conf": ("app.linkpoint.core.model.ParcelInfo\n", False),
             "gradle.properties": ("org.gradle.jvmargs=-Xmx2g\n", False),
             "gradlew": ("#!/usr/bin/env sh\necho gradlew\n", True),
             "gradlew.bat": ("@echo off\n", False),
@@ -129,7 +130,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 18)
+        self.assertEqual(len(import_files), 19)
+        self.assertIn("compose_stability.conf", import_files)
         self.assertIn("app/src/main/kotlin/App.kt", import_files)
         self.assertIn("app/src/debug/AndroidManifest.xml", import_files)
         self.assertIn("core/src/main/kotlin/Core.kt", import_files)
@@ -179,7 +181,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 18)
+        self.assertEqual(manifest["import_build_file_count"], 19)
         self.assertEqual(manifest["tests_only_file_count"], 12)
         self.assertEqual(manifest["tests_only_total_files"], 13)
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
@@ -227,7 +229,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 18)
+        self.assertEqual(len(remote_import_files), 19)
+        self.assertIn("compose_stability.conf", remote_import_files)
         self.assertIn("gradlew", remote_import_files)
         self.assertIn("materials/prim.mat", remote_import_files)
         self.assertIn("tools/compile_materials.sh", remote_import_files)
@@ -579,6 +582,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
     def test_missing_required_build_file_fails_export(self) -> None:
         for req_file in (
             "app/build.gradle.kts",
+            "compose_stability.conf",
             "tools/compile_materials.sh",
             "tools/ci/filament_matc.sha256",
         ):

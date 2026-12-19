@@ -22,7 +22,6 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -205,6 +204,16 @@ class ChatVoiceBarTest {
         )
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun setVoiceState(
+        voice: app.linkpoint.core.voice.VoiceController,
+        state: VoiceSessionState,
+    ) {
+        val field = app.linkpoint.core.voice.VoiceController::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>).value = state
+    }
+
     @Test
     fun chatScreenRendersPersistentChatVoiceBarAcrossLocalImAndGroupTabsOnCompactPhone() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -266,45 +275,45 @@ class ChatVoiceBarTest {
         val host = app.host
         host.setVoicePttEnabled(false)
         host.session.voice.setMicrophoneMuted(true)
+        // Mode cycling is gated on an active voice channel; mount the bar
+        // in the connected state it is shown in during a call.
         setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
-        try {
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    ChatVoiceBar(
-                        host = host,
-                        activeSubView = "local",
-                        onOpenControls = {},
-                    )
-                }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatVoiceBar(
+                    host = host,
+                    activeSubView = "local",
+                    onOpenControls = {},
+                )
             }
-
-            val modeButton = composeRule.onNodeWithTag("chat_voice_mode_button")
-            val _ = modeButton.assertIsDisplayed()
-            val _ = modeButton.assertTextContains("MUTED", substring = true)
-
-            // MUTED -> SPEAKING
-            val _ = modeButton.performClick()
-            composeRule.waitForIdle()
-            assertFalse(host.session.voice.pttEnabled.value)
-            assertFalse(host.session.voice.microphoneMuted.value)
-            val _ = modeButton.assertTextContains("SPEAKING", substring = true)
-
-            // SPEAKING -> PTT READY
-            val _ = modeButton.performClick()
-            composeRule.waitForIdle()
-            assertTrue(host.session.voice.pttEnabled.value)
-            assertTrue(host.session.voice.microphoneMuted.value)
-            val _ = modeButton.assertTextContains("PTT READY", substring = true)
-
-            // PTT READY -> MUTED
-            val _ = modeButton.performClick()
-            composeRule.waitForIdle()
-            assertFalse(host.session.voice.pttEnabled.value)
-            assertTrue(host.session.voice.microphoneMuted.value)
-            val _ = modeButton.assertTextContains("MUTED", substring = true)
-        } finally {
-            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
         }
+
+        val modeButton = composeRule.onNodeWithTag("chat_voice_mode_button")
+        val _ = modeButton.assertIsDisplayed()
+        val _ = modeButton.assertTextContains("MUTED", substring = true)
+
+        // MUTED -> SPEAKING
+        val _ = modeButton.performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.session.voice.pttEnabled.value)
+        assertFalse(host.session.voice.microphoneMuted.value)
+        val _ = modeButton.assertTextContains("SPEAKING", substring = true)
+
+        // SPEAKING -> PTT READY
+        val _ = modeButton.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.session.voice.pttEnabled.value)
+        assertTrue(host.session.voice.microphoneMuted.value)
+        val _ = modeButton.assertTextContains("PTT READY", substring = true)
+
+        // PTT READY -> MUTED
+        val _ = modeButton.performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.session.voice.pttEnabled.value)
+        assertTrue(host.session.voice.microphoneMuted.value)
+        val _ = modeButton.assertTextContains("MUTED", substring = true)
+        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
     }
 
     @Test
@@ -359,33 +368,31 @@ class ChatVoiceBarTest {
         host.setVoicePttEnabled(false)
         host.session.voice.setMicrophoneMuted(true)
         setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
-        try {
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    ChatVoiceBar(
-                        host = host,
-                        activeSubView = "local",
-                        onOpenControls = {},
-                    )
-                }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatVoiceBar(
+                    host = host,
+                    activeSubView = "local",
+                    onOpenControls = {},
+                )
             }
-
-            val muteButton = composeRule.onNodeWithTag("chat_voice_mute_button")
-            val _ = muteButton.assertIsDisplayed()
-            val _ = muteButton.assertHeightIsAtLeast(48.dp)
-            val _ = muteButton.assertTextContains("UNMUTE", substring = true)
-
-            val _ = muteButton.performClick()
-            composeRule.waitForIdle()
-            assertFalse(host.session.voice.microphoneMuted.value)
-            val _ = muteButton.assertTextContains("MUTE", substring = true)
-
-            val _ = muteButton.performClick()
-            composeRule.waitForIdle()
-            assertTrue(host.session.voice.microphoneMuted.value)
-        } finally {
-            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
         }
+
+        val muteButton = composeRule.onNodeWithTag("chat_voice_mute_button")
+        val _ = muteButton.assertIsDisplayed()
+        val _ = muteButton.assertHeightIsAtLeast(48.dp)
+        val _ = muteButton.assertTextContains("UNMUTE", substring = true)
+
+        val _ = muteButton.performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.session.voice.microphoneMuted.value)
+        val _ = muteButton.assertTextContains("MUTE", substring = true)
+
+        val _ = muteButton.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.session.voice.microphoneMuted.value)
+        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
     }
 
     @Test
@@ -423,15 +430,5 @@ class ChatVoiceBarTest {
         val _ = meterNode.assertIsDisplayed()
         val stateDesc = meterNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
         assertEquals("Voice activity detected", stateDesc)
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun setVoiceState(
-        voice: Any,
-        state: VoiceSessionState,
-    ) {
-        val field = voice.javaClass.getDeclaredField("_state").apply { isAccessible = true }
-        val flow = field.get(voice) as MutableStateFlow<VoiceSessionState>
-        flow.value = state
     }
 }

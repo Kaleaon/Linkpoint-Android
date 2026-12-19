@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -293,13 +294,13 @@ internal fun MicSoundRecorderDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.upload_mic_elapsed_format, elapsedSec),
+                    text = stringResource(R.string.upload_mic_elapsed, elapsedSec),
                     style = MaterialTheme.typography.titleMedium,
                     color = if (isRecording) cs.error else cs.onSurface,
                     modifier = Modifier.testTag("mic_record_elapsed"),
                 )
                 Text(
-                    text = stringResource(R.string.upload_mic_remaining_format, remainingSec),
+                    text = stringResource(R.string.upload_mic_countdown, remainingSec),
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag("mic_record_countdown"),
@@ -315,6 +316,7 @@ internal fun MicSoundRecorderDialog(
                 ThemedLinearTrack(
                     progress = liveLevel.coerceIn(0f, 1f),
                     height = 10.dp,
+                    contentDescription = stringResource(R.string.upload_mic_level_label),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("mic_record_level_meter"),

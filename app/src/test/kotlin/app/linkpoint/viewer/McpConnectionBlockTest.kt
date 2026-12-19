@@ -34,6 +34,9 @@ class McpConnectionBlockTest {
             serverRunning = true,
         )
         assertTrue(block.contains("Status: READY"))
+        // Shared relay block spec: the per-enable client token rides as
+        // "Token:" and the agent presents it as the Bearer credential at
+        // relay upgrade; the relay registration token never enters the block.
         assertTrue(block.contains("Token: bearer-1234567890"))
         assertTrue(block.contains("Authorization: Bearer <Token>"))
         assertTrue(block.contains("Relay: wss://relay.example.org/relay/room"))

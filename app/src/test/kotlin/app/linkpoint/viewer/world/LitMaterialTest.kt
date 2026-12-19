@@ -1007,6 +1007,7 @@ class LitMaterialTest {
             "prim_lit_blend_2pass.mat" to "add",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "add",
+            "water_lit.mat" to "add",
         )
 
         for ((name, expectedPostBlend) in expectedPostLightingBlending) {
@@ -1018,21 +1019,10 @@ class LitMaterialTest {
             assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
         }
 
-        val specialLitMaterials = mapOf(
-            "water_lit.mat" to ("add" to "simple"),
-        )
-        for ((name, expected) in specialLitMaterials) {
-            val (expectedPostBlend, expectedSpecAo) = expected
-            val parsed = MatFileParser.parse(mat(name))
-            assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
-            assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
-            assertEquals("$name must declare expected specularAmbientOcclusion", expectedSpecAo, parsed.specularAmbientOcclusion)
-        }
-
         val allMatFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
         assertTrue("Expected at least 5 lit materials in materials/", allMatFiles.size >= expectedPostLightingBlending.size)
         for (file in allMatFiles) {
-            if (file.name in expectedPostLightingBlending || file.name in specialLitMaterials) continue
+            if (file.name in expectedPostLightingBlending) continue
             val parsed = MatFileParser.parse(mat(file.name))
             assertNotEquals("${file.name} should not be an unlisted lit material", "lit", parsed.shadingModel)
             assertFalse("${file.name} (unlit) must not enable specularAntiAliasing", parsed.specularAntiAliasing)

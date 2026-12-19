@@ -279,15 +279,24 @@ class BuildManifestIntegrityTest {
         val root = repoRoot()
         for (script in gradleScripts(root)) {
             val text = script.readText()
-            // packaging { resources.excludes } drops META-INF licence files
-            // and packaging.jniLibs.excludes drops non-ARM ABIs from release APKs,
-            // and test.exclude("**/*BenchmarkTest.class") filters opt-in
-            // microbenchmarks out of default unit tests without excluding any
-            // source files from compilation.
+            // packaging excludes (resources { excludes += setOf(...) } and
+            // variant.packaging.jniLibs.excludes.addAll(...)) drop META-INF
+            // licence files / non-ARM native libs from the APK, and
+            // test.exclude("**/*BenchmarkTest.class") filters opt-in
+            // microbenchmarks out of default unit tests. None of these
+            // exclude any source files from compilation, so strip exactly
+            // those packaging/test forms; every other .exclude / exclude( /
+            // setExcludes (i.e. a source-set exclusion) still fails below.
             val withoutNonSourceExcludes =
                 text
-                    .replace(Regex("""resources\.excludes[^\n]*"""), "")
-                    .replace(Regex("""jniLibs\.excludes[^\n]*"""), "")
+                    .replace(
+                        Regex("""resources\s*\{\s*excludes \+=\s*setOf\([^)]*\)\s*\}""", RegexOption.DOT_MATCHES_ALL),
+                        "",
+                    )
+                    .replace(
+                        Regex("""packaging\.jniLibs\.excludes\.addAll\([^)]*\)""", RegexOption.DOT_MATCHES_ALL),
+                        "",
+                    )
                     .replace(Regex("""test\.exclude\([^\n]*\)"""), "")
             assertTrue(
                 "${script.name} must not exclude sources",

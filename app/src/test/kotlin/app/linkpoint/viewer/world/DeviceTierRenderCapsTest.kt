@@ -416,11 +416,13 @@ class DeviceTierRenderCapsTest {
     }
 
     @Test
-    fun `Materials cacheCapsFor scales four caches to 640 slots on CONSTRAINED and preserves 1536 on STANDARD and HIGH_END`() {
+    fun `Materials cacheCapsFor scales caches to 640 slots with lit-blend disabled on CONSTRAINED and preserves 1536 on STANDARD and HIGH_END`() {
         val constrained = Materials.cacheCapsFor(DeviceTier.CONSTRAINED)
         assertEquals(256, constrained.maxUnlit)
         assertEquals(256, constrained.maxLit)
         assertEquals(128, constrained.maxLitMasked)
+        // CONSTRAINED disables lit translucent blending
+        // (RenderTierPolicy.allowLitBlend = false), so its cache cap is 0.
         assertEquals(0, constrained.maxLitBlend)
         assertEquals(640, constrained.total)
 

@@ -209,65 +209,71 @@ class ThemeStudioVoiceBarAndSwitchAudioCuesComposeTest {
         host.setVoicePttEnabled(false)
         host.session.voice.setMicrophoneMuted(true)
         assertEquals(VoiceSessionState.IDLE, host.session.voice.state.value)
-        val voiceStateField = host.session.voice.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        // The bar's mode/mute controls act on an active voice channel;
+        // drive them connected, then restore IDLE below.
+        setVoiceStateForTest(host.session.voice, VoiceSessionState.CONNECTED)
 
-        @Suppress("UNCHECKED_CAST")
-        val voiceStateFlow = voiceStateField.get(host.session.voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>
-        voiceStateFlow.value = VoiceSessionState.CONNECTED
-        try {
-            val captured = mutableListOf<UiInteractionSound>()
-            var controlsOpened = 0
+        val captured = mutableListOf<UiInteractionSound>()
+        var controlsOpened = 0
 
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                    CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
-                        ChatVoiceBar(
-                            host = host,
-                            activeSubView = "local",
-                            onOpenControls = { controlsOpened++ },
-                        )
-                    }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    ChatVoiceBar(
+                        host = host,
+                        activeSubView = "local",
+                        onOpenControls = { controlsOpened++ },
+                    )
                 }
             }
-            composeRule.waitForIdle()
-
-            // Channel button emits BUTTON_TAP.
-            captured.clear()
-            val _ = composeRule.onNodeWithTag("chat_voice_channel_button").performClick()
-            composeRule.waitForIdle()
-            assertEquals(1, controlsOpened)
-            assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
-
-            // Mute button: unmuting emits TOGGLE_ON, muting emits TOGGLE_OFF.
-            captured.clear()
-            val _ = composeRule.onNodeWithTag("chat_voice_mute_button").performClick()
-            composeRule.waitForIdle()
-            assertFalse(host.session.voice.microphoneMuted.value)
-            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
-
-            captured.clear()
-            val _ = composeRule.onNodeWithTag("chat_voice_mute_button").performClick()
-            composeRule.waitForIdle()
-            assertTrue(host.session.voice.microphoneMuted.value)
-            assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
-
-            // Mode button emits SELECTION_TICK.
-            captured.clear()
-            val _ = composeRule.onNodeWithTag("chat_voice_mode_button").performClick()
-            composeRule.waitForIdle()
-            assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
-
-            // Verify UiAudioPolicyCoordinator suppresses interaction cues whenever voice is active.
-            val coordinator = UiAudioPolicyCoordinator(
-                context = app,
-                isAppInForeground = { true },
-                isVoiceActive = { true },
-            )
-            assertFalse(coordinator.canPlayInteraction(volume = 1f, userInitiated = true))
-            assertFalse(coordinator.canPlayInteraction(volume = 1f, userInitiated = false))
-        } finally {
-            voiceStateFlow.value = VoiceSessionState.IDLE
         }
+        composeRule.waitForIdle()
+
+        // Channel button emits BUTTON_TAP.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("chat_voice_channel_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, controlsOpened)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        // Mute button: unmuting emits TOGGLE_ON, muting emits TOGGLE_OFF.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("chat_voice_mute_button").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.session.voice.microphoneMuted.value)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("chat_voice_mute_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.session.voice.microphoneMuted.value)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+        // Mode button emits SELECTION_TICK.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("chat_voice_mode_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+
+        // Verify UiAudioPolicyCoordinator suppresses interaction cues whenever voice is active.
+        val coordinator = UiAudioPolicyCoordinator(
+            context = app,
+            isAppInForeground = { true },
+            isVoiceActive = { true },
+        )
+        assertFalse(coordinator.canPlayInteraction(volume = 1f, userInitiated = true))
+        assertFalse(coordinator.canPlayInteraction(volume = 1f, userInitiated = false))
+        setVoiceStateForTest(host.session.voice, VoiceSessionState.IDLE)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setVoiceStateForTest(
+        voice: app.linkpoint.core.voice.VoiceController,
+        state: VoiceSessionState,
+    ) {
+        val field = app.linkpoint.core.voice.VoiceController::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>).value = state
     }
 
     @Test

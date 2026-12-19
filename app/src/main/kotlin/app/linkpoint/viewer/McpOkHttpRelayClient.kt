@@ -184,7 +184,11 @@ class McpOkHttpRelayClient(
                             // Relay already authenticated the per-enable client
                             // token at upgrade; direct JSON-RPC frames per the
                             // shared block spec. Envelopes still accepted.
-                            allowUnenvelopedOnAuthenticatedSocket = true,
+                            // Without a registered client token there is no
+                            // authenticated client, so raw frames stay rejected
+                            // and only bearer envelopes are honoured.
+                            allowUnenvelopedOnAuthenticatedSocket =
+                            (clientToken?.trim()?.length ?: 0) >= 16,
                             defaultClientName = "Internet WSS Relay",
                         )
                         when (outcome) {

@@ -737,6 +737,7 @@
     <string name="social_outfits_status_restored_sliders">以前のシェイプスライダーを復元しました</string>
     <string name="social_outfits_status_saved">%1$sを保存しました</string>
     <string name="social_outfits_status_saved_and_wearing">「%1$s」を保存して着用しました</string>
+    <string name="social_people_a_resident_fallback">住人</string>
     <string name="social_people_badge_blocked">ブロック中</string>
     <string name="social_people_badge_friend">フレンド</string>
     <string name="social_people_friends_empty_all">グリッドからフレンドリストが送信されませんでした。</string>
@@ -778,6 +779,7 @@
     <string name="social_people_remove_from_your_friends_list">友達リストから%1$sを削除しますか?</string>
     <string name="social_people_request">リクエスト</string>
     <string name="social_people_request_teleport">テレポートのリクエスト</string>
+    <string name="social_people_resident_fallback">住人</string>
     <string name="social_people_save_contact">コンタクトを保存</string>
     <string name="social_people_saved_contact">保存済み</string>
     <string name="social_people_see_online">オンラインで見る</string>
@@ -785,6 +787,7 @@
     <string name="social_people_tap_radar_teleport">レーダータップ: テレポート</string>
     <string name="social_people_tap_radar_walk_to">レーダータップ: 歩いて移動</string>
     <string name="social_people_this_resident_fallback">この住人</string>
+    <string name="social_people_unfriend">フレンド解除</string>
     <string name="social_people_walk_to">ウォーク・ツー</string>
     <string name="social_presence_and_logs_auto_reply">自動返信</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away と Busy トリガー シミュレータ プレゼンス アニメーションと自動返信 少なくとも 1 回の滞在につき 10 分.</string>
@@ -1024,13 +1027,21 @@
     </plurals>
     <string name="social_radar_blocked_count">ブロック中%1$d人</string>
     <string name="social_radar_compass_east">東</string>
+    <string name="social_radar_compass_east_north_east">東北東</string>
+    <string name="social_radar_compass_east_south_east">東南東</string>
     <string name="social_radar_compass_north">北</string>
     <string name="social_radar_compass_north_east">北東</string>
+    <string name="social_radar_compass_north_north_east">北北東</string>
+    <string name="social_radar_compass_north_north_west">北北西</string>
     <string name="social_radar_compass_north_west">北西</string>
     <string name="social_radar_compass_south">南</string>
     <string name="social_radar_compass_south_east">南東</string>
+    <string name="social_radar_compass_south_south_east">南南東</string>
+    <string name="social_radar_compass_south_south_west">南南西</string>
     <string name="social_radar_compass_south_west">南西</string>
     <string name="social_radar_compass_west">西</string>
+    <string name="social_radar_compass_west_north_west">西北西</string>
+    <string name="social_radar_compass_west_south_west">西南西</string>
     <string name="social_radar_empty_avatars">リージョンレーダー：近くにアバターなし</string>
     <string name="social_radar_empty_objects">リージョンレーダー：近くにオブジェクトなし</string>
     <string name="social_radar_freeze_order">凍結注文</string>
