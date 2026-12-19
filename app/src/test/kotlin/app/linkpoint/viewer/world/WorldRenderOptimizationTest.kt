@@ -4252,4 +4252,38 @@ class WorldRenderOptimizationTest {
         )
         assertEquals(FilamentTaaQualityPlan.DISABLED, constrainedAa.taaPlan)
     }
+
+    @Test
+    fun `fxaaSupported false disables FXAA without affecting TAA or MSAA resolution`() {
+        // Publish #645: software OpenGL ES renderers must resolve FXAA off so the
+        // view falls back to AntiAliasing.NONE instead of aborting in Filament.
+        val unsupported = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+            fxaaSupported = false,
+        )
+        assertFalse(unsupported.fxaaEnabled)
+        assertFalse(unsupported.taaEnabled)
+        assertEquals(1, unsupported.msaaSampleCount)
+
+        val supported = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+        )
+        assertTrue(supported.fxaaEnabled)
+
+        val taaUnsupportedFxaa = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+            fxaaSupported = false,
+        )
+        assertFalse(taaUnsupportedFxaa.fxaaEnabled)
+        assertTrue(taaUnsupportedFxaa.taaEnabled)
+    }
 }
