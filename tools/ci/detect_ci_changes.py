@@ -559,6 +559,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app unit tests, and lint.")
         else:
             lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
+    elif job == "app-lint-debug":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and debug lint.")
+        else:
+            lines.append("Running Android SDK, Filament matc setup, and Android debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and release lint.")
@@ -817,6 +822,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=(
             "core-and-mockgrid",
             "app-test-and-lint",
+            "app-lint-debug",
             "app-lint-release",
             "app-build",
             "app-instrumentation",
