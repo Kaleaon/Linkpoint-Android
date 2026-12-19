@@ -1366,7 +1366,7 @@ class AccessibleControlsTest {
         val expectedRoles = app.linkpoint.viewer.ui.UiText.StringResource(
             app.linkpoint.viewer.R.string.social_radar_list_join,
             app.linkpoint.viewer.ui.UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_friends_count, 1, 1),
-            app.linkpoint.viewer.ui.UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_blocked_count, 1),
+            app.linkpoint.viewer.ui.UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_blocked_count, 1, 1),
         )
         val expectedMeters = app.linkpoint.viewer.ui.UiText.PluralResource(
             app.linkpoint.viewer.R.plurals.social_radar_meters,

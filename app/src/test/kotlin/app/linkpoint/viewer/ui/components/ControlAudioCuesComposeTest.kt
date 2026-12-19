@@ -600,14 +600,14 @@ class ControlAudioCuesComposeTest {
                 camEffectBlock.contains("performUiAudio(UiInteractionSound.DRAWER_CLOSE)"),
         )
         val quickChipBlock = worldSrc
-            .substringAfter("label = \"Quick\",")
+            .substringAfter("label = stringResource(R.string.world_hud_quick_chip),")
             .substringBefore("world_quick_prefs_chip")
         assertTrue(
             "world_quick_prefs_chip must pass playInteractionSound = false",
             quickChipBlock.contains("playInteractionSound = false"),
         )
         val toolsChipBlock = worldSrc
-            .substringAfter("label = \"Tools\",")
+            .substringAfter("label = stringResource(R.string.shell_root_split_cockpit_tools),")
             .substringBefore("world_tools_menu_chip")
         assertTrue(
             "world_tools_menu_chip must pass playInteractionSound = false",

@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ShapeSaveResult
@@ -51,6 +52,14 @@ class ShapeSaveAndBakeStatusTest {
         val _ = session.wornWearables.awaitState(what = "initial shape wearable") {
             it[WearableType.SHAPE]?.any { worn -> worn.itemId == marker.itemId } == true
         }
+        // wearItem fails fast unless CONNECTED, wearables are synced from the
+        // server, and no outfit mutation holds the guard. The caps fetch and the
+        // injected AgentWearablesUpdate above can both complete before the
+        // handshake flips state to CONNECTED under load, so pin all three
+        // event-driven instead of racing them.
+        val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+        val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
+        val _ = session.isOutfitMutationBusy.awaitState(what = "outfit mutation idle") { !it }
     }
 
     private fun buildLogin(

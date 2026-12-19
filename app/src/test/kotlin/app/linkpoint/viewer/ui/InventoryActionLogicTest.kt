@@ -641,8 +641,9 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.StringResource(
-                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_partial_detail,
+            UiText.PluralResource(
+                app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit_partial_detail,
+                3,
                 "Partial Look",
                 3,
                 2,

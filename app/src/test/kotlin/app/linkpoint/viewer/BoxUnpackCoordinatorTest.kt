@@ -403,7 +403,7 @@ class BoxUnpackCoordinatorTest {
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state instead of Done, got $state", state is UnpackProgressState.Error)
         assertEquals(
-            UiText.StringResource(R.string.unpack_no_items_arrived, "Empty Delivery Box", 2),
+            UiText.PluralResource(R.plurals.unpack_no_items_arrived, 2, "Empty Delivery Box", 2),
             (state as UnpackProgressState.Error).reason,
         )
     }
