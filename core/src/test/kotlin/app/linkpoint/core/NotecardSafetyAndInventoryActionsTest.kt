@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
@@ -26,10 +27,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -1596,6 +1599,249 @@ class NotecardSafetyAndInventoryActionsTest {
             session.logout()
             sim.close()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun saveAgentScriptAndSaveNotecardTextIgnoreNullAssetUuidWithoutPoisoningCacheOrInventory() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val cacheDir = Files.createTempDirectory("null-asset-save-test").toFile()
+        val diskCache = DiskByteCache(cacheDir, initialMaxBytes = 1024L * 1024L)
+        val scriptsId = UUID.fromString("00000000-0000-4000-8000-00000000000a")
+        val scriptItemId = UUID.randomUUID()
+        val originalScriptAssetId = UUID.randomUUID()
+        val notecardItemId = UUID.randomUUID()
+        val originalNotecardAssetId = UUID.randomUUID()
+
+        fun invItemMap(
+            itemId: UUID,
+            parentId: UUID,
+            assetId: UUID,
+            name: String,
+            type: Int,
+            invType: Int,
+        ): Map<String, Any> = mapOf(
+            "item_id" to itemId,
+            "parent_id" to parentId,
+            "asset_id" to assetId,
+            "name" to name,
+            "desc" to "",
+            "type" to type,
+            "inv_type" to invType,
+            "flags" to 0,
+            "created_at" to 1700000001,
+            "permissions" to mapOf(
+                "creator_id" to sim.agent,
+                "owner_id" to sim.agent,
+                "base_mask" to 0x7FFFFFFF,
+                "owner_mask" to 0x7FFFFFFF,
+                "group_mask" to 0,
+                "everyone_mask" to 0,
+                "next_owner_mask" to 0x7FFFFFFF,
+            ),
+        )
+
+        val folderItems = mapOf(
+            notecardsId to listOf(
+                invItemMap(notecardItemId, notecardsId, originalNotecardAssetId, "Editable Note", 7, 7),
+            ),
+            scriptsId to listOf(
+                invItemMap(scriptItemId, scriptsId, originalScriptAssetId, "Editable Script", 10, 10),
+            ),
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "http://sim.test/fetch-descendents",
+                            "UpdateNotecardAgentInventory" to "http://sim.test/update-notecard",
+                            "UpdateScriptAgent" to "http://sim.test/update-script",
+                            "ViewerAsset" to "http://sim.test/viewer-asset",
+                        ),
+                    ).toByteArray(),
+                )
+
+                url == "http://sim.test/fetch-descendents" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
+                    val folders = (req["folders"] as? List<*>)
+                        ?.mapNotNull { it.asLlsdMap()?.get("folder_id") as? UUID }
+                        .orEmpty()
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to folders.map { fid ->
+                                    mapOf(
+                                        "folder_id" to fid,
+                                        "agent_id" to sim.agent,
+                                        "version" to 1,
+                                        "descendents" to folderItems[fid].orEmpty().size,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to folderItems[fid].orEmpty(),
+                                    )
+                                },
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
+                url.startsWith("http://sim.test/viewer-asset") -> HttpResponse(
+                    200,
+                    NotecardParser.encodeLindenNotecard("Original body", null),
+                )
+
+                url == "http://sim.test/update-script" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-script")).toByteArray(),
+                )
+
+                url == "http://sim.test/upload-script" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "complete",
+                            "compiled" to false,
+                            "new_asset" to Messages.NULL_UUID,
+                            "errors" to listOf("(0, 1): ERROR : Syntax error"),
+                        ),
+                    ).toByteArray(),
+                )
+
+                url == "http://sim.test/update-notecard" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-notecard")).toByteArray(),
+                )
+
+                url == "http://sim.test/upload-notecard" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "complete",
+                            "new_asset" to Messages.NULL_UUID,
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val login = buildLogin(sim, "http://sim.test/seed").copy(
+            inventorySkeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+                InventoryFolder(scriptsId, rootId, "Scripts", 10, 1),
+            ),
+        )
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "null-asset test caps") {
+                "FetchInventoryDescendents2" in it &&
+                    "UpdateNotecardAgentInventory" in it &&
+                    "UpdateScriptAgent" in it
+            }
+            session.fetchInventoryFolder(scriptsId)
+            session.fetchInventoryFolder(notecardsId)
+
+            val beforeScript = session.inventory.value.findItem(scriptItemId)!!
+            assertEquals(originalScriptAssetId, beforeScript.assetId)
+
+            val compileRes = session.saveAgentScript(scriptItemId, "broken LSL {")
+            assertFalse("Failed compile must report compiled=false", compileRes.compiled)
+            assertEquals(listOf("(0, 1): ERROR : Syntax error"), compileRes.errors)
+            assertNull("Nil new_asset must be normalized to null in ScriptCompileResult", compileRes.newAssetId)
+
+            val afterScript = session.inventory.value.findItem(scriptItemId)!!
+            assertEquals("Local inventory script assetId must be preserved", originalScriptAssetId, afterScript.assetId)
+            assertEquals("Local inventory script crc32 must be preserved", beforeScript.crc32, afterScript.crc32)
+            assertNull(
+                "Disk cache must not store nil script key",
+                diskCache.get("lsltext_${Messages.NULL_UUID}"),
+            )
+
+            val beforeNote = session.inventory.value.findItem(notecardItemId)!!
+            assertEquals(originalNotecardAssetId, beforeNote.assetId)
+
+            val savedNoteAsset = session.saveNotecardText(beforeNote, "Attempted update")
+            assertNull("Nil new_asset must be normalized to null in saveNotecardText", savedNoteAsset)
+
+            val afterNote = session.inventory.value.findItem(notecardItemId)!!
+            assertEquals("Local inventory notecard assetId must be preserved", originalNotecardAssetId, afterNote.assetId)
+            assertEquals("Local inventory notecard crc32 must be preserved", beforeNote.crc32, afterNote.crc32)
+            assertNull(
+                "Disk cache must not store nil notecard key",
+                diskCache.get("notecard_${Messages.NULL_UUID}"),
+            )
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun readNotecardRejectsNullAssetUuidEvenWhenDiskCacheContainsNilEntry() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val cacheDir = Files.createTempDirectory("null-asset-read-test").toFile()
+        val diskCache = DiskByteCache(cacheDir, initialMaxBytes = 1024L * 1024L)
+        val httpCalls = AtomicInteger(0)
+
+        // Pre-populate a stale/poisoned nil-key entry on disk to simulate an older build's cache.
+        diskCache.put(
+            "notecard_${Messages.NULL_UUID}",
+            NotecardParser.encodeLindenNotecard("Poisoned cached notecard", null),
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(500, ByteArray(0))
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(500, ByteArray(0))
+            }
+        }
+
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            try {
+                val _ = session.readNotecard(Messages.NULL_UUID)
+                fail("Expected IOException when calling readNotecard(Messages.NULL_UUID)")
+            } catch (_: IOException) {
+                // expected
+            }
+
+            try {
+                val _ = session.fetchAssetText(Messages.NULL_UUID, assetType = 7)
+                fail("Expected IOException when calling fetchAssetText(Messages.NULL_UUID, assetType = 7)")
+            } catch (_: IOException) {
+                // expected
+            }
+
+            assertEquals("No HTTP requests should be issued for NULL_UUID", 0, httpCalls.get())
+        } finally {
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
         }
     }
 }
