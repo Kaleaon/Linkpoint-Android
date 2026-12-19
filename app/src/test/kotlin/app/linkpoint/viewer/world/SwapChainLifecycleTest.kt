@@ -721,4 +721,123 @@ class SwapChainLifecycleTest {
         coordinator.destroyAll()
         assertFalse("destroyAll must clear hasAnySwapChain", coordinator.hasAnySwapChain)
     }
+
+    @Test
+    fun `abandonAll cancels scheduled drains and clears SwapChains without calling destroySwapChain`() {
+        var cancelCalls = 0
+        val destroyed = mutableListOf<FakeSwapChain>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { false },
+            destroySwapChain = { destroyed += it },
+            cancelDeferredDrain = { cancelCalls++ },
+        )
+
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-pending") }
+        assertFalse(coordinator.onSurfaceDestroyed())
+        val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-live") }
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-live") }
+        assertTrue(coordinator.hasAnySwapChain)
+        assertEquals(1, coordinator.pendingDestroyCount)
+
+        coordinator.abandonAll()
+
+        assertEquals(1, cancelCalls)
+        assertNull(coordinator.windowSwapChain)
+        assertNull(coordinator.externalSwapChain)
+        assertNull(coordinator.headlessSwapChain)
+        assertEquals(0, coordinator.pendingDestroyCount)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertTrue("abandonAll must never call destroySwapChain on a wedged backend", destroyed.isEmpty())
+    }
+
+    @Test
+    fun `finishFilamentEngineDestroyBounded runs full synchronous teardown when backend flushes cleanly`() {
+        val events = mutableListOf<String>()
+        val completed = finishFilamentEngineDestroyBounded(
+            initialBackendFlushed = true,
+            hasAnySwapChain = true,
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = { events += "destroyAllSwapChains" },
+            abandonAllSwapChains = { events += "abandonAllSwapChains" },
+            flushAfterSwapChainDestroy = {
+                events += "flushAfterSwapChainDestroy"
+                true
+            },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        assertTrue("Healthy backend must complete full teardown", completed)
+        assertEquals(
+            listOf(
+                "flushAllTextures",
+                "destroyAllSwapChains",
+                "flushAfterSwapChainDestroy",
+                "releaseScratchBuffers",
+                "destroyEngineAndCoreHandles",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `finishFilamentEngineDestroyBounded abandons SwapChains and skips blocking destroy calls on initial flush timeout`() {
+        val events = mutableListOf<String>()
+        val completed = finishFilamentEngineDestroyBounded(
+            initialBackendFlushed = false,
+            hasAnySwapChain = true,
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = { events += "destroyAllSwapChains" },
+            abandonAllSwapChains = { events += "abandonAllSwapChains" },
+            flushAfterSwapChainDestroy = {
+                events += "flushAfterSwapChainDestroy"
+                true
+            },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        assertFalse("Timed-out backend must abandon synchronous teardown instead of wedging", completed)
+        assertEquals(
+            listOf(
+                "abandonAllSwapChains",
+                "releaseScratchBuffers",
+                "abandon:initial-flush-timeout",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `finishFilamentEngineDestroyBounded skips engine destroy when post-swapchain flush times out`() {
+        val events = mutableListOf<String>()
+        val completed = finishFilamentEngineDestroyBounded(
+            initialBackendFlushed = true,
+            hasAnySwapChain = true,
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = { events += "destroyAllSwapChains" },
+            abandonAllSwapChains = { events += "abandonAllSwapChains" },
+            flushAfterSwapChainDestroy = {
+                events += "flushAfterSwapChainDestroy"
+                false
+            },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        assertFalse("Post-swapchain flush timeout must skip blocking engine.destroy()", completed)
+        assertEquals(
+            listOf(
+                "flushAllTextures",
+                "destroyAllSwapChains",
+                "flushAfterSwapChainDestroy",
+                "releaseScratchBuffers",
+                "abandon:swapchain-flush-timeout",
+            ),
+            events,
+        )
+    }
 }

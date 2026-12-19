@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
@@ -7,7 +8,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.Deflater
 
 /** Minimal binary-LLSD writer for building fixtures (same shape as MeshAndSceneTest's). */
@@ -300,6 +303,71 @@ class MeshFetcherTest {
             )
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test fun requestBeforeCapabilityArrivesWithDiskCacheEnabledDoesNotPoisonMesh() = runBlocking {
+        val tempDir = Files.createTempDirectory("mesh-fetcher-cap-test").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val asset = twoLodAsset()
+            val gets = intArrayOf(0)
+            val capRef = AtomicReference<String?>(null)
+            val http = FakeHttp { url, _ ->
+                if (url.contains("mesh_id=")) {
+                    gets[0]++
+                    HttpResponse(200, asset)
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+            val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
+            val f = MeshFetcher(http, scope, { capRef.get() }, diskCache = diskCache)
+
+            // Simulate teleporting into a new region: capabilities are temporarily cleared
+            // while the renderer runs its first frame with an enabled disk cache.
+            // CapabilityAssetCache probes disk off-thread without blocking the render thread,
+            // misses, and fails transiently with NoCapabilityException — MeshFetcher must NOT
+            // retain that failure in decoded[key].
+            val initialAttempt = f.request(id, preferredLod = "high_lod")
+            assertNotNull(initialAttempt)
+            assertTrue("disk miss with null capability must fail transiently", initialAttempt!!.await().isFailure)
+            assertNull(f.peekNonBlocking(id, "high_lod"))
+            assertNull("missing capability must not record a permanent failure", f.failure(id))
+            assertEquals(0, gets[0])
+
+            // Once GetMesh2 arrives from /seed, the very next render-frame retry must download and decode.
+            capRef.set("http://sim.test/GetMesh2")
+            val decoded = f.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertEquals("high_lod", decoded.lod)
+            assertSame(decoded, f.peekNonBlocking(id, "high_lod"))
+            assertNull(f.failure(id))
+            assertEquals(1, gets[0])
+
+            // Subsequent region with already-disk-cached asset can still be served while capability is null.
+            capRef.set(null)
+            val f2 = MeshFetcher(http, scope, { capRef.get() }, diskCache = diskCache)
+            val cached = f2.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertEquals("high_lod", cached.lod)
+            assertEquals("disk cache hit must not issue a second HTTP GET", 1, gets[0])
+
+            // Simulate 10 consecutive teleports where each region has a distinct mesh UUID
+            // and the renderer attempts a fetch while capabilities are temporarily cleared.
+            for (regionIndex in 1..10) {
+                val regionMeshId = UUID(0xD0D0D0D0L, regionIndex.toLong())
+                capRef.set(null)
+                assertTrue(f.request(regionMeshId, preferredLod = "high_lod")!!.await().isFailure)
+                assertNull("region $regionIndex must not be poisoned by null capability", f.failure(regionMeshId))
+
+                capRef.set("http://sim.test/GetMesh2?region=$regionIndex")
+                val regionDecoded = f.request(regionMeshId, preferredLod = "high_lod")!!.await().getOrThrow()
+                assertEquals("high_lod", regionDecoded.lod)
+                assertNull(f.failure(regionMeshId))
+            }
+            assertEquals("all 10 teleported regions must issue distinct /mesh requests", 11, gets[0])
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
         }
     }
 }
