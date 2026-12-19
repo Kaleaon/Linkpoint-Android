@@ -1111,7 +1111,7 @@
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer 토큰</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP 클라이언트 JSON</string>
     <string name="settings_mcp_control_center_clipboard_label_connection_block">MCP 연결 블록</string>
-    <string name="settings_mcp_control_center_clipboard_label_mcp_url">MCP URL</string>
+    <string name="settings_mcp_control_center_clipboard_label_mcp_url">MCP URL 주소</string>
     <string name="settings_mcp_control_center_clipboard_label_tls_fingerprint">TLS SHA-256 지문</string>
     <string name="settings_mcp_control_center_copied_notice">%1$s을(를) 클립보드에 복사했습니다</string>
     <string name="settings_mcp_control_center_copy_client_config">Copy Client 구성</string>
