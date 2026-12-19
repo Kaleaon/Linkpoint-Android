@@ -961,7 +961,7 @@ private fun LocalChat(
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
-            clipboardLabel = "Chat Message",
+            clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
             rowTestTagPrefix = "chat_message_row_",
             modifier = Modifier.weight(1f),
             listState = listState,
@@ -1034,9 +1034,9 @@ private fun LocalChat(
                 commandError = null
             },
             hint = when (range) {
-                LocalChatRange.SAY -> "Say nearby (or /tp, /home…)"
-                LocalChatRange.SHOUT -> "Shout to region (or /tp, /home…)"
-                LocalChatRange.WHISPER -> "Whisper nearby (or /tp, /home…)"
+                LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
+                LocalChatRange.SHOUT -> stringResource(R.string.chat_composer_hint_shout)
+                LocalChatRange.WHISPER -> stringResource(R.string.chat_composer_hint_whisper)
             },
             accessibilityLabel = activeInputDescription,
             errorMessage = commandError,
@@ -2176,7 +2176,7 @@ private fun Messages(
                 TranscriptList(
                     messages = transcriptMessages,
                     emptyMessage = stringResource(R.string.social_chat_transcript_empty),
-                    clipboardLabel = "Chat Message",
+                    clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
                     rowTestTagPrefix = "chat_message_row_",
                     modifier = Modifier.weight(1f),
                     conversationKey = id,
@@ -3741,7 +3741,7 @@ private fun GroupsChat(
                             TranscriptList(
                                 messages = transcriptMessages,
                                 emptyMessage = stringResource(R.string.social_chat_group_session_joined_empty),
-                                clipboardLabel = "Group Message",
+                                clipboardLabel = stringResource(R.string.chat_clipboard_label_group_message),
                                 rowTestTagPrefix = "group_message_row_",
                                 modifier = mod,
                                 conversationKey = gid,
@@ -5063,7 +5063,7 @@ private fun Composer(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("chat_composer_send"),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, "Send")
+                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
                 }
             }
         }

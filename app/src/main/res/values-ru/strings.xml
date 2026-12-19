@@ -25,6 +25,11 @@
     <string name="camera_snap_reset_default">По умолчанию</string>
     <string name="camera_snap_set_angle">Задать ракурс</string>
     <string name="capture_status_dismiss_cd">Закрыть статус съёмки</string>
+    <string name="chat_clipboard_label_group_message">Групповое сообщение</string>
+    <string name="chat_composer_hint_say">Сказать рядом (или /tp, /home…)</string>
+    <string name="chat_composer_hint_shout">Кричать региону (или /tp, /home…)</string>
+    <string name="chat_composer_hint_whisper">Шептать рядом (или /tp, /home…)</string>
+    <string name="chat_composer_send_cd">Отправить</string>
     <string name="chat_group_switcher_more_cd">Другие группы (%1$d)</string>
     <string name="chat_im_switcher_more_cd">Другие беседы (%1$d)</string>
     <string name="chat_keyword_alert_badge">Оповещение по слову</string>

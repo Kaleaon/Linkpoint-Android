@@ -25,6 +25,11 @@
     <string name="camera_snap_reset_default">重置默认值</string>
     <string name="camera_snap_set_angle">设置角度</string>
     <string name="capture_status_dismiss_cd">关闭捕获状态</string>
+    <string name="chat_clipboard_label_group_message">群组消息</string>
+    <string name="chat_composer_hint_say">在附近说话（或 /tp、/home…）</string>
+    <string name="chat_composer_hint_shout">向区域喊话（或 /tp、/home…）</string>
+    <string name="chat_composer_hint_whisper">在附近低语（或 /tp、/home…）</string>
+    <string name="chat_composer_send_cd">发送</string>
     <string name="chat_group_switcher_more_cd">更多群组 (%1$d)</string>
     <string name="chat_im_switcher_more_cd">更多会话 (%1$d)</string>
     <string name="chat_keyword_alert_badge">关键词提醒</string>

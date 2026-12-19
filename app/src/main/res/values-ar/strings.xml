@@ -25,6 +25,11 @@
     <string name="camera_snap_reset_default">التخلف عن السداد</string>
     <string name="camera_snap_set_angle">تعيين الزاوية</string>
     <string name="capture_status_dismiss_cd">إغلاق حالة الالتقاط</string>
+    <string name="chat_clipboard_label_group_message">رسالة مجموعة</string>
+    <string name="chat_composer_hint_say">قل لمن حولك (أو /tp، /home…)</string>
+    <string name="chat_composer_hint_shout">اصرخ للمنطقة (أو /tp، /home…)</string>
+    <string name="chat_composer_hint_whisper">اهمس لمن حولك (أو /tp، /home…)</string>
+    <string name="chat_composer_send_cd">إرسال</string>
     <string name="chat_group_switcher_more_cd">المزيد من المجموعات (%1$d)</string>
     <string name="chat_im_switcher_more_cd">المزيد من المحادثات (%1$d)</string>
     <string name="chat_keyword_alert_badge">تنبيه كلمة مفتاحية</string>
