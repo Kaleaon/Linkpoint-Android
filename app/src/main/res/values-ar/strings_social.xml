@@ -914,11 +914,23 @@
     <string name="social_outfits_status_saved">تم حفظ %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">تم الحفظ والارتداء لـ \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">أحد المقيمين</string>
+    <string name="social_people_add_friend">إضافة صديق</string>
     <string name="social_people_badge_blocked">محظور</string>
     <string name="social_people_badge_friend">صديق</string>
+    <string name="social_people_detail_section_moderation">الإشراف</string>
+    <string name="social_people_detail_section_social">اجتماعي</string>
+    <string name="social_people_detail_section_utilities">أدوات</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="zero">%1$d متصل · %2$d إجمالي جهات الاتصال</item>
+        <item quantity="one">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="two">%1$d متصل · %2$d جهتا اتصال إجمالاً</item>
+        <item quantity="few">%1$d متصل · %2$d جهات اتصال إجمالاً</item>
+        <item quantity="many">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="other">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+    </plurals>
     <string name="social_people_friends_search_clear">مسح بحث الأصدقاء</string>
     <string name="social_people_friends_search_empty">لا يوجد أصدقاء يطابقون بحثك.</string>
     <string name="social_people_friends_search_label">البحث في الأصدقاء</string>
@@ -941,6 +953,19 @@
     <string name="social_people_offer_teleport">العرض الهاتفي</string>
     <string name="social_people_pay_l">دفع L$</string>
     <string name="social_people_pay_linden">دفع L$</string>
+    <string name="social_people_pending_requests_accept">قبول</string>
+    <string name="social_people_pending_requests_decline">رفض</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="zero">طلبات الصداقة المعلقة (%1$d)</item>
+        <item quantity="one">طلب صداقة معلق (%1$d)</item>
+        <item quantity="two">طلبا صداقة معلقان (%1$d)</item>
+        <item quantity="few">طلبات صداقة معلقة (%1$d)</item>
+        <item quantity="many">طلب صداقة معلق (%1$d)</item>
+        <item quantity="other">طلبات صداقة معلقة (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">تعديل</string>
+    <string name="social_people_perm_short_map">خريطة</string>
+    <string name="social_people_perm_short_online">متصل</string>
     <string name="social_people_permissions">الأذون:</string>
     <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_people_radar_legend_blocked">مقفلة</string>

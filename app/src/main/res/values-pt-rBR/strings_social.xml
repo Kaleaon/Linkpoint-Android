@@ -803,11 +803,20 @@
     <string name="social_outfits_status_saved">%1$s salvo</string>
     <string name="social_outfits_status_saved_and_wearing">Salvo e vestindo \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">Um residente</string>
+    <string name="social_people_add_friend">Adicionar amigo</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
+    <string name="social_people_detail_section_moderation">Moderação</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Utilitários</string>
     <string name="social_people_friends_list_empty">A grade não enviou nenhuma lista de amigos.</string>
     <string name="social_people_friends_offline_empty">Nenhum amigo offline.</string>
     <string name="social_people_friends_online_empty">Nenhum amigo online no momento.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d online · %2$d contato no total</item>
+        <item quantity="many">%1$d online · %2$d contatos no total</item>
+        <item quantity="other">%1$d online · %2$d contatos no total</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Limpar busca de amigos</string>
     <string name="social_people_friends_search_empty">Nenhum amigo corresponde à sua busca.</string>
     <string name="social_people_friends_search_label">Buscar amigos</string>
@@ -830,6 +839,16 @@
     <string name="social_people_offer_teleport">Ofereça Teleporto</string>
     <string name="social_people_pay_l">Pague L$.</string>
     <string name="social_people_pay_linden">Pague L$.</string>
+    <string name="social_people_pending_requests_accept">Aceitar</string>
+    <string name="social_people_pending_requests_decline">Recusar</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Pedido de amizade pendente (%1$d)</item>
+        <item quantity="many">Pedidos de amizade pendentes (%1$d)</item>
+        <item quantity="other">Pedidos de amizade pendentes (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">EDITAR</string>
+    <string name="social_people_perm_short_map">MAPA</string>
+    <string name="social_people_perm_short_online">ONLINE</string>
     <string name="social_people_permissions">Permissões:</string>
     <string name="social_people_profile">Perfil</string>
     <string name="social_people_radar_legend_blocked">Bloqueado.</string>
