@@ -229,7 +229,7 @@ class MultiTeleportPssSoakInstrumentationTest {
             // that would be torn down mid-initialization by activity.setContentView(surfaceView).
             if (host.session.state.value != ConnectionState.DISCONNECTED) {
                 host.logout()
-                val _ = awaitCondition(timeoutMs = 10_000L) {
+                val _ = awaitCondition(timeoutMs = 3_000L) {
                     host.session.state.value == ConnectionState.DISCONNECTED
                 }
             }
@@ -406,6 +406,10 @@ class MultiTeleportPssSoakInstrumentationTest {
                     }
 
                     if (localGrid != null) {
+                        android.util.Log.i(
+                            "PssSoakSuite",
+                            "asset-requests texture=${localGrid.textureRequests.size} mesh=${localGrid.meshRequests.size}",
+                        )
                         assertTrue(
                             "Expected >= $TELEPORT_COUNT texture requests across teleports, got ${localGrid.textureRequests.size}",
                             localGrid.textureRequests.size >= TELEPORT_COUNT,
@@ -514,6 +518,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                         "[$backendName] Post-onLowMemory reclamation failed: ${finalTrimEval.violations.joinToString("; ")}",
                         finalTrimEval.passed,
                     )
+                } catch (t: Throwable) {
+                    // Publish #667: all 10 teleports settled, then teardown
+                    // wedged and the real failure never reported. Log it
+                    // before teardown so logcat always carries the cause.
+                    android.util.Log.i("PssSoakSuite", "soak-failure stage=${currentStage.get()}: $t")
+                    throw t
                 } finally {
                     markStage("teardown")
                     // Destroy the renderer while MainActivity and its SurfaceView are still alive
@@ -535,10 +545,10 @@ class MultiTeleportPssSoakInstrumentationTest {
                             teardownLatch.countDown()
                         }
                     }
-                    val _ = teardownLatch.await(30, TimeUnit.SECONDS)
+                    val _ = teardownLatch.await(5, TimeUnit.SECONDS)
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
-                        val _ = awaitCondition(timeoutMs = 10_000L) {
+                        val _ = awaitCondition(timeoutMs = 3_000L) {
                             host.session.state.value == ConnectionState.DISCONNECTED
                         }
                     }
@@ -555,11 +565,11 @@ class MultiTeleportPssSoakInstrumentationTest {
                         cleanupLatch.countDown()
                     }
                 }
-                val _ = cleanupLatch.await(10, TimeUnit.SECONDS)
+                val _ = cleanupLatch.await(3, TimeUnit.SECONDS)
             }
             if (host.session.state.value != ConnectionState.DISCONNECTED) {
                 val _ = runCatching { host.logout() }
-                val _ = awaitCondition(timeoutMs = 10_000L) {
+                val _ = awaitCondition(timeoutMs = 3_000L) {
                     host.session.state.value == ConnectionState.DISCONNECTED
                 }
             }
