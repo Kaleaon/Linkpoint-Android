@@ -91,6 +91,7 @@ class QuickReplyToastController {
         )
         when (decision.action) {
             QuickReplyToastAction.SUPPRESS -> QuickReplyToastOfferResult(decision)
+
             QuickReplyToastAction.COALESCE_INTO_VISIBLE,
             QuickReplyToastAction.SHOW,
             -> presentLocked(candidate, title, text, context.nowMs, decision, replyTargetId, replyPeerName)

@@ -630,7 +630,9 @@ object NotecardParser {
                     // index (duplicate indices in a malformed block); its
                     // marker must follow the survivor, not be deleted.
                     oldToNew.containsKey(extIdx) -> sb.append(markerForIndex(oldToNew.getValue(extIdx)))
+
                     extIdx == removedExtIndex -> Unit
+
                     else -> sb.append(bodyText, i, i + charCount)
                 }
             } else {
