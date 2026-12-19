@@ -496,8 +496,6 @@ fun AssetUploadScreen(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val audioTranscoder: AudioUploadTranscoder = remember { AndroidVorbisAudioTranscoder() }
 
     val connState by host.session.state.collectAsState()
@@ -1441,261 +1439,128 @@ fun AssetUploadScreen(
     }
 
     val sourceAndConversionPane: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemedSectionTitle(stringResource(R.string.world_upload_step_select_category))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (assetKind in UploadAssetKind.entries) {
-                    ThemedHudChip(
-                        label = assetKind.shortLabelLocalized(),
-                        icon = iconForKind(assetKind),
-                        selected = kind == assetKind,
-                        role = Role.Tab,
-                        onClick = {
-                            if (kind != assetKind) {
-                                clearImageQueue()
-                                kind = assetKind
-                                fileName = ""
-                                rawBytes = null
-                                inspection = null
-                                imagePreviewBitmap = null
-                                parseError = null
-                                uploadError = null
-                                statusNotice = null
-                                sharedBannerKind = null
-                                sharedSourceLabel = null
-                                promotingLocalTextureId = null
-                                promotingLocalTextureName = null
-                                meshStage = MeshConversionStage.NO_FILE
-                                invalidateQuote()
-                            }
-                        },
-                        modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
-                    )
+        UploadStudioSourceAndConversionPane(
+            kind = kind,
+            fileName = fileName,
+            rawByteSize = rawBytes?.size ?: 0,
+            transcodingBusy = transcodingBusy,
+            parseError = parseError,
+            meshStage = meshStage,
+            colladaOptions = colladaOptions,
+            inspection = inspection,
+            imagePreviewBitmap = imagePreviewBitmap,
+            bvhOptions = bvhOptions,
+            onSelectKind = { assetKind ->
+                if (kind != assetKind) {
+                    clearImageQueue()
+                    kind = assetKind
+                    fileName = ""
+                    rawBytes = null
+                    inspection = null
+                    imagePreviewBitmap = null
+                    parseError = null
+                    uploadError = null
+                    statusNotice = null
+                    sharedBannerKind = null
+                    sharedSourceLabel = null
+                    promotingLocalTextureId = null
+                    promotingLocalTextureName = null
+                    meshStage = MeshConversionStage.NO_FILE
+                    invalidateQuote()
                 }
-            }
-
-            Text(
-                text = "${kind.titleLocalized()} · ${kind.extensionsLabel}",
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-            )
-            Text(
-                text = kind.hintLocalized(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-
-            ThemedSectionTitle(stringResource(R.string.world_upload_step_choose_file))
-            AssetUploadFilePickerControls(
-                kind = kind,
-                fileName = fileName,
-                onPickPhoto = {
-                    val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
-                        parseError = ctx.getString(R.string.picker_photo_unavailable)
-                    }
-                },
-                onCaptureCamera = { requestCameraCapture() },
-                onRecordMic = { requestMicRecord() },
-                onPickDocument = {
-                    val filter = if (kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(kind)
-                    val _ = documentPicker.safeLaunch(filter) {
-                        parseError = ctx.getString(R.string.picker_file_unavailable)
-                    }
-                },
-            )
-
-            if (transcodingBusy) {
-                LinkpointLoadingState(
-                    modifier = Modifier.fillMaxWidth(),
-                    layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.upload_encoding_on_device, kind.shortLabelLocalized()),
-                )
-            }
-
-            parseError?.let { err ->
-                Text(
-                    text = err,
-                    color = cs.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.linkpointPoliteStatus().testTag("upload_parse_error"),
-                )
-            }
-
-            if (kind == UploadAssetKind.MESH) {
-                ColladaToGltfPipelineCard(
-                    fileName = fileName,
-                    rawByteSize = rawBytes?.size ?: 0,
-                    stage = meshStage,
-                    options = colladaOptions,
-                    meshInspection = inspection as? AssetInspection.Mesh,
-                    onOptionsChanged = { nextOpts ->
-                        colladaOptions = nextOpts
-                        invalidateQuote()
-                        if (rawBytes != null && AssetUploadLogic.isColladaSource(fileName, rawBytes!!)) {
-                            meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
-                            statusNotice = ctx.getString(R.string.commerce_upload_notice_conversion_options_updated)
-                        }
-                    },
-                    onRunConversion = {
-                        val bytes = rawBytes
-                        if (bytes != null) {
-                            runColladaConversion(bytes, fileName.ifBlank { "mesh.dae" }, colladaOptions)
-                        }
-                    },
-                    onExportGlb = {
-                        val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
-                        val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
-                    },
-                )
-            } else {
-                inspection?.let { info ->
-                    NonMeshAssetInspectionCard(
-                        inspection = info,
-                        imagePreviewBitmap = imagePreviewBitmap,
-                        bvhOptions = bvhOptions,
-                        onBvhOptionsChanged = { nextOpts ->
-                            bvhOptions = nextOpts
-                            val bytes = rawBytes
-                            if (bytes != null && kind == UploadAssetKind.ANIMATION) {
-                                runBvhEncode(bytes, fileName.ifBlank { "animation.bvh" }, nextOpts)
-                            }
-                        },
-                    )
+            },
+            onPickPhoto = {
+                val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
+                    parseError = ctx.getString(R.string.picker_photo_unavailable)
                 }
-            }
-        }
+            },
+            onCaptureCamera = { requestCameraCapture() },
+            onRecordMic = { requestMicRecord() },
+            onPickDocument = {
+                val filter = if (kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(kind)
+                val _ = documentPicker.safeLaunch(filter) {
+                    parseError = ctx.getString(R.string.picker_file_unavailable)
+                }
+            },
+            onColladaOptionsChanged = { nextOpts ->
+                colladaOptions = nextOpts
+                invalidateQuote()
+                if (rawBytes != null && AssetUploadLogic.isColladaSource(fileName, rawBytes!!)) {
+                    meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
+                    statusNotice = ctx.getString(R.string.commerce_upload_notice_conversion_options_updated)
+                }
+            },
+            onRunColladaConversion = {
+                val bytes = rawBytes
+                if (bytes != null) {
+                    runColladaConversion(bytes, fileName.ifBlank { "mesh.dae" }, colladaOptions)
+                }
+            },
+            onExportGlb = {
+                val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
+                val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
+            },
+            onBvhOptionsChanged = { nextOpts ->
+                bvhOptions = nextOpts
+                val bytes = rawBytes
+                if (bytes != null && kind == UploadAssetKind.ANIMATION) {
+                    runBvhEncode(bytes, fileName.ifBlank { "animation.bvh" }, nextOpts)
+                }
+            },
+        )
     }
 
     val metadataAndUploadPane: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemedSectionTitle(stringResource(R.string.upload_section_details))
-
-            // Grid upload capability status pill
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
-                border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
-                modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
-                        contentDescription = null,
-                        tint = if (hasUploadCap) lp.ok else cs.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (hasUploadCap) {
-                            stringResource(R.string.upload_grid_ready, targetFolderName)
-                        } else if (connState == ConnectionState.CONNECTED) {
-                            stringResource(R.string.upload_grid_no_cap)
-                        } else {
-                            stringResource(R.string.upload_grid_offline)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurface,
-                    )
-                }
-            }
-
-            if (initialFolderId != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.upload_folder_current),
-                        selected = useCurrentFolder,
-                        role = Role.RadioButton,
-                        onClick = {
-                            useCurrentFolder = true
-                            invalidateQuote()
-                        },
-                        modifier = Modifier.testTag("upload_folder_current"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
-                        selected = !useCurrentFolder,
-                        role = Role.RadioButton,
-                        onClick = {
-                            useCurrentFolder = false
-                            invalidateQuote()
-                        },
-                        modifier = Modifier.testTag("upload_folder_default"),
-                    )
-                }
-            }
-
-            ThemedTextField(
-                value = assetName,
-                onValueChange = {
-                    assetName = it.take(63)
-                    invalidateQuote()
-                },
-                label = { Text(stringResource(R.string.commerce_mesh_upload_inventory_item_name)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                    .testTag("upload_name_input"),
-            )
-            ThemedTextField(
-                value = assetDesc,
-                onValueChange = {
-                    assetDesc = it.take(127)
-                    invalidateQuote()
-                },
-                label = { Text(stringResource(R.string.commerce_mesh_upload_description)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                    .testTag("upload_desc_input"),
-            )
-
-            UploadStudioNextOwnerPermissionsRow(
-                permModify = permModify,
-                permCopy = permCopy,
-                permTransfer = permTransfer,
-                onToggleModify = {
-                    permModify = !permModify
-                    invalidateQuote()
-                },
-                onToggleCopy = {
-                    permCopy = !permCopy
-                    if (!permCopy && !permTransfer) permTransfer = true
-                    invalidateQuote()
-                },
-                onToggleTransfer = {
-                    permTransfer = !permTransfer
-                    if (!permCopy && !permTransfer) permCopy = true
-                    invalidateQuote()
-                },
-            )
-
-            UploadStudioStatusAndReceiptsSection(
-                kind = kind,
-                quoteState = quoteState,
-                uploading = uploading,
-                statusNotice = statusNotice,
-                uploadError = uploadError,
-                receipts = receipts,
-                onCopyUuid = { uuid ->
-                    val cm = ctx.getSystemService(ClipboardManager::class.java)
-                    cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
-                    statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
-                },
-            )
-        }
+        UploadStudioMetadataAndUploadPane(
+            hasUploadCap = hasUploadCap,
+            connState = connState,
+            targetFolderName = targetFolderName,
+            initialFolderId = initialFolderId,
+            useCurrentFolder = useCurrentFolder,
+            kind = kind,
+            assetName = assetName,
+            assetDesc = assetDesc,
+            permModify = permModify,
+            permCopy = permCopy,
+            permTransfer = permTransfer,
+            quoteState = quoteState,
+            uploading = uploading,
+            statusNotice = statusNotice,
+            uploadError = uploadError,
+            receipts = receipts,
+            onUseCurrentFolderChanged = { next ->
+                useCurrentFolder = next
+                invalidateQuote()
+            },
+            onAssetNameChanged = { next ->
+                assetName = next.take(63)
+                invalidateQuote()
+            },
+            onAssetDescChanged = { next ->
+                assetDesc = next.take(127)
+                invalidateQuote()
+            },
+            onTextInputFocusChanged = { focused -> host.worldInput.textInputFocused = focused },
+            onToggleModify = {
+                permModify = !permModify
+                invalidateQuote()
+            },
+            onToggleCopy = {
+                permCopy = !permCopy
+                if (!permCopy && !permTransfer) permTransfer = true
+                invalidateQuote()
+            },
+            onToggleTransfer = {
+                permTransfer = !permTransfer
+                if (!permCopy && !permTransfer) permCopy = true
+                invalidateQuote()
+            },
+            onCopyUuid = { uuid ->
+                val cm = ctx.getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
+                statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+            },
+        )
     }
 
     PredictiveBackSheetContainer(
@@ -1800,6 +1665,239 @@ fun AssetUploadScreen(
         },
         onDismissMic = { showMicRecordDialog = false },
     )
+}
+
+@Composable
+private fun UploadStudioSourceAndConversionPane(
+    kind: UploadAssetKind,
+    fileName: String,
+    rawByteSize: Int,
+    transcodingBusy: Boolean,
+    parseError: String?,
+    meshStage: MeshConversionStage,
+    colladaOptions: ColladaToGltfOptions,
+    inspection: AssetInspection?,
+    imagePreviewBitmap: Bitmap?,
+    bvhOptions: BvhEncodeOptions,
+    onSelectKind: (UploadAssetKind) -> Unit,
+    onPickPhoto: () -> Unit,
+    onCaptureCamera: () -> Unit,
+    onRecordMic: () -> Unit,
+    onPickDocument: () -> Unit,
+    onColladaOptionsChanged: (ColladaToGltfOptions) -> Unit,
+    onRunColladaConversion: () -> Unit,
+    onExportGlb: () -> Unit,
+    onBvhOptionsChanged: (BvhEncodeOptions) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ThemedSectionTitle(stringResource(R.string.world_upload_step_select_category))
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            for (assetKind in UploadAssetKind.entries) {
+                ThemedHudChip(
+                    label = assetKind.shortLabelLocalized(),
+                    icon = iconForKind(assetKind),
+                    selected = kind == assetKind,
+                    role = Role.Tab,
+                    onClick = { onSelectKind(assetKind) },
+                    modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
+                )
+            }
+        }
+
+        Text(
+            text = "${kind.titleLocalized()} · ${kind.extensionsLabel}",
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.primary,
+        )
+        Text(
+            text = kind.hintLocalized(),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+
+        ThemedSectionTitle(stringResource(R.string.world_upload_step_choose_file))
+        AssetUploadFilePickerControls(
+            kind = kind,
+            fileName = fileName,
+            onPickPhoto = onPickPhoto,
+            onCaptureCamera = onCaptureCamera,
+            onRecordMic = onRecordMic,
+            onPickDocument = onPickDocument,
+        )
+
+        if (transcodingBusy) {
+            LinkpointLoadingState(
+                modifier = Modifier.fillMaxWidth(),
+                layout = LinkpointLoadingLayout.Block,
+                label = stringResource(R.string.upload_encoding_on_device, kind.shortLabelLocalized()),
+            )
+        }
+
+        parseError?.let { err ->
+            Text(
+                text = err,
+                color = cs.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.linkpointPoliteStatus().testTag("upload_parse_error"),
+            )
+        }
+
+        if (kind == UploadAssetKind.MESH) {
+            ColladaToGltfPipelineCard(
+                fileName = fileName,
+                rawByteSize = rawByteSize,
+                stage = meshStage,
+                options = colladaOptions,
+                meshInspection = inspection as? AssetInspection.Mesh,
+                onOptionsChanged = onColladaOptionsChanged,
+                onRunConversion = onRunColladaConversion,
+                onExportGlb = onExportGlb,
+            )
+        } else {
+            inspection?.let { info ->
+                NonMeshAssetInspectionCard(
+                    inspection = info,
+                    imagePreviewBitmap = imagePreviewBitmap,
+                    bvhOptions = bvhOptions,
+                    onBvhOptionsChanged = onBvhOptionsChanged,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UploadStudioMetadataAndUploadPane(
+    hasUploadCap: Boolean,
+    connState: ConnectionState,
+    targetFolderName: String,
+    initialFolderId: UUID?,
+    useCurrentFolder: Boolean,
+    kind: UploadAssetKind,
+    assetName: String,
+    assetDesc: String,
+    permModify: Boolean,
+    permCopy: Boolean,
+    permTransfer: Boolean,
+    quoteState: UploadQuoteState,
+    uploading: Boolean,
+    statusNotice: String?,
+    uploadError: String?,
+    receipts: List<UploadedAssetReceipt>,
+    onUseCurrentFolderChanged: (Boolean) -> Unit,
+    onAssetNameChanged: (String) -> Unit,
+    onAssetDescChanged: (String) -> Unit,
+    onTextInputFocusChanged: (Boolean) -> Unit,
+    onToggleModify: () -> Unit,
+    onToggleCopy: () -> Unit,
+    onToggleTransfer: () -> Unit,
+    onCopyUuid: (UUID) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ThemedSectionTitle(stringResource(R.string.upload_section_details))
+
+        // Grid upload capability status pill
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
+            border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
+            modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                    contentDescription = null,
+                    tint = if (hasUploadCap) lp.ok else cs.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (hasUploadCap) {
+                        stringResource(R.string.upload_grid_ready, targetFolderName)
+                    } else if (connState == ConnectionState.CONNECTED) {
+                        stringResource(R.string.upload_grid_no_cap)
+                    } else {
+                        stringResource(R.string.upload_grid_offline)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurface,
+                )
+            }
+        }
+
+        if (initialFolderId != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.upload_folder_current),
+                    selected = useCurrentFolder,
+                    role = Role.RadioButton,
+                    onClick = { onUseCurrentFolderChanged(true) },
+                    modifier = Modifier.testTag("upload_folder_current"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
+                    selected = !useCurrentFolder,
+                    role = Role.RadioButton,
+                    onClick = { onUseCurrentFolderChanged(false) },
+                    modifier = Modifier.testTag("upload_folder_default"),
+                )
+            }
+        }
+
+        ThemedTextField(
+            value = assetName,
+            onValueChange = onAssetNameChanged,
+            label = { Text(stringResource(R.string.commerce_mesh_upload_inventory_item_name)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { onTextInputFocusChanged(it.isFocused) }
+                .testTag("upload_name_input"),
+        )
+        ThemedTextField(
+            value = assetDesc,
+            onValueChange = onAssetDescChanged,
+            label = { Text(stringResource(R.string.commerce_mesh_upload_description)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { onTextInputFocusChanged(it.isFocused) }
+                .testTag("upload_desc_input"),
+        )
+
+        UploadStudioNextOwnerPermissionsRow(
+            permModify = permModify,
+            permCopy = permCopy,
+            permTransfer = permTransfer,
+            onToggleModify = onToggleModify,
+            onToggleCopy = onToggleCopy,
+            onToggleTransfer = onToggleTransfer,
+        )
+
+        UploadStudioStatusAndReceiptsSection(
+            kind = kind,
+            quoteState = quoteState,
+            uploading = uploading,
+            statusNotice = statusNotice,
+            uploadError = uploadError,
+            receipts = receipts,
+            onCopyUuid = onCopyUuid,
+        )
+    }
 }
 
 @Composable
