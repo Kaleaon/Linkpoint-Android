@@ -2174,6 +2174,8 @@
     <string name="world_tool_dock_expand">扩展工具面板</string>
     <string name="world_tools_animation_explorer">动画浏览器</string>
     <string name="world_tools_avatar_health">化身状态</string>
+    <string name="world_tools_cache_assets">缓存与资源</string>
+    <string name="world_tools_camera_presets">相机预设</string>
     <string name="world_tools_category_avatar_appearance">化身与外观</string>
     <string name="world_tools_category_camera_photo">相机与摄影</string>
     <string name="world_tools_category_diagnostics">诊断</string>
@@ -2192,6 +2194,7 @@
     <string name="world_tools_photo">图片</string>
     <string name="world_tools_pip">画中画</string>
     <string name="world_tools_pip_on">画中画 · 开</string>
+    <string name="world_tools_places">地点</string>
     <string name="world_tools_poser">赌博</string>
     <string name="world_tools_poser_on">o 选取器</string>
     <string name="world_tools_quick_routines">快捷例程</string>
@@ -2200,6 +2203,7 @@
     <string name="world_tools_section_more">在更多处打开</string>
     <string name="world_tools_section_safety">安全和一体化</string>
     <string name="world_tools_sheet_title">世界工具协会</string>
+    <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
     <string name="world_tools_teleport_history_back">返回</string>
@@ -2207,6 +2211,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
     <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
+    <string name="world_tools_world_map">世界地图</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
     <string name="world_touch_cockpit_exit_cd">退出影院模式并将3D世界恢复到此屏幕</string>
     <string name="world_touch_cockpit_external_display_fallback">外部显示器</string>

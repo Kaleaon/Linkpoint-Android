@@ -2411,6 +2411,8 @@
     <string name="world_tool_dock_expand">Развернуть панель инструментов</string>
     <string name="world_tools_animation_explorer">Обозреватель анимаций</string>
     <string name="world_tools_avatar_health">Здоровье аватара</string>
+    <string name="world_tools_cache_assets">Кэш и ресурсы</string>
+    <string name="world_tools_camera_presets">Пресеты камеры</string>
     <string name="world_tools_category_avatar_appearance">Аватар и внешность</string>
     <string name="world_tools_category_camera_photo">Камера и фото</string>
     <string name="world_tools_category_diagnostics">Диагностика</string>
@@ -2429,6 +2431,7 @@
     <string name="world_tools_photo">Фото</string>
     <string name="world_tools_pip">Картинка в картинке</string>
     <string name="world_tools_pip_on">Картинка в картинке · ВКЛ</string>
+    <string name="world_tools_places">Места</string>
     <string name="world_tools_poser">Позер</string>
     <string name="world_tools_poser_on">Позер · ВКЛ</string>
     <string name="world_tools_quick_routines">Быстрые сценарии</string>
@@ -2437,6 +2440,7 @@
     <string name="world_tools_section_more">Открыть в «Ещё»</string>
     <string name="world_tools_section_safety">Безопасность и интеграции</string>
     <string name="world_tools_sheet_title">Инструменты мира</string>
+    <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>
     <string name="world_tools_stats_on">Статистика · ВКЛ</string>
     <string name="world_tools_teleport_history_back">Назад</string>
@@ -2444,6 +2448,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Телепорт недоступен офлайн или ограничен RLVa</string>
     <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
+    <string name="world_tools_world_map">Карта мира</string>
     <string name="world_touch_cockpit_exit">Выйти из театра</string>
     <string name="world_touch_cockpit_exit_cd">Выйти из режима театра и вернуть 3D-мир на этот экран</string>
     <string name="world_touch_cockpit_external_display_fallback">Внешний экран</string>

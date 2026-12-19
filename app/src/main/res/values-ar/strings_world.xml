@@ -2569,6 +2569,8 @@
     <string name="world_tool_dock_expand">فريق الأدوات الموسعة</string>
     <string name="world_tools_animation_explorer">مستكشف الحركات</string>
     <string name="world_tools_avatar_health">حالة الصورة الرمزية</string>
+    <string name="world_tools_cache_assets">الذاكرة المؤقتة والأصول</string>
+    <string name="world_tools_camera_presets">إعدادات الكاميرا</string>
     <string name="world_tools_category_avatar_appearance">الأفاتار والمظهر</string>
     <string name="world_tools_category_camera_photo">الكاميرا والتصوير</string>
     <string name="world_tools_category_diagnostics">التشخيص</string>
@@ -2587,6 +2589,7 @@
     <string name="world_tools_photo">الصورة</string>
     <string name="world_tools_pip">صورة داخل صورة</string>
     <string name="world_tools_pip_on">صورة داخل صورة · قيد التشغيل</string>
+    <string name="world_tools_places">الأماكن</string>
     <string name="world_tools_poser">الوضعيات</string>
     <string name="world_tools_poser_on">محرر الوضعيات · قيد التشغيل</string>
     <string name="world_tools_quick_routines">الإجراءات السريعة</string>
@@ -2595,6 +2598,7 @@
     <string name="world_tools_section_more">إفتحْ أكثر</string>
     <string name="world_tools_section_safety">الأمان والتكاملات</string>
     <string name="world_tools_sheet_title">الأدوات العالمية</string>
+    <string name="world_tools_snapshot">لقطة شاشة</string>
     <string name="world_tools_stats">الإحصائيات</string>
     <string name="world_tools_stats_on">:: نظام بشأن:</string>
     <string name="world_tools_teleport_history_back">رجوع</string>
@@ -2602,6 +2606,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">الانتقال غير متاح دون اتصال أو محظور بواسطة RLVa</string>
     <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_tools_teleports">الانتقالات الفورية</string>
+    <string name="world_tools_world_map">خريطة العالم</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
     <string name="world_touch_cockpit_exit_cd">إنهاء وضع المسرح وإعادة العالم ثلاثي الأبعاد إلى هذه الشاشة</string>
     <string name="world_touch_cockpit_external_display_fallback">شاشة خارجية</string>

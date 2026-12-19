@@ -2257,6 +2257,8 @@
     <string name="world_tools_animation_explorer">Animation Explorer</string>
     <string name="world_tools_ao" translatable="false">AO</string>
     <string name="world_tools_avatar_health">Avatar Health</string>
+    <string name="world_tools_cache_assets">Cache &amp; Assets</string>
+    <string name="world_tools_camera_presets">Camera Presets</string>
     <string name="world_tools_category_avatar_appearance">Avatar &amp; Appearance</string>
     <string name="world_tools_category_camera_photo">Camera &amp; Photo</string>
     <string name="world_tools_category_diagnostics">Diagnostics</string>
@@ -2276,6 +2278,7 @@
     <string name="world_tools_photo">Photo</string>
     <string name="world_tools_pip">PiP</string>
     <string name="world_tools_pip_on">PiP · ON</string>
+    <string name="world_tools_places">Places</string>
     <string name="world_tools_poser">Poser</string>
     <string name="world_tools_poser_on">Poser · ON</string>
     <string name="world_tools_quick_routines">Quick Routines</string>
@@ -2285,6 +2288,7 @@
     <string name="world_tools_section_more">Open in More</string>
     <string name="world_tools_section_safety">Safety &amp; Integrations</string>
     <string name="world_tools_sheet_title">World Tools</string>
+    <string name="world_tools_snapshot">Snapshot</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
     <string name="world_tools_teleport_history_back">Back</string>
@@ -2292,6 +2296,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
     <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
+    <string name="world_tools_world_map">World Map</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
     <string name="world_touch_cockpit_exit_cd">Exit Theater Mode and return 3D world to this screen</string>
     <string name="world_touch_cockpit_external_display_fallback">External Display</string>

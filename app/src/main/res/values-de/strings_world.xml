@@ -2253,6 +2253,8 @@
     <string name="world_tool_dock_expand">Werkzeugleiste erweitern</string>
     <string name="world_tools_animation_explorer">Animations-Explorer</string>
     <string name="world_tools_avatar_health">Avatar-Status</string>
+    <string name="world_tools_cache_assets">Zwischenspeicher &amp; Assets</string>
+    <string name="world_tools_camera_presets">Kamera-Voreinstellungen</string>
     <string name="world_tools_category_avatar_appearance">Avatar &amp; Aussehen</string>
     <string name="world_tools_category_camera_photo">Kamera &amp; Foto</string>
     <string name="world_tools_category_diagnostics">Diagnose</string>
@@ -2271,6 +2273,7 @@
     <string name="world_tools_photo">Foto</string>
     <string name="world_tools_pip">Bild-in-Bild</string>
     <string name="world_tools_pip_on">Bild-in-Bild · EIN</string>
+    <string name="world_tools_places">Orte</string>
     <string name="world_tools_poser">Poser</string>
     <string name="world_tools_poser_on">Poser · EIN</string>
     <string name="world_tools_quick_routines">Schnellroutinen</string>
@@ -2279,6 +2282,7 @@
     <string name="world_tools_section_more">Offen in Mehr</string>
     <string name="world_tools_section_safety">Sicherheit &amp; Integrationen</string>
     <string name="world_tools_sheet_title">Weltweite Werkzeuge</string>
+    <string name="world_tools_snapshot">Schnappschuss</string>
     <string name="world_tools_stats">Statistik</string>
     <string name="world_tools_stats_on">Statistik · EIN</string>
     <string name="world_tools_teleport_history_back">Zurück</string>
@@ -2286,6 +2290,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Teleport offline oder durch RLVa gesperrt</string>
     <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
+    <string name="world_tools_world_map">Weltkarte</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
     <string name="world_touch_cockpit_exit_cd">Kinomodus beenden und 3D-Welt wieder auf diesem Bildschirm anzeigen</string>
     <string name="world_touch_cockpit_external_display_fallback">Externes Display</string>
