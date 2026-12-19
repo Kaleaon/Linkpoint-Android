@@ -4354,7 +4354,6 @@ class ViewerHost(
                             clearTemporary = true,
                             selfAvatarId = session.selfId,
                         )
-                        evaluateAoNow()
                         syncForegroundService()
                         flushPendingInboundActionsOnConnect()
                         val _ = flushOutboundChatQueueOnConnect()
@@ -11961,6 +11960,7 @@ class ViewerHost(
     // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------
 
     private fun evaluateAoNow(forceNextStand: Boolean = false) {
+        if (session.state.value != ConnectionState.CONNECTED) return
         val hudSources = session.scene.activeHudAnimationSources(session.selfId)
         val hudConflict = hudSources.isNotEmpty()
         val hudSourceName = hudSources.firstOrNull()?.let { hud ->
@@ -11970,6 +11970,7 @@ class ViewerHost(
                 ?: "HUD AO"
         }
         val updates = synchronized(aoLock) {
+            if (session.state.value != ConnectionState.CONNECTED) return
             val (pendingUpdates, runtime) = aoController.evaluate(
                 profile = aoProfile.value,
                 locomotion = session.locomotion.value,
