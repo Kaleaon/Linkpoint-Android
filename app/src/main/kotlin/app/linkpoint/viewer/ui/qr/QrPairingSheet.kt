@@ -53,6 +53,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
 import app.linkpoint.viewer.NfcAvailabilityChecker
@@ -114,6 +117,7 @@ fun QrPairingSheet(
     val look = LocalLinkpointLook.current
     val panelShape = look.panelShape
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showSecretsWarningDialog by remember { mutableStateOf(false) }
     var copiedFeedback by remember { mutableStateOf(false) }
     var waitingForNfcTag by remember { mutableStateOf(false) }
@@ -125,7 +129,7 @@ fun QrPairingSheet(
         nfcAvailabilityChecker.isNfcAvailable(context)
     }
 
-    DisposableEffect(waitingForNfcTag, qrPayload, context) {
+    DisposableEffect(waitingForNfcTag, qrPayload, context, lifecycleOwner) {
         val activity = context.findActivity()
         val adapter = if (waitingForNfcTag) {
             runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
@@ -133,8 +137,15 @@ fun QrPairingSheet(
             null
         }
         val payloadToWrite = qrPayload
-        if (waitingForNfcTag && activity != null && adapter != null && payloadToWrite != null) {
-            val _ = runCatching {
+        if (!waitingForNfcTag || activity == null || adapter == null || payloadToWrite == null) {
+            return@DisposableEffect onDispose {}
+        }
+
+        var readerModeEnabled = false
+
+        fun enableReaderMode() {
+            if (readerModeEnabled) return
+            val enabled = runCatching {
                 adapter.enableReaderMode(
                     activity,
                     { tag ->
@@ -177,12 +188,34 @@ fun QrPairingSheet(
                     NfcPairingHelper.READER_MODE_FLAGS,
                     null,
                 )
+            }.isSuccess
+            if (enabled) {
+                readerModeEnabled = true
             }
         }
-        onDispose {
-            if (activity != null && adapter != null) {
-                val _ = runCatching { adapter.disableReaderMode(activity) }
+
+        fun disableReaderMode() {
+            if (!readerModeEnabled) return
+            readerModeEnabled = false
+            val _ = runCatching { adapter.disableReaderMode(activity) }
+        }
+
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> enableReaderMode()
+                Lifecycle.Event.ON_PAUSE -> disableReaderMode()
+                else -> Unit
             }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            enableReaderMode()
+        }
+
+        onDispose {
+            lifecycle.removeObserver(observer)
+            disableReaderMode()
         }
     }
 
