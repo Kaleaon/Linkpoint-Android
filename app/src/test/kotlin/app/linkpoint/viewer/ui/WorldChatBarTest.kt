@@ -84,7 +84,7 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must dispatch local chat via host.session.sendChat", chatBar.contains("host.session.sendChat("))
         assertTrue(
             "WorldScreen must restore viewport focus on chat dismissal",
-            worldScreen.contains("onDismissed = { onChatDismissed() }"),
+            worldScreen.contains("shouldRestoreViewportFocusAfterChatDismissal("),
         )
         assertTrue("WorldScreen must restore viewport focus after HUD touch clicks", worldScreen.contains("shouldRestoreViewportFocusAfterHudTouch("))
         assertTrue("WorldScreen must guard SIT_OR_STAND against disconnected sessions", worldScreen.contains("host.session.state.value == ConnectionState.CONNECTED"))

@@ -1174,8 +1174,8 @@ class LookTokenAndControlContractTest {
                 }
             }
         assertEquals(
-            "Grid Console severity chip must use look.badgeShape once for three severity counters",
-            1 to 3,
+            "Grid Console severity chip must use look.badgeShape once for four severity counters",
+            1 to 4,
             severityCounts.first to (severityCounts.second - 1),
         )
     }

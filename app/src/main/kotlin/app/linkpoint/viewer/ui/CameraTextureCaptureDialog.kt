@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,6 +60,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.concurrent.Executors
 
 /**
@@ -181,8 +182,8 @@ internal fun CameraTextureCaptureDialog(
             val previewBmp = capturedBitmap
             if (previewBmp != null) {
                 val imageBitmap = remember(previewBmp) { previewBmp.asImageBitmap() }
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()

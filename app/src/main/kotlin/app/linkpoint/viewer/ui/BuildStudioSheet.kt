@@ -5725,9 +5725,10 @@ private fun BuildStudioLegacyTextureCard(
             }
 
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
-                Surface(
-                    color = cs.subtleContainerTint(ContainerTone.TERTIARY),
-                    shape = MaterialTheme.shapes.small,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+                    contentColor = cs.onTertiaryContainer,
                     border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
                 ) {

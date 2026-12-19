@@ -106,6 +106,8 @@ string:social_radar_list_join
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
+string:upload_mic_countdown
+string:upload_mic_elapsed
 string:world_a11y_target_label
 string:world_action_sheet_geometry_dimensions
 string:world_area_search_range_256m
