@@ -38,7 +38,7 @@ import java.util.UUID
  * that `WorldMinimapOverlay` renders the parcel overlay canvas when enabled.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ParcelOverlayControlsComposeTest {
 
     @get:Rule
