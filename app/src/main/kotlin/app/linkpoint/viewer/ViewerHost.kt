@@ -3871,17 +3871,35 @@ class ViewerHost(
     val pendingStartupOverlayNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val latestWorldStats = MutableStateFlow(WorldStats())
 
+    private val resourcesReleased = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun releaseResources() {
+        if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { systemAudioPolicyGate.stopObserving() }
+        val _ = runCatching { soundController.release() }
+        val _ = runCatching { uiSounds.release() }
+        val _ = runCatching { spokenReadout.release() }
+        val _ = runCatching { notificationTonePreview.release() }
+        val _ = runCatching { inventorySoundPreview.release() }
+        val _ = runCatching { incomingCallRingtone.release() }
+        val _ = runCatching { voiceTelecomCoordinator.close() }
+        val _ = runCatching { audioFocusCoordinator.release() }
+        val _ = runCatching { sharedRenderPool.shutdown() }
+    }
+
+    /**
+     * Cancels [scope] and synchronously releases audio, voice, policy, and render-pool resources.
+     * Safe to call multiple times and under Robolectric's paused main looper where
+     * `Job.invokeOnCompletion` may not fire while child coroutines are suspended on `Dispatchers.Main`.
+     */
+    fun close() {
+        val _ = runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+        releaseResources()
+    }
+
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
-            systemAudioPolicyGate.stopObserving()
-            soundController.release()
-            uiSounds.release()
-            spokenReadout.release()
-            notificationTonePreview.release()
-            inventorySoundPreview.release()
-            incomingCallRingtone.release()
-            voiceTelecomCoordinator.close()
-            audioFocusCoordinator.release()
+            releaseResources()
         }
         val _ = scope.launch {
             session.region

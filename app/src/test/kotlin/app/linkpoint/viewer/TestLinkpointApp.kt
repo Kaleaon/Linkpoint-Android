@@ -4,7 +4,6 @@ import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import java.io.File
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -44,12 +43,7 @@ class TestLinkpointApp : LinkpointApp() {
     override fun onTerminate() {
         hostOrNull?.let { initializedHost ->
             try {
-                initializedHost.scope.cancel()
-            } catch (_: Throwable) {
-                // Best-effort cleanup during Robolectric teardown.
-            }
-            try {
-                initializedHost.sharedRenderPool.shutdown()
+                initializedHost.close()
             } catch (_: Throwable) {
                 // Best-effort cleanup during Robolectric teardown.
             }
