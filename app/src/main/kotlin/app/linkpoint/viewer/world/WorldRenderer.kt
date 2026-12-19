@@ -1707,12 +1707,14 @@ class WorldRenderer(
      * Safe to invoke after [destroy] (no-op returning `false`).
      */
     internal fun warmOptionalMaterialVariant(name: String): Boolean {
-        if (destroyed) return false
+        if (destroyed || !shaderVariantWarmupSupported) return false
         val scheduled = materials.warmOptionalVariant(
             name = name,
             handler = mainHandler,
             ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
-            vsmEnabled = appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
+            vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
+            allowShadows = shadowsSupported,
+            allowSkinning = gpuSkinningSupported,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled) {
@@ -1727,12 +1729,14 @@ class WorldRenderer(
     }
 
     private fun warmCoreMaterialVariants() {
-        if (destroyed) return
+        if (destroyed || !shaderVariantWarmupSupported) return
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
             ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
-            vsmEnabled = appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
+            vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowTwoPassBlend = isTwoPassBlendAllowed(),
+            allowShadows = shadowsSupported,
+            allowSkinning = gpuSkinningSupported,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled > 0) {
@@ -2240,6 +2244,16 @@ class WorldRenderer(
     private val shadowsSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isShadowsSupportedOnOpenGlEs(context)
+
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
+     * eager background `Material.compile(HIGH, ...)` floods Filament's compiler thread with 180+
+     * GLSL variant compilations (including `SKINNING` and `SHADOW_RECEIVER` variants) and wedges
+     * or aborts the multi-teleport soak. Resolved once at construction, like [shadowsSupported].
+     */
+    private val shaderVariantWarmupSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isShaderVariantWarmupSupportedOnOpenGlEs(context)
 
     /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
     private val effectiveShadowDetail: Int
