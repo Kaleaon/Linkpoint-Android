@@ -228,6 +228,60 @@ class MemoryTrimPipelineTest {
         assertEquals("AGGRESSIVE trim must empty BoundedTranslationCache", 0, cache.size())
     }
 
+    @Test
+    fun viewerHostTrimMemoryTrimsLocalTexturesAndEvictsSyntheticIdsFromSharedPoolAndRenderEngine() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val recorder = TierRecordingRenderEngine()
+        host.registerActiveRenderEngine(recorder)
+        try {
+            val (boundEntry, _) = host.session.localTextures.register(
+                displayName = "Bound Local",
+                width = 32,
+                height = 32,
+                rgbaBottomUp = ByteArray(32 * 32 * 4) { 0x44 },
+                hasAlpha = false,
+                pngBytes = ByteArray(64) { 1 },
+            )
+            val (unboundEntry, _) = host.session.localTextures.register(
+                displayName = "Unbound Local",
+                width = 32,
+                height = 32,
+                rgbaBottomUp = ByteArray(32 * 32 * 4) { 0x66 },
+                hasAlpha = false,
+                pngBytes = ByteArray(64) { 2 },
+            )
+            val origServerTex = UUID.randomUUID()
+            assertTrue(host.session.localTextures.bindFace(1234L, 0, boundEntry.id, origServerTex))
+            host.sharedRenderPool.putTexture(boundEntry.id, boundEntry.textureData)
+            host.sharedRenderPool.putTexture(unboundEntry.id, unboundEntry.textureData)
+
+            // NORMAL trim evicts unbound local texture and preserves actively bound prim face.
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            assertNull("NORMAL trim must evict unbound local texture", host.session.localTextures.get(unboundEntry.id))
+            assertNotNull("NORMAL trim must preserve bound local texture", host.session.localTextures.get(boundEntry.id))
+            assertNull("Unbound synthetic ID must be evicted from sharedRenderPool", host.sharedRenderPool.peekTexture(unboundEntry.id))
+            assertTrue(
+                "Active render engine must receive evictTextures for unbound local ID",
+                unboundEntry.id in recorder.evictedTextureIds,
+            )
+
+            // AGGRESSIVE trim evicts all remaining local textures including bound ones.
+            recorder.evictedTextureIds.clear()
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals("AGGRESSIVE trim must clear all local textures", 0, host.session.localTextures.size)
+            assertNull(host.session.localTextures.bindingForFace(1234L, 0))
+            assertNull(host.sharedRenderPool.peekTexture(boundEntry.id))
+            assertTrue(
+                "Active render engine must receive evictTextures for bound local ID on AGGRESSIVE trim",
+                boundEntry.id in recorder.evictedTextureIds,
+            )
+        } finally {
+            host.clearAllLocalTextures()
+            host.unregisterActiveRenderEngine(recorder)
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun viewerHostInitDoesNotClearSharedRenderPoolOnInitialDisconnectedReplay() = runTest {
@@ -586,6 +640,7 @@ class MemoryTrimPipelineTest {
     private class TierRecordingRenderEngine : FakeWorldRenderEngine() {
         val tiers = CopyOnWriteArrayList<MemoryTrimTier>()
         val gpuInvalidations = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
+        val evictedTextureIds = CopyOnWriteArrayList<UUID>()
 
         override fun trimMemory(aggressive: Boolean) {
             tiers += if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL
@@ -593,6 +648,10 @@ class MemoryTrimPipelineTest {
 
         override fun trimMemory(tier: MemoryTrimTier) {
             tiers += tier
+        }
+
+        override fun evictTextures(ids: Collection<UUID>) {
+            val _ = evictedTextureIds.addAll(ids)
         }
 
         override fun invalidateGpuCaches(

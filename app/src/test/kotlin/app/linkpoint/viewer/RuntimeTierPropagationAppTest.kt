@@ -144,12 +144,28 @@ class RuntimeTierPropagationAppTest {
         )
         assertEquals(350, host.session.chat.value.size)
 
+        // Seed an oversized 512 px local texture on STANDARD so downgrade to CONSTRAINED evicts it.
+        val (oversizedLocal, _) = host.session.localTextures.register(
+            displayName = "Oversized 512",
+            width = 512,
+            height = 512,
+            rgbaBottomUp = ByteArray(512 * 512 * 4) { 0x33 },
+            hasAlpha = false,
+            pngBytes = ByteArray(64) { 1 },
+        )
+        host.sharedRenderPool.putTexture(oversizedLocal.id, oversizedLocal.textureData)
+        assertEquals(1024, host.session.localTextures.maxDimension)
+
         // Trigger runtime tier downgrade to CONSTRAINED in place.
         host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
         runBlocking {
             host.lastCacheLimitReconfigureJob?.join()
             host.awaitGridCacheIdle()
         }
+
+        assertEquals(256, host.session.localTextures.maxDimension)
+        assertNull("Oversized 512 px local texture must be evicted on CONSTRAINED downgrade", host.session.localTextures.get(oversizedLocal.id))
+        assertNull("Evicted oversized local texture must be dropped from sharedRenderPool", host.sharedRenderPool.peekTexture(oversizedLocal.id))
 
         // 1. Disk caches & streaming cache updated to CONSTRAINED 512 MiB without persisting cache_total_limit_mb.
         assertEquals(

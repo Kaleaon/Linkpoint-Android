@@ -1,12 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -63,6 +65,25 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import java.util.concurrent.Executors
+
+/**
+ * Builds a bounded CameraX [ResolutionSelector] targeting at most `2 * maxDimension` per axis
+ * so 12–48 MP sensors never deliver giant full-sensor buffers when capturing a square texture.
+ */
+internal fun buildCaptureResolutionSelector(
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+): ResolutionSelector {
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+    val boundEdge = (clampedCap * 2).coerceAtLeast(clampedCap)
+    return ResolutionSelector.Builder()
+        .setResolutionStrategy(
+            ResolutionStrategy(
+                android.util.Size(boundEdge, boundEdge),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+            ),
+        )
+        .build()
+}
 
 /**
  * CameraX square-crop texture capture dialog with optional 2x2 tile-edge preview.
@@ -73,11 +94,13 @@ import java.util.concurrent.Executors
 internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cs = MaterialTheme.colorScheme
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
+    val clampedMaxDimension = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
 
     var useFrontCamera by remember { mutableStateOf(false) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
@@ -135,12 +158,15 @@ internal fun CameraTextureCaptureDialog(
                                         val buffer = image.planes[0].buffer
                                         val bytes = ByteArray(buffer.remaining())
                                         val _ = buffer.get(bytes)
-                                        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                            ?: error("Failed to decode captured frame")
+                                        val raw = LocalTextureBitmapHelper.decodeSubsampledByteArray(
+                                            bytes = bytes,
+                                            targetMaxDimension = clampedMaxDimension,
+                                        ) ?: error("Failed to decode captured frame")
                                         try {
                                             LocalTextureBitmapHelper.cropSquareAndScalePot(
                                                 source = raw,
                                                 rotationDegrees = rotation,
+                                                maxDimension = clampedMaxDimension,
                                             )
                                         } finally {
                                             if (!raw.isRecycled) raw.recycle()
@@ -272,6 +298,7 @@ internal fun CameraTextureCaptureDialog(
                                         }
                                         val capture = ImageCapture.Builder()
                                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                            .setResolutionSelector(buildCaptureResolutionSelector(clampedMaxDimension))
                                             .build()
                                         provider.unbindAll()
                                         val preferred = if (useFrontCamera) {

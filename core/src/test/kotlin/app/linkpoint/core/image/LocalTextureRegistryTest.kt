@@ -297,4 +297,125 @@ class LocalTextureRegistryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `LocalTextureEntry byte accounting includes mip levels and pngBytes and triggers accurate eviction`() {
+        val mipBytes16 = TextureOps.mipChain(solidRgba(16, 16), 16, 16).sumOf { it.size.toLong() }
+        val pngPayloadSize = 10_000
+        val singleEntryTotal = mipBytes16 + pngPayloadSize.toLong()
+        // Allow 1 entry plus a tiny margin, so adding a second entry with large pngBytes triggers eviction.
+        val registry = LocalTextureRegistry(
+            maxEntries = 8,
+            maxTotalPixelBytes = singleEntryTotal + 512L,
+        )
+
+        val (first, evicted1) = registry.register(
+            displayName = "First",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16),
+            hasAlpha = false,
+            pngBytes = ByteArray(pngPayloadSize) { 1 },
+        )
+        assertTrue(evicted1.isEmpty())
+        assertEquals(mipBytes16, first.mipPixelBytes)
+        assertEquals(pngPayloadSize.toLong(), first.pngByteCount)
+        assertEquals(singleEntryTotal, first.totalBytes)
+        assertEquals(singleEntryTotal, first.pixelBytes)
+        assertEquals(singleEntryTotal, registry.totalBytes)
+
+        val (second, evicted2) = registry.register(
+            displayName = "Second",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16),
+            hasAlpha = false,
+            pngBytes = ByteArray(pngPayloadSize) { 2 },
+        )
+        assertEquals(listOf(first.id), evicted2)
+        assertEquals(1, registry.size)
+        assertNull(registry.get(first.id))
+        assertNotNull(registry.get(second.id))
+        assertEquals(singleEntryTotal, registry.totalBytes)
+    }
+
+    @Test
+    fun `CONSTRAINED tier caps LocalTextureRegistry at 256 px and reduced budgets`() {
+        val registry = LocalTextureRegistry.forMemoryTier(TextureMemoryTier.CONSTRAINED)
+        assertEquals(LocalTextureRegistry.CONSTRAINED_MAX_DIMENSION, registry.maxDimension)
+        assertEquals(256, registry.maxDimension)
+        assertEquals(LocalTextureRegistry.CONSTRAINED_MAX_ENTRIES, registry.maxEntries)
+        assertEquals(LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES, registry.maxTotalBytes)
+
+        val (okEntry, _) = registry.register(
+            displayName = "256 OK",
+            width = 256,
+            height = 256,
+            rgbaBottomUp = solidRgba(256, 256),
+            hasAlpha = false,
+            pngBytes = ByteArray(64) { 3 },
+        )
+        assertEquals(256, okEntry.width)
+        assertEquals(256, okEntry.height)
+
+        var rejected512 = false
+        try {
+            val _ = registry.register(
+                displayName = "512 Too Big",
+                width = 512,
+                height = 512,
+                rgbaBottomUp = solidRgba(512, 512),
+                hasAlpha = false,
+                pngBytes = ByteArray(64) { 4 },
+            )
+        } catch (_: IllegalArgumentException) {
+            rejected512 = true
+        }
+        assertTrue("CONSTRAINED tier must reject >256 px local textures", rejected512)
+    }
+
+    @Test
+    fun `updateTierLimits downgrading to CONSTRAINED evicts oversized entries and restores bound faces`() {
+        val registry = LocalTextureRegistry.forMemoryTier(TextureMemoryTier.STANDARD)
+        val (small, _) = registry.register("Small", 128, 128, solidRgba(128, 128), false, ByteArray(32))
+        val (large, _) = registry.register("Large", 512, 512, solidRgba(512, 512), false, ByteArray(32))
+        val origServerTex = UUID.randomUUID()
+        assertTrue(registry.bindFace(77L, 1, large.id, origServerTex))
+
+        val result = registry.updateTierLimits(TextureMemoryTier.CONSTRAINED)
+        assertEquals(256, registry.maxDimension)
+        assertTrue("Oversized 512 px entry must be evicted", large.id in result.evictedIds)
+        assertFalse("128 px entry within cap should remain", small.id in result.evictedIds)
+        assertNull(registry.get(large.id))
+        assertNotNull(registry.get(small.id))
+        assertEquals(1, result.restoredFaces.size)
+        assertEquals(77L, result.restoredFaces[0].localId)
+        assertEquals(1, result.restoredFaces[0].faceIndex)
+        assertEquals(origServerTex, result.restoredFaces[0].originalServerTextureId)
+    }
+
+    @Test
+    fun `trimMemory normal evicts unbound entries first while preserving bound faces and aggressive clears all`() {
+        val registry = LocalTextureRegistry.forMemoryTier(TextureMemoryTier.CONSTRAINED)
+        val (boundEntry, _) = registry.register("Bound", 64, 64, solidRgba(64, 64), false, ByteArray(128))
+        val (unbound1, _) = registry.register("Unbound 1", 64, 64, solidRgba(64, 64), false, ByteArray(128))
+        val (unbound2, _) = registry.register("Unbound 2", 64, 64, solidRgba(64, 64), false, ByteArray(128))
+        val origServerTex = UUID.randomUUID()
+        assertTrue(registry.bindFace(88L, 0, boundEntry.id, origServerTex))
+
+        val normalTrim = registry.trimMemory(aggressive = false)
+        assertEquals(setOf(unbound1.id, unbound2.id), normalTrim.evictedIds.toSet())
+        assertTrue("NORMAL trim must preserve actively bound prim face", normalTrim.restoredFaces.isEmpty())
+        assertNotNull(registry.get(boundEntry.id))
+        assertNull(registry.get(unbound1.id))
+        assertNull(registry.get(unbound2.id))
+
+        val aggressiveTrim = registry.trimMemory(aggressive = true)
+        assertEquals(listOf(boundEntry.id), aggressiveTrim.evictedIds)
+        assertEquals(1, aggressiveTrim.restoredFaces.size)
+        assertEquals(88L, aggressiveTrim.restoredFaces[0].localId)
+        assertEquals(origServerTex, aggressiveTrim.restoredFaces[0].originalServerTextureId)
+        assertEquals(0, registry.size)
+        assertEquals(0L, registry.totalBytes)
+    }
 }

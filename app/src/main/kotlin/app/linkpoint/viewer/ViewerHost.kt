@@ -10148,6 +10148,10 @@ class ViewerHost(
         synchronized(appSearchFriendsSyncLock) {
             lastSyncedAppSearchFriends = null
         }
+        val evictedLocalTextureIds = session.updateLocalTextureTierLimits(
+            TextureMemoryTier.fromDeviceTier(newTier),
+        )
+        evictLocalTextureIds(evictedLocalTextureIds)
         session.applyDeviceTier(newTier)
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
@@ -11033,6 +11037,8 @@ class ViewerHost(
             _releaseParkedWorldSignal.value += 1L
         }
         streamingCache.clearMemoryCache()
+        val evictedLocalTextureIds = session.trimLocalTextures(aggressive = aggressive)
+        evictLocalTextureIds(evictedLocalTextureIds)
         textures.trimMemory()
         sculpts.trimMemory()
         animations.trimMemory()

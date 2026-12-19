@@ -701,6 +701,7 @@ class ViewerSession(
         }
 
         trimServerDmHistoryToCaps(defaults)
+        val _ = updateLocalTextureTierLimits(app.linkpoint.core.image.TextureMemoryTier.fromDeviceTier(newTier))
     }
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = (
         circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
@@ -3931,7 +3932,9 @@ class ViewerSession(
     val scene = SceneStore()
 
     /** Session-scoped client-only Local Textures (Firestorm parity) for zero-L$ prim preview. */
-    val localTextures = app.linkpoint.core.image.LocalTextureRegistry()
+    val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forMemoryTier(
+        app.linkpoint.core.image.TextureMemoryTier.fromDeviceTier(deviceTier),
+    )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
@@ -25099,6 +25102,34 @@ class ViewerSession(
      */
     fun removeLocalTexture(localTextureId: UUID) {
         val restores = localTextures.removeTexture(localTextureId)
+        restoreLocalTextureFaces(restores)
+    }
+
+    /**
+     * Trim session-scoped Local Textures under memory pressure, restoring any evicted prim faces
+     * back to their original server texture UUIDs locally and returning evicted synthetic UUIDs
+     * for GPU cache eviction.
+     */
+    fun trimLocalTextures(aggressive: Boolean): List<UUID> {
+        val result = localTextures.trimMemory(aggressive = aggressive)
+        restoreLocalTextureFaces(result.restoredFaces)
+        return result.evictedIds
+    }
+
+    /**
+     * Reconfigure [localTextures] to match [tier], restoring any prim faces whose textures were
+     * evicted due to tightened dimension or byte limits and returning evicted synthetic UUIDs.
+     */
+    fun updateLocalTextureTierLimits(tier: app.linkpoint.core.image.TextureMemoryTier): List<UUID> {
+        val result = localTextures.updateTierLimits(tier)
+        restoreLocalTextureFaces(result.restoredFaces)
+        return result.evictedIds
+    }
+
+    private fun restoreLocalTextureFaces(
+        restores: List<app.linkpoint.core.image.LocalTextureFaceRestore>,
+    ) {
+        if (restores.isEmpty()) return
         val byObject = restores.groupBy { it.localId }
         for ((objLocalId, faceRestores) in byObject) {
             val obj = scene.get(objLocalId) ?: continue

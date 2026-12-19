@@ -133,6 +133,12 @@ class CameraMicLocalTextureComposeRobolectricTest {
             composeRule.onNodeWithTag("local_texture_capture_camera_btn")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag("local_texture_thumb_${entry.id}").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
 
             composeRule.onNodeWithTag("local_texture_apply_btn").performClick()
             composeRule.waitForIdle()

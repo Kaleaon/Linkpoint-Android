@@ -2,13 +2,13 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,12 +33,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -102,11 +104,13 @@ internal fun LocalTexturePickerSheet(
             val registered = withContext(Dispatchers.IO) {
                 runCatching {
                     val label = "local_${System.currentTimeMillis() / 1000L}"
+                    val activeMaxDim = host.session.localTextures.maxDimension
                     LocalTextureBitmapHelper.registerUri(
                         context = ctx,
                         registry = host.session.localTextures,
                         uri = uri,
                         displayName = label,
+                        maxDimension = activeMaxDim,
                     )
                 }.getOrNull()
             }
@@ -230,7 +234,9 @@ internal fun LocalTexturePickerSheet(
     }
 
     if (showCameraDialog) {
+        val activeMaxDim = host.session.localTextures.maxDimension
         CameraTextureCaptureDialog(
+            maxDimension = activeMaxDim,
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
                 scope.launch {
@@ -240,6 +246,7 @@ internal fun LocalTexturePickerSheet(
                                 registry = host.session.localTextures,
                                 bitmap = bitmap,
                                 displayName = suggestedName.substringBeforeLast('.'),
+                                maxDimension = host.session.localTextures.maxDimension,
                             )
                         }.getOrNull()
                     }
@@ -267,11 +274,10 @@ private fun LocalTextureEntryRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val thumb = remember(entry.id) {
-        runCatching {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-            BitmapFactory.decodeByteArray(entry.pngBytes, 0, entry.pngBytes.size, opts)?.asImageBitmap()
-        }.getOrNull()
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id) {
+        value = withContext(Dispatchers.IO) {
+            LocalTextureBitmapHelper.decodeThumbnail(entry.pngBytes)?.asImageBitmap()
+        }
     }
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
@@ -286,13 +292,19 @@ private fun LocalTextureEntryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (thumb != null) {
+            val loadedThumb = thumb
+            if (loadedThumb != null) {
                 Image(
-                    bitmap = thumb,
+                    bitmap = loadedThumb,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .testTag("local_texture_thumb_${entry.id}"),
                 )
+            } else {
+                Box(modifier = Modifier.size(44.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
