@@ -7623,9 +7623,9 @@ class ViewerSession(
                             val nextSerial = m.serialNum + 1L
                             wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                             val nextWearables = reconcileWornWearablesWithCofMap(rawWearables, _inventory.value)
-                            _wornWearables.value = nextWearables
                             wearablesSyncedFromServer = true
                             _wearablesSynced.value = true
+                            _wornWearables.value = nextWearables
                             if (circuit != null && _state.value == ConnectionState.CONNECTED) {
                                 initialWearablesSyncPending = false
                                 true
@@ -14588,9 +14588,9 @@ class ViewerSession(
         inlineFeatures: Map<String, Any?>?,
     ) {
         _gridCapabilityProfile.value = profile
-        _capabilities.value = profile.capabilities
         refreshAccountMaturityCapability(profile.capabilities)
         refreshExperienceCapabilities(profile.capabilities)
+        _capabilities.value = profile.capabilities
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
@@ -14607,10 +14607,11 @@ class ViewerSession(
 
     private fun refreshAccountMaturityCapability(caps: Map<String, String>) {
         val hasCap = !caps["UpdateAgentInformation"].isNullOrBlank() || !caps["AgentPreferences"].isNullOrBlank()
-        val prev = _accountMaturity.value
-        _accountMaturity.value = prev.copy(
-            canUpdate = hasCap && prev.maxAllowed != null,
-        )
+        _accountMaturity.update { prev ->
+            prev.copy(
+                canUpdate = hasCap && prev.maxAllowed != null,
+            )
+        }
     }
 
     private fun configureRegionAppearanceSsa(

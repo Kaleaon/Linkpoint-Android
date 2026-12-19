@@ -375,6 +375,7 @@ internal class ViewerSessionGestureHandler(
         }
         val assetId = resolved.assetId ?: return
         session.circuit!!.send(Messages.activateGestures(session.agentId, session.sessionId, listOf(resolved.id to assetId)))
+        val claimedFetch = session.gestureFetchInFlight.add(resolved.id)
         session._activeGestures.update { list ->
             if (list.any { it.itemId == resolved.id }) {
                 list
@@ -382,8 +383,12 @@ internal class ViewerSessionGestureHandler(
                 list + ActiveGesture(itemId = resolved.id, assetId = assetId, name = resolved.name)
             }
         }
-        launchTrackedGestureFetchJob {
-            val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
+        if (claimedFetch) {
+            launchTrackedGestureFetchJob(
+                onComplete = { val _ = session.gestureFetchInFlight.remove(resolved.id) },
+            ) {
+                val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
+            }
         }
         session.system("Activated gesture \"${resolved.name}\"")
     }
@@ -436,11 +441,15 @@ internal class ViewerSessionGestureHandler(
         return validEntries.map { it.originalItem }
     }
 
-    private fun launchTrackedGestureFetchJob(block: suspend CoroutineScope.() -> Unit) {
+    private fun launchTrackedGestureFetchJob(
+        onComplete: () -> Unit = {},
+        block: suspend CoroutineScope.() -> Unit,
+    ) {
         val job = session.scope.launch(start = CoroutineStart.LAZY, block = block)
         val _ = session.gestureFetchJobs.add(job)
         val _ = job.invokeOnCompletion {
             val _ = session.gestureFetchJobs.remove(job)
+            onComplete()
         }
         val _ = job.start()
     }
