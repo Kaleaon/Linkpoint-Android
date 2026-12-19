@@ -1502,11 +1502,16 @@ class WorldRenderer(
         val planarKey: PlanarUvCacheKey? = null,
     )
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
-    private val legacyBumpCache by lazy(LazyThreadSafetyMode.NONE) {
-        FilamentLegacyBumpCache(engine, sharedPool) { oldTex ->
+    private val legacyBumpCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
+        FilamentLegacyBumpCache(
+            engine = engine,
+            sharedPool = sharedPool,
+            textureDestroyer = textureDestroyer,
+        ) { oldTex ->
             materials.onBeforeDestroyTexture(oldTex, null, false)
         }
     }
+    private val legacyBumpCache: FilamentLegacyBumpCache by legacyBumpCacheLazy
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
@@ -12400,7 +12405,9 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
-            legacyBumpCache.clearLuminanceCache()
+            if (legacyBumpCacheLazy.isInitialized()) {
+                legacyBumpCache.clearLuminanceCache()
+            }
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
@@ -12945,7 +12952,9 @@ class WorldRenderer(
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
-        legacyBumpCache.destroy()
+        if (legacyBumpCacheLazy.isInitialized()) {
+            legacyBumpCache.destroy()
+        }
         planarMirrorPass.destroy()
         projectorShadowPass.destroy()
         gpuTextures.destroy()
