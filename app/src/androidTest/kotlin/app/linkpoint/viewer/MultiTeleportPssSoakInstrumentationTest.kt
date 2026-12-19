@@ -15,6 +15,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.NativeTextureCompressor
@@ -141,22 +142,31 @@ class MultiTeleportPssSoakInstrumentationTest {
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
 
+        fun destroyActiveRenderersOnMainThread() {
+            filamentRenderer?.let { renderer ->
+                filamentRenderer = null
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+                val _ = runCatching { renderer.destroy() }
+            }
+            glesRenderer?.let { renderer ->
+                glesRenderer = null
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+                val _ = runCatching { renderer.destroy() }
+            }
+        }
+
         try {
-            host.login(
-                grid = Grid("soak", "Soak Mock Grid", loginUrl),
-                name = "Soak Resident",
-                password = "pw",
-                remember = false,
-                start = "last",
-                mfaToken = "",
-                tosAccepted = true,
-            )
-            assertTrue(
-                "Timed out connecting to multi-region mock grid at $loginUrl (state=${host.session.state.value})",
-                awaitCondition(timeoutMs = 20_000L) {
-                    host.session.state.value == ConnectionState.CONNECTED
-                },
-            )
+            // Disconnect any prior session before launching MainActivity so Root composes only
+            // LoginScreen rather than spinning up a competing WorldScreen/WorldRenderer instance
+            // that would be torn down mid-initialization by activity.setContentView(surfaceView).
+            if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                host.logout()
+                val _ = awaitCondition(timeoutMs = 10_000L) {
+                    host.session.state.value == ConnectionState.DISCONNECTED
+                }
+            }
 
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
@@ -195,6 +205,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 sculpts = host.sculpts,
                                 materialFetcher = host.materials,
                                 sharedPool = host.sharedRenderPool,
+                                requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
                                 memoryBudgetProfile = profile,
                                 deviceTier = app.deviceTier,
                             )
@@ -212,177 +223,223 @@ class MultiTeleportPssSoakInstrumentationTest {
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
 
-                fun snapshotResidency(): RendererMemoryResidency = if (useGles) {
-                    glesRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
-                } else {
-                    filamentRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
-                }
+                try {
+                    host.login(
+                        grid = Grid("soak", "Soak Mock Grid", loginUrl),
+                        name = "Soak Resident",
+                        password = "pw",
+                        remember = false,
+                        start = "last",
+                        mfaToken = "",
+                        tosAccepted = true,
+                    )
+                    assertTrue(
+                        "Timed out connecting to multi-region mock grid at $loginUrl (state=${host.session.state.value})",
+                        awaitCondition(timeoutMs = 20_000L) {
+                            host.session.state.value == ConnectionState.CONNECTED
+                        },
+                    )
 
-                // Wait for initial region 0 objects and first render frames to settle.
-                waitForRegionSettled(
-                    host = host,
-                    expectedRegionName = localGrid?.regions?.first()?.name ?: "Mock Isle",
-                    snapshotResidency = ::snapshotResidency,
-                )
-
-                val teleportSamples = ArrayList<PssMemorySample>(TELEPORT_COUNT + 1)
-                teleportSamples += captureMemorySample(
-                    label = host.session.region.value?.name ?: "Region 00",
-                    cycleIndex = 0,
-                    host = host,
-                    residency = snapshotResidency(),
-                )
-
-                // Execute >= 10 consecutive cross-region teleports with distinct assets per region.
-                for (cycle in 1..TELEPORT_COUNT) {
-                    val targetName = if (localGrid != null) {
-                        localGrid.regions[cycle].name
-                    } else {
-                        "Mock Region %02d".format(cycle)
+                    fun snapshotResidency(): RendererMemoryResidency {
+                        val result = AtomicReference(RendererMemoryResidency(0L, 0L, false, 0))
+                        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                            result.set(
+                                if (useGles) {
+                                    glesRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
+                                } else {
+                                    filamentRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
+                                },
+                            )
+                        }
+                        return result.get()
                     }
-                    runBlocking {
-                        host.session.teleport(targetName)
-                    }
+
+                    // Wait for initial region 0 objects and first render frames to settle.
                     waitForRegionSettled(
                         host = host,
-                        expectedRegionName = targetName,
+                        expectedRegionName = localGrid?.regions?.first()?.name ?: "Mock Isle",
                         snapshotResidency = ::snapshotResidency,
                     )
-                    requestGcAndSettle()
+
+                    val teleportSamples = ArrayList<PssMemorySample>(TELEPORT_COUNT + 1)
                     teleportSamples += captureMemorySample(
-                        label = targetName,
-                        cycleIndex = cycle,
+                        label = host.session.region.value?.name ?: "Region 00",
+                        cycleIndex = 0,
                         host = host,
                         residency = snapshotResidency(),
                     )
-                }
 
-                if (localGrid != null) {
+                    // Execute >= 10 consecutive cross-region teleports with distinct assets per region.
+                    for (cycle in 1..TELEPORT_COUNT) {
+                        val targetName = if (localGrid != null) {
+                            localGrid.regions[cycle].name
+                        } else {
+                            "Mock Region %02d".format(cycle)
+                        }
+                        runBlocking {
+                            host.session.teleport(targetName)
+                        }
+                        waitForRegionSettled(
+                            host = host,
+                            expectedRegionName = targetName,
+                            snapshotResidency = ::snapshotResidency,
+                        )
+                        requestGcAndSettle()
+                        teleportSamples += captureMemorySample(
+                            label = targetName,
+                            cycleIndex = cycle,
+                            host = host,
+                            residency = snapshotResidency(),
+                        )
+                    }
+
+                    if (localGrid != null) {
+                        assertTrue(
+                            "Expected >= $TELEPORT_COUNT texture requests across teleports, got ${localGrid.textureRequests.size}",
+                            localGrid.textureRequests.size >= TELEPORT_COUNT,
+                        )
+                        assertTrue(
+                            "Expected >= $TELEPORT_COUNT mesh requests across teleports, got ${localGrid.meshRequests.size}",
+                            localGrid.meshRequests.size >= TELEPORT_COUNT,
+                        )
+                    }
+
+                    val plateauEval = MemorySoakEvaluator.evaluatePlateau(teleportSamples, ceiling)
+
+                    // Capture pre-trim baseline while the 3D scene and caches are populated.
+                    val preTrimSample = captureMemorySample(
+                        label = "pre-trim",
+                        cycleIndex = TELEPORT_COUNT + 1,
+                        host = host,
+                        residency = snapshotResidency(),
+                    )
+
+                    val trimEvaluations = ArrayList<MemoryTrimEvaluation>()
+
+                    // Stage 1: TRIM_MEMORY_UI_HIDDEN
+                    dispatchTrimOnMainThread(scenario) {
+                        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+                    }
+                    waitForTrimDrained(::snapshotResidency)
+                    requestGcAndSettle()
+                    val postUiHidden = captureMemorySample(
+                        label = "post-TRIM_MEMORY_UI_HIDDEN",
+                        cycleIndex = TELEPORT_COUNT + 2,
+                        host = host,
+                        residency = snapshotResidency(),
+                    )
+                    trimEvaluations += MemorySoakEvaluator.evaluateTrimReclamation(
+                        stageName = "TRIM_MEMORY_UI_HIDDEN",
+                        preTrimSample = preTrimSample,
+                        postTrimSample = postUiHidden,
+                        requireCacheResidencyDrop = false,
+                        requireNativeOrGraphicsPssDrop = false,
+                    )
+
+                    // Stage 2: TRIM_MEMORY_BACKGROUND (stop active rendering loop as Android backgrounds the UI)
+                    dispatchTrimOnMainThread(scenario) {
+                        if (useGles) glesRenderer?.stop() else filamentRenderer?.stop()
+                        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+                    }
+                    waitForTrimDrained(::snapshotResidency)
+                    requestGcAndSettle()
+                    val postBackground = captureMemorySample(
+                        label = "post-TRIM_MEMORY_BACKGROUND",
+                        cycleIndex = TELEPORT_COUNT + 3,
+                        host = host,
+                        residency = snapshotResidency(),
+                    )
+                    trimEvaluations += MemorySoakEvaluator.evaluateTrimReclamation(
+                        stageName = "TRIM_MEMORY_BACKGROUND",
+                        preTrimSample = preTrimSample,
+                        postTrimSample = postBackground,
+                        requireCacheResidencyDrop = true,
+                        requireNativeOrGraphicsPssDrop = false,
+                    )
+
+                    // Stage 3: onLowMemory (AGGRESSIVE full cache reclamation)
+                    dispatchTrimOnMainThread(scenario) {
+                        app.onLowMemory()
+                    }
+                    waitForTrimDrained(::snapshotResidency)
+                    requestGcAndSettle()
+                    val postLowMemory = captureMemorySample(
+                        label = "post-onLowMemory",
+                        cycleIndex = TELEPORT_COUNT + 4,
+                        host = host,
+                        residency = snapshotResidency(),
+                    )
+                    val finalTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
+                        stageName = "onLowMemory",
+                        preTrimSample = preTrimSample,
+                        postTrimSample = postLowMemory,
+                        requireCacheResidencyDrop = true,
+                        requireNativeOrGraphicsPssDrop = true,
+                    )
+                    trimEvaluations += finalTrimEval
+
+                    val report = MemorySoakReport(
+                        suiteName = "MultiTeleportPssSoakInstrumentationTest",
+                        backend = backendName,
+                        regionCount = TELEPORT_COUNT,
+                        budgetCeiling = ceiling,
+                        teleportSamples = teleportSamples,
+                        plateauEvaluation = plateauEval,
+                        trimEvaluations = trimEvaluations,
+                    )
+                    emitSoakReport(context, backendName, report)
+
                     assertTrue(
-                        "Expected >= $TELEPORT_COUNT texture requests across teleports, got ${localGrid.textureRequests.size}",
-                        localGrid.textureRequests.size >= TELEPORT_COUNT,
+                        "[$backendName] Post-warmup PSS plateau failed: ${plateauEval.violations.joinToString("; ")}",
+                        plateauEval.passed,
                     )
                     assertTrue(
-                        "Expected >= $TELEPORT_COUNT mesh requests across teleports, got ${localGrid.meshRequests.size}",
-                        localGrid.meshRequests.size >= TELEPORT_COUNT,
+                        "[$backendName] Post-onLowMemory reclamation failed: ${finalTrimEval.violations.joinToString("; ")}",
+                        finalTrimEval.passed,
                     )
+                } finally {
+                    // Destroy the renderer while MainActivity and its SurfaceView are still alive
+                    // (before ActivityScenario.close() tears down the window/surface).
+                    val teardownLatch = CountDownLatch(1)
+                    val _ = runCatching {
+                        scenario.onActivity {
+                            try {
+                                destroyActiveRenderersOnMainThread()
+                            } finally {
+                                teardownLatch.countDown()
+                            }
+                        }
+                    }.onFailure {
+                        teardownLatch.countDown()
+                    }
+                    val _ = teardownLatch.await(10, TimeUnit.SECONDS)
+                    if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                        val _ = runCatching { host.logout() }
+                        val _ = awaitCondition(timeoutMs = 10_000L) {
+                            host.session.state.value == ConnectionState.DISCONNECTED
+                        }
+                    }
                 }
-
-                val plateauEval = MemorySoakEvaluator.evaluatePlateau(teleportSamples, ceiling)
-
-                // Capture pre-trim baseline while the 3D scene and caches are populated.
-                val preTrimSample = captureMemorySample(
-                    label = "pre-trim",
-                    cycleIndex = TELEPORT_COUNT + 1,
-                    host = host,
-                    residency = snapshotResidency(),
-                )
-
-                val trimEvaluations = ArrayList<MemoryTrimEvaluation>()
-
-                // Stage 1: TRIM_MEMORY_UI_HIDDEN
-                dispatchTrimOnMainThread(scenario) {
-                    app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
-                }
-                waitForTrimDrained(::snapshotResidency)
-                requestGcAndSettle()
-                val postUiHidden = captureMemorySample(
-                    label = "post-TRIM_MEMORY_UI_HIDDEN",
-                    cycleIndex = TELEPORT_COUNT + 2,
-                    host = host,
-                    residency = snapshotResidency(),
-                )
-                trimEvaluations += MemorySoakEvaluator.evaluateTrimReclamation(
-                    stageName = "TRIM_MEMORY_UI_HIDDEN",
-                    preTrimSample = preTrimSample,
-                    postTrimSample = postUiHidden,
-                    requireCacheResidencyDrop = false,
-                    requireNativeOrGraphicsPssDrop = false,
-                )
-
-                // Stage 2: TRIM_MEMORY_BACKGROUND (stop active rendering loop as Android backgrounds the UI)
-                dispatchTrimOnMainThread(scenario) {
-                    if (useGles) glesRenderer?.stop() else filamentRenderer?.stop()
-                    app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
-                }
-                waitForTrimDrained(::snapshotResidency)
-                requestGcAndSettle()
-                val postBackground = captureMemorySample(
-                    label = "post-TRIM_MEMORY_BACKGROUND",
-                    cycleIndex = TELEPORT_COUNT + 3,
-                    host = host,
-                    residency = snapshotResidency(),
-                )
-                trimEvaluations += MemorySoakEvaluator.evaluateTrimReclamation(
-                    stageName = "TRIM_MEMORY_BACKGROUND",
-                    preTrimSample = preTrimSample,
-                    postTrimSample = postBackground,
-                    requireCacheResidencyDrop = true,
-                    requireNativeOrGraphicsPssDrop = false,
-                )
-
-                // Stage 3: onLowMemory (AGGRESSIVE full cache reclamation)
-                dispatchTrimOnMainThread(scenario) {
-                    app.onLowMemory()
-                }
-                waitForTrimDrained(::snapshotResidency)
-                requestGcAndSettle()
-                val postLowMemory = captureMemorySample(
-                    label = "post-onLowMemory",
-                    cycleIndex = TELEPORT_COUNT + 4,
-                    host = host,
-                    residency = snapshotResidency(),
-                )
-                val finalTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
-                    stageName = "onLowMemory",
-                    preTrimSample = preTrimSample,
-                    postTrimSample = postLowMemory,
-                    requireCacheResidencyDrop = true,
-                    requireNativeOrGraphicsPssDrop = true,
-                )
-                trimEvaluations += finalTrimEval
-
-                val report = MemorySoakReport(
-                    suiteName = "MultiTeleportPssSoakInstrumentationTest",
-                    backend = backendName,
-                    regionCount = TELEPORT_COUNT,
-                    budgetCeiling = ceiling,
-                    teleportSamples = teleportSamples,
-                    plateauEvaluation = plateauEval,
-                    trimEvaluations = trimEvaluations,
-                )
-                emitSoakReport(context, backendName, report)
-
-                assertTrue(
-                    "[$backendName] Post-warmup PSS plateau failed: ${plateauEval.violations.joinToString("; ")}",
-                    plateauEval.passed,
-                )
-                assertTrue(
-                    "[$backendName] Post-onLowMemory reclamation failed: ${finalTrimEval.violations.joinToString("; ")}",
-                    finalTrimEval.passed,
-                )
             }
         } finally {
-            val cleanupLatch = CountDownLatch(1)
-            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-            val _ = mainHandler.post {
-                try {
-                    filamentRenderer?.let {
-                        host.unregisterActiveRenderEngine(it)
-                        it.stop()
-                        it.destroy()
+            if (filamentRenderer != null || glesRenderer != null) {
+                val cleanupLatch = CountDownLatch(1)
+                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                val _ = mainHandler.post {
+                    try {
+                        destroyActiveRenderersOnMainThread()
+                    } finally {
+                        cleanupLatch.countDown()
                     }
-                    glesRenderer?.let {
-                        host.unregisterActiveRenderEngine(it)
-                        it.stop()
-                        it.destroy()
-                    }
-                } finally {
-                    cleanupLatch.countDown()
+                }
+                val _ = cleanupLatch.await(10, TimeUnit.SECONDS)
+            }
+            if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                val _ = runCatching { host.logout() }
+                val _ = awaitCondition(timeoutMs = 10_000L) {
+                    host.session.state.value == ConnectionState.DISCONNECTED
                 }
             }
-            val _ = cleanupLatch.await(10, TimeUnit.SECONDS)
-            val _ = runCatching { runBlocking { host.session.logout() } }
             localGrid?.close()
         }
     }
