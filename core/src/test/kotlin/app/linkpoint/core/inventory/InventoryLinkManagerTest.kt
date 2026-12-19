@@ -5,7 +5,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -241,7 +241,7 @@ class InventoryLinkManagerTest {
     }
 
     @Test
-    fun replaceLinksSkipsCofAndLibraryPreservesBomLayerOrderAndCreatesBeforeDeleting() = runBlocking {
+    fun replaceLinksSkipsCofAndLibraryPreservesBomLayerOrderAndCreatesBeforeDeleting() = runTest {
         val summerLink = makeLink(
             id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
             parentId = outfitSummerId,
@@ -309,7 +309,7 @@ class InventoryLinkManagerTest {
     }
 
     @Test
-    fun partialCreateFailurePreservesOldLinksWhoseReplacementFailed() = runBlocking {
+    fun partialCreateFailurePreservesOldLinksWhoseReplacementFailed() = runTest {
         val link1 = makeLink(
             id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
             parentId = outfitSummerId,
@@ -361,7 +361,7 @@ class InventoryLinkManagerTest {
     }
 
     @Test
-    fun deleteLinksSupportsUdpFallbackAndSkipsCof() = runBlocking {
+    fun deleteLinksSupportsUdpFallbackAndSkipsCof() = runTest {
         val summerLink = makeLink(
             id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
             parentId = outfitSummerId,
@@ -394,7 +394,7 @@ class InventoryLinkManagerTest {
     }
 
     @Test
-    fun cancellationBetweenFolderChunksStopsRemainingFolders() = runBlocking {
+    fun cancellationBetweenFolderChunksStopsRemainingFolders() = runTest {
         val summerLink = makeLink(
             id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
             parentId = outfitSummerId,
