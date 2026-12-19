@@ -579,6 +579,37 @@ class WorldRenderOptimizationTest {
                 gpuSkinningSupported = true,
             ),
         )
+        // Publish #649: on software OpenGL ES shadow mapping hangs the
+        // process under the translator, so every picked shadow detail
+        // resolves to 0 there; supported renderers keep the picked detail.
+        assertEquals(
+            0,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 2,
+                shadowsSupported = false,
+            ),
+        )
+        assertEquals(
+            0,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 3,
+                shadowsSupported = false,
+            ),
+        )
+        assertEquals(
+            2,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 2,
+                shadowsSupported = true,
+            ),
+        )
+        assertEquals(
+            0,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 0,
+                shadowsSupported = true,
+            ),
+        )
         // glTF PBR OPAQUE, MASK, and BLEND stay on GPU skinning when masked/unlit skinned shaders exist.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
@@ -4429,54 +4460,11 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `unsupported software OpenGL ES gates off shadow mapping, hardware GPU skinning, and static instancing`() {
+    fun `unsupported software OpenGL ES gates off static instancing`() {
         val opaqueFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
         val opaquePrim = SimObject(localId = 101L, pcode = PCode.PRIM, textures = TextureEntry(opaqueFace, emptyMap()))
-        val avatar = SimObject(localId = 40L, pcode = PCode.AVATAR)
 
-        // Real hardware GPUs / Vulkan keep shadows, GPU skinning, and static instancing enabled.
-        assertTrue(
-            WorldRenderOptimization.shouldCastShadows(
-                opaquePrim,
-                hud = false,
-                distanceMeters = 10f,
-                boundingRadiusMeters = 1.5f,
-                drawDistanceMeters = 128f,
-                shadowsSupported = true,
-            ),
-        )
-        assertTrue(
-            WorldRenderOptimization.shouldCastShadows(
-                avatar,
-                hud = false,
-                distanceMeters = 5f,
-                boundingRadiusMeters = 1.0f,
-                drawDistanceMeters = 128f,
-                shadowsSupported = true,
-            ),
-        )
-        assertTrue(WorldRenderOptimization.resolveSunShadowsEnabled(shadowDetail = 2, cascades = 3, shadowsSupported = true))
-        assertEquals(
-            2,
-            WorldRenderOptimization.resolveEffectiveSpotShadowDetail(
-                shadowDetail = 2,
-                allowSpotShadows = true,
-                gpuOverloaded = false,
-                batterySaverEnabled = false,
-                shadowsSupported = true,
-            ),
-        )
-        assertTrue(
-            WorldRenderOptimization.canUseOpaqueGpuSkinning(
-                gpuSkinningEnabled = true,
-                materialReady = true,
-                cpuSkinRequired = false,
-                boneCount = 26,
-                allFacesRigged = true,
-                anyFaceRequiresCpu = false,
-                gpuSkinningSupported = true,
-            ),
-        )
+        // Real hardware GPUs / Vulkan keep static instancing enabled.
         assertTrue(
             StaticInstancingPolicy.isEligibleForStaticInstancing(
                 o = opaquePrim,
@@ -4488,50 +4476,7 @@ class WorldRenderOptimizationTest {
         )
 
         // Software OpenGL ES (e.g. SwiftShader 4.0.0.1 with GL_MAX_VERTEX_UNIFORM_VECTORS = 256)
-        // disables shadow mapping, GPU skinning (falling back to CPU skinning), and static instancing
-        // so Filament Default Material >256-uniform variants are never linked.
-        assertFalse(
-            WorldRenderOptimization.shouldCastShadows(
-                opaquePrim,
-                hud = false,
-                distanceMeters = 10f,
-                boundingRadiusMeters = 1.5f,
-                drawDistanceMeters = 128f,
-                shadowsSupported = false,
-            ),
-        )
-        assertFalse(
-            WorldRenderOptimization.shouldCastShadows(
-                avatar,
-                hud = false,
-                distanceMeters = 5f,
-                boundingRadiusMeters = 1.0f,
-                drawDistanceMeters = 128f,
-                shadowsSupported = false,
-            ),
-        )
-        assertFalse(WorldRenderOptimization.resolveSunShadowsEnabled(shadowDetail = 3, cascades = 4, shadowsSupported = false))
-        assertEquals(
-            0,
-            WorldRenderOptimization.resolveEffectiveSpotShadowDetail(
-                shadowDetail = 3,
-                allowSpotShadows = true,
-                gpuOverloaded = false,
-                batterySaverEnabled = false,
-                shadowsSupported = false,
-            ),
-        )
-        assertFalse(
-            WorldRenderOptimization.canUseOpaqueGpuSkinning(
-                gpuSkinningEnabled = true,
-                materialReady = true,
-                cpuSkinRequired = false,
-                boneCount = 26,
-                allFacesRigged = true,
-                anyFaceRequiresCpu = false,
-                gpuSkinningSupported = false,
-            ),
-        )
+        // disables static instancing so CONFIG_MAX_INSTANCES uniform arrays are never linked.
         assertFalse(
             StaticInstancingPolicy.isEligibleForStaticInstancing(
                 o = opaquePrim,

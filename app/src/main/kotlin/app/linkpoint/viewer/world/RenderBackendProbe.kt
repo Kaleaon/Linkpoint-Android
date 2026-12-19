@@ -575,14 +575,26 @@ object RenderBackendProbe {
     fun isGpuSkinningSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
-     * Resolve whether Filament shadow mapping (`View.isShadowingEnabled`, sun/spot shadow casters)
-     * may be enabled on this device's OpenGL ES driver. On software OpenGL ES 3.0 renderers
-     * (SwiftShader 4.0.0.1 / Android Emulator), `GL_MAX_VERTEX_UNIFORM_VECTORS` is 256 and
-     * Filament's built-in `"Filament Default Material"` depth/shadow pass aborts in
-     * `OpenGLProgram::initialize` (`PostconditionPanic`) when linking >256-uniform variants or
-     * stalls multi-cascade shadow rendering on software rasterizers.
+     * Resolve whether Filament shadow mapping may be enabled on this device's
+     * OpenGL ES driver. Same software-renderer gate as [isFxaaSupportedOnOpenGlEs]:
+     * Publish #649 (with the #648 CPU-skinning gate in place, so no skinning
+     * variant was built) hung in the multi-teleport soak at teleport-cycle-3 --
+     * no crash, no link error, and no logcat after the cycle marker for the
+     * remaining 114 s until the instrumentation run was killed (status -1,
+     * 10 of 27 tests). The remaining multi-pass feature on this renderer is
+     * shadow mapping: the default shadow detail runs a 3-cascade CSM
+     * (1536-class maps) plus screen-space contact shadows, so every lit
+     * material carries the shadow-sampling variant and every caster is drawn
+     * into each cascade through Filament's built-in depth material -- the
+     * same "Filament Default Material" program family that aborted in
+     * Publish #648 -- all rasterized by the SwiftShader translator, with
+     * cascade/contact/map-size transitions re-compiling those variants as
+     * the frame governor steps down under load. Shadow mapping must
+     * therefore never be enabled on these renderers; the scene renders
+     * unshadowed instead. Real GPUs (and Vulkan, which never consults this
+     * gate) keep shadows.
      */
-    fun isShadowMappingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+    fun isShadowsSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
      * Resolve whether Filament static hardware instancing (`RenderableManager.Builder.instances`)
