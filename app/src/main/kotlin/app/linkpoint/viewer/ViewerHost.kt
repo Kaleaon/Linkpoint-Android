@@ -10464,28 +10464,30 @@ class ViewerHost(
         // Tracked (Publish #665): awaitGridCacheIdle must not return
         // before this job even starts -- an untracked launch left the
         // mutex free, so idle waiters raced the profile deletion.
-        trackGridCacheJob(scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                val isActiveCache = wasActiveGrid ||
-                    removedCacheKey == caches.activeGridKey() ||
-                    removedCacheKey == activeGridCacheKey.value ||
-                    removedCacheKey == prefs.activeGridCacheKey
-                if (isActiveCache) {
-                    switchActiveGridCacheLocked(Grid.AGNI)
+        trackGridCacheJob(
+            scope.launch(Dispatchers.IO) {
+                gridCacheMutex.withLock {
+                    val isActiveCache = wasActiveGrid ||
+                        removedCacheKey == caches.activeGridKey() ||
+                        removedCacheKey == activeGridCacheKey.value ||
+                        removedCacheKey == prefs.activeGridCacheKey
+                    if (isActiveCache) {
+                        switchActiveGridCacheLocked(Grid.AGNI)
+                    }
+                    withContext(Dispatchers.Main) {
+                        webViewStorage.deleteGridStorage(removedCacheKey)
+                    }
+                    val _ = runCatching { caches.clearGrid(removedCacheKey) }
+                    val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                    val _ = offlineOutboxStore.clearGrid(removedCacheKey)
+                    refreshOutfitLookbookState()
+                    chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                    lindenLedger.clearGrid(removedCacheKey)
+                    val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                    cacheOverview.value = caches.overview()
                 }
-                withContext(Dispatchers.Main) {
-                    webViewStorage.deleteGridStorage(removedCacheKey)
-                }
-                val _ = runCatching { caches.clearGrid(removedCacheKey) }
-                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
-                val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                refreshOutfitLookbookState()
-                chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
-                lindenLedger.clearGrid(removedCacheKey)
-                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                cacheOverview.value = caches.overview()
-            }
-        })
+            },
+        )
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
