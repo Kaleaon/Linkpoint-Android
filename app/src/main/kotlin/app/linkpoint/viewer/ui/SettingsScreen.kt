@@ -952,7 +952,6 @@ internal fun SettingsScreen(
             locale = activeLocale,
         )
     }
-
     val pendingScrollTargetKey by host.openSettingsTargetKey.collectAsState()
     LaunchedEffect(pendingScrollTargetKey) {
         val targetKey = pendingScrollTargetKey ?: return@LaunchedEffect
