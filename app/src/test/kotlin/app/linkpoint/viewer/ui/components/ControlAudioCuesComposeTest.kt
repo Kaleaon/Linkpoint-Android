@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -1007,7 +1009,7 @@ class ControlAudioCuesComposeTest {
         showPlaces = true
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("places_drawer_scrim").performClick()
+        val _ = composeRule.onNodeWithTag("places_drawer_scrim").performTouchInput { click(Offset(4f, centerY)) }
         composeRule.waitForIdle()
         assertFalse(showPlaces)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -1027,7 +1029,7 @@ class ControlAudioCuesComposeTest {
         showNotifications = true
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("notification_center_scrim").performClick()
+        val _ = composeRule.onNodeWithTag("notification_center_scrim").performTouchInput { click(Offset(4f, centerY)) }
         composeRule.waitForIdle()
         assertFalse(showNotifications)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)

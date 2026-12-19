@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -2862,10 +2863,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         wf_path = fixture / ".github/workflows/ruleset-sync.yml"
         content = wf_path.read_text(encoding="utf-8")
-        target = "uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0"
-        replacement = "uses: actions/checkout@v5"
-        self.assertIn(target, content)
-        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+        mutated, count = re.subn(
+            r"uses: actions/checkout@[0-9a-f]{40}[^\n]*",
+            "uses: actions/checkout@v5",
+            content,
+            count=1,
+        )
+        self.assertEqual(count, 1)
+        wf_path.write_text(mutated, encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
