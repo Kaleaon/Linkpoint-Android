@@ -18869,7 +18869,9 @@ class ViewerSession(
                 persisted = true
                 val previousShapeId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
                 val replacedIds = previousShapeId?.takeIf { it != newItem.id }?.let { setOf(it) }.orEmpty()
-                syncWearableCofLinks(newItem, replacedIds)
+                // Equip locally before COF sync (Publish #670 core): a
+                // COF-sync failure after upload must not leave the old
+                // shape shown as worn when the new copy is persisted.
                 val updatedWearables = LinkedHashMap(_wornWearables.value)
                 updatedWearables[WearableType.SHAPE] = listOf(
                     WornWearable(
@@ -18881,6 +18883,7 @@ class ViewerSession(
                 )
                 _wornWearables.value = updatedWearables
                 transmitWornWearables(updatedWearables)
+                syncWearableCofLinks(newItem, replacedIds)
             }
             persisted = true
 
