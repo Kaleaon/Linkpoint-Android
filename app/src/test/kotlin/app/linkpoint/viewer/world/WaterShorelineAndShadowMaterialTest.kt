@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.MatFileParser
 import com.google.android.filament.Material
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -133,10 +134,14 @@ class WaterShorelineAndShadowMaterialTest {
         val parsed = MatFileParser.parse(src)
         assertEquals("lit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
-        assertEquals("add", parsed.postLightingBlending)
+        assertNull("water_lit.mat must omit postLightingBlending so view fog attenuates the full water surface", parsed.postLightingBlending)
         assertFalse(
             "water_lit.mat must keep shadowReceiver enabled in variantFilter",
             "shadowReceiver" in parsed.variantFilter,
+        )
+        assertFalse(
+            "water_lit.mat must keep fog enabled in variantFilter",
+            "fog" in parsed.variantFilter,
         )
         assertTrue(
             "water_lit.mat requires tangents for world-space wave normal",
@@ -145,9 +150,17 @@ class WaterShorelineAndShadowMaterialTest {
         val normalAt = parsed.fragmentCode.indexOf("material.normal = puncN;")
         val prepareAt = parsed.fragmentCode.indexOf("prepareMaterial(material);")
         assertTrue("water_lit.mat assigns material.normal before prepareMaterial", normalAt in 0 until prepareAt)
+        assertFalse(
+            "water_lit.mat must not write material.postLightingColor",
+            parsed.fragmentCode.contains("material.postLightingColor"),
+        )
         assertTrue(
-            "water_lit.mat scales postLightingColor by cameraExposure",
-            parsed.fragmentCode.contains("material.postLightingColor = vec4(unshadowedColor * alpha * cameraExposure, 0.0);"),
+            "water_lit.mat routes unshadowedColor through material.emissive with exposure weight 1.0",
+            parsed.fragmentCode.contains("material.emissive = vec4(unshadowedColor * alpha, 1.0);"),
+        )
+        assertTrue(
+            "water_lit.mat un-exposes screen-space refraction samples before Filament applies exposure once",
+            parsed.fragmentCode.contains("sampled /= max(cameraExposure, 1e-4);"),
         )
     }
 }
