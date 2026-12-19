@@ -48,7 +48,7 @@ import java.util.UUID
  * guards, Group selector, and Deed to Group with confirmation dialog.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BuildStudioClickLockGroupDeedComposeRobolectricTest {
 
     @get:Rule
