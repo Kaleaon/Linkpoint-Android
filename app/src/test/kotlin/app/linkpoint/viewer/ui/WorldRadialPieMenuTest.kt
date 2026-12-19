@@ -112,6 +112,31 @@ class WorldRadialPieMenuTest {
     }
 
     @Test
+    fun resolveRadialPieSlicesKeepsTouchAndSitBlockedStatesDistinct() {
+        val byAction = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = true,
+            sitBlockedByRlva = true,
+            touchRlvaBlockedState = "Touch blocked by RLVa (max 1.5 m)",
+            sitRlvaBlockedState = "Sit blocked by RLVa (max 2.5 m)",
+        ).associateBy { it.action }
+
+        assertEquals(
+            "Touch blocked by RLVa (max 1.5 m)",
+            byAction.getValue(RadialPieAction.TOUCH).stateDescription,
+        )
+        assertEquals(
+            "Sit blocked by RLVa (max 2.5 m)",
+            byAction.getValue(RadialPieAction.SIT).stateDescription,
+        )
+    }
+
+    @Test
     fun resolveRadialPieSlicesDisablesObjectOnlySlicesOnAvatarsWithoutRemovingWedges() {
         val otherAvatarSlices = resolveRadialPieSlices(
             isAvatar = true,
