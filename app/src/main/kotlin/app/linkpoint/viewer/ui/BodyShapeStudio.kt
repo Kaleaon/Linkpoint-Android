@@ -493,7 +493,7 @@ internal fun BodyShapeStudioContent(
                                     selectedCategory = category
                                     if (searchQuery.isNotEmpty()) searchQuery = ""
                                 },
-                                label = { Text("$category ($count)") },
+                                label = { Text("${shapeCategoryLabel(category)} ($count)") },
                                 modifier = Modifier.testTag("shape_cat_chip_$category"),
                             )
                         }
@@ -519,14 +519,14 @@ internal fun BodyShapeStudioContent(
             } else {
                 for ((category, sliders) in grouped) {
                     item(key = "shape_cat_$category") {
-                        ThemedSectionTitle("$category (${sliders.size})")
+                        ThemedSectionTitle("${shapeCategoryLabel(category)} (${sliders.size})")
                     }
                     items(sliders, key = { it.id }) { spec ->
                         val value = VisualParams.readSlider(editorState.params, spec)
                         val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
                         val isModified = editorState.isSliderModifiedFromBaseline(spec)
                         ThemedLabeledSlider(
-                            label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
+                            label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${shapeCategoryLabel(spec.category)})" else spec.label,
                             value = value,
                             onValueChange = { nextVal ->
                                 val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
@@ -1110,3 +1110,19 @@ fun BodyShapeStudioSheet(
         )
     }
 }
+
+/** Localized display label for a shape-editor category; the category key itself stays the stable English id. */
+@Composable
+internal fun shapeCategoryLabel(category: String): String =
+    when (category) {
+        "Body" -> stringResource(R.string.settings_outfits_appearance_shape_category_body)
+        "Chin" -> stringResource(R.string.settings_outfits_appearance_shape_category_chin)
+        "Ears" -> stringResource(R.string.settings_outfits_appearance_shape_category_ears)
+        "Eyes" -> stringResource(R.string.settings_outfits_appearance_shape_category_eyes)
+        "Head" -> stringResource(R.string.settings_outfits_appearance_shape_category_head)
+        "Legs" -> stringResource(R.string.settings_outfits_appearance_shape_category_legs)
+        "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
+        "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
+        "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
+        else -> category
+    }

@@ -1406,6 +1406,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">الفم</string>
     <string name="settings_outfits_appearance_shape_cat_nose">الأنف</string>
     <string name="settings_outfits_appearance_shape_cat_torso">الجذع</string>
+    <string name="settings_outfits_appearance_shape_category_body">الجسم</string>
+    <string name="settings_outfits_appearance_shape_category_chin">الذقن</string>
+    <string name="settings_outfits_appearance_shape_category_ears">الأذنان</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">العينان</string>
+    <string name="settings_outfits_appearance_shape_category_head">الرأس</string>
+    <string name="settings_outfits_appearance_shape_category_legs">الساقان</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">الفم</string>
+    <string name="settings_outfits_appearance_shape_category_nose">الأنف</string>
+    <string name="settings_outfits_appearance_shape_category_torso">الجذع</string>
     <string name="settings_outfits_appearance_shape_disconnected">تم فصله من الشبكة، عاود الاتصال لإنقاذ وتزامن شكلك.</string>
     <string name="settings_outfits_appearance_shape_save_failed">تعذر حفظ شكل الجسم.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">البحث الواضح</string>

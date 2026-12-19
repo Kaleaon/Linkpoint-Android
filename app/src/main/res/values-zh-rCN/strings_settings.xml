@@ -1256,6 +1256,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">口号</string>
     <string name="settings_outfits_appearance_shape_cat_nose">鼻音</string>
     <string name="settings_outfits_appearance_shape_cat_torso">托尔索</string>
+    <string name="settings_outfits_appearance_shape_category_body">身体</string>
+    <string name="settings_outfits_appearance_shape_category_chin">下巴</string>
+    <string name="settings_outfits_appearance_shape_category_ears">耳朵</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">眼睛</string>
+    <string name="settings_outfits_appearance_shape_category_head">头部</string>
+    <string name="settings_outfits_appearance_shape_category_legs">腿部</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">嘴巴</string>
+    <string name="settings_outfits_appearance_shape_category_nose">鼻子</string>
+    <string name="settings_outfits_appearance_shape_category_torso">躯干</string>
     <string name="settings_outfits_appearance_shape_disconnected">从网格上断开, 重新连接以保存并同步您的形状 。</string>
     <string name="settings_outfits_appearance_shape_save_failed">无法保存体型。</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">清除搜索</string>

@@ -1346,6 +1346,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">Рот</string>
     <string name="settings_outfits_appearance_shape_cat_nose">Нос</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Торс</string>
+    <string name="settings_outfits_appearance_shape_category_body">Тело</string>
+    <string name="settings_outfits_appearance_shape_category_chin">Подбородок</string>
+    <string name="settings_outfits_appearance_shape_category_ears">Уши</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">Глаза</string>
+    <string name="settings_outfits_appearance_shape_category_head">Голова</string>
+    <string name="settings_outfits_appearance_shape_category_legs">Ноги</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">Рот</string>
+    <string name="settings_outfits_appearance_shape_category_nose">Нос</string>
+    <string name="settings_outfits_appearance_shape_category_torso">Торс</string>
     <string name="settings_outfits_appearance_shape_disconnected">Нет подключения к сети. Переподключитесь для сохранения и синхронизации формы.</string>
     <string name="settings_outfits_appearance_shape_save_failed">Не удалось сохранить форму тела.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Очистить поиск</string>
