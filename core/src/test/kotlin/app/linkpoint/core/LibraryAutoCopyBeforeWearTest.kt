@@ -288,12 +288,8 @@ class LibraryAutoCopyBeforeWearTest {
         urlField.set(session, "http://sim.test/ais")
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun markWearablesSynced(session: ViewerSession, initialWearables: Map<WearableType, List<WornWearable>> = emptyMap()) {
-        val syncedField = ViewerSession::class.java.getDeclaredField("wearablesSyncedFromServer").apply { isAccessible = true }
-        syncedField.setBoolean(session, true)
-        val wornField = ViewerSession::class.java.getDeclaredField("_wornWearables").apply { isAccessible = true }
-        (wornField.get(session) as MutableStateFlow<Map<WearableType, List<WornWearable>>>).value = initialWearables
+        session.wornWearablesStore.seedForTest(initialWearables, syncedFromServer = true)
     }
 
     @Suppress("UNCHECKED_CAST")

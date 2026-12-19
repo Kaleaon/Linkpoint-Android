@@ -443,10 +443,7 @@ class LegacyBakingBenchmarkTest {
                     val beforeColdCount = sim.appearanceTextureEntries.size
 
                     // Seed worn wearables directly so we measure a single cold performLegacyBake() cleanly without debounce noise.
-                    val wornField = ViewerSession::class.java.getDeclaredField("_wornWearables")
-                    wornField.isAccessible = true
-                    @Suppress("UNCHECKED_CAST")
-                    (wornField.get(session) as MutableStateFlow<Map<WearableType, List<WornWearable>>>).value = wearablesByType
+                    session.wornWearablesStore.seedForTest(wearablesByType, syncedFromServer = true)
 
                     val coldStartNs = System.nanoTime()
                     session.syncAppearanceToGrid()
