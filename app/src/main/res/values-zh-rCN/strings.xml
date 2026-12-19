@@ -1317,9 +1317,6 @@
     <string name="settings_backup_select_none">全不选</string>
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
     <string name="settings_graphics_max_texture_res_title">最大纹理分辨率</string>
-    <string name="settings_pip_summary_off">关闭 — 离开 Linkpoint 应用程序背景而不打开浮动的 Picture 窗口</string>
-    <string name="settings_pip_summary_on">活动 —— 离开3D World分页将活取景口收缩为浮动的30 FPS Picture 窗口并有快速的哑弹和全屏控制</string>
-    <string name="settings_pip_title">图片内图像模式</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>
     <string name="shortcut_teleport_home_short">传送回家</string>

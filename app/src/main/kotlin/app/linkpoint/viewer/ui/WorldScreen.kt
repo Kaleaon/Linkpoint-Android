@@ -98,6 +98,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -5402,6 +5403,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsState()
     with(boxScope) {
         with(metrics) {
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
@@ -5443,6 +5445,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     miniMapVisible = miniMapState.visible,
                                     quickTouch = quickTouch,
                                     statsVisible = showRenderStats || perfMonitorEnabled,
+                                    pictureInPictureEnabled = pictureInPictureEnabled,
                                     developerMode = developerMode,
                                     diagnosticPickMode = diagnosticPickMode,
                                     rlvaEnabled = rlvaEnabled,
@@ -5471,6 +5474,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                         }
                                     },
                                     onToggleQuickTouch = { host.setQuickTouchEnabled(!quickTouch) },
+                                    onTogglePictureInPicture = { host.setPictureInPictureEnabled(!pictureInPictureEnabled) },
                                     onToggleStats = {
                                         val statsVisible = showRenderStats || perfMonitorEnabled
                                         if (statsVisible) {
@@ -9096,6 +9100,7 @@ private fun WorldToolsMenuSheetContent(
     miniMapVisible: Boolean,
     quickTouch: Boolean,
     statsVisible: Boolean,
+    pictureInPictureEnabled: Boolean,
     developerMode: Boolean,
     diagnosticPickMode: Boolean,
     rlvaEnabled: Boolean,
@@ -9110,6 +9115,7 @@ private fun WorldToolsMenuSheetContent(
     onSelectTool: (ActiveWorldTool) -> Unit,
     onToggleMiniMap: () -> Unit,
     onToggleQuickTouch: () -> Unit,
+    onTogglePictureInPicture: () -> Unit,
     onToggleStats: () -> Unit,
     onToggleDiagnosticPick: () -> Unit,
     onPanicStopLovense: () -> Unit,
@@ -9184,6 +9190,27 @@ private fun WorldToolsMenuSheetContent(
                             .weight(1f)
                             .testTag("world_poser_chip"),
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldToolGridChip(
+                        label = stringResource(
+                            if (pictureInPictureEnabled) {
+                                R.string.world_tools_pip_on
+                            } else {
+                                R.string.world_tools_pip
+                            },
+                        ),
+                        icon = Icons.Filled.PictureInPictureAlt,
+                        selected = pictureInPictureEnabled,
+                        onClick = onTogglePictureInPicture,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("world_pip_chip"),
+                    )
+                    Spacer(Modifier.weight(1f))
                 }
             }
 

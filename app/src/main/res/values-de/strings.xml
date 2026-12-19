@@ -1365,9 +1365,6 @@
     <string name="settings_backup_select_none">Keine auswählen</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
-    <string name="settings_pip_summary_off">Ausgeschaltet — Linkpoint-Hintergründe der App lassen, ohne ein schwebendes Bild-in-Bild-Fenster zu öffnen</string>
-    <string name="settings_pip_summary_on">Aktiv – das Verlassen des 3D World-Tabs schrumpft den Live-Viewport in ein schwimmendes 30 FPS Picture-in-Picture-Fenster mit schneller Stummschaltung und Vollbildsteuerung</string>
-    <string name="settings_pip_title">Bild-im-Bild-Modus</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
     <string name="shortcut_teleport_home_short">Nach Hause teleportieren</string>

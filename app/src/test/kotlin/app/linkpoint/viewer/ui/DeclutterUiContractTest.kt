@@ -52,6 +52,9 @@ class DeclutterUiContractTest {
         assertTrue("World HUD must gate compact Filament/GLES stats behind showRenderStats", world.contains("else if (showRenderStats)") && world.contains("world_render_stats_overlay"))
         assertTrue("World Tools drawer must expose Stats show/hide toggle chip", world.contains("world_stats_toggle_chip") && world.contains("setShowRenderStats"))
         assertTrue("World Tools teleports chip must open PlacesDrawer on History tab", world.contains("world_teleports_chip") && world.contains("host.openPlacesDrawer(PlacesTab.HISTORY)"))
+        assertTrue("World Tools drawer must expose PiP toggle chip", world.contains("world_pip_chip") && world.contains("setPictureInPictureEnabled"))
+        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        assertFalse("PiP toggle lives in World Tools, not Graphics settings", graphics.contains("settings_pip_mode_toggle"))
     }
 
     @Test

@@ -1413,9 +1413,6 @@
     <string name="settings_backup_select_none">Deseleziona tutto</string>
     <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>
     <string name="settings_graphics_max_texture_res_title">Risoluzione massima delle texture</string>
-    <string name="settings_pip_summary_off">Disattiva — uscendo da Linkpoint l\'app va in background senza aprire una finestra Picture-in-Picture</string>
-    <string name="settings_pip_summary_on">Attiva — uscendo dalla scheda Mondo 3D la vista live si riduce in una finestra Picture-in-Picture mobile a 30 FPS con controlli rapidi per audio e schermo intero</string>
-    <string name="settings_pip_title">Modalità Picture-in-Picture</string>
     <string name="shortcut_switch_account_long">Passa a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletrasporta a casa</string>
     <string name="shortcut_teleport_home_short">Teletrasporta a casa</string>
