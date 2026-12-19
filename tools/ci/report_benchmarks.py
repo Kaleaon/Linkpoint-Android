@@ -127,6 +127,177 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
     }
 
 
+MACROBENCHMARK_TIMING_METRICS = (
+    "timeToInitialDisplayMs",
+    "timeToFullDisplayMs",
+)
+MACROBENCHMARK_SAMPLED_METRICS = (
+    "frameDurationCpuMs",
+    "frameOverrunMs",
+)
+MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
+
+
+def _finite_float(value: Any, context: str) -> float:
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)):
+        raise ValueError(f"{context} has invalid numeric value {value!r}")
+    return float(value)
+
+
+def _percentile(values: list[float], pct: float) -> float:
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    rank = (pct / 100.0) * (len(ordered) - 1)
+    low = math.floor(rank)
+    high = math.ceil(rank)
+    if low == high:
+        return ordered[low]
+    weight = rank - low
+    return ordered[low] + (ordered[high] - ordered[low]) * weight
+
+
+def _flatten_numeric_runs(raw_runs: Any) -> list[float]:
+    values: list[float] = []
+    if not isinstance(raw_runs, list):
+        return values
+    for item in raw_runs:
+        if isinstance(item, list):
+            for sub in item:
+                if isinstance(sub, (int, float)) and not isinstance(sub, bool) and math.isfinite(float(sub)):
+                    values.append(float(sub))
+        elif isinstance(item, (int, float)) and not isinstance(item, bool) and math.isfinite(float(item)):
+            values.append(float(item))
+    return values
+
+
+def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Parse an AndroidX Macrobenchmark benchmarkData.json payload into normalized records."""
+    raw_benchmarks = payload.get("benchmarks")
+    if not isinstance(raw_benchmarks, list):
+        raise ValueError("Macrobenchmark payload missing 'benchmarks' list")
+
+    commit_meta = {
+        "sha": os.environ.get("GITHUB_SHA", "unknown") or "unknown",
+        "ref": os.environ.get("GITHUB_REF_NAME", "unknown") or "unknown",
+        "timestampUtc": "",
+    }
+    records: list[dict[str, Any]] = []
+
+    for idx, entry in enumerate(raw_benchmarks):
+        if not isinstance(entry, dict):
+            raise ValueError(f"Macrobenchmark entry at index {idx} must be a JSON object")
+
+        raw_class = str(entry.get("className") or "").strip()
+        suite = raw_class.rsplit(".", 1)[-1] if raw_class else "Macrobenchmark"
+        test_name = str(entry.get("name") or "").strip()
+        if not test_name:
+            raise ValueError(f"Macrobenchmark entry in {suite!r} missing required 'name' field")
+
+        params = entry.get("params")
+        if isinstance(params, dict) and params:
+            param_suffix = ",".join(f"{k}={params[k]}" for k in sorted(params.keys()))
+            if param_suffix not in test_name:
+                test_name = f"{test_name}[{param_suffix}]"
+
+        repeat_iterations = entry.get("repeatIterations")
+        fallback_samples = (
+            int(repeat_iterations)
+            if isinstance(repeat_iterations, int) and not isinstance(repeat_iterations, bool) and repeat_iterations >= 1
+            else 1
+        )
+
+        metrics_map = entry.get("metrics")
+        if isinstance(metrics_map, dict):
+            for metric_name in MACROBENCHMARK_TIMING_METRICS:
+                raw_metric = metrics_map.get(metric_name)
+                if raw_metric is None:
+                    continue
+                if not isinstance(raw_metric, dict):
+                    raise ValueError(f"Macrobenchmark {suite}::{test_name}.{metric_name} must be a JSON object")
+                runs = _flatten_numeric_runs(raw_metric.get("runs"))
+                median = (
+                    _finite_float(raw_metric["median"], f"{suite}::{test_name}.{metric_name}.median")
+                    if "median" in raw_metric
+                    else (_percentile(runs, 50.0) if runs else _finite_float(None, f"{suite}::{test_name}.{metric_name}.median"))
+                )
+                min_val = (
+                    _finite_float(raw_metric["minimum"], f"{suite}::{test_name}.{metric_name}.minimum")
+                    if "minimum" in raw_metric
+                    else (min(runs) if runs else median)
+                )
+                max_val = (
+                    _finite_float(raw_metric["maximum"], f"{suite}::{test_name}.{metric_name}.maximum")
+                    if "maximum" in raw_metric
+                    else (max(runs) if runs else median)
+                )
+                p95_val = _percentile(runs, 95.0) if runs else max_val
+                sample_count = len(runs) if runs else fallback_samples
+                full_metric = f"{test_name}.{metric_name}"
+                records.append({
+                    "key": f"{suite}::{full_metric}",
+                    "suite": suite,
+                    "metric": full_metric,
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": sample_count,
+                    "median": median,
+                    "p95": p95_val,
+                    "min": min_val,
+                    "max": max_val,
+                    "commit": dict(commit_meta),
+                })
+
+        sampled_map = entry.get("sampledMetrics")
+        if isinstance(sampled_map, dict):
+            for metric_name in MACROBENCHMARK_SAMPLED_METRICS:
+                raw_metric = sampled_map.get(metric_name)
+                if raw_metric is None:
+                    continue
+                if not isinstance(raw_metric, dict):
+                    raise ValueError(f"Macrobenchmark {suite}::{test_name}.{metric_name} must be a JSON object")
+                runs = _flatten_numeric_runs(raw_metric.get("runs"))
+                sample_count = len(runs) if runs else fallback_samples
+                p50_val = (
+                    _finite_float(raw_metric["P50"], f"{suite}::{test_name}.{metric_name}.P50")
+                    if "P50" in raw_metric
+                    else None
+                )
+                p95_val = (
+                    _finite_float(raw_metric["P95"], f"{suite}::{test_name}.{metric_name}.P95")
+                    if "P95" in raw_metric
+                    else None
+                )
+                min_val = min(runs) if runs else (p50_val if p50_val is not None else 0.0)
+                max_val = max(runs) if runs else (p95_val if p95_val is not None else min_val)
+
+                for pct_key in MACROBENCHMARK_PERCENTILES:
+                    if pct_key not in raw_metric:
+                        continue
+                    pct_val = _finite_float(
+                        raw_metric[pct_key],
+                        f"{suite}::{test_name}.{metric_name}.{pct_key}",
+                    )
+                    full_metric = f"{test_name}.{metric_name}.{pct_key}"
+                    records.append({
+                        "key": f"{suite}::{full_metric}",
+                        "suite": suite,
+                        "metric": full_metric,
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": sample_count,
+                        "median": pct_val,
+                        "p95": p95_val if (pct_key == "P50" and p95_val is not None) else pct_val,
+                        "min": min_val,
+                        "max": max_val,
+                        "commit": dict(commit_meta),
+                    })
+
+    if not records:
+        raise ValueError("Macrobenchmark JSON contained no supported startup or frame-timing metrics")
+    return records
+
+
 def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any]], list[dict[str, str]], int]:
     """Parse JSON benchmark reports and return (records_by_key, parse_errors, file_count)."""
     json_files = discover_json_files(results_paths)
@@ -154,10 +325,15 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 fallback_commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
                 for item in payload["cases"]:
                     extracted.append(_normalize_case(item, fallback_suite=fallback_suite, fallback_commit=fallback_commit))
+            elif isinstance(payload, dict) and isinstance(payload.get("benchmarks"), list):
+                extracted.extend(_parse_macrobenchmark_payload(payload))
             elif isinstance(payload, dict) and "metric" in payload:
                 extracted.append(_normalize_case(payload))
             else:
-                raise ValueError("Unsupported benchmark JSON structure (expected envelope with 'cases', list, or single record)")
+                raise ValueError(
+                    "Unsupported benchmark JSON structure (expected envelope with 'cases', "
+                    "AndroidX Macrobenchmark 'benchmarks' list, list, or single record)"
+                )
 
             for rec in extracted:
                 records[rec["key"]] = rec
@@ -203,6 +379,7 @@ def compare_against_baseline(
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
     min_delta_abs: float | None = None,
+    tier: str | None = None,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -236,6 +413,8 @@ def compare_against_baseline(
         base = baseline_map.get(key)
 
         if rec is None and base is not None:
+            if tier == "pr" and str(base.get("tier") or "").strip().lower() == "full":
+                continue
             suite = str(base.get("suite") or key.split("::", 1)[0])
             metric = str(base.get("metric") or (key.split("::", 1)[1] if "::" in key else key))
             unit = str(base.get("unit") or "")
@@ -402,7 +581,7 @@ def build_baseline_document(
         }
         prev = existing_benchmarks.get(key)
         if isinstance(prev, dict):
-            for override_key in ("softThresholdPct", "hardThresholdPct", "minDeltaAbs"):
+            for override_key in ("softThresholdPct", "hardThresholdPct", "minDeltaAbs", "tier"):
                 if override_key in prev:
                     entry[override_key] = prev[override_key]
         benchmarks[key] = entry
@@ -578,6 +757,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Write a refreshed baseline JSON document from the discovered reports to this path.",
     )
     ap.add_argument(
+        "--tier",
+        choices=("pr", "full"),
+        default=None,
+        help="Optional baseline tier filter ('pr' skips missing 'full'-only baseline entries; default requires all).",
+    )
+    ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
@@ -610,6 +795,7 @@ def main(argv: list[str] | None = None) -> int:
         soft_threshold_pct=args.soft_threshold_pct,
         hard_threshold_pct=args.hard_threshold_pct,
         min_delta_abs=args.min_delta_abs,
+        tier=args.tier,
     )
 
     if args.write_baseline and records:
