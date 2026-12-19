@@ -1261,15 +1261,21 @@ internal class MaterialVariantWarmupCoordinator {
         /**
          * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
          * skinning support, fog participation, and active [ssrEnabled] / [vsmEnabled] settings.
+         *
+         * When [allowShadows] is `false`, `SHADOW_RECEIVER` and `VSM` bits are masked out; when
+         * [allowSkinning] is `false`, `SKINNING` is masked out. This ensures warmup masks never
+         * request variants that the active backend/driver has gated off.
          */
         fun variantMaskFor(
             name: String,
             ssrEnabled: Boolean = false,
             vsmEnabled: Boolean = false,
+            allowShadows: Boolean = true,
+            allowSkinning: Boolean = true,
         ): Int {
             val ssrBit = if (ssrEnabled) Material.UserVariantFilterBit.SSR else 0
-            val vsmBit = if (vsmEnabled) Material.UserVariantFilterBit.VSM else 0
-            return when (name) {
+            val vsmBit = if (vsmEnabled && allowShadows) Material.UserVariantFilterBit.VSM else 0
+            val baseMask = when (name) {
                 "prim_lit",
                 "prim_lit_mask",
                 "prim_lit_blend",
@@ -1309,6 +1315,17 @@ internal class MaterialVariantWarmupCoordinator {
 
                 else -> SCENE_VARIANT_MASK or ssrBit or vsmBit
             }
+            var filteredMask = baseMask
+            if (!allowShadows) {
+                filteredMask = filteredMask and (
+                    Material.UserVariantFilterBit.SHADOW_RECEIVER or
+                        Material.UserVariantFilterBit.VSM
+                    ).inv()
+            }
+            if (!allowSkinning) {
+                filteredMask = filteredMask and Material.UserVariantFilterBit.SKINNING.inv()
+            }
+            return filteredMask
         }
     }
 }
@@ -1556,6 +1573,8 @@ class Materials(
         ssrEnabled: Boolean = false,
         vsmEnabled: Boolean = false,
         allowTwoPassBlend: Boolean = true,
+        allowShadows: Boolean = true,
+        allowSkinning: Boolean = true,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Int {
         if (destroyed) return 0
@@ -1567,7 +1586,18 @@ class Materials(
         var scheduled = 0
         for (name in targetNames) {
             val material = coreWarmupMaterialForName(name) ?: continue
-            if (scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)) {
+            if (
+                scheduleMaterialWarmup(
+                    name = name,
+                    material = material,
+                    ssrEnabled = ssrEnabled,
+                    vsmEnabled = vsmEnabled,
+                    allowShadows = allowShadows,
+                    allowSkinning = allowSkinning,
+                    handler = handler,
+                    onVariantWarmed = onVariantWarmed,
+                )
+            ) {
                 scheduled++
             }
         }
@@ -1600,6 +1630,8 @@ class Materials(
         handler: Handler? = null,
         ssrEnabled: Boolean = false,
         vsmEnabled: Boolean = false,
+        allowShadows: Boolean = true,
+        allowSkinning: Boolean = true,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Boolean {
         if (destroyed) return false
@@ -1616,7 +1648,16 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass
             else -> null
         } ?: return false
-        return scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)
+        return scheduleMaterialWarmup(
+            name = name,
+            material = material,
+            ssrEnabled = ssrEnabled,
+            vsmEnabled = vsmEnabled,
+            allowShadows = allowShadows,
+            allowSkinning = allowSkinning,
+            handler = handler,
+            onVariantWarmed = onVariantWarmed,
+        )
     }
 
     /** Cancel any pending background variant warmup callbacks (safe to call repeatedly). */
@@ -1629,6 +1670,8 @@ class Materials(
         material: Material,
         ssrEnabled: Boolean,
         vsmEnabled: Boolean = false,
+        allowShadows: Boolean = true,
+        allowSkinning: Boolean = true,
         handler: Handler?,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
     ): Boolean {
@@ -1637,6 +1680,8 @@ class Materials(
             name = name,
             ssrEnabled = ssrEnabled,
             vsmEnabled = vsmEnabled,
+            allowShadows = allowShadows,
+            allowSkinning = allowSkinning,
         )
         return warmupCoordinator.schedule(
             name = name,
