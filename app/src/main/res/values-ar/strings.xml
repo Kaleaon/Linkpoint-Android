@@ -863,6 +863,8 @@
         <item quantity="other">تمت فهرسة %1$d عنصر</item>
     </plurals>
     <string name="inventory_indexing_progress">جارٍ فهرسة المجلدات (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">التبديل إلى عرض الشبكة</string>
+    <string name="inventory_layout_switch_to_list">التبديل إلى عرض القائمة</string>
     <string name="inventory_load_failed">لا يمكن تحميل هذا الملف</string>
     <string name="inventory_multi_select_clear">خالي</string>
     <plurals name="inventory_multi_select_count">
@@ -910,6 +912,8 @@
     <string name="inventory_properties_save_failed">لا يمكن أن ينقذ ممتلكات المواد.</string>
     <string name="inventory_properties_saved">تم حفظ خصائص \"%1$s\".</string>
     <string name="inventory_properties_title">البند الممتلكات</string>
+    <string name="inventory_quick_recents_collapse_cd">طي العناصر الأخيرة</string>
+    <string name="inventory_quick_recents_expand_cd">توسيع العناصر الأخيرة</string>
     <string name="inventory_search_placeholder">فتش كل المخزون…</string>
     <string name="inventory_section_library">المكتبة</string>
     <string name="inventory_section_received_items">البنود المتلقاة</string>

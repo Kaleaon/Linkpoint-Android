@@ -779,6 +779,8 @@
         <item quantity="other">Éléments %1$d indexés</item>
     </plurals>
     <string name="inventory_indexing_progress">Dossiers d\'indexation (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Passer en vue grille</string>
+    <string name="inventory_layout_switch_to_list">Passer en vue liste</string>
     <string name="inventory_load_failed">Impossible de charger ce dossier</string>
     <string name="inventory_multi_select_clear">Effacer</string>
     <plurals name="inventory_multi_select_count">
@@ -823,6 +825,8 @@
     <string name="inventory_properties_save_failed">Impossible d\'enregistrer les propriétés de l\'élément.</string>
     <string name="inventory_properties_saved">Propriétés sauvegardées pour \"%1$s\".</string>
     <string name="inventory_properties_title">Propriétés de l\'article</string>
+    <string name="inventory_quick_recents_collapse_cd">Réduire les éléments récents</string>
+    <string name="inventory_quick_recents_expand_cd">Développer les éléments récents</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
     <string name="inventory_section_library">Bibliothèque</string>
     <string name="inventory_section_received_items">Postes reçus</string>

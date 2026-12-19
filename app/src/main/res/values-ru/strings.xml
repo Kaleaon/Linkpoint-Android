@@ -807,6 +807,8 @@
         <item quantity="other">Проиндексировано %1$d предмета</item>
     </plurals>
     <string name="inventory_indexing_progress">Индексация папок (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Переключить на сетку</string>
+    <string name="inventory_layout_switch_to_list">Переключить на список</string>
     <string name="inventory_load_failed">Не удалось загрузить эту папку</string>
     <string name="inventory_multi_select_clear">Сбросить</string>
     <plurals name="inventory_multi_select_count">
@@ -852,6 +854,8 @@
     <string name="inventory_properties_save_failed">Не удалось сохранить свойства предмета.</string>
     <string name="inventory_properties_saved">Свойства для «%1$s» сохранены.</string>
     <string name="inventory_properties_title">Свойства предмета</string>
+    <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
+    <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
     <string name="inventory_section_library">Библиотека</string>
     <string name="inventory_section_received_items">Полученные предметы</string>

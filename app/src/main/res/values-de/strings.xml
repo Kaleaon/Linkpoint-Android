@@ -751,6 +751,8 @@
         <item quantity="other">%1$d-Positionen indexiert</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexierungsordner (%1$d/%2$d)</string>
+    <string name="inventory_layout_switch_to_grid">Zur Rasteransicht wechseln</string>
+    <string name="inventory_layout_switch_to_list">Zur Listenansicht wechseln</string>
     <string name="inventory_load_failed">Konnte diesen Ordner nicht laden</string>
     <string name="inventory_multi_select_clear">klar</string>
     <plurals name="inventory_multi_select_count">
@@ -794,6 +796,8 @@
     <string name="inventory_properties_save_failed">Es konnten keine Item-Eigenschaften gespeichert werden.</string>
     <string name="inventory_properties_saved">Gespeicherte Eigenschaften für \"%1$s\".</string>
     <string name="inventory_properties_title">Artikeleigenschaften</string>
+    <string name="inventory_quick_recents_collapse_cd">Kürzliche Objekte einklappen</string>
+    <string name="inventory_quick_recents_expand_cd">Kürzliche Objekte ausklappen</string>
     <string name="inventory_search_placeholder">Suchen Sie alle Inventar …</string>
     <string name="inventory_section_library">Bibliothek</string>
     <string name="inventory_section_received_items">Erhaltene Artikel</string>

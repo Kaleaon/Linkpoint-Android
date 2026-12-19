@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
@@ -51,6 +56,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -227,6 +233,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
+import androidx.compose.foundation.lazy.grid.items as gridItems
 
 private val groupNoticeTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -237,6 +244,10 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
 )
 
 private class InventoryUiState(
+    initialLayoutMode: InventoryLayoutMode,
+    private val onPersistLayoutMode: (InventoryLayoutMode) -> Unit,
+    initialRecentsStripCollapsed: Boolean,
+    private val onPersistRecentsStripCollapsed: (Boolean) -> Unit,
     private val getLastFailedRefreshFolderId: () -> UUID?,
     private val setLastFailedRefreshFolderId: (UUID?) -> Unit,
     private val getNotecardEditorMode: () -> NotecardEditMode?,
@@ -244,6 +255,26 @@ private class InventoryUiState(
     private val getLinkManagerRequest: () -> LinkManagerLaunchRequest?,
     private val setLinkManagerRequest: (LinkManagerLaunchRequest?) -> Unit,
 ) {
+    private var layoutModeState by mutableStateOf(initialLayoutMode)
+    var layoutMode: InventoryLayoutMode
+        get() = layoutModeState
+        set(value) {
+            if (layoutModeState != value) {
+                layoutModeState = value
+                onPersistLayoutMode(value)
+            }
+        }
+
+    private var recentsStripCollapsedState by mutableStateOf(initialRecentsStripCollapsed)
+    var recentsStripCollapsed: Boolean
+        get() = recentsStripCollapsedState
+        set(value) {
+            if (recentsStripCollapsedState != value) {
+                recentsStripCollapsedState = value
+                onPersistRecentsStripCollapsed(value)
+            }
+        }
+
     var highlightedEntryId by mutableStateOf<UUID?>(null)
     var pendingScrollTarget by mutableStateOf<FindOriginalResolution.Resolved?>(null)
     var baseFilterState by mutableStateOf(InventoryFilterState())
@@ -328,6 +359,12 @@ private class InventoryUiState(
 
 @Composable
 private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
+    val initialLayoutMode = remember(host) {
+        InventoryLayoutMode.fromPrefValue(host.prefs.inventoryLayoutMode)
+    }
+    val initialRecentsStripCollapsed = remember(host) {
+        host.prefs.inventoryRecentsStripCollapsed
+    }
     var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     val notecardEditorModeSaver = remember(host) {
         notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
@@ -338,8 +375,12 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     var linkManagerRequest by rememberSaveable(stateSaver = LinkManagerLaunchRequestSaver) {
         mutableStateOf<LinkManagerLaunchRequest?>(null)
     }
-    return remember {
+    return remember(host) {
         InventoryUiState(
+            initialLayoutMode = initialLayoutMode,
+            onPersistLayoutMode = { host.prefs.inventoryLayoutMode = it.prefValue },
+            initialRecentsStripCollapsed = initialRecentsStripCollapsed,
+            onPersistRecentsStripCollapsed = { host.prefs.inventoryRecentsStripCollapsed = it },
             getLastFailedRefreshFolderId = { lastFailedRefreshFolderId },
             setLastFailedRefreshFolderId = { lastFailedRefreshFolderId = it },
             getNotecardEditorMode = { notecardEditorMode },
@@ -348,6 +389,14 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setLinkManagerRequest = { linkManagerRequest = it },
         )
     }
+}
+
+private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = when (activeSubView) {
+    "recent" -> InventoryTab.RECENT
+    "worn" -> InventoryTab.WORN
+    "inbox" -> InventoryTab.INBOX
+    "library" -> InventoryTab.LIBRARY
+    else -> InventoryTab.ALL
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -374,6 +423,7 @@ fun InventoryScreen(
     val pendingReveal by host.pendingInventoryReveal.collectAsState()
     val uiScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
@@ -385,13 +435,7 @@ fun InventoryScreen(
     var filterQuery by rememberSaveable { mutableStateOf("") }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
-    val activeTab = when (activeSubView) {
-        "recent" -> InventoryTab.RECENT
-        "worn" -> InventoryTab.WORN
-        "inbox" -> InventoryTab.INBOX
-        "library" -> InventoryTab.LIBRARY
-        else -> InventoryTab.ALL
-    }
+    val activeTab = resolveInventorySubViewTab(activeSubView)
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
     with(uiState) {
         val pendingLinkManager by host.pendingOpenLinkManager.collectAsState()
@@ -809,6 +853,7 @@ fun InventoryScreen(
             isLoaded = isLoaded,
             reduceMotion = reduceMotion,
             listState = listState,
+            gridState = gridState,
             defaultLoadError = defaultLoadError,
         )
 
@@ -874,6 +919,18 @@ fun InventoryScreen(
                             items = items,
                             triggerManualRefresh = ::triggerManualRefresh,
                         )
+                        InventoryQuickRecentsHost(
+                            host = host,
+                            inv = inv,
+                            knownNames = knownNames,
+                            tab = filterState.tab,
+                            isGlobalSearch = visible.isGlobalSearch,
+                            minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
+                            collapsed = uiState.recentsStripCollapsed,
+                            busy = uiState.mutationBusy,
+                            onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
+                            onItemTap = ::handlePrimaryItemTap,
+                        )
                         InventoryContentListSection(
                             host = host,
                             uiState = uiState,
@@ -883,6 +940,7 @@ fun InventoryScreen(
                             wornAttachmentIds = wornAttachmentIds,
                             isOutfitMutationBusy = isOutfitMutationBusy,
                             listState = listState,
+                            gridState = gridState,
                             path = path,
                             libraryPath = libraryPath,
                             onPathChange = { path = it },
@@ -1030,6 +1088,7 @@ private fun InventoryLoadingEffects(
     isLoaded: Boolean,
     reduceMotion: Boolean,
     listState: LazyListState,
+    gridState: LazyGridState,
     defaultLoadError: String,
 ) {
     with(uiState) {
@@ -1214,7 +1273,13 @@ private fun InventoryLoadingEffects(
                 if (itemIdx >= 0) folders.size + itemIdx else -1
             }
             if (scrollIndex >= 0) {
-                if (reduceMotion) {
+                if (layoutMode == InventoryLayoutMode.GRID) {
+                    if (reduceMotion) {
+                        gridState.scrollToItem(scrollIndex)
+                    } else {
+                        gridState.animateScrollToItem(scrollIndex)
+                    }
+                } else if (reduceMotion) {
                     listState.scrollToItem(scrollIndex)
                 } else {
                     listState.animateScrollToItem(scrollIndex)
@@ -1526,272 +1591,132 @@ private fun InventoryHeaderAndBreadcrumbs(
                 }
             }
         } else {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 4.dp, end = 4.dp, top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
-                    ThemedIconButton(
-                        onClick = {
-                            if (hasActiveSearch) {
-                                clearSearchAndFilters()
-                            } else if (isLibraryTab) {
-                                clearActiveSelection()
-                                onLibraryPathChange(libraryPath.dropLast(1))
-                            } else {
-                                clearActiveSelection()
-                                onPathChange(path.dropLast(1))
-                            }
-                        },
-                        enabled = !mutationBusy,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                val isCompactHeader = maxWidth < 460.dp
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (hasActiveSearch) {
-                                stringResource(R.string.inventory_share_clear_search_cd)
-                            } else {
-                                stringResource(R.string.world_world_up)
-                            },
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .padding(start = 8.dp, end = 4.dp)
-                        .weight(1f),
-                ) {
-                    Text(
-                        text = when {
-                            visible.isRecentView -> stringResource(R.string.social_info_recent_items)
-
-                            filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
-                                currentFolder?.name ?: stringResource(R.string.inventory_section_library)
-
-                            filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
-                                currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
-
-                            visible.isGlobalSearch && filterQuery.isNotBlank() ->
-                                stringResource(R.string.social_info_search_results)
-
-                            else -> stringResource(R.string.social_info_inventory_title)
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (loading || mutationBusy) {
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Inline,
-                            size = 14.dp,
-                            label = stringResource(R.string.loading_folder_contents),
-                        )
-                    } else if (!isLibraryTab && crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
-                        Text(
-                            text = stringResource(
-                                R.string.inventory_indexing_progress,
-                                crawlProgress.loadedFolders,
-                                crawlProgress.totalFolders,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else if (isLoaded) {
-                        val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
-                        val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
-                        val countAnnouncement = if (isLibraryTab) {
-                            baseCount
-                        } else if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
-                            baseCount
-                        } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
-                            "$baseCount · $indexedLabel"
-                        } else {
-                            indexedLabel
-                        }
-                        Text(
-                            text = countAnnouncement,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics {
-                                liveRegion = LiveRegionMode.Polite
-                                contentDescription = countAnnouncement
-                            },
-                        )
-                    }
-                }
-                if (!isLibraryTab) {
-                    ThemedIconButton(
-                        onClick = { selectionState = selectionState.enterMultiSelect() },
-                        enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_multi_select_toggle"),
-                    ) {
-                        Icon(
-                            Icons.Filled.Checklist,
-                            contentDescription = stringResource(R.string.inventory_multi_select_toggle),
-                        )
-                    }
-                }
-                val manualRefreshFolderId = tabContext.manualRefreshFolderId
-                if (tabContext.canEmptyLostAndFound) {
-                    ThemedIconButton(
-                        onClick = { confirmEmptyLostAndFound = true },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_empty_lost_and_found"),
-                    ) {
-                        Icon(
-                            Icons.Filled.DeleteSweep,
-                            contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
-                        )
-                    }
-                }
-                if (tabContext.canEmptyTrash) {
-                    ThemedIconButton(
-                        onClick = { confirmEmptyTrash = true },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_empty_trash"),
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.social_info_empty_trash_2))
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            if (manualRefreshFolderId != null) {
-                                triggerManualRefresh(manualRefreshFolderId)
-                            }
-                        },
-                        enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_refresh"),
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
-                    }
-                } else if (tabContext.canCreateInFolder) {
-                    val actionFolderId = tabContext.actionFolderId
-                    if (actionFolderId != null) {
-                        ThemedIconButton(
-                            onClick = {
-                                createMenuStateHolder.value = InventoryCreateMenuState(
-                                    folderId = actionFolderId,
-                                    initialPage = InventoryCreateMenuPage.ROOT,
-                                )
-                            },
-                            enabled = !mutationBusy,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("inventory_create_menu"),
-                        ) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.inventory_create_menu),
-                            )
-                        }
-                        Box {
+                        if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
                             ThemedIconButton(
-                                onClick = { folderActionsMenuExpanded = true },
+                                onClick = {
+                                    if (hasActiveSearch) {
+                                        clearSearchAndFilters()
+                                    } else if (isLibraryTab) {
+                                        clearActiveSelection()
+                                        onLibraryPathChange(libraryPath.dropLast(1))
+                                    } else {
+                                        clearActiveSelection()
+                                        onPathChange(path.dropLast(1))
+                                    }
+                                },
                                 enabled = !mutationBusy,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("inventory_folder_actions_menu"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
-                                    Icons.Filled.MoreVert,
-                                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                                )
-                            }
-                            ThemedDropdownMenu(
-                                expanded = folderActionsMenuExpanded,
-                                onDismissRequest = { folderActionsMenuExpanded = false },
-                            ) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.social_info_new_folder)) },
-                                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                                    onClick = {
-                                        folderActionsMenuExpanded = false
-                                        newFolderName = ""
-                                        createFolderParentId = actionFolderId
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = if (hasActiveSearch) {
+                                        stringResource(R.string.inventory_share_clear_search_cd)
+                                    } else {
+                                        stringResource(R.string.world_world_up)
                                     },
-                                    modifier = Modifier.testTag("inventory_new_folder"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                                    onClick = {
-                                        folderActionsMenuExpanded = false
-                                        notecardEditorMode = NotecardEditMode.Create(actionFolderId)
-                                    },
-                                    modifier = Modifier.testTag("inventory_new_notecard"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
-                                    leadingIcon = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
-                                    onClick = {
-                                        folderActionsMenuExpanded = false
-                                        uploadTargetFolderId = actionFolderId
-                                        showAssetUpload = true
-                                    },
-                                    modifier = Modifier.testTag("inventory_upload_asset"),
-                                )
-                                HorizontalDivider()
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                                    leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
-                                    onClick = {
-                                        folderActionsMenuExpanded = false
-                                        linkManagerRequest = LinkManagerLaunchRequest(
-                                            initialTab = LinkManagerTab.BROKEN_LINKS,
-                                            source = null,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("inventory_menu_broken_links"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
-                                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
-                                    enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                                    onClick = {
-                                        folderActionsMenuExpanded = false
-                                        if (manualRefreshFolderId != null) {
-                                            triggerManualRefresh(manualRefreshFolderId)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("inventory_refresh"),
                                 )
                             }
                         }
-                    } else {
-                        ThemedIconButton(
-                            onClick = {
-                                if (manualRefreshFolderId != null) {
-                                    triggerManualRefresh(manualRefreshFolderId)
-                                }
-                            },
-                            enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+                        Column(
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("inventory_refresh"),
+                                .padding(start = 8.dp, end = 4.dp)
+                                .weight(1f),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                            Text(
+                                text = when {
+                                    visible.isRecentView -> stringResource(R.string.social_info_recent_items)
+
+                                    filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
+                                        currentFolder?.name ?: stringResource(R.string.inventory_section_library)
+
+                                    filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
+                                        currentFolder?.name ?: stringResource(R.string.social_info_inventory_title)
+
+                                    visible.isGlobalSearch && filterQuery.isNotBlank() ->
+                                        stringResource(R.string.social_info_search_results)
+
+                                    else -> stringResource(R.string.social_info_inventory_title)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (loading || mutationBusy) {
+                                LinkpointLoadingState(
+                                    layout = LinkpointLoadingLayout.Inline,
+                                    size = 14.dp,
+                                    label = stringResource(R.string.loading_folder_contents),
+                                )
+                            } else if (!isLibraryTab && crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.inventory_indexing_progress,
+                                        crawlProgress.loadedFolders,
+                                        crawlProgress.totalFolders,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else if (isLoaded) {
+                                val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+                                val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
+                                val countAnnouncement = if (isLibraryTab) {
+                                    baseCount
+                                } else if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
+                                    baseCount
+                                } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
+                                    "$baseCount · $indexedLabel"
+                                } else {
+                                    indexedLabel
+                                }
+                                Text(
+                                    text = countAnnouncement,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.semantics {
+                                        liveRegion = LiveRegionMode.Polite
+                                        contentDescription = countAnnouncement
+                                    },
+                                )
+                            }
+                        }
+                        if (!isCompactHeader) {
+                            InventoryHeaderToolbarActions(
+                                uiState = uiState,
+                                isLibraryTab = isLibraryTab,
+                                tabContext = tabContext,
+                                folders = folders,
+                                items = items,
+                                triggerManualRefresh = triggerManualRefresh,
+                            )
                         }
                     }
-                } else {
-                    ThemedIconButton(
-                        onClick = {
-                            if (manualRefreshFolderId != null) {
-                                triggerManualRefresh(manualRefreshFolderId)
-                            }
-                        },
-                        enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_refresh"),
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                    if (isCompactHeader) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            InventoryHeaderToolbarActions(
+                                uiState = uiState,
+                                isLibraryTab = isLibraryTab,
+                                tabContext = tabContext,
+                                folders = folders,
+                                items = items,
+                                triggerManualRefresh = triggerManualRefresh,
+                            )
+                        }
                     }
                 }
             }
@@ -1864,6 +1789,236 @@ private fun InventoryHeaderAndBreadcrumbs(
                             .testTag("inventory_breadcrumb_${folder.id}"),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InventoryHeaderToolbarActions(
+    uiState: InventoryUiState,
+    isLibraryTab: Boolean,
+    tabContext: InventoryTabFolderContext,
+    folders: List<InventoryFolder>,
+    items: List<InventoryItem>,
+    triggerManualRefresh: (UUID) -> Unit,
+) {
+    with(uiState) {
+        if (!isLibraryTab) {
+            ThemedIconButton(
+                onClick = { selectionState = selectionState.enterMultiSelect() },
+                enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_multi_select_toggle"),
+            ) {
+                Icon(
+                    Icons.Filled.Checklist,
+                    contentDescription = stringResource(R.string.inventory_multi_select_toggle),
+                )
+            }
+        }
+        val isGridMode = layoutMode == InventoryLayoutMode.GRID
+        ThemedIconButton(
+            onClick = {
+                layoutMode = if (isGridMode) {
+                    InventoryLayoutMode.LIST
+                } else {
+                    InventoryLayoutMode.GRID
+                }
+            },
+            enabled = !mutationBusy,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_layout_mode_toggle"),
+        ) {
+            Icon(
+                imageVector = if (isGridMode) {
+                    Icons.AutoMirrored.Filled.ViewList
+                } else {
+                    Icons.Filled.GridView
+                },
+                contentDescription = stringResource(
+                    if (isGridMode) {
+                        R.string.inventory_layout_switch_to_list
+                    } else {
+                        R.string.inventory_layout_switch_to_grid
+                    },
+                ),
+            )
+        }
+        val manualRefreshFolderId = tabContext.manualRefreshFolderId
+        if (tabContext.canEmptyLostAndFound) {
+            ThemedIconButton(
+                onClick = { confirmEmptyLostAndFound = true },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_empty_lost_and_found"),
+            ) {
+                Icon(
+                    Icons.Filled.DeleteSweep,
+                    contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
+                )
+            }
+        }
+        if (tabContext.canEmptyTrash) {
+            ThemedIconButton(
+                onClick = { confirmEmptyTrash = true },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_empty_trash"),
+            ) {
+                Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.social_info_empty_trash_2))
+            }
+            ThemedIconButton(
+                onClick = {
+                    if (manualRefreshFolderId != null) {
+                        triggerManualRefresh(manualRefreshFolderId)
+                    }
+                },
+                enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_refresh"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+            }
+        } else if (tabContext.canCreateInFolder) {
+            val actionFolderId = tabContext.actionFolderId
+            if (actionFolderId != null) {
+                ThemedIconButton(
+                    onClick = {
+                        newFolderName = ""
+                        createFolderParentId = actionFolderId
+                    },
+                    enabled = !mutationBusy,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_toolbar_new_folder"),
+                ) {
+                    Icon(
+                        Icons.Filled.CreateNewFolder,
+                        contentDescription = stringResource(R.string.social_info_new_folder),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = {
+                        createMenuStateHolder.value = InventoryCreateMenuState(
+                            folderId = actionFolderId,
+                            initialPage = InventoryCreateMenuPage.ROOT,
+                        )
+                    },
+                    enabled = !mutationBusy,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_create_menu"),
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.inventory_create_menu),
+                    )
+                }
+                Box {
+                    ThemedIconButton(
+                        onClick = { folderActionsMenuExpanded = true },
+                        enabled = !mutationBusy,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_folder_actions_menu"),
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                        )
+                    }
+                    ThemedDropdownMenu(
+                        expanded = folderActionsMenuExpanded,
+                        onDismissRequest = { folderActionsMenuExpanded = false },
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_info_new_folder)) },
+                            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                newFolderName = ""
+                                createFolderParentId = actionFolderId
+                            },
+                            modifier = Modifier.testTag("inventory_new_folder"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                notecardEditorMode = NotecardEditMode.Create(actionFolderId)
+                            },
+                            modifier = Modifier.testTag("inventory_new_notecard"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
+                            leadingIcon = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                uploadTargetFolderId = actionFolderId
+                                showAssetUpload = true
+                            },
+                            modifier = Modifier.testTag("inventory_upload_asset"),
+                        )
+                        HorizontalDivider()
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
+                            leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                linkManagerRequest = LinkManagerLaunchRequest(
+                                    initialTab = LinkManagerTab.BROKEN_LINKS,
+                                    source = null,
+                                )
+                            },
+                            modifier = Modifier.testTag("inventory_menu_broken_links"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
+                            leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                            enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                if (manualRefreshFolderId != null) {
+                                    triggerManualRefresh(manualRefreshFolderId)
+                                }
+                            },
+                            modifier = Modifier.testTag("inventory_refresh"),
+                        )
+                    }
+                }
+            } else {
+                ThemedIconButton(
+                    onClick = {
+                        if (manualRefreshFolderId != null) {
+                            triggerManualRefresh(manualRefreshFolderId)
+                        }
+                    },
+                    enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_refresh"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                }
+            }
+        } else {
+            ThemedIconButton(
+                onClick = {
+                    if (manualRefreshFolderId != null) {
+                        triggerManualRefresh(manualRefreshFolderId)
+                    }
+                },
+                enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_refresh"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
             }
         }
     }
@@ -2329,6 +2484,7 @@ private fun ColumnScope.InventoryContentListSection(
     wornAttachmentIds: Set<UUID>,
     isOutfitMutationBusy: Boolean,
     listState: LazyListState,
+    gridState: LazyGridState,
     path: List<UUID>,
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
@@ -2377,12 +2533,93 @@ private fun ColumnScope.InventoryContentListSection(
                 message = emptyMessage,
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (layoutMode == InventoryLayoutMode.GRID) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 136.dp),
+                state = gridState,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("inventory_content_grid"),
+            ) {
+                gridItems(folders, key = { "folder_${it.id}" }) { f ->
+                    FolderGridCard(
+                        host = host,
+                        folder = f,
+                        inv = inv,
+                        showLocation = visible.isGlobalSearch,
+                        isMultiSelectMode = selectionState.isMultiSelectMode,
+                        isSelected = f.id in selectionState.selectedIds,
+                        isHighlighted = f.id == highlightedEntryId,
+                        busy = mutationBusy,
+                        onOpen = {
+                            clearActiveSelection()
+                            if (filterState.tab == InventoryTab.LIBRARY) {
+                                if (visible.isGlobalSearch) {
+                                    onLibraryPathChange(inv.navigationPathTo(f.id))
+                                    clearSearchAndFilters()
+                                } else {
+                                    onLibraryPathChange(libraryPath + f.id)
+                                }
+                            } else if (filterState.tab != InventoryTab.ALL) {
+                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                                onPathChange(inv.navigationPathTo(f.id))
+                                onFilterQueryChange("")
+                            } else if (visible.isGlobalSearch) {
+                                onPathChange(inv.navigationPathTo(f.id))
+                                clearSearchAndFilters()
+                            } else {
+                                onPathChange(path + f.id)
+                            }
+                        },
+                        onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
+                        onToggleSelect = { selectionState = selectionState.toggle(f.id) },
+                        onEnterMultiSelect = {
+                            if (!isLibraryTab) {
+                                selectionState = selectionState.enterMultiSelect(f.id)
+                            }
+                        },
+                    )
+                }
+                gridItems(items, key = { "item_${it.id}" }) { i ->
+                    ItemGridCard(
+                        host = host,
+                        item = i,
+                        inv = inv,
+                        showLocation = visible.isGlobalSearch || visible.isRecentView,
+                        relativeAge = if (visible.isRecentView) {
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                        } else {
+                            null
+                        },
+                        wornWearable = InventoryActionLogic.findWornWearable(inv, i, wornWearables),
+                        isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
+                        isMultiSelectMode = selectionState.isMultiSelectMode,
+                        isSelected = i.id in selectionState.selectedIds,
+                        isHighlighted = i.id == highlightedEntryId,
+                        busy = mutationBusy,
+                        enableCrossPaneDrag = enableCrossPaneDrag,
+                        onPrimaryTap = { handlePrimaryItemTap(i) },
+                        onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
+                        onToggleSelect = { selectionState = selectionState.toggle(i.id) },
+                        onEnterMultiSelect = {
+                            if (!isLibraryTab) {
+                                selectionState = selectionState.enterMultiSelect(i.id)
+                            }
+                        },
+                    )
+                }
+            }
         } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .testTag("inventory_content_list"),
             ) {
                 items(folders, key = { "folder_${it.id}" }) { f ->
                     FolderRow(
@@ -4264,31 +4501,7 @@ internal fun ItemRow(
         }
     }
     val effectiveType = remember(inv, item) { inv.effectiveAssetType(item) }
-    val leadingIcon = when (effectiveType) {
-        InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
-
-        InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
-
-        InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
-
-        InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
-
-        InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
-
-        InventoryActionLogic.ASSET_CLOTHING,
-        InventoryActionLogic.ASSET_BODY_PART,
-        -> Icons.Filled.Checkroom
-
-        InventoryActionLogic.ASSET_OBJECT,
-        InventoryActionLogic.ASSET_MESH,
-        -> Icons.Filled.Inventory2
-
-        InventoryActionLogic.ASSET_LINK_FOLDER -> Icons.Filled.Folder
-
-        InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
-
-        else -> null
-    }
+    val leadingIcon = remember(effectiveType) { inventoryItemLeadingIcon(effectiveType) }
     SafeListItem(
         headlineContent = { Text(item.name) },
         supportingContent = {

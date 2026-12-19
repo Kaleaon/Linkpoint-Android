@@ -755,6 +755,8 @@
         <item quantity="other">%1$d items indexed</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexing folders (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Switch to grid view</string>
+    <string name="inventory_layout_switch_to_list">Switch to list view</string>
     <string name="inventory_load_failed">Could not load this folder</string>
     <string name="inventory_multi_select_clear">Clear</string>
     <plurals name="inventory_multi_select_count">
@@ -798,6 +800,8 @@
     <string name="inventory_properties_save_failed">Could not save item properties.</string>
     <string name="inventory_properties_saved">Saved properties for \"%1$s\".</string>
     <string name="inventory_properties_title">Item Properties</string>
+    <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
+    <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
     <string name="inventory_section_library">Library</string>
     <string name="inventory_section_received_items">Received Items</string>
