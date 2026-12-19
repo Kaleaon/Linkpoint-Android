@@ -469,6 +469,7 @@ string:tab_outfits
 string:world_action_section_details
 string:world_action_section_moderation
 string:world_area_search_range_region
+string:world_build_studio_flag_phantom
 string:world_build_studio_name
 string:world_build_studio_pbr_alpha_rendering
 string:world_build_studio_pbr_tex_normal_short

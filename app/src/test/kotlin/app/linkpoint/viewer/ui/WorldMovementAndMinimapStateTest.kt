@@ -192,8 +192,8 @@ class WorldMovementAndMinimapStateTest {
 
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue(
-            "WorldScreen minimap onTapWalk must pass z = null",
-            worldScreen.contains("host.startWalkToWaypoint(x, y, z = null, label = \"Mini-Map\")"),
+            "WorldScreen minimap onTapWalk must pass z = null with localized label",
+            worldScreen.contains("host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)"),
         )
     }
 
