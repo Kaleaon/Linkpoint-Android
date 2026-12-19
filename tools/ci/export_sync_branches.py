@@ -72,6 +72,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/liveTest/",
     "core/src/benchmarkTest/",
     "core/src/settingsTest/",
+    "wear/src/test/",
+    "wear/src/androidTest/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
@@ -174,7 +176,7 @@ def directory_bucket(rel_path: str) -> str:
     parts = norm.split("/")
     if len(parts) == 1:
         return "<root>"
-    if parts[0] in {"app", "core"} and len(parts) >= 3 and parts[1] == "src":
+    if parts[0] in {"app", "core", "wear"} and len(parts) >= 3 and parts[1] == "src":
         return "/".join(parts[:3]) + "/"
     if len(parts) >= 2:
         return parts[0] + "/"
