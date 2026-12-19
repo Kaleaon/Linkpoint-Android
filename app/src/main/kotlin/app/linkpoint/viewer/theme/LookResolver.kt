@@ -364,6 +364,7 @@ object LookResolver {
 
         NavChrome.SKEUOMORPH,
         NavChrome.WIN95_CLASSIC,
+        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.BEVEL
 
         NavChrome.BOTTOM_EDITORIAL,
@@ -378,7 +379,6 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
-        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.STANDARD
     }
 
