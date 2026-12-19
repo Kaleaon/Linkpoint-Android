@@ -55,11 +55,30 @@ class RulesetAndMainGuardrailTest(unittest.TestCase):
         shared_detail_payload = json.dumps({**shared_ruleset, "id": 4243})
         sync_detail_payload = json.dumps({**sync_ruleset, "id": 4244})
         repo_payload = json.dumps({"delete_branch_on_merge": True})
+        env_payload = json.dumps(
+            {
+                "id": 30560334549,
+                "name": "production-release",
+                "protection_rules": [],
+                "deployment_branch_policy": {
+                    "protected_branches": False,
+                    "custom_branch_policies": True,
+                },
+            }
+        )
+        env_policies_payload = json.dumps(
+            {
+                "total_count": 1,
+                "branch_policies": [{"id": 1, "name": "main", "type": "branch"}],
+            }
+        )
         (tmpdir / "list.json").write_text(list_payload, encoding="utf-8")
         (tmpdir / "detail.json").write_text(detail_payload, encoding="utf-8")
         (tmpdir / "shared_detail.json").write_text(shared_detail_payload, encoding="utf-8")
         (tmpdir / "sync_detail.json").write_text(sync_detail_payload, encoding="utf-8")
         (tmpdir / "repo.json").write_text(repo_payload, encoding="utf-8")
+        (tmpdir / "env.json").write_text(env_payload, encoding="utf-8")
+        (tmpdir / "env_policies.json").write_text(env_policies_payload, encoding="utf-8")
 
         stub_gh = tmpdir / "gh"
         stub_gh.write_text(
@@ -81,6 +100,14 @@ for arg in "$@"; do
       ;;
     /repos/*/rulesets/4244)
       cat "{tmpdir}/sync_detail.json"
+      exit 0
+      ;;
+    /repos/*/environments/production-release)
+      cat "{tmpdir}/env.json"
+      exit 0
+      ;;
+    /repos/*/environments/production-release/deployment-branch-policies)
+      cat "{tmpdir}/env_policies.json"
       exit 0
       ;;
     /repos/Kaleaon/Linkpoint-Android)

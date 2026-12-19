@@ -912,6 +912,39 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("publish.yml (job release)", result.stderr)
         self.assertIn("must upload release assets via gh release upload with --clobber", result.stderr)
 
+    def test_fails_when_publish_release_omits_or_changes_production_release_environment(self) -> None:
+        cases = (
+            (
+                "omitted",
+                "      group: publish-release-main\n"
+                "      cancel-in-progress: false\n"
+                "    environment: production-release\n",
+                "      group: publish-release-main\n"
+                "      cancel-in-progress: false\n",
+            ),
+            (
+                "wrong_env",
+                "      group: publish-release-main\n"
+                "      cancel-in-progress: false\n"
+                "    environment: production-release\n",
+                "      group: publish-release-main\n"
+                "      cancel-in-progress: false\n"
+                "    environment: staging\n",
+            ),
+        )
+        for case_name, target, replacement in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publish.yml (job release)", result.stderr)
+                self.assertIn("must target environment: production-release", result.stderr)
+
     def test_fails_when_publish_build_allows_cancel_in_progress(self) -> None:
         cases = (
             (
