@@ -284,6 +284,8 @@ class HudRenderer(
                             appliedPbrPreview = d.appliedPbrPreview,
                             materialIds = memberObj.materialIds,
                             isMaterialPresent = host::isMaterialResolved,
+                            faceAppearances = d.apps,
+                            isLegacyMaterialPending = host::isLegacyMaterialPending,
                         )
                     ) {
                         slotPendingTextures = true

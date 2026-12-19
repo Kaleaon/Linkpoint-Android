@@ -28,6 +28,9 @@ import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPrimPlacement
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
@@ -2131,6 +2134,7 @@ internal class GlesHudPass(
     onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     mediaEnabledProvider: () -> Boolean = { true },
     private val materialFetcher: MaterialFetcher? = null,
+    private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
     private val uniformUploader: GlesHudUniformUploader = RealGlesHudUniformUploader,
     private val drawMeshOverride: ((GlesProgram, GlesMeshBuffer) -> Unit)? = null,
@@ -2173,6 +2177,7 @@ internal class GlesHudPass(
     private val drawStateTracker = GlesHudDrawStateTracker()
     private var cachedPlan: GlesHudDrawPlan<GlesMeshBuffer>? = null
     private var lastMaterialCompletionVersion: Long = Long.MIN_VALUE
+    private var lastLegacyMaterialCompletionVersion: Long = Long.MIN_VALUE
     private var pendingMotionOverflow: Boolean = false
     private var anyPendingMotionHit: Boolean = false
 
@@ -2285,6 +2290,7 @@ internal class GlesHudPass(
         structuralVersion: Long = session.scene.structuralVersion,
         hudStateRevision: Long = 0L,
         materialCompletionVersion: Long = materialFetcher?.completionVersion ?: 0L,
+        legacyMaterialCompletionVersion: Long = legacyMaterialFetcher?.completionVersion ?: 0L,
         motionBatch: SceneStore.MotionDirtyBatch = SceneStore.MotionDirtyBatch.EMPTY,
         mediaFrameCreated: Boolean = false,
         allowStreamPoll: Boolean = false,
@@ -2299,13 +2305,17 @@ internal class GlesHudPass(
             pendingMotionOverflow = false
             anyPendingMotionHit = false
             lastMaterialCompletionVersion = materialCompletionVersion
+            lastLegacyMaterialCompletionVersion = legacyMaterialCompletionVersion
             syncGate.recordIdleEmpty(structuralVersion, hudStateRevision, aspect)
             return hadSlots
         }
 
         recordMotionDirty(motionBatch)
-        if (materialCompletionVersion != lastMaterialCompletionVersion) {
+        if (materialCompletionVersion != lastMaterialCompletionVersion ||
+            legacyMaterialCompletionVersion != lastLegacyMaterialCompletionVersion
+        ) {
             lastMaterialCompletionVersion = materialCompletionVersion
+            lastLegacyMaterialCompletionVersion = legacyMaterialCompletionVersion
             cachedPlan = null
             syncGate.markTexturesDirty()
         }
@@ -2467,6 +2477,19 @@ internal class GlesHudPass(
                     if (matId != null && materialFetcher?.peek(matId) == null) {
                         slotHasPending = true
                     }
+                    val legacyMatId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
+                    val legacyMat = if (legacyMatId != null) {
+                        legacyMaterialFetcher?.request(legacyMatId)
+                        val peeked = legacyMaterialFetcher?.peek(legacyMatId)
+                        if (peeked == null && legacyMaterialFetcher != null &&
+                            legacyMaterialFetcher.isPending(legacyMatId)
+                        ) {
+                            slotHasPending = true
+                        }
+                        peeked
+                    } else {
+                        null
+                    }
                     if (mediaId != null) {
                         val _ = scratchSyntheticMediaIds.add(mediaId)
                         if (textures.getResidentMedia(mediaId) == null) {
@@ -2498,6 +2521,7 @@ internal class GlesHudPass(
                             textureAnim = liveObj.textureAnim,
                             mediaTextureId = mediaId,
                             pbr = pbr,
+                            legacyMaterial = legacyMat,
                         ),
                     )
                 }
@@ -2846,6 +2870,7 @@ internal data class GlesHudFaceCandidate<T>(
     val textureAnim: TextureAnimParams? = null,
     val mediaTextureId: UUID? = null,
     val pbr: ResolvedPbr? = null,
+    val legacyMaterial: LegacyMaterial? = null,
 )
 
 internal data class GlesHudDrawCommand<T>(
@@ -3139,11 +3164,20 @@ internal object GlesHudDrawPlanner {
             val b = tintSrgbWithLinearFactor(c[2], baseFactor?.getOrElse(2) { 1f } ?: 1f)
             val effectiveAlpha = (c[3] * (baseFactor?.getOrElse(3) { 1f } ?: 1f)).coerceIn(0f, 1f)
             val alphaMode = pbr?.alphaMode
-            val maskCutoff = if (alphaMode == AlphaMode.MASK) pbr.alphaCutoff.coerceIn(0f, 1f) else 0f
-            val cullByAlpha = when (alphaMode) {
-                AlphaMode.OPAQUE -> false
-                AlphaMode.MASK -> maskCutoff > 0f && effectiveAlpha < maskCutoff
-                AlphaMode.BLEND, null -> effectiveAlpha < 0.01f
+            val legacyMat = candidate.legacyMaterial
+            val legacyAlphaMode = if (alphaMode == null) legacyMat?.diffuseAlphaMode else null
+            val maskCutoff = when {
+                alphaMode == AlphaMode.MASK -> pbr.alphaCutoff.coerceIn(0f, 1f)
+                legacyAlphaMode == LegacyAlphaMode.MASK -> legacyMat?.normalizedAlphaCutoff?.coerceIn(0f, 1f) ?: 0f
+                else -> 0f
+            }
+            val cullByAlpha = when {
+                alphaMode == AlphaMode.OPAQUE -> false
+                alphaMode == AlphaMode.MASK -> maskCutoff > 0f && effectiveAlpha < maskCutoff
+                alphaMode == AlphaMode.BLEND -> effectiveAlpha < 0.01f
+                legacyAlphaMode == LegacyAlphaMode.NONE || legacyAlphaMode == LegacyAlphaMode.EMISSIVE -> false
+                legacyAlphaMode == LegacyAlphaMode.MASK -> maskCutoff > 0f && effectiveAlpha < maskCutoff
+                else -> effectiveAlpha < 0.01f
             }
             if (cullByAlpha) continue
             val rawTexId = if (app?.hasTexture == true) app.textureId else null
@@ -3152,10 +3186,13 @@ internal object GlesHudDrawPlanner {
             val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(texId)
             if (alphaMode != AlphaMode.OPAQUE && isInvisibleTex) continue
             val tex = if (isInvisibleTex) null else texId?.let(resolveTexture)
-            val cullByTransparentTexture = when (alphaMode) {
-                AlphaMode.OPAQUE -> false
-                AlphaMode.MASK -> maskCutoff > 0f && tex?.isFullyTransparent == true
-                AlphaMode.BLEND, null -> tex?.isFullyTransparent == true
+            val cullByTransparentTexture = when {
+                alphaMode == AlphaMode.OPAQUE -> false
+                alphaMode == AlphaMode.MASK -> maskCutoff > 0f && tex?.isFullyTransparent == true
+                alphaMode == AlphaMode.BLEND -> tex?.isFullyTransparent == true
+                legacyAlphaMode == LegacyAlphaMode.NONE || legacyAlphaMode == LegacyAlphaMode.EMISSIVE -> false
+                legacyAlphaMode == LegacyAlphaMode.MASK -> maskCutoff > 0f && tex?.isFullyTransparent == true
+                else -> tex?.isFullyTransparent == true
             }
             if (cullByTransparentTexture) continue
             val resolvedAlpha = AlphaResolver.resolve(
@@ -3166,6 +3203,8 @@ internal object GlesHudDrawPlanner {
                 textureFullyTransparent = tex?.isFullyTransparent == true,
                 pbrAlphaMode = pbr?.alphaMode,
                 pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
             )
             val khrBase = pbr?.textures?.get(TextureSlot.BASE_COLOR)
                 ?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
