@@ -7623,9 +7623,9 @@ class ViewerSession(
                             val nextSerial = m.serialNum + 1L
                             wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                             val nextWearables = reconcileWornWearablesWithCofMap(rawWearables, _inventory.value)
+                            _wornWearables.value = nextWearables
                             wearablesSyncedFromServer = true
                             _wearablesSynced.value = true
-                            _wornWearables.value = nextWearables
                             if (circuit != null && _state.value == ConnectionState.CONNECTED) {
                                 initialWearablesSyncPending = false
                                 true
