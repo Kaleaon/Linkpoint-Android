@@ -1,5 +1,7 @@
+import com.sun.management.OperatingSystemMXBean
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
@@ -40,31 +42,28 @@ tasks.register<JavaExec>("runOar") {
     mainClass.set("OarBuilderMainKt")
 }
 
-fun resolveMaxTestForks(
-    moduleProp: String,
-    defaultCap: Int = 2,
-): Int {
+fun resolveConfiguredMaxTestForks(moduleProp: String): Int? {
     val raw =
         providers.gradleProperty(moduleProp).orNull
             ?: providers.gradleProperty("linkpoint.maxTestForks").orNull
-    if (raw != null) {
-        val trimmed = raw.trim()
-        val parsed =
-            trimmed.toIntOrNull()
-                ?: throw org.gradle.api.GradleException(
-                    "Invalid integer value '$raw' for $moduleProp / linkpoint.maxTestForks.",
-                )
-        if (parsed < 1) {
-            throw org.gradle.api.GradleException(
-                "$moduleProp / linkpoint.maxTestForks must be >= 1, got $parsed.",
+            ?: return null
+    val trimmed = raw.trim()
+    val parsed =
+        trimmed.toIntOrNull()
+            ?: throw org.gradle.api.GradleException(
+                "Invalid integer value '$raw' for $moduleProp / linkpoint.maxTestForks.",
             )
-        }
-        return parsed
+    if (parsed < 1) {
+        throw org.gradle.api.GradleException(
+            "$moduleProp / linkpoint.maxTestForks must be >= 1, got $parsed.",
+        )
     }
-    return (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, defaultCap)
+    return parsed
 }
 
-val mockgridTestMaxParallelForks = resolveMaxTestForks("linkpoint.mockgridTestMaxParallelForks")
+val mockgridTestDefaultMaxForksCap = 2
+val configuredMockgridTestMaxParallelForks =
+    resolveConfiguredMaxTestForks("linkpoint.mockgridTestMaxParallelForks")
 val mockgridTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.mockgridTestMaxHeapSize")
@@ -73,10 +72,38 @@ val mockgridTestMaxHeapSize =
         ?.takeIf { it.isNotEmpty() }
         ?: "768m"
 
+tasks.withType<Test>().configureEach {
+    jvmArgs(
+        "-XX:MaxMetaspaceSize=512m",
+        "-XX:+UseG1GC",
+        "-XX:SoftRefLRUPolicyMSPerMB=50",
+    )
+}
+
 tasks.test {
     useJUnit()
     maxHeapSize = mockgridTestMaxHeapSize
-    maxParallelForks = mockgridTestMaxParallelForks
+    val defaultCap = mockgridTestDefaultMaxForksCap
+    if (configuredMockgridTestMaxParallelForks != null) {
+        maxParallelForks = configuredMockgridTestMaxParallelForks
+    } else {
+        doFirst(
+            org.gradle.api.Action<Task> {
+                val containerTotalMemoryBytes =
+                    (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)
+                        ?.totalMemorySize
+                        ?: 0L
+                val isMemoryConstrainedHost =
+                    containerTotalMemoryBytes in 1L..(10L * 1024L * 1024L * 1024L)
+                (this as Test).maxParallelForks =
+                    if (isMemoryConstrainedHost) {
+                        1
+                    } else {
+                        (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, defaultCap)
+                    }
+            },
+        )
+    }
     timeout.set(Duration.ofMinutes(5))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)

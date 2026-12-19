@@ -725,6 +725,8 @@ jobs:
               :wear:checkReleaseAarMetadata
               :wear:lintRelease
               :wear:assembleRelease
+              -x
+              lintVitalRelease
             )
           fi
           echo "Running Gradle tasks: ${GRADLE_ARGS[*]}"
