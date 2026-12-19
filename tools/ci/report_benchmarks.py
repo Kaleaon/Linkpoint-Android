@@ -32,6 +32,59 @@ STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
 STATUS_MISSING = "MISSING"
 
+OPENSIM_WORKLOAD_METRICS: tuple[tuple[str, str, str], ...] = (
+    ("loginDurationMs", "ms", "lower_is_better"),
+    ("streamSettleDurationMs", "ms", "lower_is_better"),
+    ("primGeometryBuildMs", "ms", "lower_is_better"),
+    ("textureDecodeTotalMs", "ms", "lower_is_better"),
+    ("meshDecodeTotalMs", "ms", "lower_is_better"),
+    ("sculptDecodeTotalMs", "ms", "lower_is_better"),
+    ("teleportAvgDurationMs", "ms", "lower_is_better"),
+    ("heapDeltaMb", "MiB", "lower_is_better"),
+)
+
+
+def _is_opensim_workload_report(payload: Any) -> bool:
+    return (
+        isinstance(payload, dict)
+        and isinstance(payload.get("profile"), str)
+        and bool(payload["profile"].strip())
+        and any(metric in payload for metric, _, _ in OPENSIM_WORKLOAD_METRICS)
+    )
+
+
+def _extract_opensim_workload_cases(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    profile = str(payload.get("profile") or "").strip()
+    if not profile:
+        raise ValueError("OpenSim workload report missing non-empty 'profile' field")
+    commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
+    cases: list[dict[str, Any]] = []
+    for metric_name, unit, direction in OPENSIM_WORKLOAD_METRICS:
+        if metric_name not in payload:
+            continue
+        raw_val = payload[metric_name]
+        if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool) or not math.isfinite(float(raw_val)):
+            raise ValueError(f"OpenSim workload report {profile}::{metric_name} has invalid numeric value {raw_val!r}")
+        val = float(raw_val)
+        cases.append(
+            _normalize_case(
+                {
+                    "suite": profile,
+                    "metric": metric_name,
+                    "unit": unit,
+                    "direction": direction,
+                    "sampleCount": 1,
+                    "median": val,
+                    "p95": val,
+                    "min": val,
+                    "max": val,
+                },
+                fallback_suite=profile,
+                fallback_commit=commit,
+            )
+        )
+    return cases
+
 
 def escape_annotation_value(value: str) -> str:
     return (
@@ -329,10 +382,12 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 extracted.extend(_parse_macrobenchmark_payload(payload))
             elif isinstance(payload, dict) and "metric" in payload:
                 extracted.append(_normalize_case(payload))
+            elif _is_opensim_workload_report(payload):
+                extracted.extend(_extract_opensim_workload_cases(payload))
             else:
                 raise ValueError(
                     "Unsupported benchmark JSON structure (expected envelope with 'cases', "
-                    "AndroidX Macrobenchmark 'benchmarks' list, list, or single record)"
+                    "AndroidX Macrobenchmark 'benchmarks' list, list, single record, or OpenSim workload report)"
                 )
 
             for rec in extracted:
@@ -380,6 +435,7 @@ def compare_against_baseline(
     hard_threshold_pct: float | None = None,
     min_delta_abs: float | None = None,
     tier: str | None = None,
+    suites: list[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -399,17 +455,30 @@ def compare_against_baseline(
         else float(defaults.get("minDeltaAbs", DEFAULT_MIN_DELTA_ABS))
     )
 
+    suite_filter = {s.strip() for s in (suites or []) if str(s).strip()}
+
     baseline_map: dict[str, dict[str, Any]] = {}
     if isinstance(baseline, dict) and isinstance(baseline.get("benchmarks"), dict):
-        baseline_map = baseline["benchmarks"]
+        for key, entry in baseline["benchmarks"].items():
+            if suite_filter:
+                entry_suite = str(entry.get("suite") or key.split("::", 1)[0]) if isinstance(entry, dict) else key.split("::", 1)[0]
+                if entry_suite not in suite_filter:
+                    continue
+            baseline_map[key] = entry
 
-    all_keys = sorted(set(records.keys()) | set(baseline_map.keys()))
+    filtered_records = (
+        {key: rec for key, rec in records.items() if rec["suite"] in suite_filter}
+        if suite_filter
+        else records
+    )
+
+    all_keys = sorted(set(filtered_records.keys()) | set(baseline_map.keys()))
     rows: list[dict[str, Any]] = []
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
     for key in all_keys:
-        rec = records.get(key)
+        rec = filtered_records.get(key)
         base = baseline_map.get(key)
 
         if rec is None and base is not None:
@@ -734,6 +803,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional path to versioned benchmark baseline JSON file.",
     )
     ap.add_argument(
+        "--suite",
+        dest="suites",
+        action="append",
+        default=[],
+        help="Optional suite/profile name filter (may be repeated) to scope baseline comparison.",
+    )
+    ap.add_argument(
         "--soft-threshold-pct",
         type=float,
         default=None,
@@ -796,6 +872,7 @@ def main(argv: list[str] | None = None) -> int:
         hard_threshold_pct=args.hard_threshold_pct,
         min_delta_abs=args.min_delta_abs,
         tier=args.tier,
+        suites=args.suites,
     )
 
     if args.write_baseline and records:
