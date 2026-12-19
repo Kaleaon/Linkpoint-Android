@@ -40,6 +40,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": True,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -62,6 +63,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -84,6 +86,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": True,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -179,6 +182,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -201,6 +205,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -223,6 +228,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -257,6 +263,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -328,6 +335,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -350,6 +358,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -372,6 +381,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -394,6 +404,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -416,6 +427,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -438,6 +450,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -460,6 +473,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -482,6 +496,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -604,6 +619,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": True,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -636,6 +652,10 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["core"])
                 self.assertTrue(flags["mockgrid"])
                 self.assertTrue(flags["spotless"])
+                if path in ("gradle/libs.versions.toml", "build.gradle.kts"):
+                    self.assertTrue(flags["spotless_full"])
+                else:
+                    self.assertFalse(flags["spotless_full"])
                 self.assertTrue(flags["app"])
                 self.assertTrue(flags["wear"])
                 self.assertTrue(flags["app_build"])
@@ -650,6 +670,35 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     self.assertTrue(flags["filament_matc"])
                 else:
                     self.assertFalse(flags["filament_matc"])
+
+    def test_spotless_full_flag_matches_formatter_config_only(self) -> None:
+        for path in (
+            ".editorconfig",
+            "build.gradle",
+            "build.gradle.kts",
+            "gradle/libs.versions.toml",
+        ):
+            with self.subTest(formatter_config_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["spotless"], flags)
+                self.assertTrue(flags["spotless_full"], flags)
+                self.assertTrue(flags["jvm_gradle"], flags)
+
+        for path in (
+            "app/build.gradle.kts",
+            "core/build.gradle.kts",
+            "wear/build.gradle.kts",
+            "settings.gradle.kts",
+            "gradle.properties",
+            "gradlew",
+            "gradle/verification-metadata.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "docs/editorconfig.md",
+        ):
+            with self.subTest(non_formatter_config_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["spotless_full"], flags)
 
     def test_setup_actions_trigger_expected_jobs(self) -> None:
         sdk_flags = detector.classify_changed_files([".github/actions/setup-android-sdk/action.yml"])
@@ -692,6 +741,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "code": True,
                         "ci_helpers": False,
                         "spotless": False,
+                        "spotless_full": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -719,6 +769,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "code": True,
                         "ci_helpers": False,
                         "spotless": True,
+                        "spotless_full": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": True,
@@ -760,6 +811,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "code": True,
                         "ci_helpers": True,
                         "spotless": False,
+                        "spotless_full": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -2569,9 +2621,18 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             check=True,
         )
         workflow = json.loads(ruby_extract.stdout)
+        preflight_outputs = workflow["jobs"]["preflight"]["outputs"]
+        self.assertEqual(
+            preflight_outputs.get("spotless_full"),
+            "${{ steps.changes.outputs.spotless_full }}",
+        )
         core_steps = workflow["jobs"]["core-and-mockgrid"]["steps"]
         spotless_step = next(
             step for step in core_steps if step.get("id") == "core-mockgrid-tests"
+        )
+        self.assertEqual(
+            spotless_step.get("env", {}).get("SPOTLESS_FULL"),
+            "${{ needs.preflight.outputs.spotless_full }}",
         )
         script = str(spotless_step["run"])
         marker = 'if [ "${RUN_CORE}" = "true" ]; then'
@@ -2643,9 +2704,20 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 "GITHUB_EVENT_NAME": "pull_request",
                 "PR_BASE_SHA": base_sha,
                 "PR_HEAD_SHA": head_sha,
+                "SPOTLESS_FULL": "false",
             })
             self.assertIn(f"Running Spotless (ratcheted from {base_sha})", pr_merge_out)
             self.assertIn(f"RATCHET_FROM={base_sha}", pr_merge_out)
+
+            pr_formatter_config_out = run_case({
+                "GITHUB_EVENT_NAME": "pull_request",
+                "PR_BASE_SHA": base_sha,
+                "PR_HEAD_SHA": head_sha,
+                "SPOTLESS_FULL": "true",
+            })
+            self.assertIn("Running Spotless in full-repository mode (unratcheted)", pr_formatter_config_out)
+            self.assertIn("RATCHET_FROM=none", pr_formatter_config_out)
+            self.assertIn("ARGS=spotlessCheck -PspotlessRatchetFrom=none", pr_formatter_config_out)
 
             non_main_push_out = run_case({
                 "GITHUB_EVENT_NAME": "push",

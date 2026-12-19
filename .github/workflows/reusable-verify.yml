@@ -28,6 +28,7 @@ jobs:
       code: ${{ steps.changes.outputs.code }}
       ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
       spotless: ${{ steps.changes.outputs.spotless }}
+      spotless_full: ${{ steps.changes.outputs.spotless_full }}
       core: ${{ steps.changes.outputs.core }}
       mockgrid: ${{ steps.changes.outputs.mockgrid }}
       jvm_gradle: ${{ steps.changes.outputs.jvm_gradle }}
@@ -122,12 +123,14 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
           VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
           RUN_SPOTLESS: ${{ needs.preflight.outputs.spotless }}
+          SPOTLESS_FULL: ${{ needs.preflight.outputs.spotless_full }}
           RUN_CORE: ${{ needs.preflight.outputs.core }}
           RUN_MOCKGRID: ${{ needs.preflight.outputs.mockgrid }}
         run: |
           GRADLE_ARGS=()
           if [ "${RUN_SPOTLESS}" = "true" ]; then
-            if [ "${GITHUB_EVENT_NAME}" = "schedule" ] \
+            if [ "${SPOTLESS_FULL:-false}" = "true" ] \
+              || [ "${GITHUB_EVENT_NAME}" = "schedule" ] \
               || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] \
               || [ "${GITHUB_EVENT_NAME}" = "merge_group" ] \
               || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF:-}" = "refs/heads/main" ]; }; then
