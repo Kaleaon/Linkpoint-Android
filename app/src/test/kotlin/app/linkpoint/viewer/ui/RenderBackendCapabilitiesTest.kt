@@ -3,10 +3,18 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.PlanetRenderSettings
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
+import app.linkpoint.viewer.world.evaluatePlanetPreFlight
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -407,5 +415,159 @@ class RenderBackendCapabilitiesTest {
         assertFalse(vk12Cap.effectivePbrMaterialsChecked(rawEnabled = false))
         assertEquals(PbrMaterialsSummaryKey.ENABLED, vk12Cap.pbrMaterialsSummaryKey(rawEnabled = true))
         assertEquals(PbrMaterialsSummaryKey.DISABLED, vk12Cap.pbrMaterialsSummaryKey(rawEnabled = false))
+    }
+
+    @Test
+    fun autoVulkanPreFlightFailsClosedWhenGpuRendererIsBlankOrWhitespace() {
+        val baseCapability = VulkanCapabilityInfo(
+            supported = true,
+            versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+            major = 1,
+            minor = 1,
+            patch = 0,
+            hardwareLevel = 0,
+            sdkInt = 30,
+            gpuRenderer = "",
+            deviceModel = "RMX2189",
+            board = "mt6765",
+        )
+
+        for (blankRenderer in listOf("", "   ", "\t\n")) {
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = baseCapability.copy(gpuRenderer = blankRenderer),
+                filamentInitError = null,
+            )
+            assertEquals(RenderEngineBackend.FILAMENT, status.activeBackend)
+            assertEquals(FilamentBackendApi.OPENGL_ES, status.activeFilamentApi)
+            assertFalse(status.fallbackOccurred)
+            assertNull(status.fallbackReason)
+            assertFalse(status.showFallbackBanner)
+        }
+
+        val verifiedStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = baseCapability.copy(gpuRenderer = "Adreno (TM) 740"),
+            filamentInitError = null,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, verifiedStatus.activeBackend)
+        assertEquals(FilamentBackendApi.VULKAN, verifiedStatus.activeFilamentApi)
+        assertFalse(verifiedStatus.fallbackOccurred)
+        assertNull(verifiedStatus.fallbackReason)
+
+        val explicitVulkanBlankStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            vulkanCapability = baseCapability.copy(gpuRenderer = ""),
+            filamentInitError = null,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, explicitVulkanBlankStatus.activeBackend)
+        assertEquals(FilamentBackendApi.VULKAN, explicitVulkanBlankStatus.activeFilamentApi)
+        assertFalse(explicitVulkanBlankStatus.fallbackOccurred)
+        assertNull(explicitVulkanBlankStatus.fallbackReason)
+    }
+
+    @Test
+    fun planetPreFlightAndFactoryUseSharedCapabilityAndFailClosedOnBlankRenderer() = runBlocking {
+        val coldStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            requestedFilamentApi = FilamentGraphicsApi.AUTO,
+            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+            vulkanCapability = VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = 30,
+                gpuRenderer = "",
+                deviceModel = "RMX2189",
+                board = "mt6765",
+            ),
+        )
+
+        // When the shared probe times out with a blank gpuRenderer, planet pre-flight and factory fail closed to OpenGL ES.
+        val blocker = CompletableDeferred<Unit>()
+        val slowProbeJob = launch(Dispatchers.Default) { blocker.await() }
+        try {
+            val (timeoutMajor, timeoutMinor, timeoutCap) = awaitSharedRenderBackendProbe(
+                probeJob = slowProbeJob,
+                statusProvider = { coldStatus },
+                timeoutMs = 20L,
+            )
+            val coldDecision = evaluatePlanetPreFlight(
+                vulkanCapability = timeoutCap,
+                glesMajor = timeoutMajor,
+                glesMinor = timeoutMinor,
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                filamentInitError = null,
+            )
+            assertEquals(RenderEngineBackend.FILAMENT, coldDecision.activeBackend)
+            assertEquals(FilamentBackendApi.OPENGL_ES, coldDecision.activeFilamentApi)
+            assertTrue(coldDecision.isFilamentSupported)
+            assertNull(coldDecision.fallbackReason)
+
+            var factoryApi: FilamentBackendApi? = null
+            val (_, factoryStatus) = RenderBackendProbe.createPlanetRendererWithFallbackInternal(
+                settings = PlanetRenderSettings(
+                    renderEngineBackend = RenderEngineBackend.FILAMENT,
+                    filamentGraphicsApi = FilamentGraphicsApi.AUTO,
+                ),
+                glesMajor = timeoutMajor,
+                glesMinor = timeoutMinor,
+                vulkanCapability = timeoutCap,
+                filamentInitError = null,
+                createFilament = { api ->
+                    factoryApi = api
+                    Triple("filament-$api", api, null)
+                },
+                createGles = { "gles" },
+            )
+            assertEquals(FilamentBackendApi.OPENGL_ES, factoryApi)
+            assertEquals(FilamentBackendApi.OPENGL_ES, factoryStatus.activeFilamentApi)
+            assertFalse(factoryStatus.fallbackOccurred)
+            assertNull(factoryStatus.fallbackReason)
+        } finally {
+            blocker.cancel()
+            slowProbeJob.cancel()
+        }
+
+        // When the shared probe completes with a verified non-denylisted GPU, planet pre-flight selects Vulkan.
+        var sharedStatus = coldStatus
+        val completingProbeJob = launch(Dispatchers.Default) {
+            sharedStatus = coldStatus.copy(
+                vulkanCapability = coldStatus.vulkanCapability.copy(gpuRenderer = "Adreno (TM) 740"),
+            )
+        }
+        val (readyMajor, readyMinor, readyCap) = awaitSharedRenderBackendProbe(
+            probeJob = completingProbeJob,
+            statusProvider = { sharedStatus },
+            timeoutMs = SHARED_RENDER_PROBE_TIMEOUT_MS,
+        )
+        val readyDecision = evaluatePlanetPreFlight(
+            vulkanCapability = readyCap,
+            glesMajor = readyMajor,
+            glesMinor = readyMinor,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, readyDecision.activeBackend)
+        assertEquals(FilamentBackendApi.VULKAN, readyDecision.activeFilamentApi)
+        assertTrue(readyDecision.isFilamentSupported)
+        assertNull(readyDecision.fallbackReason)
     }
 }
