@@ -24,6 +24,11 @@ source-scraping unit tests under app/src/test/kotlin/:
   7. Hardcoded fixed-dp RoundedCornerShape(<n>.dp) literals in UI screen files
      under app/src/main/kotlin/app/linkpoint/viewer/ui/ (excluding components/
      wrappers and SettingsThemeStyle.kt NavChrome preview branches).
+  8. DialogProperties(...) calls under app/src/main/kotlin/ missing
+     decorFitsSystemWindows = false (enforcing Android 15-17 edge-to-edge modals).
+  9. Scaffold(...) calls under app/src/main/kotlin/ missing an explicit
+     contentWindowInsets argument (preventing default systemBars-only insets
+     from clipping display cutouts and desktop caption bars).
 """
 
 from __future__ import annotations
@@ -156,6 +161,13 @@ _RAW_ROUTINE_COPY_RE = re.compile(r"\$\{routine\.name\}\s+Copy")
 _FIXED_DP_ROUNDED_CORNER_SHAPE_RE = re.compile(
     r"(?<![A-Za-z0-9_.])RoundedCornerShape\s*\([^)]*\b\d+(?:\.\d+)?\.dp\b[^)]*\)"
 )
+
+_DECL_PREFIX_RE = re.compile(r"\b(?:fun|class)\s+$")
+_DIALOG_PROPERTIES_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])DialogProperties\s*\(")
+_DECOR_FITS_SYSTEM_WINDOWS_FALSE_RE = re.compile(r"\bdecorFitsSystemWindows\s*=\s*false\b")
+
+_SCAFFOLD_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])Scaffold\s*\(")
+_CONTENT_WINDOW_INSETS_ARG_RE = re.compile(r"\bcontentWindowInsets\s*=")
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
@@ -363,8 +375,86 @@ def find_fixed_dp_rounded_corner_shape_violations(source: str, rel_path: str) ->
     return violations
 
 
+def _strip_nested_groups(masked_args: str) -> str:
+    """Replace characters inside nested (...), {...}, or [...] groups with spaces."""
+    out: list[str] = []
+    depth = 0
+    for ch in masked_args:
+        if ch in "({[":
+            depth += 1
+            out.append(" ")
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+            out.append(" ")
+        elif depth == 0:
+            out.append(ch)
+        else:
+            out.append("\n" if ch == "\n" else " ")
+    return "".join(out)
+
+
+def find_dialog_properties_insets_violations(source: str, repo_rel_path: str) -> list[str]:
+    """Find DialogProperties(...) calls missing decorFitsSystemWindows = false."""
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    n = len(masked)
+    search_from = 0
+
+    while search_from < n:
+        match = _DIALOG_PROPERTIES_CALL_RE.search(masked, search_from)
+        if match is None:
+            break
+        search_from = match.end()
+        prefix_start = max(0, match.start() - 12)
+        if _DECL_PREFIX_RE.search(masked[prefix_start : match.start()]) is not None:
+            continue
+
+        open_paren_idx = match.end() - 1
+        call_end = _skip_balanced_parens(masked, open_paren_idx)
+        args = masked[open_paren_idx + 1 : call_end - 1] if call_end > open_paren_idx else masked[open_paren_idx + 1 :]
+        top_level_args = _strip_nested_groups(args)
+        if _DECOR_FITS_SYSTEM_WINDOWS_FALSE_RE.search(top_level_args) is None:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: "
+                f"DialogProperties(...) must explicitly set decorFitsSystemWindows = false"
+            )
+
+    return violations
+
+
+def find_scaffold_insets_violations(source: str, repo_rel_path: str) -> list[str]:
+    """Find Scaffold(...) calls missing an explicit contentWindowInsets argument."""
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    n = len(masked)
+    search_from = 0
+
+    while search_from < n:
+        match = _SCAFFOLD_CALL_RE.search(masked, search_from)
+        if match is None:
+            break
+        search_from = match.end()
+        prefix_start = max(0, match.start() - 12)
+        if _DECL_PREFIX_RE.search(masked[prefix_start : match.start()]) is not None:
+            continue
+
+        open_paren_idx = match.end() - 1
+        call_end = _skip_balanced_parens(masked, open_paren_idx)
+        args = masked[open_paren_idx + 1 : call_end - 1] if call_end > open_paren_idx else masked[open_paren_idx + 1 :]
+        top_level_args = _strip_nested_groups(args)
+        if _CONTENT_WINDOW_INSETS_ARG_RE.search(top_level_args) is None:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: "
+                f"Scaffold(...) must explicitly set contentWindowInsets (e.g. safeAreaChromeInsets() or WindowInsets(0, 0, 0, 0))"
+            )
+
+    return violations
+
+
 def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
-    """Run all seven static Kotlin source invariants.
+    """Run all nine static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -405,6 +495,8 @@ def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         violations.extend(find_android10_version_code_violations(source, rel_repo))
+        violations.extend(find_dialog_properties_insets_violations(source, rel_repo))
+        violations.extend(find_scaffold_insets_violations(source, rel_repo))
 
     return violations, len(ui_files), len(main_files)
 
@@ -429,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 7 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 9 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
