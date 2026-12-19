@@ -2170,6 +2170,16 @@ class WorldRenderer(
 
     @Volatile private var qualityPostDirty: Boolean = true
 
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
+     * emulator), where Filament's FXAA program fails to compile and aborts the
+     * process (Publish #645). Vulkan and real GPUs keep FXAA. Resolved once at
+     * construction: the renderer identity cannot change for this engine's life.
+     */
+    private val fxaaSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isFxaaSupportedOnOpenGlEs(context)
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
         set(value) {
@@ -2891,7 +2901,7 @@ class WorldRenderer(
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = true
-        view.antiAliasing = View.AntiAliasing.FXAA
+        view.antiAliasing = if (fxaaSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
         } else {
@@ -4095,7 +4105,13 @@ class WorldRenderer(
         val sc = swapChainCoordinator.windowSwapChain
         if (sc == null) {
             framePacing.resetPresentedTimestamp()
-            if (backgroundWarmupEnabled && !effectiveBatterySaver) {
+            val hasVisibleAttachedSurface = attachedSurface?.isVisible == true
+            if (shouldRunHeadlessBackgroundWarmup(
+                    backgroundWarmupEnabled = backgroundWarmupEnabled,
+                    effectiveBatterySaver = effectiveBatterySaver,
+                    hasVisibleAttachedSurface = hasVisibleAttachedSurface,
+                )
+            ) {
                 val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
                     runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
                 } ?: return
@@ -11161,6 +11177,7 @@ class WorldRenderer(
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
+            fxaaSupported = fxaaSupported,
         ).requiresPostProcessing
         val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
@@ -11442,6 +11459,7 @@ class WorldRenderer(
             presetLevel = effectiveTier,
             motionVectorsSupported = motionVectorsSupported,
             stereoActive = stereoPreviewEnabled,
+            fxaaSupported = fxaaSupported,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,
@@ -12594,6 +12612,7 @@ class WorldRenderer(
         val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
+        preparedStaticCandidateCache.clear()
         staticInstancePool.destroyAll()
         readyAttachmentsVersion++
         animatedDrawnIds.clear()
@@ -12699,8 +12718,15 @@ class WorldRenderer(
             res.release(engine, textureDestroyer)
         }
         textureDestroyer.flushAll()
+        val hadSwapChains = swapChainCoordinator.hasAnySwapChain
         swapChainCoordinator.destroyAll()
+        if (hadSwapChains) {
+            val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer swapchain destroy")
+        }
         Geometry.releaseScratchBuffers()
+        view.scene = null
+        view.camera = null
+        view.renderTarget = null
         engine.destroyView(view)
         engine.destroyScene(scene)
         engine.destroyRenderer(renderer)
@@ -13946,6 +13972,18 @@ internal inline fun runAggressiveOffscreenPassTeardown(
         releaseLocalProbeTargets()
     }
 }
+
+/**
+ * Returns true when `WorldRenderer.doFrame` should pump a 1x1 headless pbuffer `SwapChain` for
+ * background asset warmup. Suppresses headless `SwapChain` creation while a visible
+ * `WorldSurfaceView` is already attached and awaiting `SurfaceHolder.Callback.surfaceCreated`,
+ * preventing short-lived pbuffer/window `SwapChain` churn on software GLES drivers.
+ */
+internal fun shouldRunHeadlessBackgroundWarmup(
+    backgroundWarmupEnabled: Boolean,
+    effectiveBatterySaver: Boolean,
+    hasVisibleAttachedSurface: Boolean,
+): Boolean = backgroundWarmupEnabled && !effectiveBatterySaver && !hasVisibleAttachedSurface
 
 /** Bounded main-thread Filament flush budget during stopped memory trims (500 ms, well below 5 s ANR). */
 internal const val WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = 500_000_000L

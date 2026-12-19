@@ -7,6 +7,7 @@ import android.opengl.GLES20
 import android.os.Build
 import android.os.Debug
 import android.util.Log
+import android.view.SurfaceHolder
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.diagnostics.TeleportPssSoakEvaluator
 import app.linkpoint.viewer.diagnostics.TeleportPssSoakSummary
 import app.linkpoint.viewer.diagnostics.TrimReclamationSample
 import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -33,7 +35,6 @@ import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.gles.GlesContextManager
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
-import com.google.android.filament.Filament
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -212,18 +213,39 @@ class TeleportPssSoakInstrumentationTest {
         try {
             val loginUrl = externalLoginUrl ?: localGrid!!.loginUrl
             if (backend == RenderEngineBackend.FILAMENT) {
-                Filament.init()
+                NativeGraphicsLoader.ensureInitialized(host.bugReporter)
             }
 
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val rendererRef = AtomicReference<WorldRenderEngine?>(null)
                 val surfaceViewRef = AtomicReference<WorldSurfaceView?>(null)
                 val initErrorRef = AtomicReference<Throwable?>(null)
+                val surfaceReady = CountDownLatch(1)
+                val surfaceReadyCallbackRef = AtomicReference<Pair<SurfaceHolder, SurfaceHolder.Callback>?>(null)
 
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity)
+                        val holder = surfaceView.holder
+                        val readyCallback = object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(h: SurfaceHolder) {
+                                surfaceReady.countDown()
+                            }
+
+                            override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                if (width > 0 && height > 0) {
+                                    surfaceReady.countDown()
+                                }
+                            }
+
+                            override fun surfaceDestroyed(h: SurfaceHolder) = Unit
+                        }
+                        holder.addCallback(readyCallback)
+                        surfaceReadyCallbackRef.set(holder to readyCallback)
                         activity.setContentView(surfaceView)
+                        if (holder.surface?.isValid == true) {
+                            surfaceReady.countDown()
+                        }
                         surfaceViewRef.set(surfaceView)
                         val renderer: WorldRenderEngine = when (backend) {
                             RenderEngineBackend.FILAMENT -> WorldRenderer(
@@ -253,12 +275,14 @@ class TeleportPssSoakInstrumentationTest {
                                 memoryBudgetProfile = profile,
                             )
                         }
+                        renderer.backgroundWarmupEnabled = false
                         rendererRef.set(renderer)
                         host.registerActiveRenderEngine(renderer)
                         renderer.attach(surfaceView)
                         renderer.start()
                     } catch (t: Throwable) {
                         initErrorRef.set(t)
+                        surfaceReady.countDown()
                     }
                 }
 
@@ -266,6 +290,7 @@ class TeleportPssSoakInstrumentationTest {
                 if (initErr != null) {
                     assumeTrue("Renderer $backend unavailable on device/emulator: ${initErr.message}", false)
                 }
+                assertTrue("Timed out waiting for $backend SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
                 val renderer = rendererRef.get()
                 assertNotNull("Expected active $backend renderer", renderer)
                 val activeRenderer = renderer!!
@@ -435,13 +460,23 @@ class TeleportPssSoakInstrumentationTest {
                     )
                 } finally {
                     val teardownLatch = CountDownLatch(1)
-                    scenario.onActivity {
-                        val _ = runCatching { activeRenderer.stop() }
-                        val _ = runCatching { host.unregisterActiveRenderEngine(activeRenderer) }
-                        val _ = runCatching { activeRenderer.destroy() }
+                    val _ = runCatching {
+                        scenario.onActivity {
+                            try {
+                                surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
+                                    holder.removeCallback(callback)
+                                }
+                                val _ = runCatching { activeRenderer.stop() }
+                                val _ = runCatching { host.unregisterActiveRenderEngine(activeRenderer) }
+                                val _ = runCatching { activeRenderer.destroy() }
+                            } finally {
+                                teardownLatch.countDown()
+                            }
+                        }
+                    }.onFailure {
                         teardownLatch.countDown()
                     }
-                    val _ = teardownLatch.await(10, TimeUnit.SECONDS)
+                    val _ = teardownLatch.await(30, TimeUnit.SECONDS)
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         host.logout()
                         val _ = waitUntil(timeoutMs = 10_000L) {

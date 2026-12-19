@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.util.Log
+import android.view.SurfaceHolder
 import android.view.ViewGroup
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -123,6 +124,31 @@ class MultiTeleportPssSoakInstrumentationTest {
         assertTrue("Expected LinkpointApp application instance", context is LinkpointApp)
         val app = context as LinkpointApp
         val host = app.host
+
+        // Crash-stage diagnostics (Publish #637-#644): this test dies with
+        // "Process crashed" / status -1 and no stack, logcat, or soak JSON
+        // reaches CI, so the faulting stage is unknown. Append a flushed
+        // marker to the additional-test-output dir (pulled by AGP even when
+        // the instrumentation process dies) before each stage; the last
+        // marker in the uploaded artifact names where the process died.
+        // Diagnostics only: no assertion, timeout, or workload change.
+        fun markStage(stage: String) {
+            Log.i(LOG_TAG, "stage[$backendName]: $stage")
+            val _ = runCatching {
+                val additionalDir = InstrumentationRegistry.getArguments()
+                    .getString("additionalTestOutputDir")
+                val dir = if (!additionalDir.isNullOrBlank()) {
+                    File(additionalDir)
+                } else {
+                    File(context.filesDir, "soak_reports")
+                }
+                val _ = dir.mkdirs()
+                File(dir, "multi-teleport-soak-progress-$backendName.txt")
+                    .appendText("$stage\n", Charsets.UTF_8)
+            }
+        }
+        markStage("start")
+
         val profile = MemoryBudgetProfile.forAndroidContext(
             context = app,
             vramBudgetMb = host.prefs.vramBudgetMb,
@@ -172,13 +198,34 @@ class MultiTeleportPssSoakInstrumentationTest {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
+                val surfaceReady = CountDownLatch(1)
+                val surfaceReadyCallbackRef = AtomicReference<Pair<SurfaceHolder, SurfaceHolder.Callback>?>(null)
 
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity).apply {
                             layoutParams = ViewGroup.LayoutParams(512, 512)
                         }
+                        val holder = surfaceView.holder
+                        val readyCallback = object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(h: SurfaceHolder) {
+                                surfaceReady.countDown()
+                            }
+
+                            override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                if (width > 0 && height > 0) {
+                                    surfaceReady.countDown()
+                                }
+                            }
+
+                            override fun surfaceDestroyed(h: SurfaceHolder) = Unit
+                        }
+                        holder.addCallback(readyCallback)
+                        surfaceReadyCallbackRef.set(holder to readyCallback)
                         activity.setContentView(surfaceView)
+                        if (holder.surface?.isValid == true) {
+                            surfaceReady.countDown()
+                        }
                         if (useGles) {
                             val renderer = GlesWorldRenderer(
                                 context = activity,
@@ -191,6 +238,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 memoryBudgetProfile = profile,
                                 deviceTier = app.deviceTier,
                             )
+                            renderer.backgroundWarmupEnabled = false
                             glesRenderer = renderer
                             host.registerActiveRenderEngine(renderer)
                             renderer.attach(surfaceView)
@@ -209,6 +257,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 memoryBudgetProfile = profile,
                                 deviceTier = app.deviceTier,
                             )
+                            renderer.backgroundWarmupEnabled = false
                             filamentRenderer = renderer
                             host.registerActiveRenderEngine(renderer)
                             renderer.attach(surfaceView)
@@ -216,12 +265,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                     } catch (t: Throwable) {
                         attachError.set(t)
+                        surfaceReady.countDown()
                     } finally {
                         surfaceAttached.countDown()
                     }
                 }
+                markStage("renderer-attached")
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
+                assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
 
                 try {
                     host.login(
@@ -233,6 +285,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         mfaToken = "",
                         tosAccepted = true,
                     )
+                    markStage("login-dispatched")
                     assertTrue(
                         "Timed out connecting to multi-region mock grid at $loginUrl (state=${host.session.state.value})",
                         awaitCondition(timeoutMs = 20_000L) {
@@ -254,6 +307,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         return result.get()
                     }
 
+                    markStage("connected")
                     // Wait for initial region 0 objects and first render frames to settle.
                     waitForRegionSettled(
                         host = host,
@@ -270,7 +324,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                     )
 
                     // Execute >= 10 consecutive cross-region teleports with distinct assets per region.
+                    markStage("initial-region-settled")
                     for (cycle in 1..TELEPORT_COUNT) {
+                        markStage("teleport-cycle-$cycle")
                         val targetName = if (localGrid != null) {
                             localGrid.regions[cycle].name
                         } else {
@@ -304,6 +360,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         )
                     }
 
+                    markStage("teleports-complete")
                     val plateauEval = MemorySoakEvaluator.evaluatePlateau(teleportSamples, ceiling)
 
                     // Capture pre-trim baseline while the 3D scene and caches are populated.
@@ -316,6 +373,7 @@ class MultiTeleportPssSoakInstrumentationTest {
 
                     val trimEvaluations = ArrayList<MemoryTrimEvaluation>()
 
+                    markStage("trim-ui-hidden")
                     // Stage 1: TRIM_MEMORY_UI_HIDDEN
                     dispatchTrimOnMainThread(scenario) {
                         app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
@@ -336,6 +394,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         requireNativeOrGraphicsPssDrop = false,
                     )
 
+                    markStage("trim-background")
                     // Stage 2: TRIM_MEMORY_BACKGROUND (stop active rendering loop as Android backgrounds the UI)
                     dispatchTrimOnMainThread(scenario) {
                         if (useGles) glesRenderer?.stop() else filamentRenderer?.stop()
@@ -357,6 +416,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         requireNativeOrGraphicsPssDrop = false,
                     )
 
+                    markStage("trim-on-low-memory")
                     // Stage 3: onLowMemory (AGGRESSIVE full cache reclamation)
                     dispatchTrimOnMainThread(scenario) {
                         app.onLowMemory()
@@ -387,6 +447,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         plateauEvaluation = plateauEval,
                         trimEvaluations = trimEvaluations,
                     )
+                    markStage("report-emitted")
                     emitSoakReport(context, backendName, report)
 
                     assertTrue(
@@ -398,12 +459,16 @@ class MultiTeleportPssSoakInstrumentationTest {
                         finalTrimEval.passed,
                     )
                 } finally {
+                    markStage("teardown")
                     // Destroy the renderer while MainActivity and its SurfaceView are still alive
                     // (before ActivityScenario.close() tears down the window/surface).
                     val teardownLatch = CountDownLatch(1)
                     val _ = runCatching {
                         scenario.onActivity {
                             try {
+                                surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
+                                    holder.removeCallback(callback)
+                                }
                                 destroyActiveRenderersOnMainThread()
                             } finally {
                                 teardownLatch.countDown()
@@ -412,7 +477,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     }.onFailure {
                         teardownLatch.countDown()
                     }
-                    val _ = teardownLatch.await(10, TimeUnit.SECONDS)
+                    val _ = teardownLatch.await(30, TimeUnit.SECONDS)
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
                         val _ = awaitCondition(timeoutMs = 10_000L) {

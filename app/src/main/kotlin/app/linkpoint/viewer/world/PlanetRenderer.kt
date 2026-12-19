@@ -325,6 +325,7 @@ internal object PlanetRendererConfig {
         dynamicResolutionActive: Boolean = false,
         fsrUpscalingActive: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        fxaaSupported: Boolean = true,
     ): WorldRenderOptimization.QualityPostOptionsProfile = WorldRenderOptimization.resolveQualityPostOptions(
         antiAliasingMode = settings.antiAliasingMode,
         ssaoQuality = SsaoQuality.OFF,
@@ -339,6 +340,7 @@ internal object PlanetRendererConfig {
         presetLevel = resolveQualityTier(settings).level,
         motionVectorsSupported = motionVectorsSupported,
         stereoActive = false,
+        fxaaSupported = fxaaSupported,
     )
 
     /**
@@ -453,6 +455,15 @@ class PlanetRenderer(
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
+
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
+     * emulator), where Filament's FXAA program fails to compile and aborts the
+     * process (Publish #645). Vulkan and real GPUs keep FXAA.
+     */
+    private val fxaaSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isFxaaSupportedOnOpenGlEs(context)
     private var renderer: Renderer? = null
     private var scene: Scene? = null
     private var view: View? = null
@@ -692,6 +703,7 @@ class PlanetRenderer(
             dynamicResolutionActive = resProfile.enabled,
             fsrUpscalingActive = false,
             deviceTier = deviceTier,
+            fxaaSupported = fxaaSupported,
         )
         val colorGradingProfile = PlanetRendererConfig.resolveColorGradingOutputProfile(
             settings = settings,

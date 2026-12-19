@@ -48,7 +48,7 @@ import android.graphics.Canvas as AndroidCanvas
  *   [ParcelOverlaySnapshot.receivedChunkMask], toggle flags, and zoom scale bucket.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldMinimapPerformanceTest {
 

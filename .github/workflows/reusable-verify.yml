@@ -625,7 +625,7 @@ jobs:
         with:
           name: app-instrumentation-reports-${{ github.run_attempt }}
           path: |
-            app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
+            app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
           if-no-files-found: ignore
 
