@@ -1109,6 +1109,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "wear/build.gradle.kts",
+            "tools/ci/*.py",
+            "tools/ci/*.sh",
+            "tools/ci/filament_matc.sha256",
             "tools/opensim/",
             "tools/compile_materials.sh",
         )
