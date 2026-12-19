@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import stat
@@ -771,7 +772,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 )
             return real_run_git(args, cwd=cwd, env=env)
 
-        with mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_fetch):
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_fetch),
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", stderr_buf),
+        ):
             with self.assertRaises(export_sync_branches.ExportError) as ctx:
                 export_sync_branches._mirror_tests_only_to_external_repo(
                     tests_dir=out_dir / "tests-only",
@@ -784,8 +790,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("fetch", str(ctx.exception))
         self.assertNotIn(secret, str(ctx.exception))
         self.assertIn("***", str(ctx.exception))
+        self.assertNotIn(secret, stderr_buf.getvalue())
+        self.assertIn("***", stderr_buf.getvalue())
         fetch_cmds = [call for call in fetch_fail_calls if call and call[0] == "fetch"]
-        self.assertEqual(len(fetch_cmds), 1)
+        self.assertEqual(len(fetch_cmds), export_sync_branches.DEFAULT_REMOTE_GIT_MAX_ATTEMPTS)
+        self.assertEqual(
+            [call.args[0] for call in sleep_mock.call_args_list],
+            [2.0, 4.0],
+        )
         self.assertIn("--depth=1", fetch_cmds[0])
         self.assertFalse(any(call and call[0] == "push" for call in fetch_fail_calls))
 
@@ -1193,6 +1205,385 @@ class ExportSyncBranchesTest(unittest.TestCase):
         repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
         self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
+
+    def test_is_transient_git_error_classifies_transient_and_permanent_errors(self) -> None:
+        transient_samples = (
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "Connection timed out after 300011 milliseconds",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "Failed to connect to github.com port 443 after 53 ms: Could not connect to server",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "Recv failure: Connection reset by peer",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "Could not resolve host: github.com",
+            "ssh: Could not resolve hostname github.com: Temporary failure in name resolution",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "The requested URL returned error: 502",
+            "error: RPC failed; HTTP 503 curl 22 The requested URL returned error: 503",
+            "remote: Internal Server Error\nerror: failed to push some refs to 'origin'",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "The requested URL returned error: 504",
+            "error: RPC failed; curl 56 OpenSSL SSL_read: Connection reset by peer",
+            "fatal: the remote end hung up unexpectedly",
+            "fatal: early EOF",
+        )
+        for sample in transient_samples:
+            with self.subTest(transient=sample):
+                self.assertTrue(export_sync_branches._is_transient_git_error(sample))
+
+        permanent_samples = (
+            "",
+            "   ",
+            "fatal: Authentication failed for 'https://github.com/Kaleaon/Linkpoint-Android/'",
+            "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+            "remote: Permission to Kaleaon/Linkpoint-Android-Tests.git denied to github-actions[bot].",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "The requested URL returned error: 401",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "The requested URL returned error: 403",
+            "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+            "The requested URL returned error: 404",
+            "remote: Repository not found.",
+            "fatal: couldn't find remote ref refs/heads/import-build",
+            "error: remote ref does not exist",
+            "! [rejected] main -> main (non-fast-forward)\n"
+            "error: failed to push some refs to 'https://github.com/Kaleaon/Linkpoint-Android/'",
+            "! [rejected] main -> main (fetch first)",
+        )
+        for sample in permanent_samples:
+            with self.subTest(permanent=sample):
+                self.assertFalse(export_sync_branches._is_transient_git_error(sample))
+
+    def test_run_git_with_retry_recovers_and_exhausts_with_exponential_backoff(self) -> None:
+        cwd = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+        # 1. Recovers on 3rd attempt with 2.0s and 4.0s backoff delays.
+        results = iter(
+            [
+                subprocess.CompletedProcess(
+                    ["git", "push"], 128, "", "fatal: Connection timed out after 300011 milliseconds"
+                ),
+                subprocess.CompletedProcess(
+                    ["git", "push"], 128, "", "fatal: The requested URL returned error: 502"
+                ),
+                subprocess.CompletedProcess(["git", "push"], 0, "ok\n", ""),
+            ]
+        )
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=lambda *a, **kw: next(results)) as run_mock,
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", stderr_buf),
+        ):
+            proc = export_sync_branches._run_git_with_retry(["push", "origin"], cwd=cwd)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(run_mock.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [2.0, 4.0])
+        self.assertIn("attempt 1/3", stderr_buf.getvalue())
+        self.assertIn("attempt 2/3", stderr_buf.getvalue())
+
+        # 2. Exhausts after 3 attempts and returns final failure without sleeping after attempt 3.
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(
+                export_sync_branches,
+                "_run_git",
+                return_value=subprocess.CompletedProcess(
+                    ["git", "push"], 128, "", "fatal: Failed to connect to github.com port 443"
+                ),
+            ) as run_mock,
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", stderr_buf),
+        ):
+            proc = export_sync_branches._run_git_with_retry(["push", "origin"], cwd=cwd)
+        self.assertEqual(proc.returncode, 128)
+        self.assertEqual(run_mock.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [2.0, 4.0])
+
+        # 3. Non-transient error returns immediately without sleeping.
+        with (
+            mock.patch.object(
+                export_sync_branches,
+                "_run_git",
+                return_value=subprocess.CompletedProcess(
+                    ["git", "fetch"], 128, "", "fatal: couldn't find remote ref refs/heads/import-build"
+                ),
+            ) as run_mock,
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+        ):
+            proc = export_sync_branches._run_git_with_retry(["fetch", "origin"], cwd=cwd)
+        self.assertEqual(proc.returncode, 128)
+        self.assertEqual(run_mock.call_count, 1)
+        sleep_mock.assert_not_called()
+
+    def test_publish_retries_transient_fetch_and_atomic_push_and_fails_fast_on_permanent(self) -> None:
+        remote, work, sha1 = self._create_synthetic_repo()
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "retry-publish"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        real_run_git = export_sync_branches._run_git
+
+        # 1. First-time publish: missing remote ref during fetch does not retry (orphan fallback),
+        # while transient push --atomic errors recover on attempt 3.
+        push_attempts = 0
+        fetch_calls: list[list[str]] = []
+
+        def flaky_first_publish(args, cwd, env=None):
+            nonlocal push_attempts
+            if args and args[0] == "fetch":
+                fetch_calls.append(list(args))
+                return real_run_git(args, cwd=cwd, env=env)
+            if args and args[0] == "push" and "--atomic" in args:
+                push_attempts += 1
+                if push_attempts == 1:
+                    return subprocess.CompletedProcess(
+                        ["git", *args],
+                        128,
+                        "",
+                        "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+                        "Connection timed out after 300011 milliseconds",
+                    )
+                if push_attempts == 2:
+                    return subprocess.CompletedProcess(
+                        ["git", *args],
+                        128,
+                        "",
+                        "error: RPC failed; HTTP 503 curl 22 The requested URL returned error: 503",
+                    )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=flaky_first_publish),
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", stderr_buf),
+        ):
+            first = export_sync_branches.publish_staged_branches(
+                repo_dir=work,
+                staging_dir=out_dir,
+                remote="origin",
+                source_sha=sha1,
+            )
+
+        self.assertIsNotNone(first["import-build"])
+        self.assertIsNotNone(first["tests-only"])
+        # Exactly 1 fetch per branch (no retries on missing remote ref).
+        self.assertEqual(len(fetch_calls), 2)
+        self.assertEqual(push_attempts, 3)
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [2.0, 4.0])
+        self.assertEqual(self._git(remote, "rev-parse", "refs/heads/import-build"), first["import-build"])
+        self.assertEqual(self._git(remote, "rev-parse", "refs/heads/tests-only"), first["tests-only"])
+
+        # 2. Subsequent publish: transient fetch error recovers and preserves parent commit.
+        (work / "app/src/main/kotlin/App.kt").write_text("class AppRetryV2\n", encoding="utf-8")
+        self._git(work, "add", "app/src/main/kotlin/App.kt")
+        self._git(work, "commit", "-m", "update app for fetch retry")
+        self._git(work, "push", "origin", "main")
+        sha2 = self._git(work, "rev-parse", "HEAD")
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        import_fetch_attempts = 0
+
+        def flaky_fetch_publish(args, cwd, env=None):
+            nonlocal import_fetch_attempts
+            if args and args[0] == "fetch" and any("import-build" in a for a in args):
+                import_fetch_attempts += 1
+                if import_fetch_attempts == 1:
+                    return subprocess.CompletedProcess(
+                        ["git", *args],
+                        128,
+                        "",
+                        "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+                        "Recv failure: Connection reset by peer",
+                    )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        with (
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=flaky_fetch_publish),
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", io.StringIO()),
+        ):
+            second = export_sync_branches.publish_staged_branches(
+                repo_dir=work,
+                staging_dir=out_dir,
+                remote="origin",
+                source_sha=sha2,
+            )
+
+        self.assertEqual(import_fetch_attempts, 2)
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [2.0])
+        self.assertIsNotNone(second["import-build"])
+        self.assertEqual(self._git(remote, "rev-parse", "import-build^"), first["import-build"])
+
+        # 3. Retry exhaustion on push --atomic raises ExportError after 3 attempts.
+        (work / "app/src/main/kotlin/App.kt").write_text("class AppRetryV3\n", encoding="utf-8")
+        self._git(work, "add", "app/src/main/kotlin/App.kt")
+        self._git(work, "commit", "-m", "update app for exhaustion")
+        self._git(work, "push", "origin", "main")
+        sha3 = self._git(work, "rev-parse", "HEAD")
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        exhaust_push_attempts = 0
+
+        def always_transient_push(args, cwd, env=None):
+            nonlocal exhaust_push_attempts
+            if args and args[0] == "push" and "--atomic" in args:
+                exhaust_push_attempts += 1
+                return subprocess.CompletedProcess(
+                    ["git", *args],
+                    128,
+                    "",
+                    "fatal: unable to access 'https://github.com/Kaleaon/Linkpoint-Android/': "
+                    "Failed to connect to github.com port 443 after 53 ms: Could not connect to server",
+                )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        with (
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=always_transient_push),
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", io.StringIO()),
+        ):
+            with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                export_sync_branches.publish_staged_branches(
+                    repo_dir=work,
+                    staging_dir=out_dir,
+                    remote="origin",
+                    source_sha=sha3,
+                )
+        self.assertEqual(exhaust_push_attempts, 3)
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [2.0, 4.0])
+        self.assertIn("Failed to connect to github.com port 443", str(ctx.exception))
+
+        # 4. Permanent auth and non-fast-forward errors fail immediately without sleeping.
+        for label, perm_stderr in (
+            ("auth", "fatal: Authentication failed for 'https://github.com/Kaleaon/Linkpoint-Android/'"),
+            ("non-ff", "! [rejected] main -> import-build (non-fast-forward)\nerror: failed to push some refs"),
+        ):
+            with self.subTest(permanent_push=label):
+                perm_attempts = 0
+
+                def fail_permanent_push(args, cwd, env=None, _msg=perm_stderr):
+                    nonlocal perm_attempts
+                    if args and args[0] == "push" and "--atomic" in args:
+                        perm_attempts += 1
+                        return subprocess.CompletedProcess(["git", *args], 1, "", _msg)
+                    return real_run_git(args, cwd=cwd, env=env)
+
+                with (
+                    mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_permanent_push),
+                    mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+                ):
+                    with self.assertRaises(export_sync_branches.ExportError):
+                        export_sync_branches.publish_staged_branches(
+                            repo_dir=work,
+                            staging_dir=out_dir,
+                            remote="origin",
+                            source_sha=sha3,
+                        )
+                self.assertEqual(perm_attempts, 1)
+                sleep_mock.assert_not_called()
+
+    def test_external_mirror_retries_transient_errors_and_redacts_secret_in_retry_logs(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        ext_remote = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ext-retry.git"
+        ext_remote.mkdir()
+        self._git(ext_remote, "init", "--bare", "-b", "main")
+        ext_slug = "Kaleaon/Linkpoint-Android-Tests"
+        redirect_env = self._external_repo_git_redirect_env(ext_slug, ext_remote)
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ext-retry-staging"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        secret = "ghp_retry_log_secret_token_999"
+        real_run_git = export_sync_branches._run_git
+
+        # 1. Transient ls-remote and push errors recover and redact secret from retry logs.
+        ls_attempts = 0
+        push_attempts = 0
+
+        def flaky_external_mirror(args, cwd, env=None):
+            nonlocal ls_attempts, push_attempts
+            if args and args[0] == "ls-remote":
+                ls_attempts += 1
+                if ls_attempts == 1:
+                    return subprocess.CompletedProcess(
+                        ["git", *args],
+                        128,
+                        "",
+                        f"fatal: Could not resolve host: github.com (token={secret})",
+                    )
+            if args and args[0] == "push":
+                push_attempts += 1
+                if push_attempts == 1:
+                    return subprocess.CompletedProcess(
+                        ["git", *args],
+                        128,
+                        "",
+                        f"fatal: The requested URL returned error: 502 using {secret}",
+                    )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, redirect_env),
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=flaky_external_mirror),
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", stderr_buf),
+        ):
+            new_sha = export_sync_branches._mirror_tests_only_to_external_repo(
+                tests_dir=out_dir / "tests-only",
+                external_repo=ext_slug,
+                token=secret,
+                source_sha=sha1,
+                author_name="CI",
+                author_email="ci@example.com",
+            )
+
+        self.assertIsNotNone(new_sha)
+        self.assertEqual(ls_attempts, 2)
+        self.assertEqual(push_attempts, 2)
+        self.assertEqual([call.args[0] for call in sleep_mock.call_args_list], [2.0, 2.0])
+        self.assertNotIn(secret, stderr_buf.getvalue())
+        self.assertIn("***", stderr_buf.getvalue())
+        self.assertEqual(self._git(ext_remote, "rev-parse", "refs/heads/main"), new_sha)
+
+        # 2. Permanent auth error on external push fails immediately with 0 sleeps and redacts secret.
+        auth_push_attempts = 0
+
+        def fail_external_auth(args, cwd, env=None):
+            nonlocal auth_push_attempts
+            if args and args[0] == "ls-remote":
+                return subprocess.CompletedProcess(["git", *args], 0, "", "")
+            if args and args[0] == "push":
+                auth_push_attempts += 1
+                return subprocess.CompletedProcess(
+                    ["git", *args],
+                    128,
+                    "",
+                    f"fatal: Authentication failed for 'https://{secret}@github.com/{ext_slug}.git'",
+                )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_external_auth),
+            mock.patch.object(export_sync_branches.time, "sleep") as sleep_mock,
+            mock.patch.object(export_sync_branches.sys, "stderr", stderr_buf),
+        ):
+            with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo=ext_slug,
+                    token=secret,
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+        self.assertEqual(auth_push_attempts, 1)
+        sleep_mock.assert_not_called()
+        self.assertNotIn(secret, str(ctx.exception))
+        self.assertIn("***", str(ctx.exception))
+        self.assertEqual(stderr_buf.getvalue(), "")
 
 
 if __name__ == "__main__":
