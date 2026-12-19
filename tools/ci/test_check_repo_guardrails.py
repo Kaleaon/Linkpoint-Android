@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -580,6 +581,83 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("job commit-and-comment", result.stderr)
         self.assertIn("must not invoke ./gradlew", result.stderr)
+
+    def test_fails_when_refresh_compute_job_uses_writable_gradle_cache(self) -> None:
+        for case_name, replacement in (
+            ("explicit_false", "          cache-read-only: false\n"),
+            ("omitted", ""),
+        ):
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = "          cache-read-only: true\n"
+                self.assertIn(target, content)
+                workflow_path.write_text(
+                    content.replace(target, replacement, 1), encoding="utf-8"
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("job compute-refresh", result.stderr)
+                self.assertIn("cache-read-only: true", result.stderr)
+
+    def test_fails_when_refresh_compute_job_omits_head_outputs(self) -> None:
+        for case_name, target in (
+            (
+                "missing_outputs_block",
+                "    outputs:\n"
+                "      head_sha: ${{ steps.validate.outputs.head_sha }}\n"
+                "      head_ref: ${{ steps.validate.outputs.head_ref }}\n",
+            ),
+            (
+                "missing_head_sha",
+                "      head_sha: ${{ steps.validate.outputs.head_sha }}\n",
+            ),
+            (
+                "missing_head_ref",
+                "      head_ref: ${{ steps.validate.outputs.head_ref }}\n",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("job compute-refresh", result.stderr)
+                self.assertIn(
+                    "outputs must export head_sha and head_ref from steps.validate.outputs",
+                    result.stderr,
+                )
+
+    def test_fails_when_refresh_commit_job_omits_head_sha_verification(self) -> None:
+        for case_name, target, expected_err in (
+            (
+                "missing_head_sha_env",
+                "          EXPECTED_HEAD_SHA: ${{ needs.compute-refresh.outputs.head_sha }}\n",
+                "needs.compute-refresh.outputs.head_sha",
+            ),
+            (
+                "missing_head_ref_env",
+                "          EXPECTED_HEAD_REF: ${{ needs.compute-refresh.outputs.head_ref }}\n",
+                "needs.compute-refresh.outputs.head_ref",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("job commit-and-comment", result.stderr)
+                self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_publish_build_exports_any_job_output(self) -> None:
         for output_key, output_expr in (
@@ -2862,10 +2940,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         wf_path = fixture / ".github/workflows/ruleset-sync.yml"
         content = wf_path.read_text(encoding="utf-8")
-        target = "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
-        replacement = "uses: actions/checkout@v7"
-        self.assertIn(target, content)
-        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+        updated, count = re.subn(
+            r"uses:\s*actions/checkout@[0-9a-fA-F]{40}[^\n]*",
+            "uses: actions/checkout@v5",
+            content,
+            count=1,
+        )
+        self.assertEqual(
+            count,
+            1,
+            "Expected at least one SHA-pinned actions/checkout step in ruleset-sync.yml",
+        )
+        wf_path.write_text(updated, encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)

@@ -519,6 +519,7 @@
     <string name="service_title_reconnecting_grid">%1$s · 再接続中 (%2$s)</string>
     <string name="shell_action_copy_link">リンクをコピー</string>
     <string name="shell_action_link_copied">リンクをコピーしました</string>
+    <string name="shell_appearance_canonical_badge">標準</string>
     <string name="shell_apply_action">適用</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$dオブジェクトの名前を解決する…</item>
@@ -745,11 +746,13 @@
     <string name="shell_error_recovery_send_report_cd">リカバリエラーレポートを報告エンドポイントに送信</string>
     <string name="shell_error_recovery_share_bug_report">バグレポートの共有</string>
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
+    <string name="shell_grid_console_logs_clipboard_label">グリッドコンソールログ</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>
     <string name="shell_grid_splash_endpoint_reset_password">パスワードの再設定</string>
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
+    <string name="shell_grid_splash_link_clipboard_label">グリッドリンク</string>
     <string name="shell_grid_splash_live_status_unavailable">ライブステータスを取得できません</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">%1$s では、デスチネーションガイド URL が構成されていません。</string>
     <string name="shell_grid_splash_note">注意: %1$s</string>
@@ -997,6 +1000,7 @@
     <string name="shell_notification_center_response">ソリューション</string>
     <string name="shell_notification_center_submit">参加申し込み</string>
     <string name="shell_notification_center_this_link_will_open_in">このリンクは、Linkpointの外部のデバイスブラウザで開きます。 続行する前にホストを確認します。</string>
+    <string name="shell_notification_web_link_clipboard_label">ウェブリンク</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>
@@ -1058,6 +1062,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">音声(%1$s)</string>
     <string name="shell_root_voice_status_cd">音声制御</string>
+    <string name="shell_script_debug_clipboard_label">スクリプトデバッグ</string>
     <string name="shell_skin_switch_metro_off">オフ</string>
     <string name="shell_skin_switch_metro_on">オン</string>
     <string name="shell_skin_switch_off">オフ</string>
