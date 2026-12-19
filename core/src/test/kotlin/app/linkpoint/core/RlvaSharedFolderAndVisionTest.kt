@@ -1209,7 +1209,12 @@ class RlvaSharedFolderAndVisionTest {
                 try {
                     // Sit down and activate @unsit=n without blocking tploc/tplm/tplure.
                     assertTrue(session.sitOnGround())
-                    assertTrue(session.isSeated.value)
+                    // Seated state is published from the server update, not
+                    // synchronously by sitOnGround(); await it (CI #7951
+                    // flake: immediate assert raced the publication).
+                    val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
+                        if (it) it else null
+                    }
                     val collarId = UUID.randomUUID()
                     session.setRlvaEnabled(true)
                     session.rlva.processCommand(collarId, "Collar", "@unsit=n")
@@ -1234,7 +1239,9 @@ class RlvaSharedFolderAndVisionTest {
                     // Release @unsit=n, stand up, and navigate back once so forwardStack is populated.
                     session.rlva.releaseObject(collarId)
                     assertTrue(session.standUp())
-                    assertFalse(session.isSeated.value)
+                    val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "standing") {
+                        if (!it) true else null
+                    }
                     assertTrue(session.teleportBack())
                     grid.awaitCondition(timeoutMs = 3_000L, what = "unseated teleportBack delivered") {
                         it.packetsReceived.count { p -> p == Msg.TeleportLocationRequest } > locBeforeBack
@@ -1243,7 +1250,12 @@ class RlvaSharedFolderAndVisionTest {
 
                     // Sit down again and re-enable @unsit=n to test teleportForward() and every remaining manual teleport path.
                     assertTrue(session.sitOnGround())
-                    assertTrue(session.isSeated.value)
+                    // Seated state is published from the server update, not
+                    // synchronously by sitOnGround(); await it (CI #7951
+                    // flake: immediate assert raced the publication).
+                    val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
+                        if (it) it else null
+                    }
                     session.rlva.processCommand(collarId, "Collar", "@unsit=n")
                     assertFalse(session.rlva.canUnsit())
 
@@ -1316,7 +1328,9 @@ class RlvaSharedFolderAndVisionTest {
                     // Stand up (after releasing @unsit=n), then re-apply @unsit=n while unseated: manual teleports and lures remain allowed.
                     session.rlva.releaseObject(collarId)
                     assertTrue(session.standUp())
-                    assertFalse(session.isSeated.value)
+                    val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "standing") {
+                        if (!it) true else null
+                    }
                     session.rlva.processCommand(collarId, "Collar", "@unsit=n")
                     assertFalse(session.rlva.canUnsit())
 

@@ -1837,6 +1837,14 @@ class TextureFetcher(
                 if (diskCache != null && diskCache.enabled) {
                     writeDiskCachedRaw(cacheKey, body, expectedDirGeneration = expectedDirGen)
                 } else {
+                    // Retain the raw bytes before this job completes and
+                    // leaves inFlightRaw, so a decode path arriving after
+                    // the download finishes -- but before the first decode
+                    // stores or drops its copy -- joins this download
+                    // instead of issuing a duplicate HTTP fetch (CI #7951
+                    // TextureFetcherConcurrencyTest coalescing failure).
+                    // Bounded by the rawMemLru promotion ring; a completed
+                    // full decode drops the entry again.
                     synchronized(rawMemLock) {
                         if (generation.get() == reqGen) {
                             rawMemLru[id] = body
