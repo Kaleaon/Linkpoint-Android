@@ -128,6 +128,9 @@ import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -239,6 +242,7 @@ fun PhototoolsDrawer(
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit = {},
     videoRecordingSupported: Boolean = true,
     videoRecordingState: VideoRecordingSnapshot = VideoRecordingSnapshot(),
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>? = null,
     selectedVideoResolution: VideoResolution = VideoResolution.HD_720P,
     onSelectVideoResolution: (VideoResolution) -> Unit = {},
     selectedVideoAudioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
@@ -256,6 +260,7 @@ fun PhototoolsDrawer(
     onStopCameraRail: () -> Unit = {},
     studioLightThermalCapActive: Boolean = false,
     liveDofFocusDistanceMeters: Float? = null,
+    liveDofFocusDistanceMetersFlow: StateFlow<Float>? = null,
     freezeFrameEnabled: Boolean = false,
     onToggleFreezeFrame: (Boolean) -> Unit = {},
 ) {
@@ -413,6 +418,7 @@ fun PhototoolsDrawer(
                         onSelectResolution = onSelectResolution,
                         videoRecordingSupported = videoRecordingSupported,
                         videoRecordingState = videoRecordingState,
+                        videoRecordingStateFlow = videoRecordingStateFlow,
                         allowedVideoResolutions = allowedVideoResolutions,
                         effectiveVideoResolution = effectiveVideoResolution,
                         onSelectVideoResolution = onSelectVideoResolution,
@@ -445,6 +451,7 @@ fun PhototoolsDrawer(
                         onLookPresetNameChange = { lookPresetName = it },
                         studioLightThermalCapActive = studioLightThermalCapActive,
                         liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+                        liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
                     )
                 }
 
@@ -468,6 +475,7 @@ fun PhototoolsDrawer(
                         onGyroDutchRollChange = onGyroDutchRollChange,
                         videoRecordingSupported = videoRecordingSupported,
                         videoRecordingState = videoRecordingState,
+                        videoRecordingStateFlow = videoRecordingStateFlow,
                         onCameraChanged = onCameraChanged,
                         onPreviewCameraRail = onPreviewCameraRail,
                         onRecordCameraRail = onRecordCameraRail,
@@ -486,38 +494,13 @@ fun PhototoolsDrawer(
         ) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             if (captureMode != PhototoolsCaptureMode.VIDEO) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedHudChip(
-                        label = stringResource(
-                            if (freezeFrameEnabled) {
-                                R.string.phototools_action_freeze_frame_on
-                            } else {
-                                R.string.phototools_action_freeze_frame
-                            },
-                        ),
-                        icon = Icons.Filled.AcUnit,
-                        checked = freezeFrameEnabled,
-                        accent = cs.secondary,
-                        enabled = !videoRecordingState.isRecording && !videoRecordingState.isBusy,
-                        onClick = { onToggleFreezeFrame(!freezeFrameEnabled) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_freeze_frame"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.phototools_action_hide_hud),
-                        icon = Icons.Filled.VisibilityOff,
-                        onClick = onHideHud,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_hide_hud"),
-                    )
-                }
+                PhototoolsFreezeFrameAndHideHudRow(
+                    freezeFrameEnabled = freezeFrameEnabled,
+                    videoRecordingState = videoRecordingState,
+                    videoRecordingStateFlow = videoRecordingStateFlow,
+                    onToggleFreezeFrame = onToggleFreezeFrame,
+                    onHideHud = onHideHud,
+                )
             }
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
@@ -591,6 +574,7 @@ fun PhototoolsDrawer(
                     PhototoolsVideoCaptureBarRow(
                         videoRecordingSupported = videoRecordingSupported,
                         videoRecordingState = videoRecordingState,
+                        videoRecordingStateFlow = videoRecordingStateFlow,
                         onStartVideoRecording = onStartVideoRecording,
                         onStopVideoRecording = onStopVideoRecording,
                         onArmReplayBuffer = onArmReplayBuffer,
@@ -620,6 +604,7 @@ private fun PhototoolsCaptureTabContent(
     onSelectResolution: (SnapshotResolution) -> Unit,
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
     allowedVideoResolutions: List<VideoResolution>,
     effectiveVideoResolution: VideoResolution,
     onSelectVideoResolution: (VideoResolution) -> Unit,
@@ -715,6 +700,7 @@ private fun PhototoolsCaptureTabContent(
         onSelectResolution = onSelectResolution,
         videoRecordingSupported = videoRecordingSupported,
         videoRecordingState = videoRecordingState,
+        videoRecordingStateFlow = videoRecordingStateFlow,
         allowedVideoResolutions = allowedVideoResolutions,
         effectiveVideoResolution = effectiveVideoResolution,
         onSelectVideoResolution = onSelectVideoResolution,
@@ -1137,6 +1123,7 @@ private fun PhototoolsLookTabContent(
     onLookPresetNameChange: (String) -> Unit,
     studioLightThermalCapActive: Boolean,
     liveDofFocusDistanceMeters: Float?,
+    liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
 ) {
     val cinematicLook by host.cinematicLook.collectAsState()
     val savedLookPresets by host.savedLookPresets.collectAsState()
@@ -1314,6 +1301,7 @@ private fun PhototoolsLookTabContent(
             PhototoolsDofControls(
                 cinematicLook = cinematicLook,
                 liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+                liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
                 enabled = offscreenPostEnabled,
                 onUpdateLook = { host.updateCinematicLook(it) },
             )
@@ -1621,6 +1609,7 @@ private fun PhototoolsCameraTabContent(
     onGyroDutchRollChange: (Boolean) -> Unit,
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
     onCameraChanged: () -> Unit,
     onPreviewCameraRail: (CameraRail) -> Unit,
     onRecordCameraRail: (CameraRail) -> Unit,
@@ -1866,12 +1855,17 @@ private fun PhototoolsCameraTabContent(
             }
         }
 
+        val videoRecordingBusy = rememberVideoRecordingBusyState(
+            videoRecordingState = videoRecordingState,
+            videoRecordingStateFlow = videoRecordingStateFlow,
+            includeReplayArmed = true,
+        )
         PhototoolsCameraRailSection(
             bookmarks = bookmarks,
             savedRails = savedRails,
             railPlaybackState = railPlaybackState,
             videoRecordingSupported = videoRecordingSupported,
-            videoRecordingBusy = videoRecordingState.isBusy || videoRecordingState.isRecording || videoRecordingState.isReplayArmed,
+            videoRecordingBusy = videoRecordingBusy,
             onSaveRail = { rail -> host.addCameraRail(rail) },
             onDeleteRail = { id -> host.removeCameraRail(id) },
             onPreviewRail = { rail ->
@@ -1888,9 +1882,82 @@ private fun PhototoolsCameraTabContent(
 }
 
 @Composable
+private fun rememberVideoRecordingBusyState(
+    videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
+    includeReplayArmed: Boolean,
+): Boolean {
+    if (videoRecordingStateFlow == null) {
+        return videoRecordingState.isBusy ||
+            videoRecordingState.isRecording ||
+            (includeReplayArmed && videoRecordingState.isReplayArmed)
+    }
+    val initial = remember(videoRecordingStateFlow, includeReplayArmed) {
+        val current = videoRecordingStateFlow.value
+        current.isBusy || current.isRecording || (includeReplayArmed && current.isReplayArmed)
+    }
+    val busyFlow = remember(videoRecordingStateFlow, includeReplayArmed) {
+        videoRecordingStateFlow
+            .map { it.isBusy || it.isRecording || (includeReplayArmed && it.isReplayArmed) }
+            .distinctUntilChanged()
+    }
+    val busy by busyFlow.collectAsState(initial = initial)
+    return busy
+}
+
+@Composable
+private fun PhototoolsFreezeFrameAndHideHudRow(
+    freezeFrameEnabled: Boolean,
+    videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
+    onToggleFreezeFrame: (Boolean) -> Unit,
+    onHideHud: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val recordingOrBusy = rememberVideoRecordingBusyState(
+        videoRecordingState = videoRecordingState,
+        videoRecordingStateFlow = videoRecordingStateFlow,
+        includeReplayArmed = false,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedHudChip(
+            label = stringResource(
+                if (freezeFrameEnabled) {
+                    R.string.phototools_action_freeze_frame_on
+                } else {
+                    R.string.phototools_action_freeze_frame
+                },
+            ),
+            icon = Icons.Filled.AcUnit,
+            checked = freezeFrameEnabled,
+            accent = cs.secondary,
+            enabled = !recordingOrBusy,
+            onClick = { onToggleFreezeFrame(!freezeFrameEnabled) },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_freeze_frame"),
+        )
+        ThemedHudChip(
+            label = stringResource(R.string.phototools_action_hide_hud),
+            icon = Icons.Filled.VisibilityOff,
+            onClick = onHideHud,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_hide_hud"),
+        )
+    }
+}
+
+@Composable
 private fun PhototoolsVideoCaptureBarRow(
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
     onStartVideoRecording: () -> Unit,
     onStopVideoRecording: () -> Unit,
     onArmReplayBuffer: () -> Unit,
@@ -1898,18 +1965,19 @@ private fun PhototoolsVideoCaptureBarRow(
     onSaveReplayClip: () -> Unit,
     onHideHud: () -> Unit,
 ) {
+    val activeVideoState = videoRecordingStateFlow?.collectAsState()?.value ?: videoRecordingState
     val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (videoRecordingState.isReplayArmed) {
+        if (activeVideoState.isReplayArmed) {
             ThemedHudChip(
                 label = stringResource(R.string.phototools_video_replay_armed),
                 icon = Icons.Filled.History,
                 checked = true,
-                enabled = videoRecordingSupported && !videoRecordingState.isBusy,
+                enabled = videoRecordingSupported && !activeVideoState.isBusy,
                 accent = cs.tertiary,
                 onClick = onDisarmReplayBuffer,
                 modifier = Modifier
@@ -1919,14 +1987,14 @@ private fun PhototoolsVideoCaptureBarRow(
             )
             ThemedHudChip(
                 label = stringResource(
-                    if (videoRecordingState.isSavingReplay) {
+                    if (activeVideoState.isSavingReplay) {
                         R.string.phototools_video_replay_saving
                     } else {
                         R.string.phototools_video_replay_save
                     },
                 ),
                 icon = Icons.Filled.Save,
-                enabled = videoRecordingSupported && !videoRecordingState.isSavingReplay,
+                enabled = videoRecordingSupported && !activeVideoState.isSavingReplay,
                 accent = cs.primary,
                 onClick = onSaveReplayClip,
                 modifier = Modifier
@@ -1936,20 +2004,20 @@ private fun PhototoolsVideoCaptureBarRow(
             )
         } else {
             val recordLabel = when {
-                videoRecordingState.isBusy -> stringResource(R.string.phototools_video_stopping)
-                videoRecordingState.isRecording -> stringResource(R.string.phototools_video_stop)
+                activeVideoState.isBusy -> stringResource(R.string.phototools_video_stopping)
+                activeVideoState.isRecording -> stringResource(R.string.phototools_video_stop)
                 else -> stringResource(R.string.phototools_video_record)
             }
             ThemedHudChip(
                 label = recordLabel,
-                icon = if (videoRecordingState.isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                checked = videoRecordingState.isRecording,
-                enabled = videoRecordingSupported && !videoRecordingState.isBusy,
-                accent = if (videoRecordingState.isRecording) cs.error else cs.primary,
+                icon = if (activeVideoState.isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                checked = activeVideoState.isRecording,
+                enabled = videoRecordingSupported && !activeVideoState.isBusy,
+                accent = if (activeVideoState.isRecording) cs.error else cs.primary,
                 onClick = {
-                    if (videoRecordingState.isRecording) {
+                    if (activeVideoState.isRecording) {
                         onStopVideoRecording()
-                    } else if (!videoRecordingState.isBusy) {
+                    } else if (!activeVideoState.isBusy) {
                         onStartVideoRecording()
                     }
                 },
@@ -1960,20 +2028,20 @@ private fun PhototoolsVideoCaptureBarRow(
             )
             Surface(
                 shape = LocalLinkpointLook.current.badgeShape,
-                color = if (videoRecordingState.isRecording) {
+                color = if (activeVideoState.isRecording) {
                     cs.subtleContainerTint(ContainerTone.ERROR)
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (videoRecordingState.isRecording) cs.error else cs.outlineVariant,
+                    color = if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
                 ),
             ) {
                 Text(
-                    text = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
+                    text = ViewportVideoMediaStore.formatDurationLabel(activeVideoState.elapsedMs),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (videoRecordingState.isRecording) cs.error else cs.onSurfaceVariant,
+                    color = if (activeVideoState.isRecording) cs.error else cs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .linkpointPoliteStatus()
@@ -1984,7 +2052,7 @@ private fun PhototoolsVideoCaptureBarRow(
                 label = stringResource(R.string.phototools_video_replay_arm),
                 icon = Icons.Filled.History,
                 checked = false,
-                enabled = videoRecordingSupported && !videoRecordingState.isBusy && !videoRecordingState.isRecording,
+                enabled = videoRecordingSupported && !activeVideoState.isBusy && !activeVideoState.isRecording,
                 accent = cs.tertiary,
                 onClick = onArmReplayBuffer,
                 modifier = Modifier
@@ -2011,6 +2079,7 @@ private fun PhototoolsVideoCaptureBarRow(
 private fun PhototoolsVideoSettingsSection(
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
     allowedVideoResolutions: List<VideoResolution>,
     effectiveVideoResolution: VideoResolution,
     onSelectVideoResolution: (VideoResolution) -> Unit,
@@ -2020,11 +2089,12 @@ private fun PhototoolsVideoSettingsSection(
     onSelectReplayWindowSeconds: (Int) -> Unit,
     onShareVideoClip: (SavedVideoClip) -> Unit,
 ) {
+    val activeVideoState = videoRecordingStateFlow?.collectAsState()?.value ?: videoRecordingState
     val cs = MaterialTheme.colorScheme
     val videoControlsEditable = videoRecordingSupported &&
-        !videoRecordingState.isRecording &&
-        !videoRecordingState.isReplayArmed &&
-        !videoRecordingState.isBusy
+        !activeVideoState.isRecording &&
+        !activeVideoState.isReplayArmed &&
+        !activeVideoState.isBusy
     ThemedFlowActionRow(
         horizontalSpacing = 6.dp,
     ) {
@@ -2100,11 +2170,11 @@ private fun PhototoolsVideoSettingsSection(
             )
         }
     }
-    if (videoRecordingState.isReplayArmed) {
+    if (activeVideoState.isReplayArmed) {
         Text(
             text = stringResource(
                 R.string.phototools_video_replay_status,
-                (videoRecordingState.replayBufferedMs / 1_000L).toInt(),
+                (activeVideoState.replayBufferedMs / 1_000L).toInt(),
             ),
             style = MaterialTheme.typography.labelSmall,
             color = cs.primary,
@@ -2112,9 +2182,9 @@ private fun PhototoolsVideoSettingsSection(
                 .linkpointPoliteStatus()
                 .testTag("phototools_video_replay_status"),
         )
-    } else if (videoRecordingState.lastBlockReason != null) {
+    } else if (activeVideoState.lastBlockReason != null) {
         Text(
-            text = videoRecordingState.lastBlockReason.statusMessage,
+            text = activeVideoState.lastBlockReason.statusMessage,
             style = MaterialTheme.typography.labelSmall,
             color = cs.error,
             modifier = Modifier
@@ -2122,8 +2192,8 @@ private fun PhototoolsVideoSettingsSection(
                 .testTag("phototools_video_block_reason"),
         )
     }
-    val savedClip = videoRecordingState.lastSavedClip
-    if (savedClip != null && !videoRecordingState.isRecording && !videoRecordingState.isBusy) {
+    val savedClip = activeVideoState.lastSavedClip
+    if (savedClip != null && !activeVideoState.isRecording && !activeVideoState.isBusy) {
         ThemedHudChip(
             label = stringResource(R.string.phototools_video_share_clip),
             icon = Icons.Filled.Share,
@@ -2346,6 +2416,7 @@ private fun PhototoolsCaptureModeSection(
     onSelectResolution: (SnapshotResolution) -> Unit,
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
     allowedVideoResolutions: List<VideoResolution>,
     effectiveVideoResolution: VideoResolution,
     onSelectVideoResolution: (VideoResolution) -> Unit,
@@ -2356,6 +2427,11 @@ private fun PhototoolsCaptureModeSection(
     onShareVideoClip: (SavedVideoClip) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val recordingOrBusy = rememberVideoRecordingBusyState(
+        videoRecordingState = videoRecordingState,
+        videoRecordingStateFlow = videoRecordingStateFlow,
+        includeReplayArmed = false,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2364,7 +2440,7 @@ private fun PhototoolsCaptureModeSection(
     ) {
         ThemedChip(
             selected = captureMode == PhototoolsCaptureMode.PHOTO,
-            enabled = !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+            enabled = !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
             label = { Text(stringResource(R.string.phototools_mode_photo)) },
             modifier = Modifier.testTag("phototools_mode_photo"),
@@ -2378,7 +2454,7 @@ private fun PhototoolsCaptureModeSection(
         )
         ThemedChip(
             selected = captureMode == PhototoolsCaptureMode.LENS,
-            enabled = !capturing && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+            enabled = !capturing && !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
             label = { Text(stringResource(R.string.phototools_mode_lens)) },
             modifier = Modifier.testTag("phototools_mode_lens"),
@@ -2409,6 +2485,7 @@ private fun PhototoolsCaptureModeSection(
             PhototoolsVideoSettingsSection(
                 videoRecordingSupported = videoRecordingSupported,
                 videoRecordingState = videoRecordingState,
+                videoRecordingStateFlow = videoRecordingStateFlow,
                 allowedVideoResolutions = allowedVideoResolutions,
                 effectiveVideoResolution = effectiveVideoResolution,
                 onSelectVideoResolution = onSelectVideoResolution,
@@ -2588,13 +2665,22 @@ private fun dofFocusModeLabelRes(mode: DofFocusMode): Int = when (mode) {
 private fun PhototoolsDofControls(
     cinematicLook: CinematicLookSettings,
     liveDofFocusDistanceMeters: Float?,
+    liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
     enabled: Boolean,
     onUpdateLook: (CinematicLookSettings) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val effectiveLiveDofFocusDistanceMeters = if (
+        cinematicLook.dofFocusMode == DofFocusMode.AUTO &&
+        liveDofFocusDistanceMetersFlow != null
+    ) {
+        liveDofFocusDistanceMetersFlow.collectAsState().value
+    } else {
+        liveDofFocusDistanceMeters
+    }
     val resolvedDisplayDistance = when (cinematicLook.dofFocusMode) {
-        DofFocusMode.AUTO -> (liveDofFocusDistanceMeters ?: cinematicLook.dofFocusDistanceMeters)
+        DofFocusMode.AUTO -> (effectiveLiveDofFocusDistanceMeters ?: cinematicLook.dofFocusDistanceMeters)
             .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
 
         DofFocusMode.LOCKED, DofFocusMode.MANUAL ->
