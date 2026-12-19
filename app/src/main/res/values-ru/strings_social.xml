@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
+    <string name="camera_permission_recovery_pose_title">Доступ к камере для захвата поз</string>
+    <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
+    <string name="camera_permission_recovery_texture_title">Доступ к камере для съёмки текстур</string>
     <string name="chat_action_back_cd">Назад</string>
     <string name="chat_action_block">Заблокировать</string>
     <string name="chat_action_unblock">Разблокировать</string>
@@ -246,6 +250,8 @@
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
     <string name="mic_permission_recovery_dictation_title">Доступ к микрофону для диктовки</string>
     <string name="mic_permission_recovery_open_settings">Открыть настройки</string>
+    <string name="mic_permission_recovery_sound_upload_body">Разрешение на использование микрофона отключено. Откройте настройки Android и разрешите доступ к микрофону, чтобы записывать аудиоклипы для загрузки.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Доступ к микрофону для записи звука</string>
     <string name="mic_permission_recovery_voice_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы говорить в голосовом чате и звонках.</string>
     <string name="mic_permission_recovery_voice_title">Доступ к микрофону для голоса</string>
     <string name="notif_action_reply">Ответить</string>

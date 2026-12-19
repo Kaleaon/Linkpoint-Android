@@ -1,10 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -895,51 +893,35 @@ fun AssetUploadScreen(
     }
 
     // On-demand CAMERA permission (never requested unless the user taps Capture Camera)
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            showCameraCaptureDialog = true
-        } else {
-            parseError = ctx.getString(R.string.upload_camera_permission_denied)
-        }
-    }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.TEXTURE_CAPTURE,
+    )
 
     // On-demand RECORD_AUDIO permission (never requested unless the user taps Record Mic)
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            showMicRecordDialog = true
-        } else {
-            parseError = ctx.getString(R.string.upload_mic_permission_denied)
-        }
-    }
+    val micPermissionRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.SOUND_UPLOAD,
+    )
 
     fun requestCameraCapture() {
         parseError = null
-        val granted = ContextCompat.checkSelfPermission(
-            ctx,
-            Manifest.permission.CAMERA,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            showCameraCaptureDialog = true
-        } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        if (!hasCameraHardware(ctx)) {
+            parseError = ctx.getString(R.string.upload_camera_unavailable)
+            return
         }
+        cameraPermissionRequester.request(
+            onGranted = { showCameraCaptureDialog = true },
+            onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
+        )
     }
 
     fun requestMicRecord() {
         parseError = null
-        val granted = ContextCompat.checkSelfPermission(
-            ctx,
-            Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            showMicRecordDialog = true
-        } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        micPermissionRequester.request(
+            onGranted = { showMicRecordDialog = true },
+            onDenied = { parseError = ctx.getString(R.string.upload_mic_permission_denied) },
+        )
     }
 
     fun ingestCapturedImageBytes(
