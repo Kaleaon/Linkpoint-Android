@@ -452,95 +452,95 @@ fun EepEditorDialog(
             when (activeTab) {
                 EepTab.SKY -> {
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_sun_moon_geometry))
-                    EepSliderRow("Sun Azimuth", draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_sun_azimuth), draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
                         updateDraftAndPreview { d -> d.copy(sunAzimuth = it) }
                     }
-                    EepSliderRow("Sun Elevation", draft.sunElevation, -45f..88f, "${draft.sunElevation.roundToInt()}°", "eep_sun_el") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_sun_elevation), draft.sunElevation, -45f..88f, "${draft.sunElevation.roundToInt()}°", "eep_sun_el") {
                         updateDraftAndPreview { d -> d.copy(sunElevation = it) }
                     }
-                    EepSliderRow("Moon Brightness", draft.moonBrightness, 0f..2f, fmt2(draft.moonBrightness), "eep_moon_bright") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_moon_brightness), draft.moonBrightness, 0f..2f, fmt2(draft.moonBrightness), "eep_moon_bright") {
                         updateDraftAndPreview { d -> d.copy(moonBrightness = it) }
                     }
-                    EepSliderRow("Star Brightness", draft.starBrightness, 0f..500f, "${draft.starBrightness.roundToInt()}", "eep_star_bright") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_star_brightness), draft.starBrightness, 0f..500f, "${draft.starBrightness.roundToInt()}", "eep_star_bright") {
                         updateDraftAndPreview { d -> d.copy(starBrightness = it) }
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_sunlight_horizon))
-                    EepSliderRow("Sunlight Red", draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_red), draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
                         updateDraftAndPreview { d -> d.copy(sunlightR = it) }
                     }
-                    EepSliderRow("Sunlight Green", draft.sunlightG, 0f..1.5f, fmt2(draft.sunlightG), "eep_sun_g") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_green), draft.sunlightG, 0f..1.5f, fmt2(draft.sunlightG), "eep_sun_g") {
                         updateDraftAndPreview { d -> d.copy(sunlightG = it) }
                     }
-                    EepSliderRow("Sunlight Blue", draft.sunlightB, 0f..1.5f, fmt2(draft.sunlightB), "eep_sun_b") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_blue), draft.sunlightB, 0f..1.5f, fmt2(draft.sunlightB), "eep_sun_b") {
                         updateDraftAndPreview { d -> d.copy(sunlightB = it) }
                     }
-                    EepSliderRow("Ambient Light", draft.ambientLevel, 0f..1f, fmt2(draft.ambientLevel), "eep_ambient") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_ambient_light), draft.ambientLevel, 0f..1f, fmt2(draft.ambientLevel), "eep_ambient") {
                         updateDraftAndPreview { d -> d.copy(ambientLevel = it) }
                     }
-                    EepSliderRow("Horizon Red", draft.blueHorizonR, 0f..1.2f, fmt2(draft.blueHorizonR), "eep_hor_r") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_red), draft.blueHorizonR, 0f..1.2f, fmt2(draft.blueHorizonR), "eep_hor_r") {
                         updateDraftAndPreview { d -> d.copy(blueHorizonR = it) }
                     }
-                    EepSliderRow("Horizon Green", draft.blueHorizonG, 0f..1.2f, fmt2(draft.blueHorizonG), "eep_hor_g") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_green), draft.blueHorizonG, 0f..1.2f, fmt2(draft.blueHorizonG), "eep_hor_g") {
                         updateDraftAndPreview { d -> d.copy(blueHorizonG = it) }
                     }
-                    EepSliderRow("Horizon Blue", draft.blueHorizonB, 0f..1.2f, fmt2(draft.blueHorizonB), "eep_hor_b") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_blue), draft.blueHorizonB, 0f..1.2f, fmt2(draft.blueHorizonB), "eep_hor_b") {
                         updateDraftAndPreview { d -> d.copy(blueHorizonB = it) }
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_atmosphere_clouds_ibl))
-                    EepSliderRow("Haze Horizon", draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_haze_horizon), draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
                         updateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
                     }
-                    EepSliderRow("Haze Density", draft.hazeDensity, 0f..3f, fmt2(draft.hazeDensity), "eep_haze_den") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_haze_density), draft.hazeDensity, 0f..3f, fmt2(draft.hazeDensity), "eep_haze_den") {
                         updateDraftAndPreview { d -> d.copy(hazeDensity = it) }
                     }
-                    EepSliderRow("Cloud Coverage", draft.cloudShadow, 0f..1f, fmt2(draft.cloudShadow), "eep_cloud_cov") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_cloud_coverage), draft.cloudShadow, 0f..1f, fmt2(draft.cloudShadow), "eep_cloud_cov") {
                         updateDraftAndPreview { d -> d.copy(cloudShadow = it) }
                     }
-                    EepSliderRow("Cloud Scale", draft.cloudScale, 0.1f..3f, fmt2(draft.cloudScale), "eep_cloud_scale") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_cloud_scale), draft.cloudScale, 0.1f..3f, fmt2(draft.cloudScale), "eep_cloud_scale") {
                         updateDraftAndPreview { d -> d.copy(cloudScale = it) }
                     }
-                    EepSliderRow("Sky Gamma", draft.gamma, 0.4f..3f, fmt2(draft.gamma), "eep_gamma") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_sky_gamma), draft.gamma, 0.4f..3f, fmt2(draft.gamma), "eep_gamma") {
                         updateDraftAndPreview { d -> d.copy(gamma = it) }
                     }
-                    EepSliderRow("Probe Ambiance", draft.probeAmbiance, 0f..2f, fmt2(draft.probeAmbiance), "eep_probe_amb") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_probe_ambiance), draft.probeAmbiance, 0f..2f, fmt2(draft.probeAmbiance), "eep_probe_amb") {
                         updateDraftAndPreview { d -> d.copy(probeAmbiance = it) }
                     }
                 }
 
                 EepTab.WATER -> {
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_water_absorption_fog))
-                    EepSliderRow("Water Fog Red", draft.fogR, 0f..1f, fmt2(draft.fogR), "eep_water_r") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_red), draft.fogR, 0f..1f, fmt2(draft.fogR), "eep_water_r") {
                         updateDraftAndPreview { d -> d.copy(fogR = it) }
                     }
-                    EepSliderRow("Water Fog Green", draft.fogG, 0f..1f, fmt2(draft.fogG), "eep_water_g") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_green), draft.fogG, 0f..1f, fmt2(draft.fogG), "eep_water_g") {
                         updateDraftAndPreview { d -> d.copy(fogG = it) }
                     }
-                    EepSliderRow("Water Fog Blue", draft.fogB, 0f..1f, fmt2(draft.fogB), "eep_water_b") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_blue), draft.fogB, 0f..1f, fmt2(draft.fogB), "eep_water_b") {
                         updateDraftAndPreview { d -> d.copy(fogB = it) }
                     }
-                    EepSliderRow("Fog Density", draft.waterFogDensity, 0f..10f, fmt2(draft.waterFogDensity), "eep_water_den") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_fog_density), draft.waterFogDensity, 0f..10f, fmt2(draft.waterFogDensity), "eep_water_den") {
                         updateDraftAndPreview { d -> d.copy(waterFogDensity = it) }
                     }
-                    EepSliderRow("Underwater Fog Mod", draft.underwaterFogMod, 0.05f..2f, fmt2(draft.underwaterFogMod), "eep_underwater_mod") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_underwater_fog_mod), draft.underwaterFogMod, 0.05f..2f, fmt2(draft.underwaterFogMod), "eep_underwater_mod") {
                         updateDraftAndPreview { d -> d.copy(underwaterFogMod = it) }
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_surface_reflections))
-                    EepSliderRow("Fresnel Scale", draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_scale), draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
                         updateDraftAndPreview { d -> d.copy(fresnelScale = it) }
                     }
-                    EepSliderRow("Fresnel Offset", draft.fresnelOffset, 0f..1f, fmt2(draft.fresnelOffset), "eep_fresnel_off") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_offset), draft.fresnelOffset, 0f..1f, fmt2(draft.fresnelOffset), "eep_fresnel_off") {
                         updateDraftAndPreview { d -> d.copy(fresnelOffset = it) }
                     }
-                    EepSliderRow("Blur Multiplier", draft.blurMultiplier, 0f..0.25f, fmt2(draft.blurMultiplier), "eep_blur_mult") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_blur_multiplier), draft.blurMultiplier, 0f..0.25f, fmt2(draft.blurMultiplier), "eep_blur_mult") {
                         updateDraftAndPreview { d -> d.copy(blurMultiplier = it) }
                     }
-                    EepSliderRow("Wave Speed", draft.waveSpeed, -3f..3f, fmt2(draft.waveSpeed), "eep_wave_speed") {
+                    EepSliderRow(stringResource(R.string.world_eep_slider_wave_speed), draft.waveSpeed, -3f..3f, fmt2(draft.waveSpeed), "eep_wave_speed") {
                         updateDraftAndPreview { d -> d.copy(waveSpeed = it) }
                     }
                 }
@@ -562,7 +562,7 @@ fun EepEditorDialog(
                         )
                     }
                     EepSliderRow(
-                        label = "Time of Day Scrub",
+                        label = stringResource(R.string.world_eep_slider_time_of_day_scrub),
                         value = draft.timeOfDayFraction,
                         range = 0f..1f,
                         display = formatCycleHour(draft.timeOfDayFraction),
@@ -573,10 +573,10 @@ fun EepEditorDialog(
                         }
                     }
                     EepSliderRow(
-                        label = "Day Length",
+                        label = stringResource(R.string.world_eep_slider_day_length),
                         value = draft.dayLengthHours,
                         range = 1f..24f,
-                        display = "${draft.dayLengthHours.roundToInt()} hrs",
+                        display = stringResource(R.string.world_eep_slider_day_length_hours, draft.dayLengthHours.roundToInt()),
                         tag = "eep_day_length",
                     ) {
                         val next = draft.copy(dayLengthHours = it)

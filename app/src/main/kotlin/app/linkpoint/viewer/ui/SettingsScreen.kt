@@ -2496,12 +2496,12 @@ internal fun LocalRegionSettingsPanel(
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 ThemedEntityActionButton(
                     actionLabel = stringResource(R.string.shell_more_copy),
-                    entityName = "Login URL",
+                    entityName = stringResource(R.string.settings_local_region_entity_login_url),
                     style = EntityActionButtonStyle.TEXT,
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipData.newPlainText("Local region login URL", loginUrl).toClipEntry(),
+                                ClipData.newPlainText(context.getString(R.string.settings_local_region_clipboard_login_url_label), loginUrl).toClipEntry(),
                             )
                             clipboardNotice = context.getString(R.string.settings_local_region_copied_login_url)
                         }
@@ -2521,13 +2521,13 @@ internal fun LocalRegionSettingsPanel(
                     )
                     ThemedEntityActionButton(
                         actionLabel = stringResource(R.string.shell_more_copy),
-                        entityName = "Invite code",
+                        entityName = stringResource(R.string.settings_local_region_entity_invite_code),
                         style = EntityActionButtonStyle.TEXT,
                         onClick = {
                             scope.launch {
                                 clipboard.setClipEntry(
                                     SensitiveClipboard
-                                        .newPlainText("Local region invite code", inviteCode, isSensitive = true)
+                                        .newPlainText(context.getString(R.string.settings_local_region_clipboard_invite_code_label), inviteCode, isSensitive = true)
                                         .toClipEntry(),
                                 )
                                 clipboardNotice = context.getString(R.string.settings_local_region_copied_invite_code)
@@ -2566,7 +2566,7 @@ internal fun LocalRegionSettingsPanel(
                                 scope.launch {
                                     clipboard.setClipEntry(
                                         SensitiveClipboard
-                                            .newPlainText("Local region invite", localRegionQrPayload, isSensitive = true)
+                                            .newPlainText(context.getString(R.string.settings_local_region_clipboard_invite_label), localRegionQrPayload, isSensitive = true)
                                             .toClipEntry(),
                                     )
                                     clipboardNotice = context.getString(R.string.settings_local_region_copied_pairing_uri)
