@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -350,6 +351,128 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 assertEquals("No HTTP parcel update cap", r.str1())
                 assertEquals("https://stream.example/new", r.str1())
                 assertEquals("https://media.example/new", r.str1())
+            } finally {
+                session.logout()
+                eqQueue.close()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun parcelPropertiesParsesPerCategoryPrimCountsAndPreservesNullWhenOmitted() = runBlocking {
+        FakeSim().use { sim ->
+            val eqQueue = ScriptedEventQueue()
+            eqQueue.enqueue(
+                mapOf(
+                    "message" to "ParcelProperties",
+                    "body" to mapOf(
+                        "ParcelData" to listOf(
+                            mapOf(
+                                "LocalID" to 77,
+                                "Name" to "Gallery Loft",
+                                "Desc" to "Sculpture exhibition",
+                                "Area" to 2048,
+                                "OwnerID" to sim.agent,
+                                "MaxPrims" to 703,
+                                "TotalPrims" to 215,
+                                "OwnerPrims" to 120,
+                                "GroupPrims" to 64,
+                                "OtherPrims" to 23,
+                                "TempPrims" to 8,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://cap.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("EventQueueGet" to "http://cap.test/eq")).toByteArray(),
+                    )
+
+                    "http://cap.test/eq" -> eqQueue.pollResponse()
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 104,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "http://cap.test/seed",
+                        firstName = "Prim",
+                        lastName = "Tester",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    ),
+                )
+
+                val first = session.parcel.awaitStateValue(what = "parcel 77") { it?.takeIf { p -> p.localId == 77 } }
+                assertEquals(703, first.maxPrims)
+                assertEquals(215, first.totalPrims)
+                assertEquals(120, first.ownerPrims)
+                assertEquals(64, first.groupPrims)
+                assertEquals(23, first.otherPrims)
+                assertEquals(8, first.tempPrims)
+
+                eqQueue.enqueue(
+                    mapOf(
+                        "message" to "ParcelProperties",
+                        "body" to mapOf(
+                            "ParcelData" to listOf(
+                                mapOf(
+                                    "LocalID" to 78,
+                                    "Name" to "Classic Sim Parcel",
+                                    "Desc" to "Simulator omits TempPrims",
+                                    "Area" to 1024,
+                                    "OwnerID" to sim.agent,
+                                    "MaxPrims" to 351,
+                                    "TotalPrims" to 85,
+                                    "OwnerPrims" to 50,
+                                    "GroupPrims" to 20,
+                                    "OtherPrims" to 15,
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+
+                val second = session.parcel.awaitStateValue(what = "parcel 78") { it?.takeIf { p -> p.localId == 78 } }
+                assertEquals(351, second.maxPrims)
+                assertEquals(85, second.totalPrims)
+                assertEquals(50, second.ownerPrims)
+                assertEquals(20, second.groupPrims)
+                assertEquals(15, second.otherPrims)
+                assertNull(second.tempPrims)
             } finally {
                 session.logout()
                 eqQueue.close()
