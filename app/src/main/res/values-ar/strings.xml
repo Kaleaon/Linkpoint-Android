@@ -708,7 +708,11 @@
     <string name="inventory_action_cleanup_broken_links">تنظيف الروابط المعطلة…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">فحص وإزالة روابط الزي أو المخزون المعلّقة</string>
     <string name="inventory_action_copy">نسخ</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">احفظه في الحافظة للصقه كرابط</string>
+    <string name="inventory_action_copy_clipboard_subtitle">احفظه في الحافظة للصقه في أي مجلد</string>
+    <string name="inventory_action_copy_to_folder_subtitle">اختر مجلد الوجهة الآن</string>
     <string name="inventory_action_copy_to_my_inventory">نسخ إلى مخزوني…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">اختر مجلداً في مخزوني الآن</string>
     <string name="inventory_action_find_all_links">العثور على كل الروابط</string>
     <string name="inventory_action_find_all_links_subtitle">سرد كل زي ومجلد يرتبط بهذا العنصر</string>
     <string name="inventory_action_find_original">العثور على الأصل</string>
@@ -793,7 +797,19 @@
     <string name="inventory_bulk_verb_sharing">التقاسم</string>
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
+    <string name="inventory_clipboard_bar_item">الحافظة: %1$s</string>
+    <string name="inventory_clipboard_clear">مسح</string>
+    <string name="inventory_clipboard_clear_cd">مسح حافظة المخزون</string>
     <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
+    <string name="inventory_clipboard_copied_link_only">تم نسخ \"%1$s\" — افتح مجلداً واختر اللصق كرابط.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="zero">تم نسخ %1$d عنصر — افتح مجلداً واختر اللصق كرابط.</item>
+        <item quantity="one">تم نسخ عنصر واحد (%1$d) — افتح مجلداً واختر اللصق كرابط.</item>
+        <item quantity="two">تم نسخ عنصرين (%1$d) — افتح مجلداً واختر اللصق كرابط.</item>
+        <item quantity="few">تم نسخ %1$d عناصر — افتح مجلداً واختر اللصق كرابط.</item>
+        <item quantity="many">تم نسخ %1$d عنصراً — افتح مجلداً واختر اللصق كرابط.</item>
+        <item quantity="other">تم نسخ %1$d عنصر — افتح مجلداً واختر اللصق كرابط.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="zero">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
         <item quantity="one">تم نسخ %1$d عنصر — افتح مجلدًا واختر لصق.</item>
@@ -810,6 +826,8 @@
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصرًا</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">لصق %1$s في %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">لصق رابط %1$s في %2$s</string>
     <string name="inventory_clipboard_pasted">تم لصق \"%1$s\" في %2$s.</string>
     <string name="inventory_clipboard_pasted_link">تم لصق رابط إلى \"%1$s\" في %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -828,6 +846,7 @@
         <item quantity="many">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق %1$d عنصرًا في %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">لا يمكن اللصق في هذا المجلد</string>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
     <string name="inventory_empty_inbox">لم يرد أي شيء بعد.</string>
     <string name="inventory_empty_library">لم توفر هذه الشبكة مكتبة.</string>

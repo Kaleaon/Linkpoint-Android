@@ -674,7 +674,11 @@
     <string name="inventory_action_cleanup_broken_links">Очистить битые ссылки…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Проверить и удалить висячие ссылки нарядов или инвентаря</string>
     <string name="inventory_action_copy">Копировать</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">Сохранить в буфер обмена для вставки как ссылки</string>
+    <string name="inventory_action_copy_clipboard_subtitle">Сохранить в буфер обмена для вставки в любую папку</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Выбрать папку назначения сейчас</string>
     <string name="inventory_action_copy_to_my_inventory">Копировать в мой инвентарь…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Выбрать папку в «Моём инвентаре» сейчас</string>
     <string name="inventory_action_find_all_links">Найти все ссылки</string>
     <string name="inventory_action_find_all_links_subtitle">Перечислить каждый наряд и папку, ссылающиеся на этот элемент</string>
     <string name="inventory_action_find_original">Найти оригинал</string>
@@ -749,7 +753,17 @@
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
+    <string name="inventory_clipboard_bar_item">Буфер обмена: %1$s</string>
+    <string name="inventory_clipboard_clear">Очистить</string>
+    <string name="inventory_clipboard_clear_cd">Очистить буфер обмена инвентаря</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
+    <string name="inventory_clipboard_copied_link_only">«%1$s» скопировано — откройте папку и выберите «Вставить как ссылку».</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">Скопирован объект: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+        <item quantity="few">Скопировано объекта: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+        <item quantity="many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+        <item quantity="other">Скопировано объектов: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">Скопирован объект: %1$d — откройте папку и выберите «Вставить».</item>
         <item quantity="few">Скопировано объекта: %1$d — откройте папку и выберите «Вставить».</item>
@@ -762,6 +776,8 @@
         <item quantity="many">Объектов: %1$d</item>
         <item quantity="other">Объектов: %1$d</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">Вставить %1$s в %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">Вставить ссылку на %1$s в %2$s</string>
     <string name="inventory_clipboard_pasted">«%1$s» вставлено в %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Ссылка на «%1$s» вставлена в %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -776,6 +792,7 @@
         <item quantity="many">Вставлено объектов: %1$d в %2$s.</item>
         <item quantity="other">Вставлено объектов: %1$d в %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">В эту папку нельзя вставлять объекты</string>
     <string name="inventory_empty_filtered">Нет предметов, соответствующих поиску или фильтрам.</string>
     <string name="inventory_empty_inbox">Полученных предметов пока нет.</string>
     <string name="inventory_empty_library">Эта сеть не предоставила библиотеку.</string>
