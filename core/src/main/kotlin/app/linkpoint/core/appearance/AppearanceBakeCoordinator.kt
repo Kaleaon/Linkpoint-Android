@@ -105,6 +105,7 @@ class AppearanceBakeCoordinator(
     private var bakeJob: Job? = null
     private var pendingRebake = false
     private var pendingSyncNeeded = false
+    private var syncEpoch = 0L
     private val pendingForcedRebakeIndices = LinkedHashSet<Int>()
     private var pendingDeferredLegacySync = false
     private var pendingDeferredLegacyRebake = false
@@ -310,7 +311,7 @@ class AppearanceBakeCoordinator(
             return
         }
         var cancelLegacyBake = false
-        synchronized(scheduleLock) {
+        val epochAtEnqueue = synchronized(scheduleLock) {
             pendingMutations++
             if (triggerSync) {
                 pendingSyncNeeded = true
@@ -318,6 +319,7 @@ class AppearanceBakeCoordinator(
                 bakeJob = null
                 cancelLegacyBake = true
             }
+            syncEpoch
         }
         if (cancelLegacyBake) {
             onCancelLegacyBake()
@@ -337,7 +339,7 @@ class AppearanceBakeCoordinator(
                         needed
                     }
                 if (shouldSchedule) {
-                    scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false)
+                    scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false, expectedEpoch = epochAtEnqueue)
                 }
             }
         }
@@ -363,8 +365,9 @@ class AppearanceBakeCoordinator(
             }
             return
         }
-        synchronized(scheduleLock) {
+        val epochAtEnqueue = synchronized(scheduleLock) {
             pendingMutations++
+            syncEpoch
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var mutated = false
@@ -385,7 +388,7 @@ class AppearanceBakeCoordinator(
                         needed
                     }
                 if (shouldSchedule) {
-                    scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false)
+                    scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false, expectedEpoch = epochAtEnqueue)
                 }
             }
         }
@@ -400,7 +403,7 @@ class AppearanceBakeCoordinator(
         mutation: suspend () -> T,
     ): T {
         var cancelLegacyBake = false
-        synchronized(scheduleLock) {
+        val epochAtEnqueue = synchronized(scheduleLock) {
             pendingMutations++
             if (triggerSync) {
                 pendingSyncNeeded = true
@@ -408,6 +411,7 @@ class AppearanceBakeCoordinator(
                 bakeJob = null
                 cancelLegacyBake = true
             }
+            syncEpoch
         }
         if (cancelLegacyBake) {
             onCancelLegacyBake()
@@ -425,7 +429,7 @@ class AppearanceBakeCoordinator(
                     needed
                 }
             if (shouldSchedule) {
-                scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false)
+                scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false, expectedEpoch = epochAtEnqueue)
             }
         }
     }
@@ -497,6 +501,7 @@ class AppearanceBakeCoordinator(
                 bakeJob?.cancel()
                 bakeJob = null
                 pendingSyncNeeded = false
+                syncEpoch++
                 val r = pendingRebake || isRebake
                 pendingRebake = false
                 val all = LinkedHashSet(pendingForcedRebakeIndices)
@@ -544,6 +549,7 @@ class AppearanceBakeCoordinator(
             }
             bakeJob?.cancel()
             bakeJob = null
+            syncEpoch++
             val effectiveRebake = pendingRebake || isRebake
             pendingRebake = false
             val combinedIndices = LinkedHashSet(pendingForcedRebakeIndices)
@@ -569,10 +575,15 @@ class AppearanceBakeCoordinator(
         isRebake: Boolean,
         immediate: Boolean,
         forcedRebakeIndices: Set<Int> = emptySet(),
+        expectedEpoch: Long? = null,
     ) {
         if (!isConnected()) return
         val generation = regionGeneration.get()
         synchronized(scheduleLock) {
+            // An immediate sync dispatched after this mutation was enqueued
+            // already covered it; scheduling the debounced bake anyway would
+            // fire a second, empty legacy sync (Publish #684 core flake).
+            if (expectedEpoch != null && expectedEpoch != syncEpoch) return
             val effectiveRebake = pendingRebake || isRebake
             pendingRebake = effectiveRebake
             pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
