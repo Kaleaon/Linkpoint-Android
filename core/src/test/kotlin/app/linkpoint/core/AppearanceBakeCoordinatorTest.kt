@@ -638,6 +638,7 @@ class AppearanceBakeCoordinatorTest {
             val bakeVersions = CopyOnWriteArrayList<Int>()
             val bakeSignal = TestSignal()
             val aisCalls = AtomicInteger(0)
+            val releaseFirstAis = CompletableDeferred<Unit>()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -688,7 +689,8 @@ class AppearanceBakeCoordinatorTest {
                     )
 
                     url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
-                        delay(20)
+                        // Hold the first AIS mutation in flight until all three rapid wearItem() calls are queued.
+                        releaseFirstAis.await()
                         aisCalls.incrementAndGet()
                         val nextVer = cofVersionCounter.incrementAndGet()
                         HttpResponse(
@@ -720,15 +722,17 @@ class AppearanceBakeCoordinatorTest {
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
                 val jacket = InventoryItem(jacketItemId, clothingFolderId, "Jacket", 5, 18, "", jacketAssetId, flags = WearableType.JACKET.code)
 
-                session.wearItem(shirt)
-                session.wearItem(pants)
-                session.wearItem(jacket)
+                assertTrue(session.wearItem(shirt))
+                assertTrue(session.wearItem(pants))
+                assertTrue(session.wearItem(jacket))
+                val _ = releaseFirstAis.complete(Unit)
 
                 val _ = bakeSignal.awaitValue(timeoutMs = 4_000) { bakeVersions.firstOrNull() }
                 delay(200)
                 assertEquals(3, aisCalls.get())
                 assertEquals(listOf(23), bakeVersions.toList())
             } finally {
+                val _ = releaseFirstAis.complete(Unit)
                 session.logout()
                 scope.cancel()
             }

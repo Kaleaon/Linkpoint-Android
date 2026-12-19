@@ -285,6 +285,9 @@ class RegionEstateAdminTest {
             // Wait for the background seed capability fetch to complete so it cannot overwrite
             // setCapabilitiesForTest(emptyMap()) later in the fallback check.
             val _ = session.capabilities.awaitState(what = "EstateChangeInfo cap") { "EstateChangeInfo" in it }
+            // Wait for FakeSim's initial RegionHandshake so it cannot arrive asynchronously
+            // after the synthetic RegionHandshake below and overwrite regionFlags / isEstateManager.
+            val _ = session.region.awaitState(what = "initial FakeSim RegionHandshake") { it?.name == sim.regionName }
 
             // 1. Dispatch RegionHandshake with regionFlags and verify retention + manager permission
             val handshakeFlags = RegionFlags.BLOCK_TERRAFORM or RegionFlags.NO_FLY
