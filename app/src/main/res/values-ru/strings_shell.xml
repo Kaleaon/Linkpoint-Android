@@ -1068,6 +1068,7 @@
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
+    <string name="shell_request_failed">Ошибка запроса</string>
     <string name="shell_root_47_ok">47-ОК</string>
     <string name="shell_root_account_menu">Меню аккаунта (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Внешняя ссылка запросила телепортацию в этот регион и координаты. Подтвердите, чтобы телепортироваться сейчас.</string>
@@ -1166,6 +1167,10 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Здесь отображаются регионы, из которых вы телепортировались или куда прибыли.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Поиск региона или координат…</string>
     <string name="shell_teleport_history_dropd_show_all">Показать все (%1$s)</string>
+    <string name="shell_topbar_account_hub">Центр аккаунта (%1$s)</string>
+    <string name="shell_topbar_notifications_count">Уведомления (%1$d)</string>
+    <string name="shell_topbar_teleport_back">Телепорт назад</string>
+    <string name="shell_topbar_teleport_forward">Телепорт вперёд</string>
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>

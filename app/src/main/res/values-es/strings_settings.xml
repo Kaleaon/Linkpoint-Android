@@ -1330,6 +1330,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">No se puede cargar usable de la red. Guardar es deshabilitado para proteger su activo.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nuevo nombre utilizable</string>
     <string name="settings_outfits_discard_slot_undo">Se descartaron los cambios sin guardar de %1$s</string>
+    <string name="settings_outfits_error_add_outfit">No se pudo añadir %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">No se pudo eliminar el atuendo "%1$s"</string>
+    <string name="settings_outfits_error_load_outfit_folders">No se pudieron cargar las carpetas de atuendos.</string>
+    <string name="settings_outfits_error_not_connected_grid">No conectado a un grid.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">No se pudieron actualizar las carpetas de atuendos.</string>
+    <string name="settings_outfits_error_remove_outfit">No se pudo quitar %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">No se pudo cambiar el nombre del atuendo</string>
+    <string name="settings_outfits_error_save_wearable">No se pudo guardar el artículo vestible</string>
+    <string name="settings_outfits_error_save_wearable_copy">No se pudo guardar la copia del artículo vestible</string>
+    <string name="settings_outfits_error_shape_sync_failed">Error al sincronizar la forma.</string>
+    <string name="settings_outfits_error_wear_outfit">No se pudo poner %1$s</string>
     <string name="settings_outfits_no_cof_yet">La carpeta de atuendo actual aún no está disponible.</string>
     <string name="settings_outfits_no_my_outfits_folder">Aún no se recibió la carpeta Mis atuendos.</string>
     <string name="settings_outfits_no_saved_folders">No se encontraron carpetas de atuendos guardados.</string>
@@ -1342,6 +1353,9 @@
     <string name="settings_outfits_revert_shape_undo">Se revirtió la forma corporal al estado previo a la edición</string>
     <string name="settings_outfits_shape_discard_body">Tus ediciones de forma corporal sin guardar aún no se sincronizaron con el grid. Si cierras ahora, se revertirá la vista previa y se descartarán.</string>
     <string name="settings_outfits_shape_discard_title">¿Descartar los cambios de forma sin guardar?</string>
+    <string name="settings_outfits_status_deleted_outfit">Atuendo "%1$s" eliminado</string>
+    <string name="settings_outfits_status_removed_outfit">Se quitó %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">Atuendo renombrado a "%1$s"</string>
     <string name="settings_panel_category_appearance">Apariencia</string>
     <string name="settings_panel_category_connectivity">Conectividad</string>
     <string name="settings_panel_category_controls">Controles</string>

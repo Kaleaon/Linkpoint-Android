@@ -455,12 +455,20 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Collapsed</string>
     <string name="world_action_accordion_expanded">Expanded</string>
+    <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
+    <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_build_chip">Build</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>
     <string name="world_action_buy_linden_price">Buy L$%1$d</string>
     <string name="world_action_derender_perm">Derender (Perm)</string>
     <string name="world_action_derender_temp">Derender (Temp)</string>
     <string name="world_action_error_request_failed">Request failed</string>
+    <string name="world_action_object_blocked">Object blocked</string>
+    <string name="world_action_object_fallback_title">Object #%1$d</string>
+    <string name="world_action_object_unblocked">Object unblocked</string>
+    <string name="world_action_resident_blocked">Resident blocked</string>
+    <string name="world_action_resident_fallback_title">Resident #%1$d</string>
+    <string name="world_action_resident_unblocked">Resident unblocked</string>
     <string name="world_action_scan_sign">Scan Sign</string>
     <string name="world_action_section_build_inventory">Build &amp; Inventory</string>
     <string name="world_action_section_danger_moderation">Danger &amp; Moderation</string>
@@ -480,7 +488,9 @@
     <string name="world_action_sheet_touch_blocked_rlva_max">Touch blocked by RLVa (max %1$s)</string>
     <string name="world_action_sit_blocked_rlva">Sit blocked by RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Sit blocked by RLVa (max %1$.1f m)</string>
+    <string name="world_action_sitting_on">Sitting on %1$s</string>
     <string name="world_action_stand_blocked_rlva">Stand blocked by RLVa</string>
+    <string name="world_action_standing_up">Standing up</string>
     <string name="world_action_status_beacon_set">3D Beacon set</string>
     <string name="world_action_status_detach_blocked_rlva">Detach blocked by RLVa</string>
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
@@ -494,6 +504,7 @@
     <string name="world_action_status_updated_name_desc">Updated name &amp; description</string>
     <string name="world_action_take_chip">Take</string>
     <string name="world_action_take_copy_chip">Take Copy</string>
+    <string name="world_action_teleport_offer_sent">Teleport offer sent</string>
     <string name="world_action_touched_object">Touched object</string>
     <string name="world_action_unpack_chip">Unpack</string>
     <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
@@ -1202,6 +1213,12 @@
     <string name="world_cam_state_following">Following %1$s</string>
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
+    <string name="world_chat_error_camera_position_unavailable">3D camera position is unavailable</string>
+    <string name="world_chat_error_command_failed">Command failed</string>
+    <string name="world_chat_error_no_nearby_resident">No nearby resident matching "%1$s"</string>
+    <string name="world_chat_error_region_lookup_failed">Region lookup failed</string>
+    <string name="world_chat_error_teleport_location_rlva">Teleporting by location is restricted by RLVa</string>
+    <string name="world_chat_error_terrain_height_unloaded">Terrain height is not loaded yet</string>
     <string name="world_chat_history_hide_cd">Hide recent local chat</string>
     <string name="world_chat_history_show_cd">Show recent local chat</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1565,6 +1582,7 @@
     <string name="world_map_legend_layer_people">People</string>
     <string name="world_map_legend_reset">Reset</string>
     <string name="world_map_legend_title">Map Legend &amp; Layers</string>
+    <string name="world_map_location_hidden_rlva_message">Region location details are currently restricted by an active RLVa command (%1$s).</string>
     <string name="world_map_mini_bookmark">Bookmark</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport Home</string>
@@ -1586,10 +1604,12 @@
     <string name="world_map_recenter_cd">Recenter map</string>
     <string name="world_map_refresh">Refresh map</string>
     <string name="world_map_region_128_128_30_or">Region/128/128/30 or secondlife://…</string>
+    <string name="world_map_region_search_failed">Region search failed</string>
     <plurals name="world_map_resident_count">
         <item quantity="one">%1$d resident</item>
         <item quantity="other">%1$d residents</item>
     </plurals>
+    <string name="world_map_rlva_locked_message">World Map access is currently restricted by an active RLVa command (%1$s).</string>
     <string name="world_map_same_region_altitude_hint">Current altitude (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scan a SLurl QR code to populate a map destination.</string>
     <string name="world_map_scanned_slurl">Scanned SLurl: %1$s</string>
@@ -1617,6 +1637,7 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleport to region or SLurl</string>
     <string name="world_map_teleporting_to">Teleporting to %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleporting to %1$s at %2$s</string>
+    <string name="world_map_waiting_for_region_data">Waiting for region data.</string>
     <string name="world_map_waiting_region_data">Waiting for region data.</string>
     <string name="world_minimap_about_land">About Land</string>
     <string name="world_minimap_action_inspect_target">Inspect %1$s</string>

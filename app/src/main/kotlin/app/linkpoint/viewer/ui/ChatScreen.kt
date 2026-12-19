@@ -1568,7 +1568,7 @@ private fun Messages(
                             } else {
                                 val thread = threads[entryIndex - sortedConferences.size]
                                 OverflowMenuAction(
-                                    label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
+                                    label = imThreadOverflowLabel(thread.peerName, thread.hasPendingLure),
                                     testTag = "im_thread_overflow_${thread.peerId}",
                                     onClick = { openImThread(thread.peerId, thread.peerName) },
                                 )
@@ -2415,6 +2415,9 @@ internal fun ConferenceInvitationBanner(
         }
     }
 }
+
+@Composable
+private fun imThreadOverflowLabel(peerName: String, hasPendingLure: Boolean): String = if (hasPendingLure) stringResource(R.string.social_chat_im_chip_pending_tp, peerName) else peerName
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -5086,40 +5086,7 @@ fun WorldScreen(
 
             // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
             if (capturing360) {
-                Surface(
-                    color = cs.background,
-                    contentColor = cs.onBackground,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("world_panorama_capture_scrim"),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PanoramaPhotosphere,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(40.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.world_world_capturing_360_panorama),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.world_world_holding_steady_display_while_6),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
+                WorldPanoramaCaptureScrim()
             }
         }
         if (isActive && !isInPip) {
@@ -5240,42 +5207,126 @@ fun WorldScreen(
                 )
             }
         }
-        if (showSnapshotPreview && !isInPip) {
-            SnapshotPreviewSheet(
-                host = host,
-                rawBitmap = snapshotPreviewBitmap,
-                selectedFormat = selectedSnapshotFormat,
-                selectedResolution = selectedSnapshotResolution,
-                hideHudBeforeCapture = hideHudBeforeSnapshotCapture,
-                retaking = retakingSnapshotPreview,
-                onSelectFormat = { selectedSnapshotFormat = it },
-                onSelectResolution = { selectedSnapshotResolution = it },
-                onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
-                freezeFrameEnabled = freezeFrameEnabled,
-                onFreezeFrameEnabledChange = { enabled ->
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    setFreezeFrameEnabled(enabled)
-                },
-                onRetake = { retakeSnapshotPreview() },
-                onDismiss = {
-                    showSnapshotPreview = false
-                    snapshotPreviewBitmap = null
-                    snapshotPreviewMotionClip = null
-                    snapshotPreviewIs360 = false
-                },
-                is360Panorama = snapshotPreviewIs360,
-                motionReplayClip = snapshotPreviewMotionClip,
-                onStatusMessage = { captureStatus = it },
+        WorldScreenTrailingOverlays(
+            host = host,
+            showSnapshotPreview = showSnapshotPreview && !isInPip,
+            snapshotPreviewBitmap = snapshotPreviewBitmap,
+            selectedSnapshotFormat = selectedSnapshotFormat,
+            selectedSnapshotResolution = selectedSnapshotResolution,
+            hideHudBeforeSnapshotCapture = hideHudBeforeSnapshotCapture,
+            retakingSnapshotPreview = retakingSnapshotPreview,
+            freezeFrameEnabled = freezeFrameEnabled,
+            snapshotPreviewIs360 = snapshotPreviewIs360,
+            snapshotPreviewMotionClip = snapshotPreviewMotionClip,
+            radialProfileTarget = radialProfileTarget,
+            onSelectFormat = { selectedSnapshotFormat = it },
+            onSelectResolution = { selectedSnapshotResolution = it },
+            onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
+            onFreezeFrameEnabledChange = { enabled ->
+                performHaptic(HapticEffect.CHIP_TAP)
+                setFreezeFrameEnabled(enabled)
+            },
+            onRetake = { retakeSnapshotPreview() },
+            onDismissSnapshotPreview = {
+                showSnapshotPreview = false
+                snapshotPreviewBitmap = null
+                snapshotPreviewMotionClip = null
+                snapshotPreviewIs360 = false
+            },
+            onStatusMessage = { captureStatus = it },
+            onDismissRadialProfile = { radialProfileTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun WorldPanoramaCaptureScrim() {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        color = cs.background,
+        contentColor = cs.onBackground,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("world_panorama_capture_scrim"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PanoramaPhotosphere,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(40.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_world_capturing_360_panorama),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_world_holding_steady_display_while_6),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
-        radialProfileTarget?.let { (profileId, profileName) ->
-            ProfileDialog(
-                host = host,
-                id = profileId,
-                name = profileName,
-                onDismiss = { radialProfileTarget = null },
-            )
-        }
+    }
+}
+
+@Composable
+private fun WorldScreenTrailingOverlays(
+    host: ViewerHost,
+    showSnapshotPreview: Boolean,
+    snapshotPreviewBitmap: Bitmap?,
+    selectedSnapshotFormat: SnapshotFormat,
+    selectedSnapshotResolution: SnapshotResolution,
+    hideHudBeforeSnapshotCapture: Boolean,
+    retakingSnapshotPreview: Boolean,
+    freezeFrameEnabled: Boolean,
+    snapshotPreviewIs360: Boolean,
+    snapshotPreviewMotionClip: app.linkpoint.viewer.world.ReplayMicroVideoClip?,
+    radialProfileTarget: Pair<UUID, String>?,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    onFreezeFrameEnabledChange: (Boolean) -> Unit,
+    onRetake: () -> Unit,
+    onDismissSnapshotPreview: () -> Unit,
+    onStatusMessage: (String) -> Unit,
+    onDismissRadialProfile: () -> Unit,
+) {
+    if (showSnapshotPreview) {
+        SnapshotPreviewSheet(
+            host = host,
+            rawBitmap = snapshotPreviewBitmap,
+            selectedFormat = selectedSnapshotFormat,
+            selectedResolution = selectedSnapshotResolution,
+            hideHudBeforeCapture = hideHudBeforeSnapshotCapture,
+            retaking = retakingSnapshotPreview,
+            onSelectFormat = onSelectFormat,
+            onSelectResolution = onSelectResolution,
+            onHideHudBeforeCaptureChange = onHideHudBeforeCaptureChange,
+            freezeFrameEnabled = freezeFrameEnabled,
+            onFreezeFrameEnabledChange = onFreezeFrameEnabledChange,
+            onRetake = onRetake,
+            onDismiss = onDismissSnapshotPreview,
+            is360Panorama = snapshotPreviewIs360,
+            motionReplayClip = snapshotPreviewMotionClip,
+            onStatusMessage = onStatusMessage,
+        )
+    }
+    radialProfileTarget?.let { (profileId, profileName) ->
+        ProfileDialog(
+            host = host,
+            id = profileId,
+            name = profileName,
+            onDismiss = onDismissRadialProfile,
+        )
     }
 }
 
@@ -5332,7 +5383,7 @@ private fun BoxScope.WorldBottomChatAndCaptionsColumn(
                 focusRequester = worldChatFocusRequester,
                 onOpenFullChat = onFocusChat,
                 onMessageSent = onMessageSent,
-                onDismissed = onChatDismissed,
+                onDismissed = { onChatDismissed() },
                 compactLayout = isCompactChatBar,
                 feedExpanded = chatMiniFeedExpanded,
                 onFeedExpandedChange = onFeedExpandedChange,

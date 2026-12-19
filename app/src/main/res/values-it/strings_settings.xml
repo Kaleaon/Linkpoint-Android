@@ -1330,6 +1330,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Impossibile caricare l\'indossabile dalla grid. Il salvataggio è disabilitato per proteggere la risorsa.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nome nuovo indossabile</string>
     <string name="settings_outfits_discard_slot_undo">Modifiche non salvate a %1$s scartate</string>
+    <string name="settings_outfits_error_add_outfit">Impossibile aggiungere %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">Impossibile eliminare l\'outfit "%1$s"</string>
+    <string name="settings_outfits_error_load_outfit_folders">Impossibile caricare le cartelle degli outfit.</string>
+    <string name="settings_outfits_error_not_connected_grid">Non connesso a una grid.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Impossibile aggiornare le cartelle degli outfit.</string>
+    <string name="settings_outfits_error_remove_outfit">Impossibile rimuovere %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">Impossibile rinominare l\'outfit</string>
+    <string name="settings_outfits_error_save_wearable">Impossibile salvare l\'indumento</string>
+    <string name="settings_outfits_error_save_wearable_copy">Impossibile salvare la copia dell\'indumento</string>
+    <string name="settings_outfits_error_shape_sync_failed">Sincronizzazione forma non riuscita.</string>
+    <string name="settings_outfits_error_wear_outfit">Impossibile indossare %1$s</string>
     <string name="settings_outfits_no_cof_yet">Cartella Outfit attuale non ancora disponibile.</string>
     <string name="settings_outfits_no_my_outfits_folder">Nessuna cartella I miei outfit ricevuta finora.</string>
     <string name="settings_outfits_no_saved_folders">Nessuna cartella di outfit salvati trovata.</string>
@@ -1342,6 +1353,9 @@
     <string name="settings_outfits_revert_shape_undo">Forma corpo ripristinata allo stato precedente</string>
     <string name="settings_outfits_shape_discard_body">Le modifiche alla forma del corpo non sono ancora state sincronizzate con la grid. Chiudendo ora verrà ripristinata l\'anteprima e verranno scartate.</string>
     <string name="settings_outfits_shape_discard_title">Scartare le modifiche forma non salvate?</string>
+    <string name="settings_outfits_status_deleted_outfit">Outfit "%1$s" eliminato</string>
+    <string name="settings_outfits_status_removed_outfit">Rimosso %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">Outfit rinominato in "%1$s"</string>
     <string name="settings_panel_category_appearance">Aspetto</string>
     <string name="settings_panel_category_connectivity">Connettività</string>
     <string name="settings_panel_category_controls">Controlli</string>

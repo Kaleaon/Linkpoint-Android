@@ -990,6 +990,7 @@
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>
+    <string name="shell_request_failed">リクエストに失敗しました</string>
     <string name="shell_root_47_ok">47-OK(47-OK)</string>
     <string name="shell_root_account_menu">口座メニュー(%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部リンクは、この領域に世界内通信を要求し、座標を調整しました。今すぐ通信してください。</string>
@@ -1079,6 +1080,10 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">ここからまたは到着する地域はここに表示されます。</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">地域検索やコーディネート…</string>
     <string name="shell_teleport_history_dropd_show_all">すべて表示 (%1$s)</string>
+    <string name="shell_topbar_account_hub">アカウントハブ (%1$s)</string>
+    <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
+    <string name="shell_topbar_teleport_back">前の場所へテレポート</string>
+    <string name="shell_topbar_teleport_forward">次の場所へテレポート</string>
     <string name="shell_undo_action">ユダ</string>
     <string name="shell_update_available_body">v%1$s にインストールします。新しいビルドは、プロジェクトの GitHub リリースからダウンロードし、このバージョンにインストールします。設定は保存されます。</string>
     <string name="shell_update_available_title">更新可能</string>
