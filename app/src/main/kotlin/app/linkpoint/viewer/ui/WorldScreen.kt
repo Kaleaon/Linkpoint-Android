@@ -4683,6 +4683,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     parcelAllowsFly = parcelAllowsFly,
                     rlvaCanFly = rlvaCanFly,
                     rlvaCanSitGround = rlvaCanSitGround,
+                    rlvaCanUnsit = rlvaCanUnsit,
                     hapticsEnabled = hapticsEnabled,
                     scriptControls = scriptControls,
                     upInteraction = upInteraction,
@@ -6395,6 +6396,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
     parcelAllowsFly: Boolean,
     rlvaCanFly: Boolean,
     rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
     hapticsEnabled: Boolean,
     scriptControls: ScriptControlState,
     upInteraction: MutableInteractionSource,
@@ -6723,13 +6725,23 @@ private fun BoxScope.WorldCamFlyActionCluster(
         }
         val renderSitChip: @Composable () -> Unit = {
             val sitLockedState = stringResource(R.string.world_rlva_locked_state)
+            val sitEnabled = isSitChipEnabled(
+                isConnected = isConnected,
+                isSeated = isSeated,
+                rlvaCanSitGround = rlvaCanSitGround,
+                rlvaCanUnsit = rlvaCanUnsit,
+            )
+            val sitRlvaLocked = isSitChipRlvaLocked(
+                isSeated = isSeated,
+                rlvaCanSitGround = rlvaCanSitGround,
+                rlvaCanUnsit = rlvaCanUnsit,
+            )
             ThemedChip(
                 selected = false,
-                enabled = rlvaCanSitGround,
+                enabled = sitEnabled,
                 onClick = {
-                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                    if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        host.session.sitOnGround()
                     }
                 },
                 shape = MaterialTheme.shapes.small,
@@ -6737,7 +6749,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        if (!rlvaCanSitGround) {
+                        if (sitRlvaLocked) {
                             stateDescription = sitLockedState
                         }
                     }
@@ -8307,6 +8319,19 @@ internal fun isStandUpButtonEnabled(
     isConnected: Boolean,
     rlvaCanUnsit: Boolean,
 ): Boolean = isConnected && rlvaCanUnsit
+
+internal fun isSitChipEnabled(
+    isConnected: Boolean,
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = isConnected && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
+
+internal fun isSitChipRlvaLocked(
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = !rlvaCanSitGround || (isSeated && !rlvaCanUnsit)
 
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
     if (hit == null || hit.isAvatar) return null
