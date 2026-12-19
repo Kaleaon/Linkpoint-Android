@@ -4495,14 +4495,13 @@ class ViewerSession(
                 sitOnGroundLatchUntilMs = 0L
             }
         }
-        synchronized(autoPilotLock) {
+        val keepFlying = synchronized(autoPilotLock) {
             if (_autoPilot.value !is AutoPilotState.Idle) {
                 _autoPilot.value = AutoPilotState.Idle
             }
+            _isFlying.value
         }
-        clearFlightState(clearPending = true)
-        clearReconciledPosture()
-        setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+        setMovement(0, 0, 0, fly = keepFlying, fromAutoPilot = true)
         teleportCancelled = false
         lastTeleportRequest = msg
         teleportRetriesLeft = 1
