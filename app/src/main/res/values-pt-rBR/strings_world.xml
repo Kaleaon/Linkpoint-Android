@@ -2343,8 +2343,8 @@
     <string name="world_tools_more_mcp_agent">Agente MCP</string>
     <string name="world_tools_panic_stop">Pânico Pare!</string>
     <string name="world_tools_photo">Foto</string>
-    <string name="world_tools_pip">PiP</string>
-    <string name="world_tools_pip_on">PiP · ATIVO</string>
+    <string name="world_tools_pip">Imagem em imagem</string>
+    <string name="world_tools_pip_on">Imagem em imagem · ATIVO</string>
     <string name="world_tools_poser">Poses</string>
     <string name="world_tools_poser_on">Poses · ATIVO</string>
     <string name="world_tools_quick_routines">Rotinas rápidas</string>

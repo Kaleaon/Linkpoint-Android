@@ -2185,8 +2185,8 @@
     <string name="world_tools_more_mcp_agent">MCP 探员</string>
     <string name="world_tools_panic_stop">恐慌停止</string>
     <string name="world_tools_photo">图片</string>
-    <string name="world_tools_pip">PiP</string>
-    <string name="world_tools_pip_on">PiP · 开</string>
+    <string name="world_tools_pip">画中画</string>
+    <string name="world_tools_pip_on">画中画 · 开</string>
     <string name="world_tools_poser">赌博</string>
     <string name="world_tools_poser_on">o 选取器</string>
     <string name="world_tools_quick_routines">快捷例程</string>
