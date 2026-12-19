@@ -1,7 +1,9 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.HttpStatusException
@@ -29,6 +31,7 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class TextureFetcherConcurrencyTest {
     private lateinit var tempRoot: File
@@ -953,6 +956,131 @@ class TextureFetcherConcurrencyTest {
             val oversized = fetcher.awaitTexture(oversizedId, targetMaxDimension = 2048)
             assertNotNull(oversized)
             assertEquals(512, fetcher.requestedTargetDimension(oversizedId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun transientNoCapabilityMissDoesNotPoisonFullOrMipCache(): Unit = runBlocking {
+        val httpCallCount = AtomicInteger(0)
+        val capRef = AtomicReference<String?>(null)
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = httpCallCount.incrementAndGet()
+                    return HttpResponse(200, rev5Bytes)
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+        val diskCache = DiskByteCache(File(tempRoot, "no-cap-poison-test"), initialMaxBytes = 4L * 1024 * 1024)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher =
+                TextureFetcher(
+                    http = http,
+                    scope = scope,
+                    capability = { capRef.get() },
+                    maxDimension = 256,
+                    diskCache = diskCache,
+                )
+
+            // Seed unusable compressed cache entries so the fast diskCache.contains(compCacheKey)
+            // check launches a background job while capability() is still null, then readCompressedDiskCache
+            // misses and falls through to fetchRawBytes -> NoCapabilityException.
+            val fullId = UUID.randomUUID()
+            val fullCompKey =
+                fetcher.compressedCacheKeyFor(
+                    id = fullId,
+                    targetMaxDimension = 256,
+                    isPreview = false,
+                    profile = TextureCompressionProfile.UNCOMPRESSED,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                )
+            diskCache.put(fullCompKey, byteArrayOf(1, 2, 3))
+
+            val fullFailed = CompletableDeferred<Throwable>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = fullId,
+                    targetMaxDimension = 256,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    onReady = { val _ = fullFailed.completeExceptionally(AssertionError("Expected transient failure")) },
+                    onFailed = { err -> val _ = fullFailed.complete(err) },
+                ),
+            )
+            val _ = withTimeout(5_000L) { fullFailed.await() }
+            assertNull("fullCache must not retain NoCapabilityException", fetcher.failure(fullId, TextureUsage.TANGENT_NORMAL))
+            assertNull("requestedTargets must be cleared on NoCapabilityException", fetcher.requestedTargetDimension(fullId, TextureUsage.TANGENT_NORMAL))
+
+            val mipId = UUID.randomUUID()
+            val mipCompKey =
+                fetcher.compressedCacheKeyFor(
+                    id = mipId,
+                    targetMaxDimension = 64,
+                    isPreview = true,
+                    profile = TextureCompressionProfile.UNCOMPRESSED,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                )
+            diskCache.put(mipCompKey, byteArrayOf(1, 2, 3))
+
+            val mipFailed = CompletableDeferred<Throwable>()
+            assertTrue(
+                fetcher.observeMipAsync(
+                    id = mipId,
+                    targetMaxDimension = 64,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    onReady = { val _ = mipFailed.completeExceptionally(AssertionError("Expected transient failure")) },
+                    onFailed = { err -> val _ = mipFailed.complete(err) },
+                ),
+            )
+            val _ = withTimeout(5_000L) { mipFailed.await() }
+            assertNull("mipCache must not retain NoCapabilityException", fetcher.failure(mipId, TextureUsage.TANGENT_NORMAL))
+            assertEquals(0, httpCallCount.get())
+
+            // Once capability arrives, both full and mip requests must succeed without poisoning.
+            capRef.set("https://sim.example/GetTexture")
+
+            val fullReady = CompletableDeferred<Unit>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = fullId,
+                    targetMaxDimension = 256,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    onReady = { val _ = fullReady.complete(Unit) },
+                    onFailed = { err -> val _ = fullReady.completeExceptionally(err) },
+                ),
+            )
+            withTimeout(5_000L) { fullReady.await() }
+            assertNotNull(fetcher.peek(fullId, TextureUsage.TANGENT_NORMAL))
+
+            val mipReady = CompletableDeferred<Unit>()
+            assertTrue(
+                fetcher.observeMipAsync(
+                    id = mipId,
+                    targetMaxDimension = 64,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    onReady = { val _ = mipReady.complete(Unit) },
+                    onFailed = { err -> val _ = mipReady.completeExceptionally(err) },
+                ),
+            )
+            withTimeout(5_000L) { mipReady.await() }
+            assertNotNull(fetcher.peekBest(mipId, TextureUsage.TANGENT_NORMAL))
+            assertEquals(2, httpCallCount.get())
         } finally {
             scope.cancel()
         }

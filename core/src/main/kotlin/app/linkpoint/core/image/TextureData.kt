@@ -4,6 +4,7 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpStatusException
+import app.linkpoint.core.net.NoCapabilityException
 import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
@@ -987,7 +988,8 @@ class TextureFetcher(
         }
         val hadPreview = completedMipData != null || mipCache.containsKey(usageKey)
         val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
-        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+        lateinit var job: Deferred<Result<TextureData>>
+        job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val cachedCompressed =
@@ -1085,6 +1087,11 @@ class TextureFetcher(
                 data
             }.onFailure { err ->
                 if (err is CancellationException) throw err
+                if (err is NoCapabilityException) {
+                    if (fullCache.remove(usageKey, job)) {
+                        val _ = requestedTargets.remove(usageKey, clampedTarget)
+                    }
+                }
             }
         }
         if (existing != null) {
@@ -1340,7 +1347,8 @@ class TextureFetcher(
 
         val reqGen = generation.get()
         val expectedDirGen = diskCache?.dirGeneration()
-        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+        lateinit var job: Deferred<Result<TextureData>>
+        job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val cachedCompressed =
@@ -1456,6 +1464,9 @@ class TextureFetcher(
                 data
             }.onFailure { err ->
                 if (err is CancellationException) throw err
+                if (err is NoCapabilityException) {
+                    val _ = mipCache.remove(usageKey, job)
+                }
             }
         }
         val prior = mipCache.putIfAbsent(usageKey, job)
@@ -1829,7 +1840,7 @@ class TextureFetcher(
                 synchronized(rawMemLock) { rawMemLru[id] }?.let { return@runCatching it }
                 readDiskCachedRaw(cacheKey)?.let { return@runCatching it }
                 val activeCap = capturedCap ?: capability()
-                    ?: throw IOException("No capability for Texture $id")
+                    ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
