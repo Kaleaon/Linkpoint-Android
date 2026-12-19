@@ -14587,10 +14587,10 @@ class ViewerSession(
         profile: GridCapabilityProfile,
         inlineFeatures: Map<String, Any?>?,
     ) {
-        _gridCapabilityProfile.value = profile
-        _capabilities.value = profile.capabilities
         refreshAccountMaturityCapability(profile.capabilities)
         refreshExperienceCapabilities(profile.capabilities)
+        _gridCapabilityProfile.value = profile
+        _capabilities.value = profile.capabilities
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
@@ -14607,10 +14607,11 @@ class ViewerSession(
 
     private fun refreshAccountMaturityCapability(caps: Map<String, String>) {
         val hasCap = !caps["UpdateAgentInformation"].isNullOrBlank() || !caps["AgentPreferences"].isNullOrBlank()
-        val prev = _accountMaturity.value
-        _accountMaturity.value = prev.copy(
-            canUpdate = hasCap && prev.maxAllowed != null,
-        )
+        _accountMaturity.update { prev ->
+            prev.copy(
+                canUpdate = hasCap && prev.maxAllowed != null,
+            )
+        }
     }
 
     private fun configureRegionAppearanceSsa(
