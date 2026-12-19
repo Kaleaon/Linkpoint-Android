@@ -560,6 +560,7 @@
     <string name="shell_bug_report_copy_markdown">复制马克下调</string>
     <string name="shell_bug_report_copy_report">复制报表</string>
     <string name="shell_bug_report_copy_report_cd">复制报告</string>
+    <string name="shell_bug_report_could_not_create">无法创建错误报告。</string>
     <string name="shell_bug_report_could_not_load_image">无法加载所选图片。</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义.mat 遮蔽器将本地的上接设备编译为可移动的 OpenGL ES .filamat 二进制并持续在缓存中.</string>
@@ -570,7 +571,9 @@
     <string name="shell_bug_report_dismiss_crash_prompt_cd">关闭崩溃报告提示</string>
     <string name="shell_bug_report_downloads">下载: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">导出到下载目录失败：%1$s</string>
+    <string name="shell_bug_report_endpoint_cleared">已清除上传端点。</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">端点必须是有效的 https:// URL (或 http://localhost 用于本地测试).</string>
+    <string name="shell_bug_report_endpoint_saved">已保存错误报告端点。</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">输入3D World标签以初始化 Filament 并填充活的材料度量衡.</string>
     <plurals name="shell_bug_report_env_profile_matches">
         <item quantity="other">环境配置：%1$s · %2$d 份匹配报告</item>
@@ -603,6 +606,9 @@
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="other">%1$s面 %2$d：%3$d 顶点/%4$d 三角 (退化=%5$d) · 法线反转=%6$s (不匹配=%7$d, 向内=%8$d) · UV反转=%9$s (%10$d 三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_copied">3D 网格诊断报告已复制到剪贴板。</string>
+    <string name="shell_bug_report_mesh_scan_github_opened">已打开预填的 GitHub issue，含 3D 网格元数据扫描。</string>
+    <string name="shell_bug_report_mesh_scanned">已扫描 %1$d 个 3D 资源：%2$d 个已标记，%3$d 个正常。</string>
     <string name="shell_bug_report_mesh_scanner_title">3D 资源元数据与网格完整性扫描器</string>
     <string name="shell_bug_report_meshes_only">仅网格</string>
     <string name="shell_bug_report_metadata">元数据</string>
@@ -614,6 +620,10 @@
     <string name="shell_bug_report_none_loaded">未加载</string>
     <string name="shell_bug_report_not_now">现在不行</string>
     <string name="shell_bug_report_notes">注: %1$s 号</string>
+    <string name="shell_bug_report_opened_github_fingerprint_copied">已为 %1$s 打开 GitHub issue（完整报告已复制到剪贴板）。</string>
+    <string name="shell_bug_report_opened_github_fingerprint_markdown">已为 %1$s 打开 GitHub issue（完整 Markdown 已复制）。</string>
+    <string name="shell_bug_report_opened_github_prefilled">已在 Kaleaon/Linkpoint-Android 打开预填的 GitHub issue。</string>
+    <string name="shell_bug_report_opened_github_scene_copied">已在 Kaleaon/Linkpoint-Android 打开 GitHub issue（完整 3D 场景已复制到剪贴板）。</string>
     <string name="shell_bug_report_pick_snapshot">选择截图</string>
     <string name="shell_bug_report_pick_snapshot_cd">从设备相册选择快照图片</string>
     <string name="shell_bug_report_preview_of_cd">%1$s 的预览</string>
@@ -635,6 +645,8 @@
     <string name="shell_bug_report_save_report_downloads_cd">将报告保存到下载目录</string>
     <string name="shell_bug_report_save_snapshot">保存快照</string>
     <string name="shell_bug_report_save_to_downloads">保存为下载</string>
+    <string name="shell_bug_report_saved_full_diagnostics">错误报告已保存，含完整诊断（%1$d 个场景对象%2$s）。</string>
+    <string name="shell_bug_report_saved_locally">错误报告已在本地保存%1$s。</string>
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
@@ -664,6 +676,7 @@
     <string name="shell_bug_report_snapshot_attached_dims">已将截图（%1$dx%2$d）附加到错误报告。</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">从下方选择图片，或在 3D 世界 / 摄影工具中拍摄。</string>
+    <string name="shell_bug_report_snapshot_suffix"> + 快照</string>
     <string name="shell_bug_report_status_error">错误</string>
     <string name="shell_bug_report_status_flagged">已标记</string>
     <string name="shell_bug_report_status_healthy">正常</string>
