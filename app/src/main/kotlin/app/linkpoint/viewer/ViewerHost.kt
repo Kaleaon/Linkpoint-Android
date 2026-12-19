@@ -2091,6 +2091,8 @@ class ViewerHost(
         internal set
     private val appSearchFriendsSyncLock = Any()
     private var appSearchFriendsSyncJob: Job? = null
+    private var appSearchLandmarksSyncJob: Job? = null
+    private var appSearchOutfitsSyncJob: Job? = null
     private var lastSyncedAppSearchFriends: Pair<String, List<FriendIndexEntry>>? = null
     internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
@@ -2102,6 +2104,7 @@ class ViewerHost(
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val aoLock = Any()
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -4410,7 +4413,9 @@ class ViewerHost(
                             } else {
                                 emptyList()
                             }
-                            stopViewerService()
+                            if (seenNonDisconnectedState || ViewerService.isRunning) {
+                                stopViewerService()
+                            }
                             drained
                         } else {
                             if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
@@ -4581,7 +4586,9 @@ class ViewerHost(
                             regionHandle != null && regionHandle != 0L && lastRegionHandle != null && regionHandle != lastRegionHandle
                         val epochAdvanced = lastAnimationEpoch != null && animationEpoch != lastAnimationEpoch
                         if (regionChanged || epochAdvanced) {
-                            aoController.invalidateSimulatorState()
+                            synchronized(aoLock) {
+                                aoController.invalidateSimulatorState()
+                            }
                         }
                         if (regionChanged) {
                             clearAllLocalTextures()
@@ -4594,12 +4601,14 @@ class ViewerHost(
                     } else {
                         lastRegionHandle = null
                         lastAnimationEpoch = null
-                        aoController.invalidateSimulatorState()
-                        if (aoRuntime.value.playingAssetId != null || aoRuntime.value.playingName != null) {
-                            aoRuntime.value = aoRuntime.value.copy(
-                                playingAssetId = null,
-                                playingName = null,
-                            )
+                        synchronized(aoLock) {
+                            aoController.invalidateSimulatorState()
+                            if (aoRuntime.value.playingAssetId != null || aoRuntime.value.playingName != null) {
+                                aoRuntime.value = aoRuntime.value.copy(
+                                    playingAssetId = null,
+                                    playingName = null,
+                                )
+                            }
                         }
                     }
                 }
@@ -4614,7 +4623,9 @@ class ViewerHost(
                 locomotion = session.locomotion,
                 aoRuntime = aoRuntime,
                 remainingDelayMs = {
-                    aoController.remainingStandCycleMs(aoProfile.value.activeSet(), System.currentTimeMillis())
+                    synchronized(aoLock) {
+                        aoController.remainingStandCycleMs(aoProfile.value.activeSet(), System.currentTimeMillis())
+                    }
                 },
             ) {
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled && !aoRuntime.value.yieldedToHudAo) {
@@ -5384,7 +5395,9 @@ class ViewerHost(
                         title = "Launcher shortcut sync failed",
                     )
                 }
-                scheduleAppSearchLandmarksSync()
+                if (accounts.isNotEmpty() || landmarks.isNotEmpty()) {
+                    scheduleAppSearchLandmarksSync()
+                }
             }
         }
     }
@@ -6199,8 +6212,10 @@ class ViewerHost(
         batchTeleportJob?.cancel()
         batchTeleportJob = null
         aoProfile.value = AoProfile()
-        aoController.reset()
-        aoRuntime.value = AoRuntimeState()
+        synchronized(aoLock) {
+            aoController.reset()
+            aoRuntime.value = AoRuntimeState()
+        }
         assetBlacklistStore.clearAll()
         lindenLedger.reset()
     }
@@ -11310,34 +11325,42 @@ class ViewerHost(
         if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
         val favoriteItems = session.favoriteLandmarks.value
         val maxLandmarks = appSearchIndexManager.maxLandmarks
-        scope.launch(Dispatchers.IO) {
-            val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
-            val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
-            val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
-                favoriteItems = favoriteItems,
-                cachedFavorites = cachedFavorites,
-                recentTeleports = recentTeleports,
-                maxEntries = maxLandmarks,
-            )
-            val _ = appSearchIndexManager.syncLandmarks(accountScope, entries)
+        val generation = appSearchIndexManager.currentCloseGeneration
+        synchronized(appSearchFriendsSyncLock) {
+            appSearchLandmarksSyncJob?.cancel()
+            appSearchLandmarksSyncJob = scope.launch(Dispatchers.IO) {
+                val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
+                val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
+                val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
+                    favoriteItems = favoriteItems,
+                    cachedFavorites = cachedFavorites,
+                    recentTeleports = recentTeleports,
+                    maxEntries = maxLandmarks,
+                )
+                val _ = appSearchIndexManager.syncLandmarks(accountScope, entries, generation)
+            }
         }
     }
 
     private fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
         if (!systemSearchIndexingEnabled.value) return
         if (accountScope.isBlank()) return
-        scope.launch(Dispatchers.IO) {
-            val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
-            val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
-            val entries = cached.take(AppSearchIndexManager.MAX_INDEXED_OUTFITS).map { meta ->
-                OutfitIndexEntry(
-                    folderId = meta.folderId,
-                    name = meta.name,
-                    itemCount = meta.itemCount,
-                    pinned = meta.folderId in pinned,
-                )
+        val generation = appSearchIndexManager.currentCloseGeneration
+        synchronized(appSearchFriendsSyncLock) {
+            appSearchOutfitsSyncJob?.cancel()
+            appSearchOutfitsSyncJob = scope.launch(Dispatchers.IO) {
+                val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
+                val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
+                val entries = cached.take(AppSearchIndexManager.MAX_INDEXED_OUTFITS).map { meta ->
+                    OutfitIndexEntry(
+                        folderId = meta.folderId,
+                        name = meta.name,
+                        itemCount = meta.itemCount,
+                        pinned = meta.folderId in pinned,
+                    )
+                }
+                val _ = appSearchIndexManager.syncOutfits(accountScope, entries, generation)
             }
-            val _ = appSearchIndexManager.syncOutfits(accountScope, entries)
         }
     }
 
@@ -11345,6 +11368,10 @@ class ViewerHost(
         synchronized(appSearchFriendsSyncLock) {
             appSearchFriendsSyncJob?.cancel()
             appSearchFriendsSyncJob = null
+            appSearchLandmarksSyncJob?.cancel()
+            appSearchLandmarksSyncJob = null
+            appSearchOutfitsSyncJob?.cancel()
+            appSearchOutfitsSyncJob = null
             if (resetCache) {
                 lastSyncedAppSearchFriends = null
             }
@@ -11376,6 +11403,7 @@ class ViewerHost(
             maxDocuments = appSearchIndexManager.maxFriends,
         )
         val snapshotKey = accountScope to projected
+        val generation = appSearchIndexManager.currentCloseGeneration
         val debounceMs = appSearchFriendsSyncDebounceMs.coerceAtLeast(0L)
         synchronized(appSearchFriendsSyncLock) {
             appSearchFriendsSyncJob?.cancel()
@@ -11390,7 +11418,7 @@ class ViewerHost(
                     lastSyncedAppSearchFriends == snapshotKey
                 }
                 if (alreadySynced) return@launch
-                val synced = appSearchIndexManager.syncFriends(accountScope, projected)
+                val synced = appSearchIndexManager.syncFriends(accountScope, projected, generation)
                 if (synced) {
                     synchronized(appSearchFriendsSyncLock) {
                         lastSyncedAppSearchFriends = snapshotKey
@@ -11403,8 +11431,9 @@ class ViewerHost(
     private fun scheduleAppSearchClearAccount(accountScope: String) {
         if (accountScope.isBlank()) return
         cancelAppSearchFriendsSync(resetCache = true)
+        val generation = appSearchIndexManager.currentCloseGeneration
         scope.launch(Dispatchers.IO) {
-            val _ = appSearchIndexManager.clearAccount(accountScope)
+            val _ = appSearchIndexManager.clearAccount(accountScope, generation)
         }
     }
 
@@ -11940,15 +11969,18 @@ class ViewerHost(
                 ?.takeIf { it.isNotBlank() }
                 ?: "HUD AO"
         }
-        val (updates, runtime) = aoController.evaluate(
-            profile = aoProfile.value,
-            locomotion = session.locomotion.value,
-            nowMs = System.currentTimeMillis(),
-            forceNextStand = forceNextStand,
-            hudAoConflictDetected = hudConflict,
-            hudAoConflictSourceName = hudSourceName,
-        )
-        aoRuntime.value = runtime
+        val updates = synchronized(aoLock) {
+            val (pendingUpdates, runtime) = aoController.evaluate(
+                profile = aoProfile.value,
+                locomotion = session.locomotion.value,
+                nowMs = System.currentTimeMillis(),
+                forceNextStand = forceNextStand,
+                hudAoConflictDetected = hudConflict,
+                hudAoConflictSourceName = hudSourceName,
+            )
+            aoRuntime.value = runtime
+            pendingUpdates
+        }
         if (updates.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
             session.sendAnimations(updates)
         }
@@ -11961,11 +11993,13 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED) {
             evaluateAoNow()
         } else {
-            aoRuntime.value = AoRuntimeState(
-                enabled = updated.enabled,
-                activeSetId = updated.activeSet().id,
-                activeSetName = updated.activeSet().name,
-            )
+            synchronized(aoLock) {
+                aoRuntime.value = AoRuntimeState(
+                    enabled = updated.enabled,
+                    activeSetId = updated.activeSet().id,
+                    activeSetName = updated.activeSet().name,
+                )
+            }
         }
     }
 
@@ -12012,11 +12046,13 @@ class ViewerHost(
     // ---- Animation Explorer --------------------------------------------------------------------
 
     private fun clearAoPlayingAssetIfMatched(animationId: UUID) {
-        if (aoController.clearPlayingAsset(animationId)) {
-            aoRuntime.value = aoRuntime.value.copy(
-                playingAssetId = null,
-                playingName = null,
-            )
+        synchronized(aoLock) {
+            if (aoController.clearPlayingAsset(animationId)) {
+                aoRuntime.value = aoRuntime.value.copy(
+                    playingAssetId = null,
+                    playingName = null,
+                )
+            }
         }
     }
 
@@ -12259,8 +12295,10 @@ class ViewerHost(
             clearConnectedOutboxUiState()
             contactSetState.value = ContactSetState.EMPTY
             aoProfile.value = AoProfile()
-            aoController.reset()
-            aoRuntime.value = AoRuntimeState()
+            synchronized(aoLock) {
+                aoController.reset()
+                aoRuntime.value = AoRuntimeState()
+            }
             assetBlacklistStore.loadPermanent(
                 entries = emptyList(),
                 clearTemporary = false,

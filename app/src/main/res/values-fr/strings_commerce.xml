@@ -168,7 +168,6 @@
     <string name="commerce_inv_reset_view_cd">Réinitialiser la vue</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="commerce_inv_texture_preview_cd">Aperçu de texture de %1$s</string>
-    <string name="commerce_inv_unpacking_box">Déballage de la boîte…</string>
     <string name="commerce_inventory_properties_discard_body">Vos modifications de propriétés pour \"%1$s\" n\'ont pas encore été enregistrées. Fermer maintenant les supprimera.</string>
     <string name="commerce_inventory_properties_discard_title">Ignorer les modifications non enregistrées ?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d octets</string>
@@ -288,7 +287,6 @@
     <string name="commerce_upload_copied">Copié</string>
     <string name="commerce_upload_copy_uuid">Copier l\'UUID</string>
     <string name="commerce_upload_error_empty_payload">Les données encodées sont vides ; sélectionnez à nouveau le fichier.</string>
-    <string name="commerce_upload_error_open_output_stream">Impossible d\'ouvrir le flux de sortie</string>
     <string name="commerce_upload_error_save_glb">Impossible d\'enregistrer .glb : %1$s</string>
     <string name="commerce_upload_error_write_failed">échec d\'écriture</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Pipeline de maillage glTF 2.0</string>
@@ -303,7 +301,11 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s copié dans le presse-papiers.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH encodé → SL .anim v1.0 (%1$s, priorité %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Encodé en JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_packaged_mesh">LLMesh Multi-LOD empaqueté (%1$d triangles élevés, %2$d sommets d\'enveloppe).</string>
+    <plurals name="commerce_upload_notice_packaged_mesh">
+        <item quantity="one">LLMesh Multi-LOD empaqueté (%1$d triangle élevé, %2$d sommets d\'enveloppe).</item>
+        <item quantity="many">LLMesh Multi-LOD empaqueté (%1$d triangles élevés, %2$d sommets d\'enveloppe).</item>
+        <item quantity="other">LLMesh Multi-LOD empaqueté (%1$d triangles élevés, %2$d sommets d\'enveloppe).</item>
+    </plurals>
     <string name="commerce_upload_notice_quoted">Le serveur a estimé %1$s pour « %2$s ».</string>
     <string name="commerce_upload_notice_saved_glb">Binaire glTF 2.0 converti enregistré (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">« %1$s » envoyé vers %2$s (inventaire et solde L$ actualisés).</string>
@@ -419,7 +421,11 @@
     <string name="upload_grid_offline">Non connecté à une grille — vous pouvez toujours convertir .dae → glTF 2.0 et enregistrer .glb localement.</string>
     <string name="upload_grid_ready">Prêt pour la grille · Télécharger actif · Cible: %1$s</string>
     <string name="upload_local_texture_promoted_banner">Promotion de la texture locale \"%1$s\" — l’envoi confirmé remplacera l’aperçu local sur les faces de prim liées.</string>
-    <string name="upload_local_texture_promoted_status">\"%1$s\" envoyé et %2$d prim(s) mis à jour avec l’UUID de texture du serveur.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="one">\"%1$s\" envoyé et %2$d prim mis à jour avec l’UUID de texture du serveur.</item>
+        <item quantity="many">\"%1$s\" envoyé et %2$d prim(s) mis à jour avec l’UUID de texture du serveur.</item>
+        <item quantity="other">\"%1$s\" envoyé et %2$d prims mis à jour avec l’UUID de texture du serveur.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Enregistrer un clip sonore</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>

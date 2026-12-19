@@ -830,7 +830,7 @@ fun ChatLogHistorySheet(
                 statusMessage =
                     result.fold(
                         onSuccess = { exportedCount ->
-                            context.getString(R.string.social_logs_status_saved_lines, exportedCount)
+                            context.resources.getQuantityString(R.plurals.social_logs_status_saved_lines, exportedCount, exportedCount)
                         },
                         onFailure = {
                             context.getString(

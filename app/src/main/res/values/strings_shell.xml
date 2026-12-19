@@ -343,7 +343,6 @@
     <string name="offline_hub_outfits_search_label">Search outfits</string>
     <string name="offline_hub_outfits_search_placeholder">Filter by outfit name</string>
     <string name="offline_hub_outfits_wear_next_login">Wear on next login</string>
-    <string name="offline_hub_read_only_badge">Read-only offline data</string>
     <string name="offline_hub_status_offline_empty">Offline mode · Queue replies, notes, and outfits for next login</string>
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="one">Offline mode · %1$d item queued for next login</item>
@@ -391,7 +390,10 @@
     <string name="offline_outbox_outfit_dialog_edit_title">Edit Queued Outfit</string>
     <string name="offline_outbox_outfit_queued_status">Queued \"%1$s\" to wear on next login.</string>
     <string name="offline_outbox_outfit_replace_label">Replace current outfit</string>
-    <string name="offline_outbox_queue_full">Outbox limit reached (%1$d items). Delete or sync existing items first.</string>
+    <plurals name="offline_outbox_queue_full">
+        <item quantity="one">Outbox limit reached (%1$d item). Delete or sync existing item first.</item>
+        <item quantity="other">Outbox limit reached (%1$d items). Delete or sync existing items first.</item>
+    </plurals>
     <string name="offline_outbox_review_later">Later</string>
     <string name="offline_outbox_review_sheet_subtitle">Confirm queued actions before sending on this account.</string>
     <string name="offline_outbox_review_sheet_title">Review Offline Outbox</string>
@@ -469,7 +471,6 @@
     <string name="qr_nfc_waiting_title">Ready to Write NFC Tag</string>
     <string name="qr_nfc_write_success">Written to NFC tag.</string>
     <string name="qr_places_share_current_cd">Show QR code for current location</string>
-    <string name="qr_places_share_item_cd">Show QR code for %1$s</string>
     <string name="qr_scan_confirm_apply">Fill Details</string>
     <string name="qr_scan_confirm_local_region_body">Review the LAN login URL and 8-digit invite code before filling them in. Only connect on trusted Wi-Fi networks.</string>
     <string name="qr_scan_confirm_local_region_title">Join Scanned Local Region?</string>
@@ -762,7 +763,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
-    <string name="shell_grid_splash_http_error">Page returned HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">Live status unavailable</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinations Guide URL is configured for %1$s.</string>
     <string name="shell_grid_splash_note">Note: %1$s</string>
@@ -773,7 +773,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_refresh_info_cd">Refresh grid info</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
     <string name="shell_grid_splash_reload">Reload</string>
-    <string name="shell_grid_splash_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
     <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
     <string name="shell_grid_splash_subtitle">Live Grid Splash &amp; Destinations</string>
@@ -922,7 +921,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_seed">World · seed %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Grid Access</string>
     <string name="shell_logs_cleared">Cleared saved logs.</string>
-    <string name="shell_logs_open_dest_failed">Unable to open destination file.</string>
     <string name="shell_logs_share_failed">Share failed: %1$s</string>
     <string name="shell_logs_share_unavailable">Share unavailable on this device.</string>
     <string name="shell_mcp_agent_safety_kill_switch">Agent Safety &amp; Kill Switch</string>
@@ -1019,7 +1017,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
-    <string name="shell_request_failed">Request failed</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>

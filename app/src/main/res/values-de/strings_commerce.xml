@@ -166,7 +166,6 @@
     <string name="commerce_inv_reset_view_cd">Ansicht zurücksetzen</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Zoom und Ausschnitt zurücksetzen</string>
     <string name="commerce_inv_texture_preview_cd">Texturvorschau von %1$s</string>
-    <string name="commerce_inv_unpacking_box">Kiste wird ausgepackt…</string>
     <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d Bytes</string>
@@ -285,7 +284,6 @@
     <string name="commerce_upload_copied">Kopiert</string>
     <string name="commerce_upload_copy_uuid">UUID kopieren</string>
     <string name="commerce_upload_error_empty_payload">Kodierte Nutzdaten sind leer; Asset-Datei erneut auswählen.</string>
-    <string name="commerce_upload_error_open_output_stream">Ausgabestream konnte nicht geöffnet werden</string>
     <string name="commerce_upload_error_save_glb">.glb konnte nicht gespeichert werden: %1$s</string>
     <string name="commerce_upload_error_write_failed">Schreibvorgang fehlgeschlagen</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF-2.0-Mesh-Pipeline</string>
@@ -300,7 +298,10 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s in die Zwischenablage kopiert.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 kodiert (%1$s, Priorität %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">In JPEG2000 .j2c kodiert (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_packaged_mesh">Multi-LOD-LLMesh gepackt (%1$d High-Tris, %2$d Hüllen-Vertices).</string>
+    <plurals name="commerce_upload_notice_packaged_mesh">
+        <item quantity="one">Multi-LOD-LLMesh gepackt (%1$d High-Tri, %2$d Hüllen-Vertices).</item>
+        <item quantity="other">Multi-LOD-LLMesh gepackt (%1$d High-Tris, %2$d Hüllen-Vertices).</item>
+    </plurals>
     <string name="commerce_upload_notice_quoted">Server meldete %1$s für \"%2$s\".</string>
     <string name="commerce_upload_notice_saved_glb">Konvertierte glTF-2.0-Binärdatei gespeichert (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">\"%1$s\" nach %2$s hochgeladen (Inventar &amp; L$-Guthaben aktualisiert).</string>
@@ -415,7 +416,10 @@
     <string name="upload_grid_offline">Nicht an ein Grid angeschlossen - Sie können immer noch .dae → glTF 2.0 konvertieren und .glb lokal speichern.</string>
     <string name="upload_grid_ready">Netz bereit · Aktiv hochladen · Ziel: %1$s</string>
     <string name="upload_local_texture_promoted_banner">Lokale Textur \"%1$s\" wird hochgestuft — der bestätigte Upload ersetzt die lokale Vorschau auf gebundenen Prim-Flächen.</string>
-    <string name="upload_local_texture_promoted_status">\"%1$s\" hochgeladen und %2$d Prim(s) mit der Server-Textur-UUID aktualisiert.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="one">\"%1$s\" hochgeladen und %2$d Prim mit der Server-Textur-UUID aktualisiert.</item>
+        <item quantity="other">\"%1$s\" hochgeladen und %2$d Prims mit der Server-Textur-UUID aktualisiert.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Soundclip aufnehmen</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>

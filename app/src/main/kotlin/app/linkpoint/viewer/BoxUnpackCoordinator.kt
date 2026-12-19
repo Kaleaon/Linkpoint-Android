@@ -554,7 +554,7 @@ internal class BoxUnpackCoordinator(
                 if (verification.fetchFailed) {
                     messages.folderRefreshFailed(boxName)
                 } else {
-                    UiText.StringResource(R.string.unpack_no_items_arrived, boxName, expectedCount)
+                    UiText.PluralResource(R.plurals.unpack_no_items_arrived, expectedCount, boxName, expectedCount)
                 },
             )
             return

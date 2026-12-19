@@ -6,7 +6,9 @@
     <string name="app_functions_error_kill_switch_engaged">ブロックされました：Linkpoint の緊急停止スイッチが作動しています。</string>
     <string name="app_functions_error_missing_routine_selector">\'routineId\' または \'routineName\' を指定してください。利用可能なルーチン：%1$s</string>
     <string name="app_functions_error_routine_already_running">別のクイックルーチン（「%1$s」）がすでに実行中です。</string>
-    <string name="app_functions_error_routine_cancelled">ルーチン「%1$s」がキャンセルされました（%2$d/%3$d ステップ）：%4$s</string>
+    <plurals name="app_functions_error_routine_cancelled">
+        <item quantity="other">ルーチン「%1$s」がキャンセルされました（%2$d/%3$d ステップ）：%4$s</item>
+    </plurals>
     <string name="app_functions_error_routine_failed">ルーチン「%1$s」がステップ %2$d/%3$d（%4$s）で失敗しました：%5$s</string>
     <string name="app_functions_error_routine_not_found">id=\'%1$s\'、name=\'%2$s\' に一致する保存済みクイックルーチンがありません。利用可能なルーチン：%3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner が初期化されていません。</string>
@@ -421,7 +423,6 @@
     <string name="settings_auto_replace_import_empty">選択されたファイルは空です。</string>
     <string name="settings_auto_replace_import_invalid_schema">有効な Firestorm autoreplace.xml LLSD ドキュメントではありません。</string>
     <string name="settings_auto_replace_import_list">リストを読み込む</string>
-    <string name="settings_auto_replace_import_malformed">LLSD XML を解析できませんでした: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">自動置換ファイルは有効なXMLではありません。</string>
     <string name="settings_auto_replace_import_no_lists">選択されたファイルに有効な置換リストが見つかりませんでした。</string>
     <string name="settings_auto_replace_import_read_error">ファイルを読み込めませんでした: %1$s</string>
@@ -445,7 +446,6 @@
     <string name="settings_auto_replace_replacement_label">置換後</string>
     <string name="settings_auto_replace_save">保存</string>
     <string name="settings_auto_replace_screen_title">自動置換設定</string>
-    <string name="settings_auto_replace_xml_error">XMLエラー</string>
     <string name="settings_auto_send_dictated_chat_summary_off">オフ — 音声入力テキストは送信前に確認できるようチャットバーに残ります</string>
     <string name="settings_auto_send_dictated_chat_summary_on">オン — 3Dチャットバーでの音声入力は認識終了後すぐに送信されます</string>
     <string name="settings_auto_send_dictated_chat_title">音声入力メッセージを自動送信</string>

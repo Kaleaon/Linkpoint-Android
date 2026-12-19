@@ -578,16 +578,18 @@ object InventoryActionLogic {
         is SaveOutfitResult.PartialFailure -> {
             val detail = result.reason?.takeIf { it.isNotBlank() }
             if (detail != null) {
-                UiText.StringResource(
-                    R.string.social_inventory_saved_outfit_partial_detail,
+                UiText.PluralResource(
+                    R.plurals.social_inventory_saved_outfit_partial_detail,
+                    result.linkedItemCount,
                     result.outfitName,
                     result.linkedItemCount,
                     result.failedItemCount,
                     detail,
                 )
             } else {
-                UiText.StringResource(
-                    R.string.social_inventory_saved_outfit_partial,
+                UiText.PluralResource(
+                    R.plurals.social_inventory_saved_outfit_partial,
+                    result.linkedItemCount,
                     result.outfitName,
                     result.linkedItemCount,
                     result.failedItemCount,

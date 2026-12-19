@@ -364,7 +364,6 @@
     <string name="offline_hub_outfits_search_label">Поиск образов</string>
     <string name="offline_hub_outfits_search_placeholder">Фильтр по названию образа</string>
     <string name="offline_hub_outfits_wear_next_login">Надеть при следующем входе</string>
-    <string name="offline_hub_read_only_badge">Офлайн-данные только для чтения</string>
     <string name="offline_hub_status_offline_empty">Автономный режим · Добавляйте ответы, заметки и наряды в очередь для следующего входа</string>
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="one">Автономный режим · %1$d элемент в очереди на следующий вход</item>
@@ -416,7 +415,12 @@
     <string name="offline_outbox_outfit_dialog_edit_title">Изменить отложенный наряд</string>
     <string name="offline_outbox_outfit_queued_status">«%1$s» в очереди для следующего входа.</string>
     <string name="offline_outbox_outfit_replace_label">Заменить текущий наряд</string>
-    <string name="offline_outbox_queue_full">Достигнут лимит исходящих (%1$d элементов). Сначала удалите или синхронизируйте существующие.</string>
+    <plurals name="offline_outbox_queue_full">
+        <item quantity="one">Достигнут лимит исходящих (%1$d элемент). Сначала удалите или синхронизируйте существующие.</item>
+        <item quantity="few">Достигнут лимит исходящих (%1$d элемента). Сначала удалите или синхронизируйте существующие.</item>
+        <item quantity="many">Достигнут лимит исходящих (%1$d элементов). Сначала удалите или синхронизируйте существующие.</item>
+        <item quantity="other">Достигнут лимит исходящих (%1$d элементов). Сначала удалите или синхронизируйте существующие.</item>
+    </plurals>
     <string name="offline_outbox_review_later">Позже</string>
     <string name="offline_outbox_review_sheet_subtitle">Подтвердите отложенные действия перед отправкой из этого аккаунта.</string>
     <string name="offline_outbox_review_sheet_title">Проверить автономные исходящие</string>
@@ -495,7 +499,6 @@
     <string name="qr_nfc_waiting_title">Готово к записи NFC-метки</string>
     <string name="qr_nfc_write_success">Записано на NFC-метку.</string>
     <string name="qr_places_share_current_cd">Показать QR-код для текущего места</string>
-    <string name="qr_places_share_item_cd">Показать QR-код для %1$s</string>
     <string name="qr_scan_confirm_apply">Заполнить данные</string>
     <string name="qr_scan_confirm_local_region_body">Проверьте LAN URL входа и 8-значный код приглашения перед заполнением. Подключайтесь только в доверенных сетях Wi-Fi.</string>
     <string name="qr_scan_confirm_local_region_title">Подключиться к отсканированному локальному региону?</string>
@@ -806,7 +809,6 @@
     <string name="shell_grid_splash_endpoint_reset_password">Сбросить пароль</string>
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
-    <string name="shell_grid_splash_http_error">Страница вернула HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">Текущий статус недоступен</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">URL путеводителя мест для %1$s не настроен.</string>
     <string name="shell_grid_splash_note">Примечание: %1$s</string>
@@ -817,7 +819,6 @@
     <string name="shell_grid_splash_refresh_info_cd">Обновить сведения о гриде</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Обновить сведения о гриде</string>
     <string name="shell_grid_splash_reload">Обновить</string>
-    <string name="shell_grid_splash_renderer_closed">Рендерер веб-просмотра закрылся — нажмите «Обновить» или «Открыть в браузере».</string>
     <string name="shell_grid_splash_start_destination_selected">Выбрано стартовое место</string>
     <string name="shell_grid_splash_status">Статус: %1$s</string>
     <string name="shell_grid_splash_subtitle">Стартовый экран сети и популярные места</string>
@@ -967,7 +968,6 @@
     <string name="shell_login_world_seed">Мир · сид %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Доступ к гриду</string>
     <string name="shell_logs_cleared">Сохранённые журналы очищены.</string>
-    <string name="shell_logs_open_dest_failed">Не удалось открыть целевой файл.</string>
     <string name="shell_logs_share_failed">Ошибка отправки: %1$s</string>
     <string name="shell_logs_share_unavailable">Отправка недоступна на этом устройстве.</string>
     <string name="shell_mcp_agent_safety_kill_switch">Безопасность агентов и аварийная остановка</string>
@@ -1068,7 +1068,6 @@
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
-    <string name="shell_request_failed">Ошибка запроса</string>
     <string name="shell_root_47_ok">47-ОК</string>
     <string name="shell_root_account_menu">Меню аккаунта (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Внешняя ссылка запросила телепортацию в этот регион и координаты. Подтвердите, чтобы телепортироваться сейчас.</string>

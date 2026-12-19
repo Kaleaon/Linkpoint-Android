@@ -353,7 +353,6 @@
     <string name="offline_hub_outfits_search_label">Cerca outfit</string>
     <string name="offline_hub_outfits_search_placeholder">Filtra per nome outfit</string>
     <string name="offline_hub_outfits_wear_next_login">Indossa al prossimo accesso</string>
-    <string name="offline_hub_read_only_badge">Dati offline di sola lettura</string>
     <string name="offline_hub_status_offline_empty">Modalità offline · Metti in coda risposte, note e completi per il prossimo accesso</string>
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="one">Modalità offline · %1$d elemento in coda per il prossimo accesso</item>
@@ -403,7 +402,11 @@
     <string name="offline_outbox_outfit_dialog_edit_title">Modifica completo in coda</string>
     <string name="offline_outbox_outfit_queued_status">\"%1$s\" in coda per il prossimo accesso.</string>
     <string name="offline_outbox_outfit_replace_label">Sostituisci completo attuale</string>
-    <string name="offline_outbox_queue_full">Limite posta in uscita raggiunto (%1$d elementi). Elimina o sincronizza prima gli elementi esistenti.</string>
+    <plurals name="offline_outbox_queue_full">
+        <item quantity="one">Limite posta in uscita raggiunto (%1$d elemento). Elimina o sincronizza prima gli elemento esistenti.</item>
+        <item quantity="many">Limite posta in uscita raggiunto (%1$d elementi). Elimina o sincronizza prima gli elementi esistenti.</item>
+        <item quantity="other">Limite posta in uscita raggiunto (%1$d elementi). Elimina o sincronizza prima gli elementi esistenti.</item>
+    </plurals>
     <string name="offline_outbox_review_later">Più tardi</string>
     <string name="offline_outbox_review_sheet_subtitle">Conferma le azioni in coda prima dell\'invio da questo account.</string>
     <string name="offline_outbox_review_sheet_title">Rivedi posta in uscita offline</string>
@@ -481,7 +484,6 @@
     <string name="qr_nfc_waiting_title">Pronto per scrivere il tag NFC</string>
     <string name="qr_nfc_write_success">Scritto sul tag NFC.</string>
     <string name="qr_places_share_current_cd">Mostra codice QR per la posizione attuale</string>
-    <string name="qr_places_share_item_cd">Mostra codice QR per %1$s</string>
     <string name="qr_scan_confirm_apply">Compila dettagli</string>
     <string name="qr_scan_confirm_local_region_body">Verifica l\'URL di accesso LAN e il codice invito a 8 cifre prima di inserirli. Connettiti solo su reti Wi-Fi attendibili.</string>
     <string name="qr_scan_confirm_local_region_title">Unirti alla regione locale scansionata?</string>
@@ -783,7 +785,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reimposta password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
-    <string name="shell_grid_splash_http_error">La pagina ha restituito HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">Stato live non disponibile</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Nessun URL Guida alle destinazioni configurato per %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
@@ -794,7 +795,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_refresh_info_cd">Aggiorna info griglia</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Aggiorna info grid live</string>
     <string name="shell_grid_splash_reload">Ricarica</string>
-    <string name="shell_grid_splash_renderer_closed">Renderer anteprima web chiuso — tocca Ricarica o Apri nel browser.</string>
     <string name="shell_grid_splash_start_destination_selected">Destinazione iniziale selezionata</string>
     <string name="shell_grid_splash_status">Stato: %1$s</string>
     <string name="shell_grid_splash_subtitle">Schermata live griglia e destinazioni</string>
@@ -943,7 +943,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_seed">Mondo · seme %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Accesso grid</string>
     <string name="shell_logs_cleared">Log salvati cancellati.</string>
-    <string name="shell_logs_open_dest_failed">Impossibile aprire il file di destinazione.</string>
     <string name="shell_logs_share_failed">Condivisione non riuscita: %1$s</string>
     <string name="shell_logs_share_unavailable">Condivisione non disponibile su questo dispositivo.</string>
     <string name="shell_mcp_agent_safety_kill_switch">Sicurezza agenti e arresto di emergenza</string>
@@ -1042,7 +1041,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
     <string name="shell_redo_action">Ripeti</string>
-    <string name="shell_request_failed">Richiesta non riuscita</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu account (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un collegamento esterno ha richiesto un teletrasporto in-world verso questa regione e coordinate. Conferma per teletrasportarti ora.</string>

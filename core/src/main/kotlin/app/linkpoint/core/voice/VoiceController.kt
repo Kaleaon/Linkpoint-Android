@@ -340,7 +340,7 @@ class VoiceController(
         }
         val pendingMulti = pendingMultiagentForRejoin
         if (pendingMulti != null) {
-            if (!isOnline()) {
+            if (!isOnline() &&
                 parkPendingOfflineRecovery(
                     spec = pendingMulti,
                     primary = true,
@@ -348,11 +348,13 @@ class VoiceController(
                     expectedSessionGeneration = sessionGeneration.get(),
                     requiredSession = null,
                 )
+            ) {
                 if (pendingMultiagentForRejoin === pendingMulti) {
                     pendingMultiagentForRejoin = null
                 }
                 return
             }
+            if (regionGeneration.get() != gen) return
             var attemptSessionGen = sessionGeneration.get()
             try {
                 joinInternal(
@@ -380,7 +382,7 @@ class VoiceController(
                 val retryable = (e as? VoiceException)?.isRetryable == true
                 if (!retryable) {
                     terminateRecoveryContinuity(pendingMulti, gen, attemptSessionGen)
-                } else if (!isOnline()) {
+                } else if (!isOnline() &&
                     parkPendingOfflineRecovery(
                         spec = pendingMulti,
                         primary = true,
@@ -388,7 +390,9 @@ class VoiceController(
                         expectedSessionGeneration = attemptSessionGen,
                         requiredSession = null,
                     )
-                } else {
+                ) {
+                    // Recovery parked until connectivity returns via onNetworkHandover().
+                } else if (isRecoveryGenerationCurrent(pendingMulti, gen, attemptSessionGen)) {
                     launchRecovery(
                         spec = pendingMulti,
                         primary = true,
@@ -544,19 +548,21 @@ class VoiceController(
         expectedRegionGeneration: Long,
         expectedSessionGeneration: Long,
         requiredSession: VoiceChannelSession? = null,
-    ) {
-        synchronized(offlineRecoveryLock) {
-            if (isRecoveryGenerationCurrent(spec, expectedRegionGeneration, expectedSessionGeneration) &&
-                (requiredSession == null || session === requiredSession)
-            ) {
-                pendingOfflineRecovery = PendingOfflineRecovery(
-                    spec = spec,
-                    primary = primary,
-                    regionGeneration = expectedRegionGeneration,
-                    sessionGeneration = expectedSessionGeneration,
-                )
-                _voiceContinuityActive.value = true
-            }
+    ): Boolean = synchronized(offlineRecoveryLock) {
+        if (!isRecoveryGenerationCurrent(spec, expectedRegionGeneration, expectedSessionGeneration) ||
+            (requiredSession != null && session !== requiredSession) ||
+            isOnline()
+        ) {
+            false
+        } else {
+            pendingOfflineRecovery = PendingOfflineRecovery(
+                spec = spec,
+                primary = primary,
+                regionGeneration = expectedRegionGeneration,
+                sessionGeneration = expectedSessionGeneration,
+            )
+            _voiceContinuityActive.value = true
+            true
         }
     }
 
@@ -615,14 +621,21 @@ class VoiceController(
                             return@launch
                         }
                         if (!isOnline()) {
-                            parkPendingOfflineRecovery(
-                                spec = spec,
-                                primary = primary,
-                                expectedRegionGeneration = expectedRegionGeneration,
-                                expectedSessionGeneration = currentSessionGen,
-                                requiredSession = currentRequiredSession,
-                            )
-                            return@launch
+                            if (parkPendingOfflineRecovery(
+                                    spec = spec,
+                                    primary = primary,
+                                    expectedRegionGeneration = expectedRegionGeneration,
+                                    expectedSessionGeneration = currentSessionGen,
+                                    requiredSession = currentRequiredSession,
+                                )
+                            ) {
+                                return@launch
+                            }
+                            if (!isRecoveryGenerationCurrent(spec, expectedRegionGeneration, currentSessionGen) ||
+                                (currentRequiredSession != null && session !== currentRequiredSession)
+                            ) {
+                                return@launch
+                            }
                         }
                         val joinAttemptBudget = if (attempt == initialAttempt && resetBudgetOnFirstAttemptSuccess) {
                             0
@@ -654,14 +667,21 @@ class VoiceController(
                                 return@launch
                             }
                             if (!isOnline()) {
-                                parkPendingOfflineRecovery(
-                                    spec = spec,
-                                    primary = primary,
-                                    expectedRegionGeneration = expectedRegionGeneration,
-                                    expectedSessionGeneration = currentSessionGen,
-                                    requiredSession = currentRequiredSession,
-                                )
-                                return@launch
+                                if (parkPendingOfflineRecovery(
+                                        spec = spec,
+                                        primary = primary,
+                                        expectedRegionGeneration = expectedRegionGeneration,
+                                        expectedSessionGeneration = currentSessionGen,
+                                        requiredSession = currentRequiredSession,
+                                    )
+                                ) {
+                                    return@launch
+                                }
+                                if (!isRecoveryGenerationCurrent(spec, expectedRegionGeneration, currentSessionGen) ||
+                                    (currentRequiredSession != null && session !== currentRequiredSession)
+                                ) {
+                                    return@launch
+                                }
                             }
                             if (attempt >= MAX_ICE_REPROVISION_ATTEMPTS) {
                                 terminateRecoveryContinuity(spec, expectedRegionGeneration, currentSessionGen)
@@ -925,7 +945,8 @@ class VoiceController(
         var continuityTerminated = false
         activeSpec = spec
         _isSpatialChannel.value = spec is VoiceChannelSpec.Local
-        val s = VoiceChannelSession(
+        lateinit var s: VoiceChannelSession
+        s = VoiceChannelSession(
             signaling = signaling,
             caps = capabilities,
             engine = eng,
@@ -942,6 +963,54 @@ class VoiceController(
                 currentIceRetryAttempt = 0
             },
             powerProfile = powerProfile,
+            onIceFailed = {
+                if (session === s) {
+                    _events.tryEmit(VoiceEvent.IceConnectionFailed)
+                }
+                if (session === s &&
+                    isRecoveryGenerationCurrent(spec, joinRegionGen, joinSessionGen)
+                ) {
+                    val parkedOffline = !isOnline() && parkPendingOfflineRecovery(
+                        spec = spec,
+                        primary = primary,
+                        expectedRegionGeneration = joinRegionGen,
+                        expectedSessionGeneration = joinSessionGen,
+                        requiredSession = s,
+                    )
+                    if (!parkedOffline &&
+                        session === s &&
+                        isRecoveryGenerationCurrent(spec, joinRegionGen, joinSessionGen)
+                    ) {
+                        if (currentIceRetryAttempt < MAX_ICE_REPROVISION_ATTEMPTS &&
+                            retryTriggered.compareAndSet(false, true)
+                        ) {
+                            val immediateTurnRetry = currentIceRetryAttempt == 0 &&
+                                !startedWithCachedIceServers &&
+                                cachedIceServers.isNotEmpty()
+                            launchRecovery(
+                                spec = spec,
+                                primary = primary,
+                                expectedRegionGeneration = joinRegionGen,
+                                expectedSessionGeneration = joinSessionGen,
+                                requiredSession = s,
+                                initialAttempt = currentIceRetryAttempt + 1,
+                                immediateFirstAttempt = immediateTurnRetry,
+                                resetBudgetOnFirstAttemptSuccess = false,
+                            )
+                        } else if (currentIceRetryAttempt >= MAX_ICE_REPROVISION_ATTEMPTS) {
+                            synchronized(offlineRecoveryLock) {
+                                pendingOfflineRecovery = null
+                            }
+                            synchronized(sessionStateLock) {
+                                if (session === s) {
+                                    continuityTerminated = true
+                                    _voiceContinuityActive.value = false
+                                }
+                            }
+                        }
+                    }
+                }
+            },
         )
         session = s
         onSessionGenerationAssigned?.invoke(joinSessionGen, s)
@@ -1029,7 +1098,7 @@ class VoiceController(
         }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.events.collect { event ->
-                if (session !== s) return@collect
+                if (session !== s || event is VoiceEvent.IceConnectionFailed) return@collect
                 if (event is VoiceEvent.SelfModeratorMuted) {
                     _moderatorMuted.value = event.muted
                     if (event.muted) {
@@ -1040,46 +1109,6 @@ class VoiceController(
                     }
                 }
                 _events.tryEmit(event)
-                if (event is VoiceEvent.IceConnectionFailed &&
-                    session === s &&
-                    isRecoveryGenerationCurrent(spec, joinRegionGen, joinSessionGen)
-                ) {
-                    if (!isOnline()) {
-                        parkPendingOfflineRecovery(
-                            spec = spec,
-                            primary = primary,
-                            expectedRegionGeneration = joinRegionGen,
-                            expectedSessionGeneration = joinSessionGen,
-                            requiredSession = s,
-                        )
-                    } else if (currentIceRetryAttempt < MAX_ICE_REPROVISION_ATTEMPTS &&
-                        retryTriggered.compareAndSet(false, true)
-                    ) {
-                        val immediateTurnRetry = currentIceRetryAttempt == 0 &&
-                            !startedWithCachedIceServers &&
-                            cachedIceServers.isNotEmpty()
-                        launchRecovery(
-                            spec = spec,
-                            primary = primary,
-                            expectedRegionGeneration = joinRegionGen,
-                            expectedSessionGeneration = joinSessionGen,
-                            requiredSession = s,
-                            initialAttempt = currentIceRetryAttempt + 1,
-                            immediateFirstAttempt = immediateTurnRetry,
-                            resetBudgetOnFirstAttemptSuccess = false,
-                        )
-                    } else if (currentIceRetryAttempt >= MAX_ICE_REPROVISION_ATTEMPTS) {
-                        synchronized(offlineRecoveryLock) {
-                            pendingOfflineRecovery = null
-                        }
-                        synchronized(sessionStateLock) {
-                            if (session === s) {
-                                continuityTerminated = true
-                                _voiceContinuityActive.value = false
-                            }
-                        }
-                    }
-                }
             }
         }
         s.setMicrophoneEnabled(!_microphoneMuted.value)

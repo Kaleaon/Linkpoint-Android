@@ -6,7 +6,11 @@
     <string name="app_functions_error_kill_switch_engaged">Bloqueado: o interruptor de emergência do Linkpoint está ativado.</string>
     <string name="app_functions_error_missing_routine_selector">Informe \'routineId\' ou \'routineName\'. Rotinas disponíveis: %1$s</string>
     <string name="app_functions_error_routine_already_running">Outra rotina rápida (\'%1$s\') já está em execução.</string>
-    <string name="app_functions_error_routine_cancelled">Rotina \'%1$s\' cancelada (%2$d/%3$d etapas): %4$s</string>
+    <plurals name="app_functions_error_routine_cancelled">
+        <item quantity="one">Rotina \'%1$s\' cancelada (%2$d/%3$d etapa): %4$s</item>
+        <item quantity="many">Rotina \'%1$s\' cancelada (%2$d/%3$d etapas): %4$s</item>
+        <item quantity="other">Rotina \'%1$s\' cancelada (%2$d/%3$d etapas): %4$s</item>
+    </plurals>
     <string name="app_functions_error_routine_failed">A rotina \'%1$s\' falhou na etapa %2$d/%3$d (%4$s): %5$s</string>
     <string name="app_functions_error_routine_not_found">Nenhuma rotina rápida salva corresponde a id=\'%1$s\' name=\'%2$s\'. Rotinas disponíveis: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner não foi inicializado.</string>
@@ -433,7 +437,6 @@
     <string name="settings_auto_replace_import_empty">O arquivo selecionado está vazio.</string>
     <string name="settings_auto_replace_import_invalid_schema">O arquivo não é um documento LLSD autoreplace.xml válido do Firestorm.</string>
     <string name="settings_auto_replace_import_list">Importar lista</string>
-    <string name="settings_auto_replace_import_malformed">Não foi possível analisar o LLSD XML: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">O arquivo de substituição automática não é um XML válido.</string>
     <string name="settings_auto_replace_import_no_lists">Nenhuma lista de substituição válida encontrada no arquivo selecionado.</string>
     <string name="settings_auto_replace_import_read_error">Não foi possível ler o arquivo: %1$s</string>
@@ -459,7 +462,6 @@
     <string name="settings_auto_replace_replacement_label">Substituição</string>
     <string name="settings_auto_replace_save">Salvar</string>
     <string name="settings_auto_replace_screen_title">Configurações de substituição automática</string>
-    <string name="settings_auto_replace_xml_error">Erro de XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Desativado — o texto ditado permanece na barra de chat para revisão antes de enviar</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D é enviado imediatamente quando o reconhecimento termina</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar mensagens ditadas automaticamente</string>

@@ -386,7 +386,6 @@
     <string name="offline_hub_outfits_search_label">البحث في الأزياء</string>
     <string name="offline_hub_outfits_search_placeholder">تصفية حسب اسم الزي</string>
     <string name="offline_hub_outfits_wear_next_login">ارتداء عند الدخول التالي</string>
-    <string name="offline_hub_read_only_badge">بيانات دون اتصال للقراءة فقط</string>
     <string name="offline_hub_status_offline_empty">وضع عدم الاتصال · أضف الردود والملاحظات والأزياء لقائمة الدخول التالي</string>
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="zero">وضع عدم الاتصال · %1$d عنصر في قائمة الدخول التالي</item>
@@ -442,7 +441,14 @@
     <string name="offline_outbox_outfit_dialog_edit_title">تعديل الزي المؤجل</string>
     <string name="offline_outbox_outfit_queued_status">تمت إضافة \"%1$s\" للارتداء عند الدخول التالي.</string>
     <string name="offline_outbox_outfit_replace_label">استبدال الزي الحالي</string>
-    <string name="offline_outbox_queue_full">تم الوصول إلى حد صندوق الصادر (%1$d عنصر). احذف أو زامن العناصر الحالية أولاً.</string>
+    <plurals name="offline_outbox_queue_full">
+        <item quantity="zero">تم الوصول إلى حد صندوق الصادر (%1$d عنصر). احذف أو زامن العناصر الحالية أولاً.</item>
+        <item quantity="one">تم الوصول إلى حد صندوق الصادر (%1$d عنصر). احذف أو زامن العناصر الحالية أولاً.</item>
+        <item quantity="two">تم الوصول إلى حد صندوق الصادر (%1$d عنصران). احذف أو زامن العناصر الحالية أولاً.</item>
+        <item quantity="few">تم الوصول إلى حد صندوق الصادر (%1$d عناصر). احذف أو زامن العناصر الحالية أولاً.</item>
+        <item quantity="many">تم الوصول إلى حد صندوق الصادر (%1$d عنصر). احذف أو زامن العناصر الحالية أولاً.</item>
+        <item quantity="other">تم الوصول إلى حد صندوق الصادر (%1$d عنصر). احذف أو زامن العناصر الحالية أولاً.</item>
+    </plurals>
     <string name="offline_outbox_review_later">لاحقاً</string>
     <string name="offline_outbox_review_sheet_subtitle">أكد الإجراءات المؤجلة قبل الإرسال من هذا الحساب.</string>
     <string name="offline_outbox_review_sheet_title">مراجعة صندوق الصادر دون اتصال</string>
@@ -523,7 +529,6 @@
     <string name="qr_nfc_waiting_title">جاهز للكتابة إلى علامة NFC</string>
     <string name="qr_nfc_write_success">تمت الكتابة إلى علامة NFC.</string>
     <string name="qr_places_share_current_cd">إظهار رمز QR للموقع الحالي</string>
-    <string name="qr_places_share_item_cd">إظهار رمز QR لـ %1$s</string>
     <string name="qr_scan_confirm_apply">تعبئة التفاصيل</string>
     <string name="qr_scan_confirm_local_region_body">راجع رابط تسجيل الدخول عبر الشبكة المحلية ورمز الدعوة المكوّن من 8 أرقام قبل تعبئتهما. اتصل فقط عبر شبكات Wi-Fi موثوقة.</string>
     <string name="qr_scan_confirm_local_region_title">الانضمام إلى المنطقة المحلية الممسوحة؟</string>
@@ -852,7 +857,6 @@
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
-    <string name="shell_grid_splash_http_error">أعادت الصفحة خطأ HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
@@ -863,7 +867,6 @@
     <string name="shell_grid_splash_refresh_info_cd">تحديث معلومات الشبكة</string>
     <string name="shell_grid_splash_refresh_live_grid_info">تحديث معلومات الشبكة المباشرة</string>
     <string name="shell_grid_splash_reload">إعادة التحميل</string>
-    <string name="shell_grid_splash_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_grid_splash_start_destination_selected">نقطة البداية المختارة</string>
     <string name="shell_grid_splash_status">الحالة: %1$s</string>
     <string name="shell_grid_splash_subtitle">شاشة الشبكة المباشرة والوجهات</string>
@@ -1015,7 +1018,6 @@
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ وسائط متعددة · الوصول للشبكة</string>
     <string name="shell_logs_cleared">تم مسح السجلات المحفوظة.</string>
-    <string name="shell_logs_open_dest_failed">تعذر فتح الملف الوجهة.</string>
     <string name="shell_logs_share_failed">فشلت المشاركة: %1$s</string>
     <string name="shell_logs_share_unavailable">المشاركة غير متاحة على هذا الجهاز.</string>
     <string name="shell_mcp_agent_safety_kill_switch">أمان الوكلاء ومفتاح الإيقاف الطارئ</string>
@@ -1120,7 +1122,6 @@
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
-    <string name="shell_request_failed">فشل الطلب</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">قائمة حساب (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">وقد طلبت وصلة خارجية نقلا عن بُعد إلى هذه المنطقة ونسقت ذلك، مؤكدة على النقل عن بعد الآن.</string>

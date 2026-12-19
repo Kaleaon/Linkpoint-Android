@@ -813,7 +813,12 @@ fun AssetUploadScreen(
                                 result.onSuccess { mesh ->
                                     inspection = mesh
                                     meshStage = MeshConversionStage.DIRECT_GLTF_READY
-                                    statusNotice = ctx.getString(R.string.commerce_upload_notice_packaged_mesh, mesh.lodPackage.highTriangles, mesh.lodPackage.physicsHullVertices)
+                                    statusNotice = ctx.resources.getQuantityString(
+                                        R.plurals.commerce_upload_notice_packaged_mesh,
+                                        mesh.lodPackage.highTriangles,
+                                        mesh.lodPackage.highTriangles,
+                                        mesh.lodPackage.physicsHullVertices,
+                                    )
                                 }.onFailure { err ->
                                     inspection = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
@@ -1348,8 +1353,9 @@ fun AssetUploadScreen(
                     val updatedPrims = host.completeLocalTexturePromotion(activeLocalId, result.assetId)
                     promotingLocalTextureId = null
                     promotingLocalTextureName = null
-                    statusNotice = ctx.getString(
-                        R.string.upload_local_texture_promoted_status,
+                    statusNotice = ctx.resources.getQuantityString(
+                        R.plurals.upload_local_texture_promoted_status,
+                        updatedPrims,
                         quote.name,
                         updatedPrims,
                     )
@@ -1567,37 +1573,11 @@ fun AssetUploadScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ThemedSectionTitle(stringResource(R.string.upload_section_details))
 
-            // Grid upload capability status pill
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
-                border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
-                modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
-                        contentDescription = null,
-                        tint = if (hasUploadCap) lp.ok else cs.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (hasUploadCap) {
-                            stringResource(R.string.upload_grid_ready, targetFolderName)
-                        } else if (connState == ConnectionState.CONNECTED) {
-                            stringResource(R.string.upload_grid_no_cap)
-                        } else {
-                            stringResource(R.string.upload_grid_offline)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurface,
-                    )
-                }
-            }
+            UploadGridCapabilityPill(
+                hasUploadCap = hasUploadCap,
+                connected = connState == ConnectionState.CONNECTED,
+                targetFolderName = targetFolderName,
+            )
 
             if (initialFolderId != null) {
                 Row(
@@ -1794,6 +1774,46 @@ fun AssetUploadScreen(
         },
         onDismissMic = { showMicRecordDialog = false },
     )
+}
+
+@Composable
+private fun UploadGridCapabilityPill(
+    hasUploadCap: Boolean,
+    connected: Boolean,
+    targetFolderName: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
+        border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                contentDescription = null,
+                tint = if (hasUploadCap) lp.ok else cs.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (hasUploadCap) {
+                    stringResource(R.string.upload_grid_ready, targetFolderName)
+                } else if (connected) {
+                    stringResource(R.string.upload_grid_no_cap)
+                } else {
+                    stringResource(R.string.upload_grid_offline)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurface,
+            )
+        }
+    }
 }
 
 @Composable

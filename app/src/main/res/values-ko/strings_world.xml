@@ -373,7 +373,9 @@
     </plurals>
     <string name="unpack_no_copyable">\"%1$s\" 안에 복사 가능한 항목이 없습니다(터치 언팩 스크립트를 사용할 수 있으니 월드에서 터치해 보세요).</string>
     <string name="unpack_no_copyable_returned">\"%1$s\" 안에 복사 가능한 항목이 없습니다(터치 언팩 스크립트를 사용할 수 있으니 착용하거나 월드에서 터치해 보세요). 상자를 인벤토리로 반환했습니다.</string>
-    <string name="unpack_no_items_arrived">\"%1$s\"에 도착한 항목이 없습니다(%2$d개 중 0개 확인). 인벤토리를 확인하거나 다시 언팩해 보세요.</string>
+    <plurals name="unpack_no_items_arrived">
+        <item quantity="other">\"%1$s\"에 도착한 항목이 없습니다(%2$d개 중 0개 확인). 인벤토리를 확인하거나 다시 언팩해 보세요.</item>
+    </plurals>
     <string name="unpack_not_connected">지역에 연결되어 있지 않습니다.</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="other">시간 초과 전 \"%3$s\"에서 %2$d개 중 %1$d개만 확인되었습니다. 오브젝트가 월드에 남았습니다.</item>
@@ -422,7 +424,6 @@
     <string name="visual_lens_model_download_low_storage">언어 팩을 다운로드할 저장 공간이 부족합니다.</string>
     <string name="visual_lens_model_download_metered">데이터 요금제 연결에서 Wi-Fi 전용 다운로드가 활성화되어 있습니다.</string>
     <string name="visual_lens_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
-    <string name="visual_lens_qr_badge">QR 코드</string>
     <string name="visual_lens_scanning">기기에서 스캔 중…</string>
     <string name="visual_lens_section_links">감지된 링크 및 QR</string>
     <string name="visual_lens_section_text">추출된 텍스트</string>
@@ -454,10 +455,8 @@
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>
     <string name="world_action_error_request_failed">요청 실패</string>
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
-    <string name="world_action_object_fallback_title">오브젝트 #%1$d</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
     <string name="world_action_resident_blocked">주민을 차단했습니다</string>
-    <string name="world_action_resident_fallback_title">주민 #%1$d</string>
     <string name="world_action_resident_unblocked">주민 차단을 해제했습니다</string>
     <string name="world_action_scan_sign">표지판 스캔</string>
     <string name="world_action_section_build_inventory">빌드 및 인벤토리</string>
@@ -488,13 +487,11 @@
     <string name="world_action_status_return_sent">반환 요청 전송됨</string>
     <string name="world_action_status_take_copy_sent">복사본 가져오기 요청 전송됨</string>
     <string name="world_action_status_take_sent">가져오기 요청 전송됨</string>
-    <string name="world_action_status_touched_face">면 %1$d 터치함</string>
     <string name="world_action_status_touched_object">%1$s 터치함</string>
     <string name="world_action_status_tp_offer_sent">텔레포트 제안 전송됨</string>
     <string name="world_action_status_updated_name_desc">이름 및 설명 업데이트됨</string>
     <string name="world_action_take_chip">가져오기</string>
     <string name="world_action_take_copy_chip">사본 가져오기</string>
-    <string name="world_action_teleport_offer_sent">텔레포트 초대를 보냈습니다</string>
     <string name="world_action_touched_object">오브젝트를 터치했습니다</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
     <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
@@ -1387,10 +1384,6 @@
     <string name="world_hud_show_all">모두보기</string>
     <string name="world_hud_shown_badge">이름 *</string>
     <string name="world_hud_toggle_cd">%1$s 표시 전환</string>
-    <string name="world_inventory_links_delete_failed">링크 삭제 실패</string>
-    <string name="world_inventory_links_folder_fallback">폴더</string>
-    <string name="world_inventory_links_replace_failed">링크 교체 실패</string>
-    <string name="world_inventory_links_root_fallback">내 인벤토리</string>
     <string name="world_inventory_rez_in_world">세계 Rez</string>
     <string name="world_inventory_rez_in_world_desc">당신의 avatar의 정면에 있는 목표</string>
     <string name="world_joystick_mode_strafe">스트라프</string>
@@ -1524,7 +1517,6 @@
     <string name="world_map_legend_layer_people">사람</string>
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
-    <string name="world_map_location_hidden_rlva_message">현재 활성 RLVa 명령(%1$s)으로 인해 지역 위치 세부 정보가 제한되어 있습니다.</string>
     <string name="world_map_mini_bookmark">의논하기</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">텔레포트 홈</string>
@@ -1549,7 +1541,6 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">주민 %1$d명</item>
     </plurals>
-    <string name="world_map_rlva_locked_message">현재 활성 RLVa 명령(%1$s)으로 인해 월드 맵 접근이 제한되어 있습니다.</string>
     <string name="world_map_same_region_altitude_hint">현재 고도 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl QR 코드를 스캔하여 지도 목적지를 입력하세요.</string>
     <string name="world_map_scanned_slurl">스캔된 SLurl: %1$s</string>
@@ -1577,7 +1568,6 @@
     <string name="world_map_teleport_to_region_or_slurl">지역 또는 SLurl에 텔레포트</string>
     <string name="world_map_teleporting_to">%1$s(으)로 텔레포트 중</string>
     <string name="world_map_teleporting_to_friend">%2$s의 %1$s에게 텔레포트 중</string>
-    <string name="world_map_waiting_for_region_data">지역 데이터를 기다리는 중입니다.</string>
     <string name="world_map_waiting_region_data">지역 데이터를 기다리는 중입니다.</string>
     <string name="world_minimap_about_land">토지 정보</string>
     <string name="world_minimap_action_inspect_target">%1$s 살펴보기</string>
@@ -1590,7 +1580,9 @@
     <string name="world_minimap_altitude_level">같은 높이</string>
     <string name="world_minimap_auto_center">자동 중앙 정렬</string>
     <string name="world_minimap_autopilot_waypoint_cd">오토파일럿 경유지</string>
-    <string name="world_minimap_blocked_count">차단됨 %1$d명</string>
+    <plurals name="world_minimap_blocked_count">
+        <item quantity="other">차단됨 %1$d명</item>
+    </plurals>
     <string name="world_minimap_callout_dismiss_cd">주민 카드 닫기</string>
     <string name="world_minimap_callout_walk">걷기</string>
     <string name="world_minimap_cd_restricted">미니맵, 확대 %1$s, %2$s</string>
@@ -1634,7 +1626,6 @@
     <string name="world_object_buy_error_balance_timeout">L$ 잔액을 확인할 수 없습니다. 시뮬레이터가 10초 내에 응답하지 않았습니다.</string>
     <string name="world_object_buy_error_contents_timeout">오브젝트 내용물을 불러올 수 없습니다. 시뮬레이터가 10초 내에 응답하지 않았습니다.</string>
     <string name="world_object_buy_error_missing_id">오브젝트 내용물을 불러올 수 없습니다. 오브젝트 식별자가 없습니다.</string>
-    <string name="world_object_kind_generic">오브젝트</string>
     <string name="world_object_weights_download">다운로드</string>
     <string name="world_object_weights_error">오브젝트 가중치를 불러오지 못했습니다 (%1$s).</string>
     <string name="world_object_weights_land_impact">랜드 임팩트</string>
@@ -1665,8 +1656,6 @@
     <string name="world_outfit_lookbook_wear">착용</string>
     <string name="world_outfit_replace_chip">교체</string>
     <string name="world_outfits_refresh_cd">의상 새로고침</string>
-    <string name="world_parcel_admin_error_invalid_uuid">유효한 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
-    <string name="world_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택하세요.</string>
     <string name="world_parcel_section_allowed_banned">허용 및 차단된 주민</string>
     <string name="world_parcel_section_rights_flags">구획 권한 및 플래그</string>
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>
@@ -1824,7 +1813,6 @@
     <string name="world_places_landmark_updated">랜드마크가 업데이트되었습니다</string>
     <string name="world_places_move_landmark_title">랜드마크 이동</string>
     <string name="world_places_no_favorites_chip">Pin 즐겨s 에 장소</string>
-    <string name="world_places_preview_world_map_cd">월드 맵에서 미리보기</string>
     <string name="world_places_slurl_copied">SLurl이 클립보드에 복사되었습니다</string>
     <string name="world_places_tab_destinations">목적지</string>
     <string name="world_places_tab_favorites">인기 있는</string>
@@ -1869,10 +1857,6 @@
     <string name="world_poser_confirm_delete_preset_title">Pose Preset 삭제?</string>
     <string name="world_poser_delete_preset_cd">프리셋 %1$s 삭제</string>
     <string name="world_poser_enable_local_title">로컬 포저 활성화</string>
-    <string name="world_poser_error_compile_anim">.anim 페이로드 컴파일 실패.</string>
-    <string name="world_poser_error_open_document">쓰기용 대상 문서를 열 수 없습니다.</string>
-    <string name="world_poser_error_quote_failed">그리드에서 업로드 수수료 견적을 가져올 수 없습니다.</string>
-    <string name="world_poser_error_upload_failed">애니메이션 업로드 실패.</string>
     <string name="world_poser_export_anim_action">.anim 내보내기</string>
     <string name="world_poser_export_failed">.anim 파일을 내보낼 수 없습니다: %1$s</string>
     <plurals name="world_poser_export_success">
@@ -2008,10 +1992,6 @@
     <string name="world_screen_banner_unable_to_buy">%1$s을(를) 구매할 수 없음</string>
     <string name="world_screen_banner_unable_to_pay">%1$s에게 결제할 수 없음</string>
     <string name="world_screen_banner_unable_to_sit_on">%1$s에 앉을 수 없음</string>
-    <string name="world_screen_capture_360_capturing">360° 파노라마 촬영 중…</string>
-    <string name="world_screen_capture_360_interrupted">360° 촬영이 중단됨</string>
-    <string name="world_screen_capture_360_stitch_failed">360° 합성 실패</string>
-    <string name="world_screen_capture_360_stitching">360° 등장방형 JPEG 합성 중…</string>
     <string name="world_script_debug_action_clear_all_cd">모든 스크립트 디버그 로그 지우기</string>
     <string name="world_script_debug_action_clear_tab">탭 지우기</string>
     <string name="world_script_debug_action_copy">복사</string>

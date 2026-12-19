@@ -46,7 +46,7 @@ import java.util.UUID
  * part stepper, root-vs-child coordinate labels, touch target sizing, and live delink safety.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BuildStudioEditLinkedComposeRobolectricTest {
 
     @get:Rule

@@ -82,7 +82,10 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must suppress 3D WASD keys while focused", chatBar.contains(".worldTextInputFocus(host.worldInput)"))
         assertTrue("WorldChatBar must support keyboard Send", chatBar.contains("ImeAction.Send"))
         assertTrue("WorldChatBar must dispatch local chat via host.session.sendChat", chatBar.contains("host.session.sendChat("))
-        assertTrue("WorldScreen must restore viewport focus on chat dismissal", worldScreen.contains("onDismissed = {"))
+        assertTrue(
+            "WorldScreen must restore viewport focus on chat dismissal",
+            worldScreen.contains("shouldRestoreViewportFocusAfterChatDismissal("),
+        )
         assertTrue("WorldScreen must restore viewport focus after HUD touch clicks", worldScreen.contains("shouldRestoreViewportFocusAfterHudTouch("))
         assertTrue("WorldScreen must guard SIT_OR_STAND against disconnected sessions", worldScreen.contains("host.session.state.value == ConnectionState.CONNECTED"))
     }

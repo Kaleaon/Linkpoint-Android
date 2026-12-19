@@ -182,6 +182,9 @@ internal class CapabilityAssetCache<T>(
 
     /** Drop completed in-memory entries under OS memory pressure (disk cache retains raw payloads). */
     fun trimMemory() {
+        // ArrayList(Collection) iterates via hasNext/next; Kotlin toList() on a
+        // size-1 ConcurrentHashMap view calls iterator.next() unchecked and throws
+        // NoSuchElementException when a concurrent clear() removes the sole entry.
         val snapshot = ArrayList(cache.entries)
         var removedAny = false
         for ((id, d) in snapshot) {

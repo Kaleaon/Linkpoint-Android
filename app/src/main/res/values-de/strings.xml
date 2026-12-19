@@ -157,7 +157,10 @@
     <string name="core_notice_group_join_failed">Beitritt zur Gruppe fehlgeschlagen</string>
     <string name="core_notice_group_land_contribution_negative">Der Landbeitrag darf nicht negativ sein.</string>
     <string name="core_notice_group_leave_failed">Gruppe konnte nicht verlassen werden</string>
-    <string name="core_notice_insufficient_balance">Unzureichendes Guthaben: L$%1$d erforderlich, L$%2$d verfügbar.</string>
+    <plurals name="core_notice_insufficient_balance">
+        <item quantity="one">Unzureichendes Guthaben: L$%1$d erforderlich, L$%2$d verfügbar.</item>
+        <item quantity="other">Unzureichendes Guthaben: L$%1$d erforderlich, L$%2$d verfügbar.</item>
+    </plurals>
     <string name="core_notice_inv_copy_item_failed">Inventarobjekt konnte nicht kopiert werden.</string>
     <string name="core_notice_inv_create_folder_failed">Inventarordner konnte nicht erstellt werden.</string>
     <string name="core_notice_inv_delete_folder_failed">Inventarordner konnte nicht gelöscht werden.</string>
@@ -254,8 +257,14 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa-Einschränkung aktiv: Teleport im Sitzen nicht möglich</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa-Einschränkung aktiv: Objekt ist außerhalb der Reichweite von %1$s</string>
     <string name="core_notice_save_new_shape_failed">Neue Gestalt konnte nicht gespeichert werden.</string>
-    <string name="core_notice_save_outfit_all_links_failed">Outfit %1$s konnte nicht gespeichert werden: alle %2$d Links fehlgeschlagen.</string>
-    <string name="core_notice_save_outfit_partial">%1$s teilweise gespeichert (%2$d gespeichert, %3$d fehlgeschlagen).</string>
+    <plurals name="core_notice_save_outfit_all_links_failed">
+        <item quantity="one">Outfit %1$s konnte nicht gespeichert werden: der %2$d Link fehlgeschlagen.</item>
+        <item quantity="other">Outfit %1$s konnte nicht gespeichert werden: alle %2$d Links fehlgeschlagen.</item>
+    </plurals>
+    <plurals name="core_notice_save_outfit_partial">
+        <item quantity="one">%1$s teilweise gespeichert (%2$d gespeichert, %3$d fehlgeschlagen).</item>
+        <item quantity="other">%1$s teilweise gespeichert (%2$d gespeichert, %3$d fehlgeschlagen).</item>
+    </plurals>
     <string name="core_notice_save_shape_failed">Gestalt konnte nicht gespeichert werden.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Einige alte Outfit-Links konnten nicht entfernt werden.</string>
     <string name="core_notice_stand_up_before_flying">Stehe auf, bevor du fliegst</string>
@@ -270,7 +279,10 @@
     <string name="core_notice_unable_to_sit">Hinsetzen auf diesem Objekt nicht möglich.</string>
     <string name="core_notice_update_outfit_layer_order_failed">Schichtreihenfolge des Outfits konnte nicht gespeichert werden.</string>
     <string name="core_notice_update_outfit_links_failed">Outfit-Links konnten nicht aktualisiert werden.</string>
-    <string name="core_notice_update_outfit_partial">Outfit teilweise aktualisiert (%1$d gespeichert, %2$d fehlgeschlagen).</string>
+    <plurals name="core_notice_update_outfit_partial">
+        <item quantity="one">Outfit teilweise aktualisiert (%1$d gespeichert, %2$d fehlgeschlagen).</item>
+        <item quantity="other">Outfit teilweise aktualisiert (%1$d gespeichert, %2$d fehlgeschlagen).</item>
+    </plurals>
     <string name="core_notice_use_move_to_trash">Verwende In den Papierkorb verschieben, um Elemente dorthin zu legen.</string>
     <string name="core_notice_wearables_syncing">Kleidung wird noch vom Server synchronisiert. Bitte gleich erneut versuchen.</string>
     <string name="core_recovery_attempts_progress">Versuch %1$d von %2$d</string>
@@ -689,12 +701,24 @@
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
     <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
-    <string name="inventory_clipboard_copied_many">%1$d Objekte kopiert — Ordner öffnen und Einfügen wählen.</string>
-    <string name="inventory_clipboard_count">%1$d Objekte</string>
+    <plurals name="inventory_clipboard_copied_many">
+        <item quantity="one">%1$d Objekt kopiert — Ordner öffnen und Einfügen wählen.</item>
+        <item quantity="other">%1$d Objekte kopiert — Ordner öffnen und Einfügen wählen.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_count">
+        <item quantity="one">%1$d Objekt</item>
+        <item quantity="other">%1$d Objekte</item>
+    </plurals>
     <string name="inventory_clipboard_pasted">„%1$s“ in %2$s eingefügt.</string>
     <string name="inventory_clipboard_pasted_link">Link zu „%1$s“ in %2$s eingefügt.</string>
-    <string name="inventory_clipboard_pasted_link_many">Links zu %1$d Objekten in %2$s eingefügt.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d Objekte in %2$s eingefügt.</string>
+    <plurals name="inventory_clipboard_pasted_link_many">
+        <item quantity="one">Links zu %1$d Objekt in %2$s eingefügt.</item>
+        <item quantity="other">Links zu %1$d Objekten in %2$s eingefügt.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_pasted_many">
+        <item quantity="one">%1$d Objekt in %2$s eingefügt.</item>
+        <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
+    </plurals>
     <string name="inventory_empty_filtered">Keine Elemente stimmen mit der aktuellen Suche oder den Filtern überein.</string>
     <string name="inventory_empty_inbox">Noch keine erhaltenen Artikel.</string>
     <string name="inventory_empty_library">Dieses Grid stellt keine Bibliothek bereit.</string>
@@ -881,7 +905,10 @@
     <string name="link_manager_error_unknown_folder">unbekannter Ordner</string>
     <string name="link_manager_hide_error_details">Details ausblenden</string>
     <string name="link_manager_jump">Springen</string>
-    <string name="link_manager_picker_cap_notice">Es werden die ersten %1$d von %2$d passenden Objekten angezeigt. Verfeinere die Suche, um die Ergebnisse einzugrenzen.</string>
+    <plurals name="link_manager_picker_cap_notice">
+        <item quantity="one">Es werden die ersten %1$d von %2$d passenden Objekt angezeigt. Verfeinere die Suche, um die Ergebnisse einzugrenzen.</item>
+        <item quantity="other">Es werden die ersten %1$d von %2$d passenden Objekten angezeigt. Verfeinere die Suche, um die Ergebnisse einzugrenzen.</item>
+    </plurals>
     <string name="link_manager_picker_empty">Keine übereinstimmenden Elemente gefunden.</string>
     <string name="link_manager_picker_replacement_title">Ersatzelement auswählen</string>
     <string name="link_manager_picker_search_hint">Elemente suchen…</string>
@@ -1176,7 +1203,6 @@
     <string name="phototools_video_replay_save">Replay speichern</string>
     <string name="phototools_video_replay_saving">Replay wird gespeichert…</string>
     <string name="phototools_video_replay_status">Replay aktiv · %1$ds gepuffert</string>
-    <string name="phototools_video_replay_window">Replay-Fenster</string>
     <string name="phototools_video_share_chooser">Videoclip teilen</string>
     <string name="phototools_video_share_clip">Clip teilen</string>
     <string name="phototools_video_share_failed">Videoclip konnte nicht geteilt werden.</string>
@@ -1231,7 +1257,10 @@
     <string name="qs_tile_voice_off">Sprache aus</string>
     <string name="quick_reply_dismiss">Verwerfen</string>
     <string name="quick_reply_hint">Antworten…</string>
-    <string name="quick_reply_new_messages">%1$d neue Nachrichten</string>
+    <plurals name="quick_reply_new_messages">
+        <item quantity="one">%1$d neue Nachricht</item>
+        <item quantity="other">%1$d neue Nachrichten</item>
+    </plurals>
     <string name="quick_reply_open">Öffnen</string>
     <string name="quick_reply_send">Senden</string>
     <string name="radar_alert_anonymous_resident">Jemand</string>

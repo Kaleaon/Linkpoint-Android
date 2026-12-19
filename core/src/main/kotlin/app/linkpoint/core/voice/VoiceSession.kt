@@ -90,6 +90,11 @@ class VoiceChannelSession(
     private val powerProfile: StateFlow<BackgroundPowerProfile> = MutableStateFlow(BackgroundPowerProfile.FOREGROUND),
     /** Monotonic clock in milliseconds for spatial throttle deadlines. */
     private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
+    /**
+     * Invoked synchronously inside ICE failure teardown before [state] transitions to [VoiceSessionState.FAILED],
+     * allowing the controller to park offline recovery or schedule retries without racing state observers.
+     */
+    private val onIceFailed: () -> Unit = {},
 ) {
     private val scope: CoroutineScope =
         CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
@@ -780,6 +785,7 @@ class VoiceChannelSession(
         val callerJob = coroutineContext[Job]
         withContext(NonCancellable) {
             cancelIceDisconnectGraceTimer()
+            onIceFailed()
             _events.tryEmit(VoiceEvent.IceConnectionFailed)
             fail(reason)
             cancelSessionCoroutines(callerJob)

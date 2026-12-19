@@ -165,7 +165,14 @@
     <string name="core_notice_group_join_failed">تعذر الانضمام إلى المجموعة</string>
     <string name="core_notice_group_land_contribution_negative">لا يمكن أن تكون مساهمة الأرض سالبة.</string>
     <string name="core_notice_group_leave_failed">تعذر مغادرة المجموعة</string>
-    <string name="core_notice_insufficient_balance">رصيد غير كافٍ: المطلوب L$%1$d والمتاح L$%2$d.</string>
+    <plurals name="core_notice_insufficient_balance">
+        <item quantity="zero">رصيد غير كافٍ: المطلوب L$%1$d والمتاح L$%2$d.</item>
+        <item quantity="one">رصيد غير كافٍ: المطلوب L$%1$d والمتاح L$%2$d.</item>
+        <item quantity="two">رصيد غير كافٍ: المطلوب L$%1$d والمتاح L$%2$d.</item>
+        <item quantity="few">رصيد غير كافٍ: المطلوب L$%1$d والمتاح L$%2$d.</item>
+        <item quantity="many">رصيد غير كافٍ: المطلوب L$%1$d والمتاح L$%2$d.</item>
+        <item quantity="other">رصيد غير كافٍ: المطلوب L$%1$d والمتاح L$%2$d.</item>
+    </plurals>
     <string name="core_notice_inv_copy_item_failed">تعذر نسخ عنصر المخزون.</string>
     <string name="core_notice_inv_create_folder_failed">تعذر إنشاء مجلد المخزون.</string>
     <string name="core_notice_inv_delete_folder_failed">تعذر حذف مجلد المخزون.</string>
@@ -274,8 +281,22 @@
     <string name="core_notice_rlva_teleport_seated_restricted">قيود RLVa نشطة: لا يمكن الانتقال الفوري أثناء الجلوس</string>
     <string name="core_notice_rlva_touch_distance_exceeded">قيود RLVa نشطة: الكائن أبعد من مسافة اللمس المسموحة (%1$s)</string>
     <string name="core_notice_save_new_shape_failed">تعذر حفظ الشكل الجديد.</string>
-    <string name="core_notice_save_outfit_all_links_failed">تعذر حفظ الزي %1$s: فشلت جميع الروابط (%2$d).</string>
-    <string name="core_notice_save_outfit_partial">تم حفظ %1$s جزئياً (حُفظ %2$d وفشل %3$d).</string>
+    <plurals name="core_notice_save_outfit_all_links_failed">
+        <item quantity="zero">تعذر حفظ الزي %1$s: فشلت جميع الروابط (%2$d).</item>
+        <item quantity="one">تعذر حفظ الزي %1$s: فشل الرابط (%2$d).</item>
+        <item quantity="two">تعذر حفظ الزي %1$s: فشل الرابطان (%2$d).</item>
+        <item quantity="few">تعذر حفظ الزي %1$s: فشلت جميع الروابط (%2$d).</item>
+        <item quantity="many">تعذر حفظ الزي %1$s: فشلت جميع الروابط (%2$d).</item>
+        <item quantity="other">تعذر حفظ الزي %1$s: فشلت جميع الروابط (%2$d).</item>
+    </plurals>
+    <plurals name="core_notice_save_outfit_partial">
+        <item quantity="zero">تم حفظ %1$s جزئياً (حُفظ %2$d وفشل %3$d).</item>
+        <item quantity="one">تم حفظ %1$s جزئياً (حُفظ %2$d وفشل %3$d).</item>
+        <item quantity="two">تم حفظ %1$s جزئياً (حُفظ %2$d وفشل %3$d).</item>
+        <item quantity="few">تم حفظ %1$s جزئياً (حُفظ %2$d وفشل %3$d).</item>
+        <item quantity="many">تم حفظ %1$s جزئياً (حُفظ %2$d وفشل %3$d).</item>
+        <item quantity="other">تم حفظ %1$s جزئياً (حُفظ %2$d وفشل %3$d).</item>
+    </plurals>
     <string name="core_notice_save_shape_failed">تعذر حفظ الشكل.</string>
     <string name="core_notice_some_stale_outfit_links_failed">تعذرت إزالة بعض روابط الزي القديمة.</string>
     <string name="core_notice_stand_up_before_flying">انهض قبل الطيران</string>
@@ -290,7 +311,14 @@
     <string name="core_notice_unable_to_sit">تعذر الجلوس على هذا الكائن.</string>
     <string name="core_notice_update_outfit_layer_order_failed">تعذر حفظ ترتيب طبقات الزي.</string>
     <string name="core_notice_update_outfit_links_failed">تعذر تحديث روابط الزي.</string>
-    <string name="core_notice_update_outfit_partial">تم تحديث الزي جزئياً (حُفظ %1$d وفشل %2$d).</string>
+    <plurals name="core_notice_update_outfit_partial">
+        <item quantity="zero">تم تحديث الزي جزئياً (حُفظ %1$d وفشل %2$d).</item>
+        <item quantity="one">تم تحديث الزي جزئياً (حُفظ %1$d وفشل %2$d).</item>
+        <item quantity="two">تم تحديث الزي جزئياً (حُفظ %1$d وفشل %2$d).</item>
+        <item quantity="few">تم تحديث الزي جزئياً (حُفظ %1$d وفشل %2$d).</item>
+        <item quantity="many">تم تحديث الزي جزئياً (حُفظ %1$d وفشل %2$d).</item>
+        <item quantity="other">تم تحديث الزي جزئياً (حُفظ %1$d وفشل %2$d).</item>
+    </plurals>
     <string name="core_notice_use_move_to_trash">استخدم خيار النقل إلى سلة المهملات لوضع العناصر فيها.</string>
     <string name="core_notice_wearables_syncing">لا تزال الملابس قيد المزامنة مع الخادم. حاول مرة أخرى بعد لحظة.</string>
     <string name="core_recovery_attempts_progress">المحاولة %1$d من %2$d</string>
@@ -761,12 +789,40 @@
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
     <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
-    <string name="inventory_clipboard_copied_many">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</string>
-    <string name="inventory_clipboard_count">%1$d عنصرًا</string>
+    <plurals name="inventory_clipboard_copied_many">
+        <item quantity="zero">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
+        <item quantity="one">تم نسخ %1$d عنصر — افتح مجلدًا واختر لصق.</item>
+        <item quantity="two">تم نسخ %1$d عنصرانان — افتح مجلدًا واختر لصق.</item>
+        <item quantity="few">تم نسخ %1$d عناصر — افتح مجلدًا واختر لصق.</item>
+        <item quantity="many">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
+        <item quantity="other">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_count">
+        <item quantity="zero">%1$d عنصرًا</item>
+        <item quantity="one">%1$d عنصر</item>
+        <item quantity="two">%1$d عنصرانان</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصرًا</item>
+    </plurals>
     <string name="inventory_clipboard_pasted">تم لصق \"%1$s\" في %2$s.</string>
     <string name="inventory_clipboard_pasted_link">تم لصق رابط إلى \"%1$s\" في %2$s.</string>
-    <string name="inventory_clipboard_pasted_link_many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</string>
-    <string name="inventory_clipboard_pasted_many">تم لصق %1$d عنصرًا في %2$s.</string>
+    <plurals name="inventory_clipboard_pasted_link_many">
+        <item quantity="zero">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
+        <item quantity="one">تم لصق روابط إلى %1$d عنصر في %2$s.</item>
+        <item quantity="two">تم لصق روابط إلى %1$d عنصرانان في %2$s.</item>
+        <item quantity="few">تم لصق روابط إلى %1$d عناصر في %2$s.</item>
+        <item quantity="many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
+        <item quantity="other">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_pasted_many">
+        <item quantity="zero">تم لصق %1$d عنصرًا في %2$s.</item>
+        <item quantity="one">تم لصق %1$d عنصر في %2$s.</item>
+        <item quantity="two">تم لصق %1$d عنصرانان في %2$s.</item>
+        <item quantity="few">تم لصق %1$d عناصر في %2$s.</item>
+        <item quantity="many">تم لصق %1$d عنصرًا في %2$s.</item>
+        <item quantity="other">تم لصق %1$d عنصرًا في %2$s.</item>
+    </plurals>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
     <string name="inventory_empty_inbox">لم يرد أي شيء بعد.</string>
     <string name="inventory_empty_library">لم توفر هذه الشبكة مكتبة.</string>
@@ -977,7 +1033,14 @@
     <string name="link_manager_error_unknown_folder">مجلد غير معروف</string>
     <string name="link_manager_hide_error_details">إخفاء التفاصيل</string>
     <string name="link_manager_jump">انتقال</string>
-    <string name="link_manager_picker_cap_notice">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</string>
+    <plurals name="link_manager_picker_cap_notice">
+        <item quantity="zero">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
+        <item quantity="one">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
+        <item quantity="two">يتم عرض أول %1$d من أصل %2$d عنصرانان مطابقان. حسّن البحث لتضييق النتائج.</item>
+        <item quantity="few">يتم عرض أول %1$d من أصل %2$d عناصر مطابقة. حسّن البحث لتضييق النتائج.</item>
+        <item quantity="many">يتم عرض أول %1$d من أصل %2$d عنصرًا مطابقًا. حسّن البحث لتضييق النتائج.</item>
+        <item quantity="other">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
+    </plurals>
     <string name="link_manager_picker_empty">لم يتم العثور على عناصر مطابقة.</string>
     <string name="link_manager_picker_replacement_title">اختيار عنصر الاستبدال</string>
     <string name="link_manager_picker_search_hint">البحث في العناصر…</string>
@@ -1312,7 +1375,6 @@
     <string name="phototools_video_replay_save">حفظ الإعادة</string>
     <string name="phototools_video_replay_saving">جارٍ حفظ الإعادة…</string>
     <string name="phototools_video_replay_status">الإعادة مفعّلة · %1$d ث مخزّنة</string>
-    <string name="phototools_video_replay_window">نافذة الإعادة</string>
     <string name="phototools_video_share_chooser">مشاركة مقطع الفيديو</string>
     <string name="phototools_video_share_clip">مشاركة المقطع</string>
     <string name="phototools_video_share_failed">تعذرت مشاركة مقطع الفيديو.</string>
@@ -1371,7 +1433,14 @@
     <string name="qs_tile_voice_off">الصوت متوقف</string>
     <string name="quick_reply_dismiss">تجاهل</string>
     <string name="quick_reply_hint">رد…</string>
-    <string name="quick_reply_new_messages">%1$d رسائل جديدة</string>
+    <plurals name="quick_reply_new_messages">
+        <item quantity="zero">%1$d رسائل جديدة</item>
+        <item quantity="one">%1$d رسالة جديدة</item>
+        <item quantity="two">%1$d رسالتان جديدتان</item>
+        <item quantity="few">%1$d رسائل جديدة</item>
+        <item quantity="many">%1$d رسالة جديدة</item>
+        <item quantity="other">%1$d رسائل جديدة</item>
+    </plurals>
     <string name="quick_reply_open">فتح</string>
     <string name="quick_reply_send">إرسال</string>
     <string name="radar_alert_anonymous_resident">شخص ما</string>

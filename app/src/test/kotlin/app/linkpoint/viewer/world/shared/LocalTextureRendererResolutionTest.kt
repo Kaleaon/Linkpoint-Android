@@ -157,7 +157,10 @@ class LocalTextureRendererResolutionTest {
             coordinator.beginFrameBudget()
             val _ = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 4)
             val localHandle = coordinator.get(localEntry.id)
-            val serverHandle = coordinator.get(serverTextureId)
+            // Pin the request to the seeded 32px dimension: a default-target get()
+            // legitimately queues a higher-resolution upgrade fetch for the server
+            // texture, whose HTTP call would race the zero-HTTP assertion below.
+            val serverHandle = coordinator.get(serverTextureId, targetMaxDimension = 32)
 
             assertNotNull("Synthetic Local Texture must resolve to a GPU handle", localHandle)
             assertEquals(64, localHandle!!.width)

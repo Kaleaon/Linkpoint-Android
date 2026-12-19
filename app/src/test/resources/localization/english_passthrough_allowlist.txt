@@ -106,6 +106,8 @@ string:social_radar_list_join
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
+string:upload_mic_countdown
+string:upload_mic_elapsed
 string:world_a11y_target_label
 string:world_action_sheet_geometry_dimensions
 string:world_area_search_range_256m
@@ -199,6 +201,7 @@ string:world_world_objs_fps_mb
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 [values-pt-rBR]
+plurals:inventory_clipboard_count[one]
 plurals:social_inventory_bulk_succeeded[one]
 string:chat_link_clipboard_link_label
 string:commerce_inventory_shopping_too_bytes_utf_8

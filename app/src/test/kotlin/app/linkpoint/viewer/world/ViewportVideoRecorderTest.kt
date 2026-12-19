@@ -1681,13 +1681,16 @@ class ViewportVideoRecorderTest {
             assertTrue(
                 recorder.renderFrameIfDue(null, null, null, 60f, 1280, 720, 16.0 / 9.0, 0.1f, 500f, 5_000_000_000L),
             )
-            val expectedBufferedBytes = (keyframePayload.size + deltaPayload.size).toLong()
+            // writeOrQueueSample publishes replayBufferedBytes per sample
+            // (keyframe first, then delta), so wait for the full total the
+            // assertion below requires instead of the first nonzero update.
             val armedWithSamples = withTimeout(5_000L) {
                 recorder.state.first {
-                    it.state == VideoRecordingState.ARMED_REPLAY && it.replayBufferedBytes >= expectedBufferedBytes
+                    it.state == VideoRecordingState.ARMED_REPLAY &&
+                        it.replayBufferedBytes >= (keyframePayload.size + deltaPayload.size).toLong()
                 }
             }
-            assertTrue(armedWithSamples.replayBufferedBytes >= expectedBufferedBytes)
+            assertTrue(armedWithSamples.replayBufferedBytes >= (keyframePayload.size + deltaPayload.size).toLong())
 
             // Zero temp clip files created on disk while armed and idle.
             val tempClipsWhileArmed = context.cacheDir.listFiles { file ->

@@ -347,6 +347,10 @@ class AndroidSoundBackendBinauralTest {
                 minBlocks = blocksBeforeActive + 2,
                 what = "active looping channel to decode and render",
             )
+            // Written blocks can be silent render-loop blocks emitted while the
+            // decode is still queued on the single IO thread; drain it so the
+            // decode-completion handler (which populates pcmCache) has run.
+            harness.awaitIoDrained()
             assertTrue("Expected active sound to be cached before trim", harness.backend.isPcmCached(activeId))
             assertEquals(5, harness.backend.cachedPcmCount)
 
@@ -900,6 +904,12 @@ class AndroidSoundBackendBinauralTest {
             ) {
                 backend.renderThreadParked.get()
             }
+        }
+
+        fun awaitIoDrained(timeoutMs: Long = 3_000L) {
+            val drained = CountDownLatch(1)
+            ioExecutor.execute { drained.countDown() }
+            assertTrue("Expected IO executor to drain", drained.await(timeoutMs, TimeUnit.MILLISECONDS))
         }
 
         fun awaitShutdown() {
