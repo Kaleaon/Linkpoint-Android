@@ -11489,7 +11489,16 @@ class WorldRenderer(
             conserveMode = powerPolicy.conserveMode,
             gpuOverloaded = powerPolicy.gpuOverloaded,
         )
-        if (materials.setAnisotropy(targetAnisotropy)) {
+        // Publish #651: anisotropic sampling is per-fragment software work
+        // on SwiftShader/llvmpipe; the preset's 4-8x taps over terrain/water
+        // at grazing angles are a frame-time multiplier there. Off where
+        // post-processing cannot run; real GPUs keep the preset level.
+        val effectiveAnisotropy = if (postProcessingSupported) {
+            targetAnisotropy
+        } else {
+            WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
+        }
+        if (materials.setAnisotropy(effectiveAnisotropy)) {
             terrain.rebindDetailSamplers()
             environmentRenderer.rebindWaterSamplers()
             waterPrimRenderer.rebindWaterSamplers()
@@ -11568,6 +11577,12 @@ class WorldRenderer(
             powerPolicy = powerPolicy,
             deviceTier = deviceTier,
         ).toFilamentViewQualityLevel()
+        // Publish #651: with post-processing off there is no HDR chain to
+        // feed, and a float color buffer is per-pixel software conversion
+        // work on SwiftShader/llvmpipe. LOW there; real GPUs unchanged.
+        if (!postProcessingSupported) {
+            renderQuality.hdrColorBuffer = View.QualityLevel.LOW
+        }
         view.renderQuality = renderQuality
 
         view.dithering = when (resolvedDithering) {
