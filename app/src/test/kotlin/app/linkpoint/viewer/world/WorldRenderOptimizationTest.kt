@@ -9,6 +9,8 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
@@ -20,6 +22,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -4486,5 +4489,48 @@ class WorldRenderOptimizationTest {
                 staticInstancingSupported = false,
             ),
         )
+    }
+
+    @Test
+    fun `color grading build key distinguishes AgX and PBR Neutral curves and ignores bloom and DoF edits`() {
+        val keys = ToneMapperCurve.entries.map { curve ->
+            WorldRenderOptimization.buildColorGradingKey(
+                grade = CinematicLook.resolve(CinematicLookSettings(toneMapper = curve)),
+                lutQuality = ColorGradingLutQuality.HIGH,
+                wideColorGamutEnabled = false,
+            )
+        }
+        assertEquals(ToneMapperCurve.entries.size, keys.toSet().size)
+
+        val baseGrade = CinematicLook.resolve(
+            CinematicLookSettings(
+                toneMapper = ToneMapperCurve.AGX_PUNCHY,
+                dofEnabled = true,
+                dofApertureFStop = 2.8f,
+                bloomAnamorphism = 1.0f,
+                bloomLensFlare = false,
+            ),
+        )
+        val tweakedBloomAndDof = CinematicLook.resolve(
+            CinematicLookSettings(
+                toneMapper = ToneMapperCurve.AGX_PUNCHY,
+                dofEnabled = true,
+                dofApertureFStop = 1.4f,
+                bloomAnamorphism = 2.5f,
+                bloomLensFlare = true,
+            ),
+        )
+        val baseKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = baseGrade,
+            lutQuality = ColorGradingLutQuality.ULTRA,
+            wideColorGamutEnabled = true,
+        )
+        val tweakedKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = tweakedBloomAndDof,
+            lutQuality = ColorGradingLutQuality.ULTRA,
+            wideColorGamutEnabled = true,
+        )
+        assertEquals(baseKey, tweakedKey)
+        assertTrue(baseKey.hasSameGradingInputs(tweakedKey))
     }
 }

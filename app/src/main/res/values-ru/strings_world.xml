@@ -225,9 +225,13 @@
     <string name="enum_terraform_action_revert">Откатить</string>
     <string name="enum_terraform_action_smooth">Сгладить</string>
     <string name="enum_tone_mapper_curve_aces">ACES</string>
+    <string name="enum_tone_mapper_curve_agx">AgX</string>
+    <string name="enum_tone_mapper_curve_agx_golden">AgX Золотой</string>
+    <string name="enum_tone_mapper_curve_agx_punchy">AgX Контрастный</string>
     <string name="enum_tone_mapper_curve_filmic">Киноплёнка</string>
     <string name="enum_tone_mapper_curve_linear">Линейный</string>
     <string name="enum_tone_mapper_curve_neutral">Нейтральный</string>
+    <string name="enum_tone_mapper_curve_pbr_neutral">PBR Нейтральный</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
@@ -1869,6 +1873,8 @@
     <string name="world_phototools_aperture_label">Диафрагма (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Атмосфера и сияние</string>
     <string name="world_phototools_aurora_dynamic_weather">Динамическая погода Aurora</string>
+    <string name="world_phototools_bloom_lens_flare">Блики объектива</string>
+    <string name="world_phototools_bloom_lens_flare_summary">Добавляет кинематографические анаморфные блики на ярких участках.</string>
     <string name="world_phototools_bloom_strength">Сила свечения (Bloom)</string>
     <string name="world_phototools_camera_preset_name">Название пресета камеры</string>
     <string name="world_phototools_camera_roll">Крен камеры</string>

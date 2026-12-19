@@ -225,9 +225,13 @@
     <string name="enum_terraform_action_revert">リバート</string>
     <string name="enum_terraform_action_smooth">滑らかに</string>
     <string name="enum_tone_mapper_curve_aces">ACES</string>
+    <string name="enum_tone_mapper_curve_agx">AgX</string>
+    <string name="enum_tone_mapper_curve_agx_golden">AgX ゴールデン</string>
+    <string name="enum_tone_mapper_curve_agx_punchy">AgX パンチー</string>
     <string name="enum_tone_mapper_curve_filmic">フィルミック</string>
     <string name="enum_tone_mapper_curve_linear">リニア</string>
     <string name="enum_tone_mapper_curve_neutral">ニュートラル</string>
+    <string name="enum_tone_mapper_curve_pbr_neutral">PBR ニュートラル</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
@@ -1668,6 +1672,8 @@
     <string name="world_phototools_aperture_label">絞り (f値)</string>
     <string name="world_phototools_atmosphere_aurora">大気とオーロラ</string>
     <string name="world_phototools_aurora_dynamic_weather">オーロラの動的天気</string>
+    <string name="world_phototools_bloom_lens_flare">ブルーム レンズフレア</string>
+    <string name="world_phototools_bloom_lens_flare_summary">明るいハイライトに映画的なアナモルフィック・レンズフレアを追加します。</string>
     <string name="world_phototools_bloom_strength">ブルーム強度</string>
     <string name="world_phototools_camera_preset_name">カメラプリセット名</string>
     <string name="world_phototools_camera_roll">カメラロール</string>

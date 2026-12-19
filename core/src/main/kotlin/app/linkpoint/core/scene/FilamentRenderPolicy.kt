@@ -326,6 +326,11 @@ object FilamentRenderPolicy {
     /** Tighter 3-level Gaussian pyramid keeps glow localized on emissive prims instead of filling the screen. */
     const val SAFE_FILAMENT_BLOOM_LEVELS: Int = GLOW_FILAMENT_LEVELS_MIN
 
+    /** Safe clamp bounds for Filament `View.BloomOptions.anamorphism`. */
+    const val MIN_BLOOM_ANAMORPHISM: Float = CinematicLook.MIN_BLOOM_ANAMORPHISM
+    const val MAX_BLOOM_ANAMORPHISM: Float = CinematicLook.MAX_BLOOM_ANAMORPHISM
+    const val DEFAULT_BLOOM_ANAMORPHISM: Float = CinematicLook.DEFAULT_BLOOM_ANAMORPHISM
+
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
 
@@ -412,12 +417,17 @@ object FilamentRenderPolicy {
      * Map a [ToneMapperCurve] to its canonical telemetry label for [RenderPipelineTelemetry].
      *
      * [ToneMapperCurve.NEUTRAL] binds Filament's `ToneMapper.Generic()` HDR curve (`"GENERIC"`),
-     * while explicit Phototools selections report `"ACES"`, `"FILMIC"`, or `"LINEAR"`.
+     * while explicit Phototools selections report `"ACES"`, `"FILMIC"`, `"AGX"`, `"AGX_PUNCHY"`,
+     * `"AGX_GOLDEN"`, `"PBR_NEUTRAL"`, or `"LINEAR"`.
      */
     fun toneMappingLabel(toneMapper: ToneMapperCurve): String = when (toneMapper) {
         ToneMapperCurve.NEUTRAL -> "GENERIC"
         ToneMapperCurve.ACES -> "ACES"
         ToneMapperCurve.FILMIC -> "FILMIC"
+        ToneMapperCurve.AGX -> "AGX"
+        ToneMapperCurve.AGX_PUNCHY -> "AGX_PUNCHY"
+        ToneMapperCurve.AGX_GOLDEN -> "AGX_GOLDEN"
+        ToneMapperCurve.PBR_NEUTRAL -> "PBR_NEUTRAL"
         ToneMapperCurve.LINEAR -> "LINEAR"
     }
 
@@ -513,6 +523,8 @@ object FilamentRenderPolicy {
         filter: RenderDebugFilter = RenderDebugFilter(),
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         toneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
+        bloomAnamorphism: Float = DEFAULT_BLOOM_ANAMORPHISM,
+        bloomLensFlare: Boolean = false,
     ): FilamentPostProcessPlan {
         val toneMappingLabel = toneMappingLabel(toneMapper)
         val requestedStrength = auroraFrame?.bloomStrength ?: auroraSettings.bloomStrength
@@ -530,13 +542,18 @@ object FilamentRenderPolicy {
                 bloomLevels = SAFE_FILAMENT_BLOOM_LEVELS,
                 bloomThreshold = true,
                 bloomHighlightClamp = MAX_BLOOM_HIGHLIGHT_CLAMP,
-                bloomAnamorphism = 1.0f,
+                bloomAnamorphism = DEFAULT_BLOOM_ANAMORPHISM,
                 bloomLensFlare = false,
                 bloomAdditive = true,
                 toneMappingLabel = toneMappingLabel,
             )
         }
         val safeStrength = (requestedStrength * 0.35f).coerceIn(0.02f, MAX_FILAMENT_BLOOM_STRENGTH)
+        val safeAnamorphism = if (bloomAnamorphism.isFinite()) {
+            bloomAnamorphism.coerceIn(MIN_BLOOM_ANAMORPHISM, MAX_BLOOM_ANAMORPHISM)
+        } else {
+            DEFAULT_BLOOM_ANAMORPHISM
+        }
         val base = resolveGlowBloom(enabled = true, settings = GlowSettings(strength = safeStrength))
         return FilamentPostProcessPlan(
             postProcessingEnabled = true,
@@ -546,8 +563,8 @@ object FilamentRenderPolicy {
             bloomLevels = SAFE_FILAMENT_BLOOM_LEVELS,
             bloomThreshold = true,
             bloomHighlightClamp = MAX_BLOOM_HIGHLIGHT_CLAMP,
-            bloomAnamorphism = 1.0f,
-            bloomLensFlare = false,
+            bloomAnamorphism = safeAnamorphism,
+            bloomLensFlare = bloomLensFlare,
             bloomAdditive = base.blendAdditive,
             toneMappingLabel = toneMappingLabel,
         )

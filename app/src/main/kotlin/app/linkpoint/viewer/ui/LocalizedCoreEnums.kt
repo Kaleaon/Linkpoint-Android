@@ -419,6 +419,10 @@ fun ToneMapperCurve.labelRes(): Int = when (this) {
     ToneMapperCurve.NEUTRAL -> R.string.enum_tone_mapper_curve_neutral
     ToneMapperCurve.ACES -> R.string.enum_tone_mapper_curve_aces
     ToneMapperCurve.FILMIC -> R.string.enum_tone_mapper_curve_filmic
+    ToneMapperCurve.AGX -> R.string.enum_tone_mapper_curve_agx
+    ToneMapperCurve.AGX_PUNCHY -> R.string.enum_tone_mapper_curve_agx_punchy
+    ToneMapperCurve.AGX_GOLDEN -> R.string.enum_tone_mapper_curve_agx_golden
+    ToneMapperCurve.PBR_NEUTRAL -> R.string.enum_tone_mapper_curve_pbr_neutral
     ToneMapperCurve.LINEAR -> R.string.enum_tone_mapper_curve_linear
 }
 

@@ -225,9 +225,13 @@
     <string name="enum_terraform_action_revert">يُعاد</string>
     <string name="enum_terraform_action_smooth">تنعيم</string>
     <string name="enum_tone_mapper_curve_aces">ACES</string>
+    <string name="enum_tone_mapper_curve_agx">AgX</string>
+    <string name="enum_tone_mapper_curve_agx_golden">AgX ذهبي</string>
+    <string name="enum_tone_mapper_curve_agx_punchy">AgX قوي</string>
     <string name="enum_tone_mapper_curve_filmic">سينمائي</string>
     <string name="enum_tone_mapper_curve_linear">خطّي</string>
     <string name="enum_tone_mapper_curve_neutral">محايد</string>
+    <string name="enum_tone_mapper_curve_pbr_neutral">PBR محايد</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
@@ -2003,6 +2007,8 @@
     <string name="world_phototools_aperture_label">فتحة العدسة (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">الغلاف الجوي والشفق القطبي</string>
     <string name="world_phototools_aurora_dynamic_weather">الطقس الديناميكي للشفق</string>
+    <string name="world_phototools_bloom_lens_flare">وهج عدسة التوهج</string>
+    <string name="world_phototools_bloom_lens_flare_summary">إضافة انعكاسات عدسة سينمائية للإضاءات الساطعة.</string>
     <string name="world_phototools_bloom_strength">قوة التوهج</string>
     <string name="world_phototools_camera_preset_name">اسم إعداد الكاميرا المسبق</string>
     <string name="world_phototools_camera_roll">آلة تصوير</string>
