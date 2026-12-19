@@ -14,7 +14,7 @@ on:
       hard_threshold_pct:
         description: 'Hard regression failure threshold (%) to record in candidate baseline defaults'
         required: false
-        default: '150'
+        default: '100'
         type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate baseline artifact
@@ -80,7 +80,7 @@ jobs:
       - name: Generate candidate benchmark baseline JSON
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '35' }}
-          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '150' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '100' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports

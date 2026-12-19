@@ -315,6 +315,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "sampleCount": 10,
                     "median": 0.01,
                     "p95": 0.02,
+                    "minDeltaAbs": 0.05,
                 }
             },
         }
@@ -322,6 +323,214 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertEqual(comp["warnings"], [])
         self.assertEqual(comp["failures"], [])
         self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_OK)
+
+    def test_unit_aware_noise_floor_catches_sub_millisecond_regression(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 100.0,
+                "minDeltaAbs": 0.1,
+                "minDeltaRelCap": 0.15,
+                "minDeltaAbsByUnit": {"ms": 0.05, "us/upload": 0.05},
+            },
+            "benchmarks": {
+                "BeaconClassifierBenchmarkTest::cached_steady_3000_objs": {
+                    "suite": "BeaconClassifierBenchmarkTest",
+                    "metric": "cached_steady_3000_objs",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 60,
+                    "median": 0.005424,
+                    "p95": 0.006587,
+                }
+            },
+        }
+        # +50% soft regression (0.005424 -> 0.008136) would previously be blinded by flat 0.1
+        soft_records = {
+            "BeaconClassifierBenchmarkTest::cached_steady_3000_objs": {
+                "key": "BeaconClassifierBenchmarkTest::cached_steady_3000_objs",
+                "suite": "BeaconClassifierBenchmarkTest",
+                "metric": "cached_steady_3000_objs",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 60,
+                "median": 0.008136,
+                "p95": 0.007000,
+            }
+        }
+        soft_comp = report_benchmarks.compare_against_baseline(soft_records, baseline)
+        self.assertEqual(len(soft_comp["warnings"]), 1)
+        self.assertEqual(soft_comp["warnings"][0]["kind"], "soft_regression")
+        self.assertEqual(soft_comp["failures"], [])
+        self.assertEqual(soft_comp["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+
+        # +120% hard regression (0.005424 -> 0.011933) must fail
+        hard_records = {
+            "BeaconClassifierBenchmarkTest::cached_steady_3000_objs": {
+                "key": "BeaconClassifierBenchmarkTest::cached_steady_3000_objs",
+                "suite": "BeaconClassifierBenchmarkTest",
+                "metric": "cached_steady_3000_objs",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 60,
+                "median": 0.011933,
+                "p95": 0.007000,
+            }
+        }
+        hard_comp = report_benchmarks.compare_against_baseline(hard_records, baseline)
+        self.assertEqual(len(hard_comp["failures"]), 1)
+        self.assertEqual(hard_comp["failures"][0]["kind"], "regression")
+        self.assertEqual(hard_comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+
+    def test_p95_soft_and_hard_regressions_detected_when_median_flat(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 100.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 150.0,
+            },
+            "benchmarks": {
+                "SuiteP95::latency": {
+                    "suite": "SuiteP95",
+                    "metric": "latency",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 20,
+                    "median": 10.0,
+                    "p95": 12.0,
+                }
+            },
+        }
+        # Median flat at 10.0, p95 jumps +75% (12 -> 21) -> WARN
+        soft_records = {
+            "SuiteP95::latency": {
+                "key": "SuiteP95::latency",
+                "suite": "SuiteP95",
+                "metric": "latency",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 20,
+                "median": 10.0,
+                "p95": 21.0,
+            }
+        }
+        soft_comp = report_benchmarks.compare_against_baseline(soft_records, baseline)
+        self.assertEqual(len(soft_comp["warnings"]), 1)
+        self.assertEqual(soft_comp["warnings"][0]["kind"], "p95_soft_regression")
+        self.assertEqual(soft_comp["failures"], [])
+        self.assertEqual(soft_comp["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+        self.assertAlmostEqual(soft_comp["rows"][0]["p95DeltaPct"], 75.0)
+
+        md = report_benchmarks.render_markdown(soft_comp, [], 1)
+        self.assertIn("| Baseline p95 | p95 | p95 Delta |", md)
+        self.assertIn("+75.0%", md)
+
+        # Median flat at 10.0, p95 jumps +200% (12 -> 36) -> FAIL
+        hard_records = {
+            "SuiteP95::latency": {
+                "key": "SuiteP95::latency",
+                "suite": "SuiteP95",
+                "metric": "latency",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 20,
+                "median": 10.0,
+                "p95": 36.0,
+            }
+        }
+        hard_comp = report_benchmarks.compare_against_baseline(hard_records, baseline)
+        self.assertEqual(len(hard_comp["failures"]), 1)
+        self.assertEqual(hard_comp["failures"][0]["kind"], "p95_regression")
+        self.assertEqual(hard_comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+
+    def test_min_samples_enforced_for_single_sample_metrics(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minSamples": 5},
+            "benchmarks": {
+                "SuiteSingle::op": {
+                    "suite": "SuiteSingle",
+                    "metric": "op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 10.0,
+                    "p95": 11.0,
+                }
+            },
+        }
+        records = {
+            "SuiteSingle::op": {
+                "key": "SuiteSingle::op",
+                "suite": "SuiteSingle",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 1,
+                "median": 10.0,
+                "p95": 10.0,
+            },
+            "SuiteSingle::brand_new_single": {
+                "key": "SuiteSingle::brand_new_single",
+                "suite": "SuiteSingle",
+                "metric": "brand_new_single",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 1,
+                "median": 5.0,
+                "p95": 5.0,
+            },
+        }
+        comp = report_benchmarks.compare_against_baseline(records, baseline)
+        self.assertEqual(comp["failures"], [])
+        kinds = [w["kind"] for w in comp["warnings"]]
+        self.assertEqual(kinds, ["insufficient_samples", "insufficient_samples"])
+        for row in comp["rows"]:
+            self.assertEqual(row["status"], report_benchmarks.STATUS_WARN)
+
+    def test_local_baseline_flagged_in_ci_only(self) -> None:
+        local_baseline = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0},
+            "commit": {"sha": "local", "ref": "local", "timestampUtc": "2026-12-18T00:00:00Z"},
+            "benchmarks": {
+                "SuiteA::op": {
+                    "suite": "SuiteA",
+                    "metric": "op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 10,
+                    "median": 10.0,
+                    "p95": 12.0,
+                }
+            },
+        }
+        records = {
+            "SuiteA::op": {
+                "key": "SuiteA::op",
+                "suite": "SuiteA",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 10,
+                "median": 10.0,
+                "p95": 12.0,
+            }
+        }
+        comp_ci = report_benchmarks.compare_against_baseline(records, local_baseline, in_ci=True)
+        self.assertEqual(len(comp_ci["warnings"]), 1)
+        self.assertEqual(comp_ci["warnings"][0]["kind"], "local_baseline")
+
+        comp_non_ci = report_benchmarks.compare_against_baseline(records, local_baseline, in_ci=False)
+        self.assertEqual(comp_non_ci["warnings"], [])
+
+        ci_baseline = dict(local_baseline)
+        ci_baseline["commit"] = {"sha": "3615254454fe22b7a3b193f0d48f8287deaa2d94", "ref": "main", "timestampUtc": "2026-12-19T00:00:00Z"}
+        comp_real_ci = report_benchmarks.compare_against_baseline(records, ci_baseline, in_ci=True)
+        self.assertEqual(comp_real_ci["warnings"], [])
 
     def test_write_baseline_preserves_metric_threshold_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -377,6 +586,10 @@ class ReportBenchmarksTest(unittest.TestCase):
             with open(new_baseline, encoding="utf-8") as fh:
                 refreshed = json.load(fh)
             self.assertEqual(refreshed["defaults"]["softThresholdPct"], 30.0)
+            self.assertEqual(refreshed["defaults"]["p95SoftThresholdPct"], report_benchmarks.DEFAULT_P95_SOFT_THRESHOLD_PCT)
+            self.assertEqual(refreshed["defaults"]["p95HardThresholdPct"], report_benchmarks.DEFAULT_P95_HARD_THRESHOLD_PCT)
+            self.assertEqual(refreshed["defaults"]["minSamples"], report_benchmarks.DEFAULT_MIN_SAMPLES)
+            self.assertIn("ms", refreshed["defaults"]["minDeltaAbsByUnit"])
             self.assertEqual(refreshed["benchmarks"]["SuiteA::metric_a"]["median"], 12.345)
             self.assertEqual(refreshed["benchmarks"]["SuiteA::metric_a"]["hardThresholdPct"], 200.0)
 
