@@ -316,6 +316,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         run_number: int,
         initial_state: dict,
         include_native_symbols: bool = False,
+        include_wear_apk: bool = True,
     ) -> tuple[Path, Path, dict[str, str]]:
         workdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         bin_dir = workdir / "bin"
@@ -337,6 +338,16 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         apk_sha = hashlib.sha256(apk_bytes).hexdigest()
         (assets_dir / f"{apk_name}.sha256").write_text(f"{apk_sha}  {apk_name}\n", encoding="utf-8")
 
+        if include_wear_apk:
+            wear_apk_name = f"Linkpoint-Wear-{version_name}.apk"
+            wear_apk_bytes = b"PK\x03\x04fake-signed-wear-release-apk-bytes"
+            (assets_dir / wear_apk_name).write_bytes(wear_apk_bytes)
+            wear_apk_sha = hashlib.sha256(wear_apk_bytes).hexdigest()
+            (assets_dir / f"{wear_apk_name}.sha256").write_text(
+                f"{wear_apk_sha}  {wear_apk_name}\n",
+                encoding="utf-8",
+            )
+
         if include_native_symbols:
             sym_name = f"Linkpoint-{version_name}-native-symbols.zip"
             sym_bytes = b"PK\x03\x04fake-native-debug-symbols-zip"
@@ -352,10 +363,12 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "FAKE_GH_STATE": str(state_file),
             "GH_TOKEN": "fake-token",
             "GH_REPO": "Kaleaon/Linkpoint-Android",
+            "REPO": "Kaleaon/Linkpoint-Android",
             "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
             "RUN_NUMBER": str(run_number),
             "COMMIT_SHA": "0123456789abcdef0123456789abcdef01234567",
             "UPLOAD_RETRY_BASE_SECONDS": "0",
+            "INSTRUMENTATION_OVERRIDE": "false",
         })
         return workdir, state_file, base_env
 
@@ -407,11 +420,17 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         env.update({
             "RELEASE_TAG": f"v2.0.0.{run_number}",
             "RELEASE_TITLE": f"Linkpoint {metadata['version_name']}",
+            "VERSION_CODE": metadata["version_code"],
             "APK_FILENAME": metadata["apk_filename"],
             "SHA256_FILENAME": metadata["sha256_filename"],
+            "APK_SHA256": metadata["apk_sha256"],
+            "WEAR_APK_FILENAME": metadata["wear_apk_filename"],
+            "WEAR_SHA256_FILENAME": metadata["wear_sha256_filename"],
+            "WEAR_APK_SHA256": metadata["wear_apk_sha256"],
             "HAS_NATIVE_SYMBOLS": metadata["has_native_symbols"],
             "NATIVE_SYMBOLS_FILENAME": metadata["native_symbols_filename"],
             "NATIVE_SYMBOLS_SHA256_FILENAME": metadata["native_symbols_sha256_filename"],
+            "NATIVE_SYMBOLS_SHA256": metadata["native_symbols_sha256"],
         })
         return env
 
@@ -452,9 +471,19 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             {
                 "Linkpoint-2.0.98.apk",
                 "Linkpoint-2.0.98.apk.sha256",
+                "Linkpoint-Wear-2.0.98.apk",
+                "Linkpoint-Wear-2.0.98.apk.sha256",
                 "Linkpoint-2.0.98-native-symbols.zip",
                 "Linkpoint-2.0.98-native-symbols.zip.sha256",
             },
+        )
+        # Phone APK must be uploaded before the Wear OS APK so older phone updaters match phone first.
+        upload_cmds = [cmd for cmd in state["log"] if cmd[:2] == ["release", "upload"]]
+        self.assertEqual(len(upload_cmds), 1)
+        uploaded_names = [Path(arg).name for arg in upload_cmds[0][3:] if not arg.startswith("-")]
+        self.assertLess(
+            uploaded_names.index("Linkpoint-2.0.98.apk"),
+            uploaded_names.index("Linkpoint-Wear-2.0.98.apk"),
         )
 
         # Rerun after complete published release skips cleanly with exit 0.
@@ -513,7 +542,12 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(final_state["latest_tag"], "v2.0.0.205")
         self.assertEqual(
             {a["name"] for a in final_state["releases"]["v2.0.0.205"]["assets"]},
-            {"Linkpoint-2.0.103.apk", "Linkpoint-2.0.103.apk.sha256"},
+            {
+                "Linkpoint-2.0.103.apk",
+                "Linkpoint-2.0.103.apk.sha256",
+                "Linkpoint-Wear-2.0.103.apk",
+                "Linkpoint-Wear-2.0.103.apk.sha256",
+            },
         )
 
     def test_partial_published_release_is_repaired_instead_of_skipped(self) -> None:
@@ -555,7 +589,12 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(state["latest_tag"], "v2.0.0.210")
         self.assertEqual(
             {a["name"] for a in state["releases"]["v2.0.0.210"]["assets"]},
-            {"Linkpoint-2.0.108.apk", "Linkpoint-2.0.108.apk.sha256"},
+            {
+                "Linkpoint-2.0.108.apk",
+                "Linkpoint-2.0.108.apk.sha256",
+                "Linkpoint-Wear-2.0.108.apk",
+                "Linkpoint-Wear-2.0.108.apk.sha256",
+            },
         )
 
     def test_is_latest_ignores_higher_drafts_and_respects_higher_published(self) -> None:
@@ -847,6 +886,164 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("!cancelled()", save_if)
         self.assertIn("github.event_name != 'pull_request'", save_if)
         self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", save_if)
+
+    def test_wear_metadata_verification_attest_subjects_and_release_notes(self) -> None:
+        run_number = 225
+        workdir, _state_file, base_env = self._setup_workspace(
+            run_number=run_number,
+            initial_state={"releases": {}},
+            include_native_symbols=True,
+            include_wear_apk=True,
+        )
+        metadata = self._run_metadata(workdir, base_env)
+        self.assertEqual(metadata["wear_apk_filename"], "Linkpoint-Wear-2.0.123.apk")
+        self.assertEqual(metadata["wear_sha256_filename"], "Linkpoint-Wear-2.0.123.apk.sha256")
+        self.assertEqual(len(metadata["wear_apk_sha256"]), 64)
+        self.assertEqual(
+            metadata["attest_subjects"].splitlines(),
+            [
+                "release-assets/Linkpoint-2.0.123.apk",
+                "release-assets/Linkpoint-Wear-2.0.123.apk",
+                "release-assets/Linkpoint-2.0.123-native-symbols.zip",
+            ],
+        )
+
+        env = self._env_with_metadata(base_env, metadata, run_number)
+        notes_proc, _ = self._run_step("Prepare GitHub Release notes", workdir, env)
+        self.assertEqual(notes_proc.returncode, 0, msg=f"{notes_proc.stdout}\n{notes_proc.stderr}")
+        release_body = (workdir / "release-body.md").read_text(encoding="utf-8")
+        self.assertIn(metadata["wear_apk_sha256"], release_body)
+        self.assertIn("sha256sum -c Linkpoint-Wear-2.0.123.apk.sha256", release_body)
+        self.assertIn(
+            "gh attestation verify Linkpoint-Wear-2.0.123.apk --repo Kaleaon/Linkpoint-Android",
+            release_body,
+        )
+
+    def test_metadata_fails_when_wear_apk_is_missing_or_checksum_mismatches(self) -> None:
+        workdir_missing, _, base_env_missing = self._setup_workspace(
+            run_number=226,
+            initial_state={"releases": {}},
+            include_wear_apk=False,
+        )
+        proc_missing, _ = self._run_step("metadata", workdir_missing, base_env_missing)
+        self.assertNotEqual(proc_missing.returncode, 0)
+
+        workdir_bad, _, base_env_bad = self._setup_workspace(
+            run_number=227,
+            initial_state={"releases": {}},
+            include_wear_apk=True,
+        )
+        bad_sha_path = workdir_bad / "release-assets" / "Linkpoint-Wear-2.0.125.apk.sha256"
+        bad_sha_path.write_text(f"{'0' * 64}  Linkpoint-Wear-2.0.125.apk\n", encoding="utf-8")
+        proc_bad, _ = self._run_step("metadata", workdir_bad, base_env_bad)
+        self.assertNotEqual(proc_bad.returncode, 0)
+
+    def test_partial_published_release_missing_only_wear_assets_is_repaired(self) -> None:
+        run_number = 230
+        phone_apk_bytes = b"PK\x03\x04fake-signed-release-apk-bytes"
+        phone_sha_bytes = f"{hashlib.sha256(phone_apk_bytes).hexdigest()}  Linkpoint-2.0.128.apk\n".encode("utf-8")
+        initial_state = {
+            "latest_tag": "v2.0.0.229",
+            "releases": {
+                "v2.0.0.229": {"isDraft": False, "isLatest": True, "assets": []},
+                "v2.0.0.230": {
+                    "isDraft": False,
+                    "isLatest": False,
+                    "assets": [
+                        {"name": "Linkpoint-2.0.128.apk", "size": len(phone_apk_bytes)},
+                        {"name": "Linkpoint-2.0.128.apk.sha256", "size": len(phone_sha_bytes)},
+                    ],
+                },
+            },
+        }
+        workdir, state_file, base_env = self._setup_workspace(
+            run_number=run_number,
+            initial_state=initial_state,
+            include_native_symbols=False,
+            include_wear_apk=True,
+        )
+        metadata = self._run_metadata(workdir, base_env)
+        env = self._env_with_metadata(base_env, metadata, run_number)
+
+        guard_proc, guard_out = self._run_step("release-guard", workdir, env)
+        self.assertEqual(guard_proc.returncode, 0, msg=guard_proc.stderr)
+        self.assertEqual(guard_out["should_publish"], "true")
+        self.assertEqual(guard_out["release_state"], "partial_published")
+
+        env["IS_LATEST"] = guard_out["is_latest"]
+        env["RELEASE_STATE"] = guard_out["release_state"]
+        pub_proc, _ = self._run_step("Publish GitHub Release", workdir, env)
+        self.assertEqual(pub_proc.returncode, 0, msg=f"{pub_proc.stdout}\n{pub_proc.stderr}")
+
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+        self.assertEqual(
+            {a["name"] for a in state["releases"]["v2.0.0.230"]["assets"]},
+            {
+                "Linkpoint-2.0.128.apk",
+                "Linkpoint-2.0.128.apk.sha256",
+                "Linkpoint-Wear-2.0.128.apk",
+                "Linkpoint-Wear-2.0.128.apk.sha256",
+            },
+        )
+
+    def test_build_wear_job_invariants(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf.fetch("jobs"))'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(proc.stdout)
+
+        wear_job = jobs["build-wear"]
+        self.assertEqual(wear_job.get("needs"), ["verify"])
+        self.assertEqual(wear_job.get("if"), "github.ref == 'refs/heads/main'")
+        self.assertEqual(wear_job.get("environment"), "production-release")
+        self.assertEqual(wear_job.get("permissions"), {"contents": "read"})
+        self.assertIsNone(wear_job.get("outputs"))
+
+        steps = wear_job.get("steps", [])
+        uses_list = [str(s.get("uses") or "") for s in steps if isinstance(s, dict)]
+        self.assertIn("./.github/actions/setup-android-sdk", uses_list)
+        self.assertNotIn("./.github/actions/setup-filament-matc", uses_list)
+
+        gradle_runs = [
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(gradle_runs), 1)
+        wear_cmd = gradle_runs[0]
+        self.assertIn(":wear:checkReleaseAarMetadata", wear_cmd)
+        self.assertIn(":wear:lintRelease", wear_cmd)
+        self.assertIn(":wear:assembleRelease", wear_cmd)
+        self.assertIn("-PrequireReleaseSigning=true", wear_cmd)
+        self.assertIn("--dependency-verification=strict", wear_cmd)
+
+        verify_runs = [
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "apksigner" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(verify_runs), 1)
+        self.assertIn("--min-sdk-version 30", verify_runs[0])
+        self.assertIn("CN=Android Debug", verify_runs[0])
+        self.assertIn("bd1f908d53b8cd33bbc57cba968791a2dfe219cf8299cb17b4a530fece521487", verify_runs[0])
+
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            path = str((step.get("with") or {}).get("path") or "")
+            self.assertNotIn(
+                "configuration-cache",
+                path,
+                "publish.yml build-wear job runs with production signing secrets and must not cache .gradle/configuration-cache",
+            )
 
 
 if __name__ == "__main__":
