@@ -554,8 +554,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
     }
 
-    LaunchedEffect(activeTab, residentQuery) {
-        if (activeTab == ParcelAdminTab.ACCESS) {
+    LaunchedEffect(activeTab, residentQuery, isConnected) {
+        if (activeTab == ParcelAdminTab.ACCESS && isConnected) {
             val trimmed = residentQuery.trim()
             if (trimmed.length >= 2) {
                 delay(250)
@@ -643,16 +643,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
 
             if (!canManage) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
+                ThemedCard(
                     modifier = Modifier.fillMaxWidth().testTag("parcel_readonly_banner"),
+                    contentPadding = PaddingValues(10.dp),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
                         text = stringResource(R.string.settings_parcel_admin_readonly_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(10.dp),
                     )
                 }
             }
@@ -2714,18 +2713,17 @@ internal fun ParcelBoundsSelectorSection(
         )
 
         if (isConnected && !canDivideOrJoin) {
-            Surface(
-                color = cs.secondaryContainer,
-                shape = MaterialTheme.shapes.small,
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("parcel_bounds_unauthorized_notice"),
+                contentPadding = PaddingValues(10.dp),
+                containerColor = cs.secondaryContainer,
             ) {
                 Text(
                     text = stringResource(R.string.settings_parcel_bounds_unauthorized),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSecondaryContainer,
-                    modifier = Modifier.padding(10.dp),
                 )
             }
         }

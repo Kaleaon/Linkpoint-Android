@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -79,9 +80,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -1895,17 +1898,14 @@ private fun StickySheetFooter(
 @Composable
 private fun EmptyStateNote(text: String) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
         )
     }
 }
@@ -1940,7 +1940,8 @@ private fun LinkManagerItemPickerSheet(
                 }
             }
             matched.sortWith(
-                compareBy<InventoryItem>({ it.name.lowercase() }, { it.id.toString() }),
+                compareBy<InventoryItem, String>(LocaleFormatters.stringComparator()) { it.name }
+                    .thenBy { it.id.toString() },
             )
             val totalMatches = matched.size
             val breadcrumbCache = HashMap<UUID, String>()

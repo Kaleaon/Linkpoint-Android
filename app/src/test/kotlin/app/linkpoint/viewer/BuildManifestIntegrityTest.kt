@@ -61,6 +61,7 @@ class BuildManifestIntegrityTest {
         "build.gradle.kts",
         "app/build.gradle.kts",
         "core/build.gradle.kts",
+        "macrobenchmark/build.gradle.kts",
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
     ).map { File(root, it) }.filter { it.isFile }

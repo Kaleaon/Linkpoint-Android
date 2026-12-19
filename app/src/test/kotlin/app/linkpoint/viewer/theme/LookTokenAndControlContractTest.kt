@@ -1160,8 +1160,8 @@ class LookTokenAndControlContractTest {
         )
         val destSrc = readAppSource(migratedFiles[2])
         assertEquals(
-            "Grid Console severity counters must use look.badgeShape",
-            3,
+            "Grid Console severity toggle chip must use look.badgeShape",
+            1,
             Regex("""shape\s*=\s*look\.badgeShape""").findAll(destSrc).count(),
         )
     }

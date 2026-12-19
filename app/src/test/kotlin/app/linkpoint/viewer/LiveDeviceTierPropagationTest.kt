@@ -27,8 +27,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -249,7 +252,7 @@ class LiveDeviceTierPropagationTest {
         assertFalse(prefsUnset.hasPersistedKey(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
         assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, hostUnset.appSearchIndexManager.maxLandmarks)
         assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, hostUnset.appSearchIndexManager.maxFriends)
-        awaitCondition { backendUnset.removeAllCalls.get() == 1 && backendUnset.closeCalls.get() == 1 }
+        awaitBackendCounts(backendUnset) { it.removeAllCalls == 1 && it.closeCalls == 1 }
 
         // Case 2: Explicitly persisted KEY_SYSTEM_SEARCH_INDEXING_ENABLED = true is preserved on downgrade.
         val spPersisted = app.getSharedPreferences("live_tier_appsearch_persisted_${UUID.randomUUID()}", Context.MODE_PRIVATE)
@@ -296,13 +299,13 @@ class LiveDeviceTierPropagationTest {
         // 1. Aggressive trimMemory closes the open AppSearch session.
         assertEquals(AppSearchStorageKind.PLATFORM, host.appSearchIndexManager.initialize())
         host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-        awaitCondition { backend.closeCalls.get() == 1 }
+        awaitBackendCounts(backend) { it.closeCalls == 1 }
         assertEquals(AppSearchStorageKind.UNAVAILABLE, host.appSearchIndexManager.activeStorageKind)
 
         // 2. setSystemSearchIndexingEnabled(false) clears and closes the session.
         assertEquals(AppSearchStorageKind.PLATFORM, host.appSearchIndexManager.initialize())
         host.setSystemSearchIndexingEnabled(false)
-        awaitCondition { backend.removeAllCalls.get() == 1 && backend.closeCalls.get() == 2 }
+        awaitBackendCounts(backend) { it.removeAllCalls == 1 && it.closeCalls == 2 }
 
         // 3. AssetCacheManager accounts for and reclaims legacy filesDir/appsearch bytes.
         val legacyDir = AppSearchIndexManager.legacyLocalStorageDirectory(app)
@@ -370,7 +373,7 @@ class LiveDeviceTierPropagationTest {
             ),
         )
 
-        awaitCondition { backend.putCalls.get() == 1 }
+        awaitBackendCounts(backend) { it.putCalls == 1 }
         delay(120L)
         assertEquals("Rapid presence burst must coalesce into a single syncFriends write", 1, backend.putCalls.get())
 
@@ -387,15 +390,24 @@ class LiveDeviceTierPropagationTest {
         assertEquals("Unchanged capped friend projection must not trigger a rewrite", 1, backend.putCalls.get())
     }
 
-    private suspend fun awaitCondition(
+    private data class BackendCallCounts(
+        val putCalls: Int = 0,
+        val removeAllCalls: Int = 0,
+        val closeCalls: Int = 0,
+    )
+
+    private suspend fun awaitBackendCounts(
+        backend: CountingAppSearchBackend,
         timeoutMs: Long = 2_000L,
-        predicate: () -> Boolean,
+        predicate: (BackendCallCounts) -> Boolean,
     ) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!predicate() && System.currentTimeMillis() < deadline) {
-            delay(10L)
+        val matched = withTimeoutOrNull(timeoutMs) {
+            backend.countsFlow.first(predicate)
         }
-        assertTrue("Condition was not satisfied within ${timeoutMs}ms", predicate())
+        assertTrue(
+            "Condition was not satisfied within ${timeoutMs}ms (counts=${backend.countsFlow.value})",
+            matched != null || predicate(backend.countsFlow.value),
+        )
     }
 
     private class CountingAppSearchBackend : AppSearchSessionBackend {
@@ -403,9 +415,11 @@ class LiveDeviceTierPropagationTest {
         val putCalls = AtomicInteger(0)
         val removeAllCalls = AtomicInteger(0)
         val closeCalls = AtomicInteger(0)
+        val countsFlow = MutableStateFlow(BackendCallCounts())
 
         override suspend fun putDocuments(documents: List<Any>) {
-            val _ = putCalls.incrementAndGet()
+            val next = putCalls.incrementAndGet()
+            countsFlow.update { it.copy(putCalls = next) }
         }
 
         override suspend fun removeByIds(namespace: String, ids: Set<String>) = Unit
@@ -413,7 +427,8 @@ class LiveDeviceTierPropagationTest {
         override suspend fun removeByNamespaces(namespaces: List<String>) = Unit
 
         override suspend fun removeAll() {
-            val _ = removeAllCalls.incrementAndGet()
+            val next = removeAllCalls.incrementAndGet()
+            countsFlow.update { it.copy(removeAllCalls = next) }
         }
 
         override suspend fun queryDocumentIds(namespace: String): Set<String> = emptySet()
@@ -425,7 +440,8 @@ class LiveDeviceTierPropagationTest {
         ): List<androidx.appsearch.app.GenericDocument> = emptyList()
 
         override fun close() {
-            val _ = closeCalls.incrementAndGet()
+            val next = closeCalls.incrementAndGet()
+            countsFlow.update { it.copy(closeCalls = next) }
         }
     }
 

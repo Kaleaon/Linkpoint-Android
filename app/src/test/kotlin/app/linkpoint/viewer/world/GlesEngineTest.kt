@@ -1173,7 +1173,7 @@ class GlesEngineTest {
         val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(
             "GlesWorldRenderer must keep monotonic elapsedSeconds accumulation",
-            rendererSrc.contains("elapsedSeconds += dt"),
+            rendererSrc.contains("freezeFrameClock.advance(dt, frozen)"),
         )
         assertTrue(
             "GlesWorldRenderer must keep monotonic elapsedSeconds for flexi-prim deformation",

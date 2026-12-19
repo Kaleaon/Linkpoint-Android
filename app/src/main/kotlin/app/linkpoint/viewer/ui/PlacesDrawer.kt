@@ -1699,6 +1699,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
         if (favorites.size > 1 || favoritesReorderMode) {
             ThemedButton(
                 onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
+                checked = favoritesReorderMode,
                 variant = if (favoritesReorderMode) {
                     ThemedButtonVariant.PRIMARY
                 } else {

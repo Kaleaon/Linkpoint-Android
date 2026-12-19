@@ -531,6 +531,7 @@ private fun AnimationExplorerRowItem(
                 ThemedButton(
                     onClick = onPreview,
                     enabled = true,
+                    checked = row.isPreviewing,
                     variant = if (row.isPreviewing) {
                         ThemedButtonVariant.TONAL
                     } else {

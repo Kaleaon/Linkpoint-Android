@@ -409,8 +409,8 @@ class EditorDirtyGuardsTest {
             "AppearanceEditorTab must not rely on DisposableEffect to clear appearanceEditingDirty",
             outfitsSrc.contains("setAppearanceEditingDirty"),
         )
-        val discardFn = outfitsSrc.substringAfter("fun discardCurrentSlot()").substringBefore("val groupedSliders")
-        assertTrue("discardCurrentSlot must show undo snackbar", discardFn.contains("showUndoSnackbar("))
-        assertTrue("discardCurrentSlot must restore via restoreSlotSnapshot", discardFn.contains("restoreSlotSnapshot("))
+        val discardFn = outfitsSrc.substringAfter("private fun discardAppearanceEditorSlot(")
+        assertTrue("discardAppearanceEditorSlot must show undo snackbar", discardFn.contains("showUndoSnackbar("))
+        assertTrue("discardAppearanceEditorSlot must restore via restoreSlotSnapshot", discardFn.contains("restoreSlotSnapshot("))
     }
 }

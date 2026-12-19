@@ -9873,6 +9873,7 @@ internal fun PostGroupNoticeDialogContent(
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -9889,6 +9890,8 @@ internal fun PostGroupNoticeDialogContent(
                 onClick = {
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
+                    } else if (!isConnected) {
+                        validationError = disconnectedMsg
                     } else {
                         validationError = null
                         onSendNotice(subject, body, selectedItem).fold(

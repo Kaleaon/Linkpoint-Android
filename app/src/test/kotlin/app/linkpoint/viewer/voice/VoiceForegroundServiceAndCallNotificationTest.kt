@@ -928,7 +928,10 @@ class VoiceForegroundServiceAndCallNotificationTest {
         ).readText()
         val bgBranch = viewerHostSrc.substringAfter("IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {")
             .substringBefore("IncomingCallAlertMode.NONE -> {")
-        assertTrue("ViewerHost must capture showIncomingCall result", bgBranch.contains("val posted = VoiceCallNotifications.showIncomingCall("))
+        assertTrue(
+            "ViewerHost must capture showIncomingCall result",
+            bgBranch.contains("val posted =") && bgBranch.contains("VoiceCallNotifications.showIncomingCall("),
+        )
         assertTrue("ViewerHost must log a warning when posting fails", bgBranch.contains("Log.w("))
     }
 

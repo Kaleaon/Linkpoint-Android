@@ -26,9 +26,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,6 +61,7 @@ class ViewerHostAoLifecycleTest {
         }
         private val running = AtomicBoolean(true)
         val agentAnimations = CopyOnWriteArrayList<List<Pair<UUID, Boolean>>>()
+        val agentAnimationsFlow = MutableStateFlow<List<List<Pair<UUID, Boolean>>>>(emptyList())
         val port: Int get() = socket.localPort
 
         private val readerThread = thread(isDaemon = true, name = "ao-lifecycle-udp-capture") {
@@ -83,6 +87,7 @@ class ViewerHostAoLifecycleTest {
                         animId to start
                     }
                     val _ = agentAnimations.add(updates)
+                    agentAnimationsFlow.update { it + listOf(updates) }
                 }
             }
         }
@@ -175,19 +180,23 @@ class ViewerHostAoLifecycleTest {
         host.setAoEnabled(true)
     }
 
-    private suspend fun awaitCondition(
+    private suspend fun awaitAoState(
+        host: ViewerHost,
+        sim: CapturingUdpSim,
         what: () -> String,
         timeoutMs: Long = 10_000L,
-        predicate: () -> Boolean,
+        predicate: (app.linkpoint.core.tools.AoRuntimeState, List<List<Pair<UUID, Boolean>>>) -> Boolean,
     ) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (predicate()) return
-            delay(15L)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val matched = withTimeoutOrNull(timeoutMs) {
+            combine(host.aoRuntime, sim.agentAnimationsFlow) { runtime, packets -> runtime to packets }
+                .first { (runtime, packets) -> predicate(runtime, packets) }
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("Timed out after ${timeoutMs}ms waiting for ${what()}", predicate())
+        assertTrue(
+            "Timed out after ${timeoutMs}ms waiting for ${what()}",
+            matched != null || predicate(host.aoRuntime.value, sim.agentAnimationsFlow.value),
+        )
     }
 
     @Test
@@ -196,22 +205,22 @@ class ViewerHostAoLifecycleTest {
         val standId = UUID.randomUUID()
         val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         CapturingUdpSim().use { sim ->
+            configureStandAo(host, standId, "Reconnect Stand")
             val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x1111_0000L)
             try {
-                configureStandAo(host, standId, "Reconnect Stand")
-                awaitCondition({ "initial AO start (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
-                    host.aoRuntime.value.playingAssetId == standId &&
-                        sim.agentAnimations.any { it == listOf(standId to true) }
+                awaitAoState(host, sim, { "initial AO start (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) { runtime, packets ->
+                    runtime.playingAssetId == standId &&
+                        packets.any { it == listOf(standId to true) }
                 }
                 val startCountBeforeDrop = sim.agentAnimations.count { it == listOf(standId to true) }
                 assertTrue(startCountBeforeDrop >= 1)
 
                 // Transition to RECONNECTING: local AO tracking and telemetry clear without stop packets.
                 sessionStateFlow(host).value = ConnectionState.RECONNECTING
-                awaitCondition({ "RECONNECTING invalidation (playing=${aoController(host).currentPlayingAssetId()}, runtime=${host.aoRuntime.value})" }) {
+                awaitAoState(host, sim, { "RECONNECTING invalidation (playing=${aoController(host).currentPlayingAssetId()}, runtime=${host.aoRuntime.value})" }) { runtime, _ ->
                     aoController(host).currentPlayingAssetId() == null &&
-                        host.aoRuntime.value.playingAssetId == null &&
-                        host.aoRuntime.value.playingName == null
+                        runtime.playingAssetId == null &&
+                        runtime.playingName == null
                 }
                 assertFalse(
                     "Leaving CONNECTED must not emit AgentAnimation stop packets",
@@ -220,18 +229,18 @@ class ViewerHostAoLifecycleTest {
 
                 // Reconnect to the SAME region handle -> fresh AgentAnimation start packet is emitted.
                 sessionStateFlow(host).value = ConnectionState.CONNECTED
-                awaitCondition({ "same-region reconnect start (starts=${sim.agentAnimations.count { it == listOf(standId to true) }}, before=$startCountBeforeDrop, runtime=${host.aoRuntime.value})" }) {
-                    host.aoRuntime.value.playingAssetId == standId &&
-                        sim.agentAnimations.count { it == listOf(standId to true) } > startCountBeforeDrop
+                awaitAoState(host, sim, { "same-region reconnect start (starts=${sim.agentAnimations.count { it == listOf(standId to true) }}, before=$startCountBeforeDrop, runtime=${host.aoRuntime.value})" }) { runtime, packets ->
+                    runtime.playingAssetId == standId &&
+                        packets.count { it == listOf(standId to true) } > startCountBeforeDrop
                 }
                 val startCountAfterSameRegionReconnect = sim.agentAnimations.count { it == listOf(standId to true) }
 
                 // Transition to DISCONNECTED -> clears local state and telemetry without stop packets.
                 sessionStateFlow(host).value = ConnectionState.DISCONNECTED
-                awaitCondition({ "DISCONNECTED invalidation (playing=${aoController(host).currentPlayingAssetId()}, runtime=${host.aoRuntime.value})" }) {
+                awaitAoState(host, sim, { "DISCONNECTED invalidation (playing=${aoController(host).currentPlayingAssetId()}, runtime=${host.aoRuntime.value})" }) { runtime, _ ->
                     aoController(host).currentPlayingAssetId() == null &&
-                        host.aoRuntime.value.playingAssetId == null &&
-                        host.aoRuntime.value.playingName == null
+                        runtime.playingAssetId == null &&
+                        runtime.playingName == null
                 }
                 assertFalse(
                     "DISCONNECTED must not emit AgentAnimation stop packets",
@@ -241,9 +250,9 @@ class ViewerHostAoLifecycleTest {
                 // Reconnect to a NEW region handle -> fresh AgentAnimation start packet is emitted.
                 sessionRegionFlow(host).value = RegionInfo(name = "AoTestSim2", access = 13, handle = 0x2222_0000L)
                 sessionStateFlow(host).value = ConnectionState.CONNECTED
-                awaitCondition({ "new-region reconnect start (starts=${sim.agentAnimations.count { it == listOf(standId to true) }}, before=$startCountAfterSameRegionReconnect, runtime=${host.aoRuntime.value})" }) {
-                    host.aoRuntime.value.playingAssetId == standId &&
-                        sim.agentAnimations.count { it == listOf(standId to true) } > startCountAfterSameRegionReconnect
+                awaitAoState(host, sim, { "new-region reconnect start (starts=${sim.agentAnimations.count { it == listOf(standId to true) }}, before=$startCountAfterSameRegionReconnect, runtime=${host.aoRuntime.value})" }) { runtime, packets ->
+                    runtime.playingAssetId == standId &&
+                        packets.count { it == listOf(standId to true) } > startCountAfterSameRegionReconnect
                 }
             } finally {
                 host.scope.cancel()
@@ -260,12 +269,12 @@ class ViewerHostAoLifecycleTest {
         val regionHandle = 0x3333_0000L
         val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         CapturingUdpSim().use { sim ->
+            configureStandAo(host, standId, "Skybox Stand")
             val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = regionHandle)
             try {
-                configureStandAo(host, standId, "Skybox Stand")
-                awaitCondition({ "initial AO start before TeleportLocal (runtime=${host.aoRuntime.value})" }) {
-                    host.aoRuntime.value.playingAssetId == standId &&
-                        sim.agentAnimations.any { it == listOf(standId to true) }
+                awaitAoState(host, sim, { "initial AO start before TeleportLocal (runtime=${host.aoRuntime.value})" }) { runtime, packets ->
+                    runtime.playingAssetId == standId &&
+                        packets.any { it == listOf(standId to true) }
                 }
                 val epochBefore = host.session.simulatorAnimationEpoch.value
                 val startsBefore = sim.agentAnimations.count { it == listOf(standId to true) }
@@ -287,9 +296,9 @@ class ViewerHostAoLifecycleTest {
 
                 assertEquals(regionHandle, host.session.region.value?.handle)
                 assertEquals(epochBefore + 1L, host.session.simulatorAnimationEpoch.value)
-                awaitCondition({ "AO re-applied after TeleportLocal (starts=${sim.agentAnimations.count { it == listOf(standId to true) }}, before=$startsBefore)" }) {
-                    sim.agentAnimations.count { it == listOf(standId to true) } > startsBefore &&
-                        host.aoRuntime.value.playingAssetId == standId
+                awaitAoState(host, sim, { "AO re-applied after TeleportLocal (starts=${sim.agentAnimations.count { it == listOf(standId to true) }}, before=$startsBefore)" }) { runtime, packets ->
+                    packets.count { it == listOf(standId to true) } > startsBefore &&
+                        runtime.playingAssetId == standId
                 }
             } finally {
                 host.scope.cancel()
@@ -310,9 +319,9 @@ class ViewerHostAoLifecycleTest {
             val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x4444_0000L)
             try {
                 configureStandAo(host, standId, "Explorer Stand")
-                awaitCondition({ "initial AO start before Explorer stop (runtime=${host.aoRuntime.value})" }) {
-                    host.aoRuntime.value.playingAssetId == standId &&
-                        sim.agentAnimations.any { it == listOf(standId to true) }
+                awaitAoState(host, sim, { "initial AO start before Explorer stop (runtime=${host.aoRuntime.value})" }) { runtime, packets ->
+                    runtime.playingAssetId == standId &&
+                        packets.any { it == listOf(standId to true) }
                 }
 
                 // 1. Stopping an unrelated animation leaves AO tracking and profile intact.
@@ -332,8 +341,8 @@ class ViewerHostAoLifecycleTest {
                 assertNull(host.aoRuntime.value.playingAssetId)
                 assertNull(host.aoRuntime.value.playingName)
                 assertTrue("Stopping a single animation must preserve aoProfile.enabled", host.aoProfile.value.enabled)
-                awaitCondition({ "stop packet emitted for Explorer stop (packets=${sim.agentAnimations})" }) {
-                    sim.agentAnimations.any { it == listOf(standId to false) }
+                awaitAoState(host, sim, { "stop packet emitted for Explorer stop (packets=${sim.agentAnimations})" }) { _, packets ->
+                    packets.any { it == listOf(standId to false) }
                 }
                 delay(100L)
                 assertEquals(
@@ -344,9 +353,9 @@ class ViewerHostAoLifecycleTest {
 
                 // 3. Next evaluateAoNow() resumes AO playback cleanly.
                 invokeEvaluateAoNow(host)
-                awaitCondition({ "AO resumed after evaluateAoNow (runtime=${host.aoRuntime.value})" }) {
-                    host.aoRuntime.value.playingAssetId == standId &&
-                        sim.agentAnimations.count { it == listOf(standId to true) } == startsBeforeStop + 1
+                awaitAoState(host, sim, { "AO resumed after evaluateAoNow (runtime=${host.aoRuntime.value})" }) { runtime, packets ->
+                    runtime.playingAssetId == standId &&
+                        packets.count { it == listOf(standId to true) } == startsBeforeStop + 1
                 }
 
                 // 4. stopAndRevokeAnimationSourceForExplorer behaves identically for matching AO clip.
@@ -364,9 +373,9 @@ class ViewerHostAoLifecycleTest {
                 )
 
                 invokeEvaluateAoNow(host)
-                awaitCondition({ "AO resumed after stopAndRevoke (runtime=${host.aoRuntime.value})" }) {
-                    host.aoRuntime.value.playingAssetId == standId &&
-                        sim.agentAnimations.count { it == listOf(standId to true) } == startsBeforeRevoke + 1
+                awaitAoState(host, sim, { "AO resumed after stopAndRevoke (runtime=${host.aoRuntime.value})" }) { runtime, packets ->
+                    runtime.playingAssetId == standId &&
+                        packets.count { it == listOf(standId to true) } == startsBeforeRevoke + 1
                 }
             } finally {
                 host.scope.cancel()
