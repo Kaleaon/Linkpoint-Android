@@ -207,7 +207,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:
         publish = _load_workflow(PUBLISH_YML)
         # Ruby YAML 1.1 parses the bare key `on` as boolean true.
-        triggers = publish.get("on") or publish.get(True)
+        triggers = publish.get("on") or publish.get("true") or publish.get(True)
         dispatch = triggers["workflow_dispatch"]
         override = dispatch["inputs"]["override_instrumentation_failure"]
         self.assertEqual(override["type"], "boolean")
@@ -222,7 +222,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
 
         reusable = _load_workflow(REUSABLE_VERIFY_YML)
-        reusable_triggers = reusable.get("on") or reusable.get(True)
+        reusable_triggers = reusable.get("on") or reusable.get("true") or reusable.get(True)
         reusable_input = reusable_triggers["workflow_call"]["inputs"][
             "instrumentation_non_blocking"
         ]
