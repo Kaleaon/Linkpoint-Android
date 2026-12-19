@@ -580,6 +580,7 @@
     <string name="shell_bug_report_copy_markdown">Copy Markdown</string>
     <string name="shell_bug_report_copy_report">Copy Report</string>
     <string name="shell_bug_report_copy_report_cd">Copy report</string>
+    <string name="shell_bug_report_could_not_create">Could not create bug report.</string>
     <string name="shell_bug_report_could_not_load_image">Could not load selected image.</string>
     <string name="shell_bug_report_crash_banner_title">Crash Detected — Send Bug Report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.</string>
@@ -590,7 +591,9 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Dismiss crash report prompt</string>
     <string name="shell_bug_report_downloads">Downloads: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Downloads export failed: %1$s</string>
+    <string name="shell_bug_report_endpoint_cleared">Upload endpoint cleared.</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">Endpoint must be a valid https:// URL (or http://localhost for local testing).</string>
+    <string name="shell_bug_report_endpoint_saved">Saved bug reporting endpoint.</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Enter the 3D World tab to initialize Filament and populate live material metrics.</string>
     <plurals name="shell_bug_report_env_profile_matches">
         <item quantity="one">Environment Profile: %1$s · %2$d matching report</item>
@@ -625,6 +628,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · revNormals=%6$s (mismatch=%7$d, inward=%8$d) · invUVs=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · revNormals=%6$s (mismatch=%7$d, inward=%8$d) · invUVs=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_copied">Copied 3D mesh diagnostic report to clipboard.</string>
+    <string name="shell_bug_report_mesh_scan_github_opened">Opened pre-filled GitHub issue with 3D mesh metadata scan.</string>
+    <string name="shell_bug_report_mesh_scanned">Scanned %1$d 3D asset(s): %2$d flagged, %3$d healthy.</string>
     <string name="shell_bug_report_mesh_scanner_title">3D Asset Metadata &amp; Mesh Integrity Scanner</string>
     <string name="shell_bug_report_meshes_only">Meshes Only</string>
     <string name="shell_bug_report_metadata">Metadata</string>
@@ -636,6 +642,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_none_loaded">none loaded</string>
     <string name="shell_bug_report_not_now">Not now</string>
     <string name="shell_bug_report_notes">Notes: %1$s</string>
+    <string name="shell_bug_report_opened_github_fingerprint_copied">Opened GitHub issue for %1$s (full report copied to clipboard).</string>
+    <string name="shell_bug_report_opened_github_fingerprint_markdown">Opened GitHub issue for %1$s (full Markdown copied).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Android.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Opened GitHub issue on Kaleaon/Linkpoint-Android (full 3D scene copied to clipboard).</string>
     <string name="shell_bug_report_pick_snapshot">Pick Snapshot</string>
     <string name="shell_bug_report_pick_snapshot_cd">Pick snapshot image from device gallery</string>
     <string name="shell_bug_report_preview_of_cd">Preview of %1$s</string>
@@ -657,6 +667,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Save report to Downloads</string>
     <string name="shell_bug_report_save_snapshot">Save Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Save to Downloads</string>
+    <string name="shell_bug_report_saved_full_diagnostics">Bug report saved with full diagnostics (%1$d scene objs%2$s).</string>
+    <string name="shell_bug_report_saved_locally">Bug report saved locally%1$s.</string>
     <string name="shell_bug_report_saved_to">Saved to %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scan Loaded 3D Meshes</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.</string>
@@ -687,6 +699,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Attached snapshot (%1$dx%2$d) to bug report.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Pick an image below or capture from 3D World / Phototools.</string>
+    <string name="shell_bug_report_snapshot_suffix"> + snapshot</string>
     <string name="shell_bug_report_status_error">Error</string>
     <string name="shell_bug_report_status_flagged">Flagged</string>
     <string name="shell_bug_report_status_healthy">Healthy</string>

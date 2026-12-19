@@ -859,7 +859,7 @@ fun DiagnosticsAndBugReportsContent(
                             onClick = {
                                 if (endpointDraft.isBlank() || AutoBugReporter.isValidEndpoint(endpointDraft)) {
                                     host.bugReporter.setUploadEndpoint(endpointDraft)
-                                    statusNotice = if (endpointDraft.isBlank()) "Upload endpoint cleared." else "Saved bug reporting endpoint."
+                                    statusNotice = ctx.getString(if (endpointDraft.isBlank()) R.string.shell_bug_report_endpoint_cleared else R.string.shell_bug_report_endpoint_saved)
                                 }
                             },
                             modifier = Modifier
@@ -1142,7 +1142,7 @@ fun DiagnosticsAndBugReportsContent(
                                         statusNotice = if (created != null) {
                                             host.bugReporter.uploadReportByIdNow(created.id).message
                                         } else {
-                                            "Could not create bug report."
+                                            ctx.getString(R.string.shell_bug_report_could_not_create)
                                         }
                                         manualTitle = ""
                                         manualNotes = ""
@@ -1201,9 +1201,9 @@ fun DiagnosticsAndBugReportsContent(
                                     manualNotes = ""
                                     pickedSnapshot = null
                                     statusNotice = if (payload.isTruncated) {
-                                        "Opened GitHub issue on Kaleaon/Linkpoint-Android (full 3D scene copied to clipboard)."
+                                        ctx.getString(R.string.shell_bug_report_opened_github_scene_copied)
                                     } else {
-                                        "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Android."
+                                        ctx.getString(R.string.shell_bug_report_opened_github_prefilled)
                                     }
                                 } finally {
                                     submittingManualReport = false
@@ -1317,9 +1317,9 @@ fun DiagnosticsAndBugReportsContent(
                                         manualNotes = ""
                                         pickedSnapshot = null
                                         statusNotice = if (includeFull3dScene) {
-                                            "Bug report saved with full diagnostics (${bundle.sceneObjectCount} scene objs${if (bundle.snapshot != null) " + snapshot" else ""})."
+                                            ctx.getString(R.string.shell_bug_report_saved_full_diagnostics, bundle.sceneObjectCount, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
                                         } else {
-                                            "Bug report saved locally${if (bundle.snapshot != null) " with snapshot" else ""}."
+                                            ctx.getString(R.string.shell_bug_report_saved_locally, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
                                         }
                                     } finally {
                                         submittingManualReport = false
@@ -1446,9 +1446,9 @@ fun DiagnosticsAndBugReportsContent(
                         onSendGitHub = {
                             val payload = host.bugReporter.sendBugReportToGitHub(ctx, report)
                             statusNotice = if (payload.isTruncated) {
-                                "Opened GitHub issue for ${report.fingerprint} (full report copied to clipboard)."
+                                ctx.getString(R.string.shell_bug_report_opened_github_fingerprint_copied, report.fingerprint)
                             } else {
-                                "Opened GitHub issue for ${report.fingerprint} (full Markdown copied)."
+                                ctx.getString(R.string.shell_bug_report_opened_github_fingerprint_markdown, report.fingerprint)
                             }
                         },
                         onSaveToDownloads = {
@@ -1953,7 +1953,7 @@ fun MeshAssetIntegrityScannerPanel(
                     val result = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
                     scanSummary = result
                     onStatusNotice(
-                        "Scanned ${result.totalAssetsScanned} 3D asset(s): ${result.flaggedCount} flagged, ${result.healthyCount} healthy.",
+                        ctx.getString(R.string.shell_bug_report_mesh_scanned, result.totalAssetsScanned, result.flaggedCount, result.healthyCount),
                     )
                 },
                 modifier = Modifier
@@ -2084,7 +2084,7 @@ fun MeshAssetIntegrityScannerPanel(
                             label = "Linkpoint 3D Mesh Integrity Scan",
                             markdown = md,
                         )
-                        onStatusNotice("Copied 3D mesh diagnostic report to clipboard.")
+                        onStatusNotice(ctx.getString(R.string.shell_bug_report_mesh_scan_copied))
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -2101,7 +2101,7 @@ fun MeshAssetIntegrityScannerPanel(
                         val created = ensureCapturedScanReport()
                         if (created != null) {
                             host.bugReporter.sendBugReportToGitHub(ctx, created)
-                            onStatusNotice("Opened pre-filled GitHub issue with 3D mesh metadata scan.")
+                            onStatusNotice(ctx.getString(R.string.shell_bug_report_mesh_scan_github_opened))
                         }
                     },
                     modifier = Modifier

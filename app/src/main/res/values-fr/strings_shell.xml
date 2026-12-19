@@ -596,6 +596,7 @@
     <string name="shell_bug_report_copy_markdown">Copier le marquage</string>
     <string name="shell_bug_report_copy_report">Copier le rapport</string>
     <string name="shell_bug_report_copy_report_cd">Copier le rapport</string>
+    <string name="shell_bug_report_could_not_create">Impossible de créer le rapport de bogue.</string>
     <string name="shell_bug_report_could_not_load_image">Impossible de charger l\'image sélectionnée.</string>
     <string name="shell_bug_report_crash_banner_title">Plantage détecté — Envoyer un rapport de bug</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Les shaders .mat personnalisés compilent nativement sur-appareil dans les binaires OpenGL ES .filamat mobiles et persistent dans le cache.</string>
@@ -606,7 +607,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Fermer l’invite de rapport de plantage</string>
     <string name="shell_bug_report_downloads">Téléchargements: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Échec de l\'exportation vers Téléchargements : %1$s</string>
+    <string name="shell_bug_report_endpoint_cleared">Point de terminaison d\\'envoi effacé.</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">Endpoint doit être une URL https:// valide (ou http://localhost pour les tests locaux).</string>
+    <string name="shell_bug_report_endpoint_saved">Point de terminaison de rapport de bogue enregistré.</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Saisissez l\'onglet 3D World pour initialiser Filament et remplir des paramètres de matériaux vivants.</string>
     <plurals name="shell_bug_report_env_profile_matches">
         <item quantity="many">Profil d’environnement : %1$s · %2$d rapports correspondants</item>
@@ -643,6 +646,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_copied">Rapport de diagnostic de maillage 3D copié dans le presse-papiers.</string>
+    <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\\'analyse des métadonnées de maillage 3D.</string>
+    <string name="shell_bug_report_mesh_scanned">%1$d ressource(s) 3D analysée(s) : %2$d signalée(s), %3$d saine(s).</string>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
     <string name="shell_bug_report_metadata">Métadonnées</string>
@@ -654,6 +660,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_none_loaded">aucun chargé</string>
     <string name="shell_bug_report_not_now">Pas maintenant.</string>
     <string name="shell_bug_report_notes">Remarques: %1$s</string>
+    <string name="shell_bug_report_opened_github_fingerprint_copied">Issue GitHub ouverte pour %1$s (rapport complet copié dans le presse-papiers).</string>
+    <string name="shell_bug_report_opened_github_fingerprint_markdown">Issue GitHub ouverte pour %1$s (Markdown complet copié).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub préremplie ouverte sur Kaleaon/Linkpoint-Android.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub ouverte sur Kaleaon/Linkpoint-Android (scène 3D complète copiée dans le presse-papiers).</string>
     <string name="shell_bug_report_pick_snapshot">Choisir une capture</string>
     <string name="shell_bug_report_pick_snapshot_cd">Choisir une capture depuis la galerie de l’appareil</string>
     <string name="shell_bug_report_preview_of_cd">Aperçu de %1$s</string>
@@ -675,6 +685,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_save_report_downloads_cd">Enregistrer le rapport dans Téléchargements</string>
     <string name="shell_bug_report_save_snapshot">Enregistrer Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Enregistrer dans les téléchargements</string>
+    <string name="shell_bug_report_saved_full_diagnostics">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</string>
+    <string name="shell_bug_report_saved_locally">Rapport de bogue enregistré localement%1$s.</string>
     <string name="shell_bug_report_saved_to">Enregistré dans %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scanner les maillages 3D chargés</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans chargés mailles 3D, cartes sculptantes, prims de procédure, et matrices de forme de ligature pour les normales inversées / ventilage, les coordonnées UV inversées, et l\'échelle négative.</string>
@@ -706,6 +718,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_snapshot_attached_dims">Capture (%1$dx%2$d) jointe au rapport de bogue.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Choisissez une image ci-dessous ou capturez depuis Monde 3D / Phototools.</string>
+    <string name="shell_bug_report_snapshot_suffix"> + capture</string>
     <string name="shell_bug_report_status_error">Erreur</string>
     <string name="shell_bug_report_status_flagged">Signalé</string>
     <string name="shell_bug_report_status_healthy">Sain</string>
