@@ -3763,7 +3763,7 @@ class WorldRenderer(
                     refractionPassActiveNow = false
                     monoRefractionFramesSinceRedraw = 0
                     monoRefractionLastWaterBoundsCount = waterBoundsCount
-                    if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)) {
+                    if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)) {
                         releaseRefractionTargets()
                     }
                 }
@@ -4423,7 +4423,9 @@ class WorldRenderer(
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
                     )
-                    if (!runStereoRefractionBase && FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)) {
+                    if (!runStereoRefractionBase &&
+                        FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)
+                    ) {
                         releaseRefractionTargets()
                     }
                     val waterHeight = environmentRenderer.currentRegionWaterHeight
@@ -12320,6 +12322,9 @@ class WorldRenderer(
         lightSyncGate.invalidate()
         forceSync = true
         val powerPolicy = currentPowerLoadPolicy()
+        if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, nextTier)) {
+            releaseRefractionTargets()
+        }
         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(effectiveDynamicSkyIbl, nextTier, powerPolicy)) {
             detachLocalProbeFromIbl()
             if (localProbeCapturePass.hasAllocatedTargets) {
