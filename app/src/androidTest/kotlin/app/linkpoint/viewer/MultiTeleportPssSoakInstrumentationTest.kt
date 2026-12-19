@@ -406,6 +406,19 @@ class MultiTeleportPssSoakInstrumentationTest {
                     }
 
                     if (localGrid != null) {
+                        // Publish #668: teleports settle on residency>0 while
+                        // texture/mesh fetches are still in flight (texture=22
+                        // mesh=2 at assert time). Wait deterministically for
+                        // the async asset pipeline to request each region's
+                        // distinct assets before asserting counts.
+                        val assetsRequested = awaitCondition(timeoutMs = 60_000L) {
+                            localGrid.textureRequests.size >= TELEPORT_COUNT &&
+                                localGrid.meshRequests.size >= TELEPORT_COUNT
+                        }
+                        android.util.Log.i(
+                            "PssSoakSuite",
+                            "asset-wait requested=$assetsRequested texture=${localGrid.textureRequests.size} mesh=${localGrid.meshRequests.size}",
+                        )
                         android.util.Log.i(
                             "PssSoakSuite",
                             "asset-requests texture=${localGrid.textureRequests.size} mesh=${localGrid.meshRequests.size}",
