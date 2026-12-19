@@ -3658,6 +3658,9 @@ class ViewerHost(
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     val dismissedImThreads = ImDismissedThreadStore()
 
+    /** In-memory session-scoped chat thread selection, filters, transcript search, and scroll anchors. */
+    val chatNavigationState = ChatNavigationStateStore()
+
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
 
@@ -4344,6 +4347,7 @@ class ViewerHost(
                         val legacyAccount = legacyActiveAccountKey()
                         chatDrafts.bindAccount(accountKey)
                         dismissedImThreads.bindAccount(accountKey)
+                        chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
@@ -6945,6 +6949,7 @@ class ViewerHost(
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
             dismissedImThreads.clearAll()
+            chatNavigationState.clearAll()
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
