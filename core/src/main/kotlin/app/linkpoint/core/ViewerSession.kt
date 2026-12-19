@@ -13100,7 +13100,12 @@ class ViewerSession(
                     description = pending.item.description,
                 )
             }
-            attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
+            attachmentStateReconciler.recordBatchPendingAttach(
+                itemIds = batchPendingIds,
+                scene = scene,
+                selfId = selfId,
+                resolveTargetId = { id -> inv.findItem(id)?.let { inv.linkTargetId(it) } ?: id },
+            )
             for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
                 c.send(pkt)
             }
@@ -17742,29 +17747,8 @@ class ViewerSession(
                 }
 
                 if (effectiveAttachmentItems.isNotEmpty()) {
-                    val batchPendingIds = LinkedHashSet<UUID>()
-                    val rezItems = effectiveAttachmentItems.map { att ->
-                        val targetId = activeInv.linkTargetId(att)
-                        val resolved = activeInv.resolveItem(att)
-                        batchPendingIds += targetId
-                        batchPendingIds += att.id
-                        appliedAttachmentItems += att
-                        Messages.AttachmentRezItem(
-                            itemId = targetId,
-                            ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                            attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
-                            itemFlags = resolved.flags.toLong(),
-                            groupMask = resolved.groupMask,
-                            everyoneMask = resolved.everyoneMask,
-                            nextOwnerMask = resolved.nextOwnerMask,
-                            name = resolved.name,
-                            description = resolved.description,
-                        )
-                    }
-                    attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
-                    for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
-                        circuit!!.send(pkt)
-                    }
+                    appliedAttachmentItems += effectiveAttachmentItems
+                    transmitBatchAttachments(effectiveAttachmentItems, activeInv)
                 }
 
                 appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
@@ -21716,29 +21700,7 @@ class ViewerSession(
                     transmitWornWearables(wearableSnapshot)
                 }
                 if (attachments.isNotEmpty()) {
-                    val inv = _inventory.value
-                    val batchPendingIds = LinkedHashSet<UUID>()
-                    val rezItems = attachments.map { att ->
-                        val targetId = inv.linkTargetId(att)
-                        val resolved = inv.resolveItem(att)
-                        batchPendingIds += targetId
-                        batchPendingIds += att.id
-                        Messages.AttachmentRezItem(
-                            itemId = targetId,
-                            ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                            attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
-                            itemFlags = resolved.flags.toLong(),
-                            groupMask = resolved.groupMask,
-                            everyoneMask = resolved.everyoneMask,
-                            nextOwnerMask = resolved.nextOwnerMask,
-                            name = resolved.name,
-                            description = resolved.description,
-                        )
-                    }
-                    attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
-                    for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
-                        circuit!!.send(pkt)
-                    }
+                    transmitBatchAttachments(attachments, _inventory.value)
                 }
                 if (count == 0 && rlvaBlocked) {
                     val _ = _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
@@ -21758,6 +21720,49 @@ class ViewerSession(
             system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
         }
         return count
+    }
+
+    private fun transmitBatchAttachments(
+        attachmentItems: List<InventoryItem>,
+        inv: InventoryState,
+    ) {
+        if (attachmentItems.isEmpty()) return
+        val resolveTargetId: (UUID) -> UUID = { id -> inv.findItem(id)?.let { inv.linkTargetId(it) } ?: id }
+        val plan = attachmentStateReconciler.planBatchAttach(
+            candidates = attachmentItems,
+            scene = scene,
+            selfId = agentId,
+            targetIdOf = { inv.linkTargetId(it) },
+            resolveTargetId = resolveTargetId,
+        )
+        if (plan.itemsToRez.isEmpty()) return
+        val batchPendingIds = LinkedHashSet<UUID>()
+        val rezItems = plan.itemsToRez.map { att ->
+            val targetId = inv.linkTargetId(att)
+            val resolved = inv.resolveItem(att)
+            batchPendingIds += targetId
+            batchPendingIds += att.id
+            Messages.AttachmentRezItem(
+                itemId = targetId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                itemFlags = resolved.flags.toLong(),
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                name = resolved.name,
+                description = resolved.description,
+            )
+        }
+        attachmentStateReconciler.recordBatchPendingAttach(
+            itemIds = batchPendingIds,
+            scene = scene,
+            selfId = agentId,
+            resolveTargetId = resolveTargetId,
+        )
+        for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+            circuit!!.send(pkt)
+        }
     }
 
     private fun applyFolderOutfitItems(
