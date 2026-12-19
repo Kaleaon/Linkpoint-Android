@@ -1120,6 +1120,7 @@
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
+    <string name="shell_request_failed">فشل الطلب</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">قائمة حساب (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">وقد طلبت وصلة خارجية نقلا عن بُعد إلى هذه المنطقة ونسقت ذلك، مؤكدة على النقل عن بعد الآن.</string>
@@ -1224,6 +1225,10 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">تُرسلُك عن بعد من أَو تصل إلى هنا.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">منطقة البحث أو الكود…</string>
     <string name="shell_teleport_history_dropd_show_all">عرض الكل (%1$s)</string>
+    <string name="shell_topbar_account_hub">مركز الحساب (%1$s)</string>
+    <string name="shell_topbar_notifications_count">الإشعارات (%1$d)</string>
+    <string name="shell_topbar_teleport_back">الانتقال للخلف</string>
+    <string name="shell_topbar_teleport_forward">الانتقال للأمام</string>
     <string name="shell_undo_action">تراجع</string>
     <string name="shell_update_available_body">أنت تستخدم الإصدار v%1$s. يتم تنزيل الإصدار الجديد من إصدارات GitHub للمشروع وتثبيته فوق الحالي مع الحفاظ على إعداداتك.</string>
     <string name="shell_update_available_title">آخر المستجدات</string>

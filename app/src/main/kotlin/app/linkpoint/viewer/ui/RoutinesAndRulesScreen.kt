@@ -73,6 +73,8 @@ import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -426,7 +428,7 @@ fun RoutinesAndRulesContent(
 
             if (killSwitchEngaged) {
                 Surface(
-                    color = cs.errorContainer.copy(alpha = 0.45f),
+                    color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                     modifier = Modifier

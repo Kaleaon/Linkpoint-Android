@@ -1300,6 +1300,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Es konnte nicht getragenes tragbares Gerät aus dem Netz laden. Speichern ist deaktiviert, um Ihr Asset zu schützen.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Neuer Wearable Name</string>
     <string name="settings_outfits_discard_slot_undo">Ungespeicherte Änderungen für %1$s verworfen</string>
+    <string name="settings_outfits_error_add_outfit">%1$s konnte nicht hinzugefügt werden</string>
+    <string name="settings_outfits_error_delete_outfit">Outfit „%1$s“ konnte nicht gelöscht werden</string>
+    <string name="settings_outfits_error_load_outfit_folders">Outfit-Ordner konnten nicht geladen werden.</string>
+    <string name="settings_outfits_error_not_connected_grid">Nicht mit einem Grid verbunden.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Outfit-Ordner konnten nicht aktualisiert werden.</string>
+    <string name="settings_outfits_error_remove_outfit">%1$s konnte nicht entfernt werden</string>
+    <string name="settings_outfits_error_rename_outfit">Outfit konnte nicht umbenannt werden</string>
+    <string name="settings_outfits_error_save_wearable">Kleidungsstück konnte nicht gespeichert werden</string>
+    <string name="settings_outfits_error_save_wearable_copy">Kopie des Kleidungsstücks konnte nicht gespeichert werden</string>
+    <string name="settings_outfits_error_shape_sync_failed">Form-Synchronisierung fehlgeschlagen.</string>
+    <string name="settings_outfits_error_wear_outfit">%1$s konnte nicht angezogen werden</string>
     <string name="settings_outfits_no_cof_yet">Ordner für aktuelles Outfit noch nicht verfügbar.</string>
     <string name="settings_outfits_no_my_outfits_folder">Noch kein Ordner „Meine Outfits“ empfangen.</string>
     <string name="settings_outfits_no_saved_folders">Keine gespeicherten Outfit-Ordner gefunden.</string>
@@ -1312,6 +1323,9 @@
     <string name="settings_outfits_revert_shape_undo">Körperform auf den Zustand vor der Bearbeitung zurückgesetzt</string>
     <string name="settings_outfits_shape_discard_body">Deine ungespeicherten Körperform-Bearbeitungen wurden noch nicht mit dem Grid synchronisiert. Durch das Schließen wird die Vorschau zurückgesetzt und die Änderungen werden verworfen.</string>
     <string name="settings_outfits_shape_discard_title">Ungespeicherte Formänderungen verwerfen?</string>
+    <string name="settings_outfits_status_deleted_outfit">Outfit „%1$s“ gelöscht</string>
+    <string name="settings_outfits_status_removed_outfit">%1$s entfernt</string>
+    <string name="settings_outfits_status_renamed_outfit">Outfit in „%1$s“ umbenannt</string>
     <string name="settings_panel_category_appearance">Erscheinungsbild</string>
     <string name="settings_panel_category_connectivity">Konnektivität</string>
     <string name="settings_panel_category_controls">Steuerung</string>

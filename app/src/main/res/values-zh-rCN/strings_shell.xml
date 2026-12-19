@@ -990,6 +990,7 @@
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>
+    <string name="shell_request_failed">请求失败</string>
     <string name="shell_root_47_ok">47 - </string>
     <string name="shell_root_account_menu">账户菜单( %1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部链接请求向这个区域发送一个本地的电讯信号和坐标。 请确认是否立即发送 。</string>
@@ -1079,6 +1080,10 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">你从这里传送或到达的区域请到这里。</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">搜索区域或坐标…</string>
     <string name="shell_teleport_history_dropd_show_all">显示全部( %1$s)</string>
+    <string name="shell_topbar_account_hub">账户中心 (%1$s)</string>
+    <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
+    <string name="shell_topbar_teleport_back">返回传送</string>
+    <string name="shell_topbar_teleport_forward">前进传送</string>
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>

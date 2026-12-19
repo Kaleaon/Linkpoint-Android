@@ -65,9 +65,11 @@ import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -752,9 +754,9 @@ fun SnapshotPreviewSheet(
                             .testTag("snapshot_preview_status"),
                         shape = MaterialTheme.shapes.small,
                         color = if (inlineStatusIsError) {
-                            cs.errorContainer.copy(alpha = 0.7f)
+                            cs.opaqueContainerColors(ContainerTone.ERROR).container
                         } else {
-                            cs.primaryContainer.copy(alpha = 0.25f)
+                            cs.opaqueContainerColors(ContainerTone.PRIMARY).container
                         },
                     ) {
                         Text(

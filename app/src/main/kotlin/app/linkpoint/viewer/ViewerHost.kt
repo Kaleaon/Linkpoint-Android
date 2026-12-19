@@ -1442,6 +1442,7 @@ class ViewerHost(
         ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
+        localTextureResolver = session.localTextures::resolveTextureData,
     )
     val sculpts = SculptFetcher.forStreamingTier(
         tier = assetStreamingTier,
@@ -4589,6 +4590,9 @@ class ViewerHost(
                                 aoController.invalidateSimulatorState()
                             }
                         }
+                        if (regionChanged) {
+                            clearAllLocalTextures()
+                        }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
                         }
@@ -6998,6 +7002,7 @@ class ViewerHost(
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
+        clearAllLocalTextures()
     }
 
     private fun clearSessionNotifications() {
@@ -7481,6 +7486,58 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
         }
+    }
+
+    /**
+     * Route an active session Local Texture into Upload Studio (`AssetUploadScreen`) pre-filled
+     * for two-step L$ fee quoting and confirmed grid upload.
+     */
+    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean {
+        val entry = session.localTextures.get(localTextureId) ?: return false
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value = PendingInboundUpload.LocalTexturePromotion(
+            localTextureId = entry.id,
+            displayName = entry.displayName,
+        )
+        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        return true
+    }
+
+    /**
+     * Complete promotion of [localTextureId] after Upload Studio receives a confirmed [serverAssetId],
+     * replacing all bound prim face overrides with [serverAssetId] and evicting the synthetic GPU texture.
+     */
+    fun completeLocalTexturePromotion(
+        localTextureId: UUID,
+        serverAssetId: UUID,
+    ): Int {
+        val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
+        evictLocalTextureIds(listOf(localTextureId))
+        return updatedCount
+    }
+
+    /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
+    fun removeLocalTexture(localTextureId: UUID) {
+        session.removeLocalTexture(localTextureId)
+        evictLocalTextureIds(listOf(localTextureId))
+    }
+
+    /** Evict specific synthetic Local Texture UUIDs from both the shared pool and active GPU renderer. */
+    fun evictLocalTextureIds(ids: Collection<UUID>) {
+        if (ids.isEmpty()) return
+        for (id in ids) {
+            val _ = sharedRenderPool.removeTexture(id)
+        }
+        val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
+    }
+
+    /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
+    fun clearAllLocalTextures() {
+        val cleared = session.clearLocalTextures()
+        for (id in cleared) {
+            val _ = sharedRenderPool.removeTexture(id)
+        }
+        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
     }
 
     /**

@@ -123,6 +123,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -130,6 +131,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -281,6 +283,25 @@ internal object RadarAccessibility {
         else -> RadarMarkerKind.RESIDENT
     }
 
+    /**
+     * In chat range only for a usable wire distance: a negative or
+     * non-finite distance is unknown (see [classifyDistanceBand]'s
+     * OUT_OF_RANGE), never "within 20 m" just because -5 <= 20.
+     */
+    fun isInChatRange(distanceMeters: Float): Boolean = distanceMeters.isFinite() && distanceMeters >= 0f &&
+        distanceMeters <= SAY_RANGE_METERS
+
+    /**
+     * Rounded meters for a distance chip, or null (unknown) for a
+     * negative/non-finite wire distance: "-5m" is a fabricated
+     * measurement, while a genuine 0 still renders as 0.
+     */
+    fun displayRoundedMeters(distanceMeters: Float): Int? = if (distanceMeters.isFinite() && distanceMeters >= 0f) {
+        saturatingRoundedMeters(distanceMeters)
+    } else {
+        null
+    }
+
     fun classifyDistanceBand(distanceMeters: Float): RadarDistanceBand = when {
         !distanceMeters.isFinite() || distanceMeters < 0f -> RadarDistanceBand.OUT_OF_RANGE
         distanceMeters <= WHISPER_RANGE_METERS -> RadarDistanceBand.WHISPER
@@ -290,14 +311,14 @@ internal object RadarAccessibility {
     }
 
     private val COMPASS_DIRECTIONS = arrayOf(
-        "North",
-        "North-East",
-        "East",
-        "South-East",
-        "South",
-        "South-West",
-        "West",
-        "North-West",
+        R.string.social_radar_compass_north,
+        R.string.social_radar_compass_north_east,
+        R.string.social_radar_compass_east,
+        R.string.social_radar_compass_south_east,
+        R.string.social_radar_compass_south,
+        R.string.social_radar_compass_south_west,
+        R.string.social_radar_compass_west,
+        R.string.social_radar_compass_north_west,
     )
 
     /**
@@ -322,7 +343,7 @@ internal object RadarAccessibility {
      * 0° = North (+Y), 90° = East (+X), 180° = South (-Y), 270° = West (-X).
      * Null when the offset is non-finite: no bearing is known.
      */
-    fun compassBearing(dx: Double, dy: Double): String? {
+    fun compassBearing(dx: Double, dy: Double): Int? {
         // A non-finite offset has no bearing; atan2(NaN, ..) would
         // silently report North, inventing a direction.
         if (!dx.isFinite() || !dy.isFinite()) return null
@@ -488,7 +509,7 @@ internal object RadarAccessibility {
             if (bearing == null) {
                 UiText.StringResource(R.string.social_radar_summary_nearest, countLabel, metersLabel)
             } else {
-                UiText.StringResource(R.string.social_radar_summary_nearest_bearing, countLabel, metersLabel, bearing)
+                UiText.StringResource(R.string.social_radar_summary_nearest_bearing, countLabel, metersLabel, UiText.StringResource(bearing))
             }
         }
     }
@@ -606,7 +627,7 @@ internal object RadarAccessibility {
                     R.string.social_radar_summary_nearest_bearing_roles,
                     countLabel,
                     metersLabel,
-                    bearing,
+                    UiText.StringResource(bearing),
                     roleBreakdown,
                 )
             } else {
@@ -614,7 +635,7 @@ internal object RadarAccessibility {
                     R.string.social_radar_summary_nearest_bearing,
                     countLabel,
                     metersLabel,
-                    bearing,
+                    UiText.StringResource(bearing),
                 )
             }
         }
@@ -1551,8 +1572,8 @@ fun FriendsScreen(host: ViewerHost) {
                                         }
                                         .testTag("friend_row_${f.id}"),
                                     containerColor = when {
-                                        isConferenceSelected -> cs.primaryContainer.copy(alpha = 0.45f)
-                                        isSelected -> cs.secondaryContainer.copy(alpha = 0.35f)
+                                        isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+                                        isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
                                         else -> null
                                     },
                                     contentPadding = PaddingValues(0.dp),
@@ -3290,10 +3311,12 @@ private fun RadarNearbyFilterHeader(
         )
 
         val inChatCount = if (isObjectMode) {
-            displayedObjects.count { it.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS }
+            displayedObjects.count { RadarAccessibility.isInChatRange(it.distanceMeters) }
         } else {
             displayedNearby.count {
-                RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y) <= RadarAccessibility.SAY_RANGE_METERS
+                RadarAccessibility.isInChatRange(
+                    RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y),
+                )
             }
         }
         val totalObjectCount = maxOf(nearbyObjects.size, displayedObjects.size)
@@ -3775,7 +3798,7 @@ private fun ColumnScope.RadarObjectListSection(
                 items(displayedObjects, key = { it.localId }) { obj ->
                     val isSelectedObj = selectedObjectLocalId == obj.localId
                     val isObjModerationOpen = moderationObjectLocalId == obj.localId
-                    val inChatRange = obj.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS
+                    val inChatRange = RadarAccessibility.isInChatRange(obj.distanceMeters)
                     val band = RadarAccessibility.classifyDistanceBand(obj.distanceMeters)
                     val bandColor = bandColorFor(band)
                     val zDelta = RadarElevationLogic.computeElevationDeltaMeters(obj.worldPos.z, refPos.z)
@@ -4252,7 +4275,7 @@ private fun RadarAvatarCard(
         val isFollowingThis = (autoPilot as? AutoPilotState.Following)?.targetId == a.id
         val distMeters = a.distance?.toFloat()
             ?: hypot((a.x - refPos.x).toDouble(), (a.y - refPos.y).toDouble()).toFloat()
-        val inChatRange = distMeters <= RadarAccessibility.SAY_RANGE_METERS
+        val inChatRange = RadarAccessibility.isInChatRange(distMeters)
         val band = RadarAccessibility.classifyDistanceBand(distMeters)
         val bandColor = bandColorFor(band)
         val markerTint = when {
@@ -5013,7 +5036,7 @@ internal fun RadarElevationBadge(
     }
     val containerColor = when {
         hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.surfaceContainerHigh
-        deltaMeters > 0 -> cs.tertiaryContainer.copy(alpha = 0.28f)
+        deltaMeters > 0 -> cs.subtleContainerTint(ContainerTone.TERTIARY)
         else -> lp.warn.copy(alpha = 0.22f)
     }
     val preferredFg = when {
@@ -5064,7 +5087,7 @@ private fun RadarDistanceChip(
         border = BorderStroke(1.dp, borderColor),
     ) {
         Text(
-            text = RadarAccessibility.saturatingRoundedMeters(distanceMeters)
+            text = RadarAccessibility.displayRoundedMeters(distanceMeters)
                 ?.let { "${it}m" } ?: "—",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = textColor,

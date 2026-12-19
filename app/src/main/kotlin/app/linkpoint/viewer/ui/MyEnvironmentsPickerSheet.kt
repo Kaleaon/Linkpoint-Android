@@ -50,6 +50,8 @@ import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -284,7 +286,7 @@ fun MyEnvironmentsPickerSheet(
                                 {
                                     Surface(
                                         shape = MaterialTheme.shapes.small,
-                                        color = cs.primaryContainer.copy(alpha = 0.25f),
+                                        color = cs.subtleContainerTint(ContainerTone.PRIMARY),
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,

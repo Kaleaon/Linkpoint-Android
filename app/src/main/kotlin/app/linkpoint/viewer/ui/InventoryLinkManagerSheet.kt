@@ -78,7 +78,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1471,7 +1473,7 @@ private fun LinkManagerResultBanner(
 
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = if (isError) cs.errorContainer.copy(alpha = 0.35f) else cs.primaryContainer.copy(alpha = 0.2f),
+        color = if (isError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.primaryContainer.copy(alpha = 0.2f),
         border = BorderStroke(1.dp, if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f)),
         modifier = modifier
             .semantics(mergeDescendants = true) {}
@@ -1642,7 +1644,7 @@ private fun LinkManagerItemCard(
                         .clip(MaterialTheme.shapes.small)
                         .background(
                             when {
-                                isBroken -> cs.errorContainer.copy(alpha = 0.4f)
+                                isBroken -> cs.subtleContainerTint(ContainerTone.ERROR)
                                 accentIcon -> cs.primaryContainer.copy(alpha = 0.2f)
                                 else -> cs.surfaceContainerHighest
                             },
@@ -1939,8 +1941,9 @@ private fun LinkManagerItemPickerSheet(
                     matched += item
                 }
             }
+            val nameComparator = LocaleFormatters.stringComparator()
             matched.sortWith(
-                compareBy<InventoryItem, String>(LocaleFormatters.stringComparator()) { it.name }
+                compareBy(nameComparator) { item: InventoryItem -> item.name }
                     .thenBy { it.id.toString() },
             )
             val totalMatches = matched.size

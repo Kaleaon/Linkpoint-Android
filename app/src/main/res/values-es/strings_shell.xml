@@ -1042,6 +1042,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>
+    <string name="shell_request_failed">Error en la solicitud</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menú de cuenta (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un enlace externo solicitó un teletransporte en el mundo a esta región y coordenadas.</string>
@@ -1137,6 +1138,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regiones desde las que te teletransportas o llegas aquí.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Región de búsqueda o coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Mostrar todo (%1$s)</string>
+    <string name="shell_topbar_account_hub">Centro de cuenta (%1$s)</string>
+    <string name="shell_topbar_notifications_count">Notificaciones (%1$d)</string>
+    <string name="shell_topbar_teleport_back">Teletransportar atrás</string>
+    <string name="shell_topbar_teleport_forward">Teletransportar adelante</string>
     <string name="shell_undo_action">Deshacer</string>
     <string name="shell_update_available_body">Usted está en v%1$s. Las nuevas descargas de construcción de las versiones de GitHub del proyecto e instala sobre éste: sus ajustes se mantienen.</string>
     <string name="shell_update_available_title">Actualización disponible</string>

@@ -1042,6 +1042,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Por favor, aguarde até que se conecte.</string>
     <string name="shell_reconnecting_simulator_notice">Ações simuladoras pausam até se conectarem.</string>
     <string name="shell_redo_action">Refazer</string>
+    <string name="shell_request_failed">Falha na solicitação</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu da conta (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Uma ligação externa pediu um teletransporte para esta região e coordenadas.</string>
@@ -1137,6 +1138,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regiões que você teletransporta ou chega aparecem aqui.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Procurem na região ou coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Mostre tudo (%1$s)</string>
+    <string name="shell_topbar_account_hub">Central da conta (%1$s)</string>
+    <string name="shell_topbar_notifications_count">Notificações (%1$d)</string>
+    <string name="shell_topbar_teleport_back">Teletransportar de volta</string>
+    <string name="shell_topbar_teleport_forward">Teletransportar adiante</string>
     <string name="shell_undo_action">Desfazer</string>
     <string name="shell_update_available_body">Você está no v%1$s, os novos downloads do projeto do GitHub liberam e instalam sobre este, suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>

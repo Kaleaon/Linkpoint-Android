@@ -249,7 +249,7 @@ fun AutoPilotFloatingChip(
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
         shape = LocalLinkpointLook.current.chipShape,
-        color = cs.secondaryContainer.copy(alpha = 0.94f),
+        color = cs.secondaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onSecondaryContainer,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
         tonalElevation = 6.dp,

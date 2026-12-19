@@ -49,9 +49,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -125,7 +127,7 @@ fun LinkpointStateBlock(
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
     val containerColor: Color? = when (kind) {
-        StateBlockKind.ERROR -> cs.errorContainer.copy(alpha = 0.28f)
+        StateBlockKind.ERROR -> cs.subtleContainerTint(ContainerTone.ERROR)
         else -> null
     }
     val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {

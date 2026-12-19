@@ -1330,6 +1330,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar desgastado da grade, salvar está desativado para proteger seu ativo.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
     <string name="settings_outfits_discard_slot_undo">Alterações não salvas de %1$s descartadas</string>
+    <string name="settings_outfits_error_add_outfit">Não foi possível adicionar %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">Não foi possível excluir o visual "%1$s"</string>
+    <string name="settings_outfits_error_load_outfit_folders">Não foi possível carregar as pastas de roupas.</string>
+    <string name="settings_outfits_error_not_connected_grid">Não conectado a uma grade.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Não foi possível atualizar as pastas de roupas.</string>
+    <string name="settings_outfits_error_remove_outfit">Não foi possível remover %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">Não foi possível renomear o visual</string>
+    <string name="settings_outfits_error_save_wearable">Não foi possível salvar o vestível</string>
+    <string name="settings_outfits_error_save_wearable_copy">Não foi possível salvar a cópia do vestível</string>
+    <string name="settings_outfits_error_shape_sync_failed">Falha ao sincronizar a forma.</string>
+    <string name="settings_outfits_error_wear_outfit">Não foi possível vestir %1$s</string>
     <string name="settings_outfits_no_cof_yet">A pasta de visual atual ainda não está disponível.</string>
     <string name="settings_outfits_no_my_outfits_folder">A pasta Meus visuais ainda não foi recebida.</string>
     <string name="settings_outfits_no_saved_folders">Nenhuma pasta de visuais salvos encontrada.</string>
@@ -1342,6 +1353,9 @@
     <string name="settings_outfits_revert_shape_undo">Forma corporal revertida ao estado anterior à edição</string>
     <string name="settings_outfits_shape_discard_body">Suas edições de forma corporal não salvas ainda não foram sincronizadas com o grid. Fechar agora reverterá sua prévia e as descartará.</string>
     <string name="settings_outfits_shape_discard_title">Descartar alterações de forma não salvas?</string>
+    <string name="settings_outfits_status_deleted_outfit">Visual "%1$s" excluído</string>
+    <string name="settings_outfits_status_removed_outfit">Removido %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">Visual renomeado para "%1$s"</string>
     <string name="settings_panel_category_appearance">Aparência</string>
     <string name="settings_panel_category_connectivity">Conectividade</string>
     <string name="settings_panel_category_controls">Controles</string>

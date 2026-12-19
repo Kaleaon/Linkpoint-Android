@@ -31,6 +31,26 @@ class AppPackagingConfigTest {
         .replace(Regex("""(?m)//.*$"""), "")
 
     @Test
+    fun releaseVariantExcludesX86NativeLibsFromDependencyAars() {
+        // Raw text, not stripComments: the "/*.so" exclude patterns
+        // themselves look like block-comment delimiters to that stripper.
+        val appBuild = Files.readString(File(repoRoot(), "app/build.gradle.kts").toPath())
+        // abiFilters alone can retain prebuilt x86/x86_64 .so files from
+        // dependency AARs; the release variant must also exclude them at
+        // packaging time (debug/benchmark x86_64 builds are unaffected).
+        assertTrue(
+            "release variant must exclude x86 native libs at packaging time",
+            appBuild.contains("variant.packaging.jniLibs.excludes.addAll(") &&
+                appBuild.contains("\"**/x86/*.so\"") &&
+                appBuild.contains("\"**/x86_64/*.so\""),
+        )
+        assertTrue(
+            "release abiFilters must stay ARM-only",
+            Regex("""abiFilters \+= listOf\("arm64-v8a", "armeabi-v7a"\)""").find(appBuild) != null,
+        )
+    }
+
+    @Test
     fun packagingCompressesDexWhileKeepingJniLibsUncompressedFor16KbAlignment() {
         val appBuild = stripComments(Files.readString(File(repoRoot(), "app/build.gradle.kts").toPath()))
         assertTrue(
