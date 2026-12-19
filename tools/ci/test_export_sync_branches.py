@@ -509,12 +509,19 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 )
             mirror_mock.assert_not_called()
 
-        # 2. Direct mirror call must use clean HTTPS URL + GIT_ASKPASS and redact token on error.
+        # 2. Direct mirror call must probe with ls-remote, use clean HTTPS URL + GIT_ASKPASS,
+        # push without --force, and redact token on error.
         captured_push_calls: list[tuple[list[str], dict[str, str] | None]] = []
+        captured_ls_remote_calls: list[list[str]] = []
+        captured_fetch_calls: list[list[str]] = []
 
         def fake_mirror_push(args, cwd, env=None):
+            if args and args[0] == "ls-remote":
+                captured_ls_remote_calls.append(list(args))
+                return subprocess.CompletedProcess(["git", *args], 0, "", "")
             if args and args[0] == "fetch":
-                return subprocess.CompletedProcess(["git", *args], 1, "", "no remote branch")
+                captured_fetch_calls.append(list(args))
+                return subprocess.CompletedProcess(["git", *args], 1, "", "unexpected fetch")
             if args and args[0] == "push":
                 captured_push_calls.append((list(args), env))
                 return subprocess.CompletedProcess(
@@ -535,10 +542,16 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         self.assertNotIn(secret_token, str(ctx.exception))
         self.assertIn("***", str(ctx.exception))
+        self.assertEqual(
+            captured_ls_remote_calls,
+            [["ls-remote", "--heads", "external", "refs/heads/main"]],
+        )
+        self.assertEqual(captured_fetch_calls, [])
         self.assertEqual(len(captured_push_calls), 1)
         git_args, git_env = captured_push_calls[0]
-        self.assertEqual(git_args[:3], ["push", "--force", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"])
-        self.assertTrue(git_args[3].endswith(":refs/heads/main"))
+        self.assertEqual(git_args[:2], ["push", "https://github.com/Kaleaon/Linkpoint-Android-Tests.git"])
+        self.assertNotIn("--force", git_args)
+        self.assertTrue(git_args[2].endswith(":refs/heads/main"))
         self.assertTrue(all(secret_token not in arg for arg in git_args))
         self.assertIsNotNone(git_env)
         assert git_env is not None
@@ -687,8 +700,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         real_run_git = export_sync_branches._run_git
 
         def fail_external_push(args, cwd, env=None):
-            if args and args[0] == "fetch":
-                return subprocess.CompletedProcess(["git", *args], 1, "", "no remote branch")
+            if args and args[0] == "ls-remote":
+                return subprocess.CompletedProcess(["git", *args], 0, "", "")
             if args and args[0] == "push":
                 return subprocess.CompletedProcess(
                     ["git", *args], 1, "", f"fatal: auth failed for {secret}"
@@ -707,6 +720,216 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 )
         self.assertNotIn(secret, str(ctx.exception))
         self.assertIn("***", str(ctx.exception))
+
+    def test_external_mirror_fails_closed_on_ls_remote_and_fetch_errors(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "mirror-fail-closed"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        secret = "ghp_transient_error_secret_123"
+        ext_slug = "Kaleaon/Linkpoint-Android-Tests"
+        real_run_git = export_sync_branches._run_git
+
+        # 1. Transient ls-remote failure aborts without fetching or pushing.
+        ls_fail_calls: list[list[str]] = []
+
+        def fail_ls_remote(args, cwd, env=None):
+            ls_fail_calls.append(list(args))
+            if args and args[0] == "ls-remote":
+                return subprocess.CompletedProcess(
+                    ["git", *args], 128, "", f"fatal: network error with {secret}"
+                )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        with mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_ls_remote):
+            with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo=ext_slug,
+                    token=secret,
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+        self.assertIn("ls-remote", str(ctx.exception))
+        self.assertNotIn(secret, str(ctx.exception))
+        self.assertIn("***", str(ctx.exception))
+        self.assertFalse(any(call and call[0] in {"fetch", "push"} for call in ls_fail_calls))
+
+        # 2. Transient fetch failure after ls-remote reports an existing head aborts without pushing.
+        fetch_fail_calls: list[list[str]] = []
+
+        def fail_fetch(args, cwd, env=None):
+            fetch_fail_calls.append(list(args))
+            if args and args[0] == "ls-remote":
+                return subprocess.CompletedProcess(
+                    ["git", *args], 0, f"{sha1}\trefs/heads/main\n", ""
+                )
+            if args and args[0] == "fetch":
+                return subprocess.CompletedProcess(
+                    ["git", *args], 128, "", f"fatal: fetch timed out using {secret}"
+                )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        with mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_fetch):
+            with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo=ext_slug,
+                    token=secret,
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+        self.assertIn("fetch", str(ctx.exception))
+        self.assertNotIn(secret, str(ctx.exception))
+        self.assertIn("***", str(ctx.exception))
+        fetch_cmds = [call for call in fetch_fail_calls if call and call[0] == "fetch"]
+        self.assertEqual(len(fetch_cmds), 1)
+        self.assertIn("--depth=1", fetch_cmds[0])
+        self.assertFalse(any(call and call[0] == "push" for call in fetch_fail_calls))
+
+        # 3. rev-parse failure after fetch aborts without pushing.
+        rev_fail_calls: list[list[str]] = []
+
+        def fail_rev_parse(args, cwd, env=None):
+            rev_fail_calls.append(list(args))
+            if args and args[0] == "ls-remote":
+                return subprocess.CompletedProcess(
+                    ["git", *args], 0, f"{sha1}\trefs/heads/main\n", ""
+                )
+            if args and args[0] == "fetch":
+                return subprocess.CompletedProcess(["git", *args], 0, "", "")
+            if args and args[:2] == ["rev-parse", "--verify"]:
+                return subprocess.CompletedProcess(
+                    ["git", *args], 128, "", "fatal: Needed a single revision"
+                )
+            return real_run_git(args, cwd=cwd, env=env)
+
+        with mock.patch.object(export_sync_branches, "_run_git", side_effect=fail_rev_parse):
+            with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo=ext_slug,
+                    token=secret,
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+        self.assertIn("rev-parse", str(ctx.exception))
+        self.assertFalse(any(call and call[0] == "push" for call in rev_fail_calls))
+
+    def test_publish_rejects_older_source_commit_including_shallow_checkout(self) -> None:
+        remote, work, sha1 = self._create_synthetic_repo()
+
+        # Advance main to sha2 and publish sha2 to origin/import-build and origin/tests-only.
+        (work / "app/src/main/kotlin/App.kt").write_text("class AppV2\n", encoding="utf-8")
+        (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
+        self._git(work, "add", "app/src/main/kotlin/App.kt", "core/src/test/kotlin/CoreTest.kt")
+        self._git(work, "commit", "-m", "advance main to v2")
+        self._git(work, "push", "origin", "main")
+        sha2 = self._git(work, "rev-parse", "HEAD")
+
+        staging_v2 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging-v2"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=staging_v2)
+        published_v2 = export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=staging_v2,
+            remote="origin",
+            source_sha=sha2,
+        )
+        self.assertIsNotNone(published_v2["import-build"])
+        self.assertIsNotNone(published_v2["tests-only"])
+
+        import_tip_v2 = self._git(remote, "rev-parse", "refs/heads/import-build")
+        tests_tip_v2 = self._git(remote, "rev-parse", "refs/heads/tests-only")
+
+        # 1. Full clone attempting to publish older sha1 must fail without updating either branch.
+        self._git(work, "checkout", sha1)
+        staging_v1 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging-v1"
+        export_sync_branches.export_sync_trees(
+            source_dir=work,
+            output_dir=staging_v1,
+            source_sha=sha1,
+        )
+        with self.assertRaises(export_sync_branches.ExportError) as ctx:
+            export_sync_branches.publish_staged_branches(
+                repo_dir=work,
+                staging_dir=staging_v1,
+                remote="origin",
+                source_sha=sha1,
+            )
+        self.assertIn("strictly older", str(ctx.exception))
+        self.assertEqual(self._git(remote, "rev-parse", "refs/heads/import-build"), import_tip_v2)
+        self.assertEqual(self._git(remote, "rev-parse", "refs/heads/tests-only"), tests_tip_v2)
+
+        # 2. Shallow (fetch-depth: 1) checkout of sha1 where sha2 is absent locally must also
+        # fetch missing history and reject the regression without updating either branch.
+        shallow_work = Path(self.enterContext(tempfile.TemporaryDirectory())) / "shallow-work"
+        shallow_work.mkdir()
+        self._git(shallow_work, "init", "-b", "main")
+        self._git(shallow_work, "remote", "add", "origin", f"file://{remote.as_posix()}")
+        # Allow fetching reachable SHA-1 or fall back cleanly; simulate actions/checkout fetch-depth: 1
+        # on an older commit by temporarily pointing a ref or cloning depth=1 at sha1.
+        self._git(remote, "branch", "older-pin", sha1)
+        self._git(
+            shallow_work,
+            "fetch",
+            "--depth=1",
+            "origin",
+            "refs/heads/older-pin:refs/remotes/origin/main",
+        )
+        self._git(shallow_work, "checkout", "-B", "main", "refs/remotes/origin/main")
+        self._git(remote, "branch", "-D", "older-pin")
+
+        self.assertEqual(self._git(shallow_work, "rev-parse", "--is-shallow-repository"), "true")
+        self.assertEqual(self._git(shallow_work, "rev-parse", "HEAD"), sha1)
+        cat_proc = subprocess.run(
+            ["git", "cat-file", "-e", f"{sha2}^{{commit}}"],
+            cwd=shallow_work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(cat_proc.returncode, 0, msg="sha2 must be absent before publish")
+
+        with self.assertRaises(export_sync_branches.ExportError) as shallow_ctx:
+            export_sync_branches.publish_staged_branches(
+                repo_dir=shallow_work,
+                staging_dir=staging_v1,
+                remote="origin",
+                source_sha=sha1,
+            )
+        self.assertIn("strictly older", str(shallow_ctx.exception))
+        self.assertEqual(self._git(remote, "rev-parse", "refs/heads/import-build"), import_tip_v2)
+        self.assertEqual(self._git(remote, "rev-parse", "refs/heads/tests-only"), tests_tip_v2)
+
+    def test_publish_allows_existing_parent_without_source_commit_trailer(self) -> None:
+        remote, work, sha1 = self._create_synthetic_repo()
+
+        # Seed import-build and tests-only with legacy commits that lack a Source-Commit trailer.
+        empty_tree = self._git(work, "hash-object", "-t", "tree", "/dev/null")
+        legacy_commit = self._git(work, "commit-tree", empty_tree, "-m", "legacy bootstrap commit")
+        self._git(
+            work,
+            "push",
+            "origin",
+            f"{legacy_commit}:refs/heads/import-build",
+            f"{legacy_commit}:refs/heads/tests-only",
+        )
+
+        staging = Path(self.enterContext(tempfile.TemporaryDirectory())) / "legacy-staging"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=staging)
+        updates = export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=staging,
+            remote="origin",
+            source_sha=sha1,
+        )
+        self.assertIsNotNone(updates["import-build"])
+        self.assertIsNotNone(updates["tests-only"])
+        self.assertEqual(self._git(remote, "rev-parse", "import-build^"), legacy_commit)
+        self.assertEqual(self._git(remote, "rev-parse", "tests-only^"), legacy_commit)
 
     def test_external_mirror_skipped_when_origin_push_fails(self) -> None:
         _, work, sha1 = self._create_synthetic_repo()
