@@ -1,4 +1,5 @@
-# Allowlist of legacy Android unit tests that read production .kt source files
+# Allowlist of legacy tests (any module/source set) that read production .kt
+# source files
 # via readText()/readLines(), useLines/forEachLine, or Java NIO Files.* reads.
 # Do NOT add new files or increase ceilings here; write pure-Kotlin or
 # Robolectric Compose behavioral tests instead
@@ -219,3 +220,6 @@ app/src/test/kotlin/app/linkpoint/viewer/world/WaterVolumetricMaterialTest.kt 15
 app/src/test/kotlin/app/linkpoint/viewer/world/WorldRenderOptimizationTest.kt 41
 app/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedEffectsBudgetResolverTest.kt 17
 app/src/test/kotlin/app/linkpoint/viewer/xr/OpenXrSessionManagerTest.kt 7
+core/src/test/kotlin/app/linkpoint/core/NavigationBoundsAndAreaSearchTest.kt 7
+core/src/test/kotlin/app/linkpoint/core/TestViewerSessionGuardrailTest.kt 3
+core/src/test/kotlin/app/linkpoint/core/TypedCoreReasonsTest.kt 9

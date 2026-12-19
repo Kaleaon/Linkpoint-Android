@@ -67,6 +67,8 @@ class MockGrid(
     // socket after the viewer has opened its destination circuit.
     @Volatile private var client: java.net.SocketAddress? = null
 
+    @Volatile private var retiredClient: java.net.SocketAddress? = null
+
     // Incremented from the UDP loop, scenario, and test threads alike. A plain Int race
     // can hand two reliable packets the same sequence number, and the viewer's circuit
     // then drops the second one as a duplicate (e.g. a TeleportFinish that never arrives).
@@ -624,15 +626,28 @@ class MockGrid(
             val dp = DatagramPacket(buf, buf.size)
             try {
                 udp.receive(dp)
-                client = dp.socketAddress
+                val sender = dp.socketAddress
                 val p = PacketCodec.decode(buf, dp.length)
+                when {
+                    p.messageId == Msg.UseCircuitCode || p.messageId == Msg.CompleteAgentMovement -> {
+                        val previousClient = client
+                        if (previousClient != null && previousClient != sender) {
+                            retiredClient = previousClient
+                        }
+                        client = sender
+                    }
+
+                    client == null || (p.messageId != Msg.PacketAck && sender != retiredClient) -> {
+                        client = sender
+                    }
+                }
                 if (shouldDropInboundPacket(p.messageId)) {
                     _activityVersion.update { it + 1L }
                     continue
                 }
                 packetsReceived += p.messageId
                 onUdpPacket?.invoke(p)
-                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)), sender)
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
                         val regionForScenario = activeRegion
@@ -643,12 +658,11 @@ class MockGrid(
                         // last sender then delivers AgentMovementComplete to the new
                         // circuit but RegionHandshake/terrain/objects to the old one,
                         // stranding the viewer with the new handle and the old name.
-                        val destForScenario = dp.socketAddress
                         val gen = scenarioGeneration.incrementAndGet()
                         scenarioDone = false
                         scenario?.interrupt()
                         scenario = Thread(
-                            { runScenario(regionForScenario, gen, destForScenario) },
+                            { runScenario(regionForScenario, gen, sender) },
                             "mockgrid-scenario-${regionForScenario.index}",
                         ).apply {
                             isDaemon = true
@@ -676,7 +690,7 @@ class MockGrid(
                                 .u8(1) // Agents
                                 .uuid(UUID(0, 0)) // MapImageID
                         }
-                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
+                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true), sender)
                     }
 
                     Msg.TeleportLocationRequest -> {
@@ -688,14 +702,17 @@ class MockGrid(
                         activeRegionIndex = target.index
                         teleportHistory += target.name
                         teleportsCompleted.incrementAndGet()
+                        val _ = scenarioGeneration.incrementAndGet()
                         scenarioDone = false
-                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true))
+                        scenario?.interrupt()
+                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
                         send(
                             Outgoing(
                                 Msg.TeleportProgress,
                                 WireWriter().uuid(agent).u32(0L).str1("Teleporting to ${target.name}").toByteArray(),
                                 true,
                             ),
+                            sender,
                         )
                         val ipBytes = java.net.InetAddress.getByName(advertisedHost).address
                         val seedUrl = "http://$advertisedHost:${http.address.port}/seed?region=${target.index}"
@@ -718,6 +735,7 @@ class MockGrid(
                                     .toByteArray(),
                                 true,
                             ),
+                            sender,
                         )
                     }
 
@@ -1216,10 +1234,10 @@ class MockGrid(
 
                     Msg.StartPingCheck -> {
                         val pingId = WireReader(p.body).u8()
-                        send(Messages.completePingCheck(pingId))
+                        send(Messages.completePingCheck(pingId), sender)
                     }
 
-                    Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
+                    Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray(), sender)
                 }
                 _activityVersion.update { it + 1L }
             } catch (_: java.net.SocketTimeoutException) {
@@ -1277,6 +1295,7 @@ class MockGrid(
         generation: Int = scenarioGeneration.get(),
         dest: java.net.SocketAddress? = client,
     ) {
+        if (generation != scenarioGeneration.get()) return
         val gz = height(128f, 128f)
         send(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(session).vec3(122f, 122f, height(122f, 122f) + 1f).vec3(1f, 0f, 0f).u64(region.regionHandle).u32(0).u16(0).toByteArray(), dest)
         val w = WireWriter().u32(0).u8(13).str1(region.name).uuid(UUID(2, 2)).bool(false).f32(WATER).f32(1f).uuid(UUID(3, 3))
@@ -1337,6 +1356,7 @@ class MockGrid(
                 send(Msg.ObjectUpdateCached, WireWriter().u64(0).u16(0).u8(1).u32(9999).u32(0).u32(0).toByteArray(), dest)
             }
         }
+        if (generation != scenarioGeneration.get()) return
         // Nearby avatars as the simulator's coarse locations. As in real OpenSim, AgentData is parallel to Location and
         // includes "you" (our own slot is index 0); captured from a live OpenSim 0.9.3 packet.
         send(Msg.CoarseLocationUpdate, WireWriter().u8(2).u8(122).u8(122).u8(7).u8(130).u8(118).u8(7).u16(0).u16(-1 and 0xFFFF).u8(2).uuid(agent).uuid(OTHER_AVATAR).toByteArray(), dest)

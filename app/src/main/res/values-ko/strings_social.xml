@@ -1023,6 +1023,22 @@
         <item quantity="other">주변 아바타 %1$d명</item>
     </plurals>
     <string name="social_radar_blocked_count">차단됨 %1$d명</string>
+    <string name="social_radar_compass_east">동</string>
+    <string name="social_radar_compass_east_north_east">동북동</string>
+    <string name="social_radar_compass_east_south_east">동남동</string>
+    <string name="social_radar_compass_north">북</string>
+    <string name="social_radar_compass_north_east">북동</string>
+    <string name="social_radar_compass_north_north_east">북북동</string>
+    <string name="social_radar_compass_north_north_west">북북서</string>
+    <string name="social_radar_compass_north_west">북서</string>
+    <string name="social_radar_compass_south">남</string>
+    <string name="social_radar_compass_south_east">남동</string>
+    <string name="social_radar_compass_south_south_east">남남동</string>
+    <string name="social_radar_compass_south_south_west">남남서</string>
+    <string name="social_radar_compass_south_west">남서</string>
+    <string name="social_radar_compass_west">서</string>
+    <string name="social_radar_compass_west_north_west">서북서</string>
+    <string name="social_radar_compass_west_south_west">서남서</string>
     <string name="social_radar_empty_avatars">지역 레이더: 주변 아바타 없음</string>
     <string name="social_radar_empty_objects">지역 레이더: 주변 오브젝트 없음</string>
     <string name="social_radar_freeze_order">Freeze 순서</string>

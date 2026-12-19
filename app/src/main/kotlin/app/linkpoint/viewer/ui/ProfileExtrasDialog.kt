@@ -187,7 +187,7 @@ fun ProfileExtrasDialog(
 
     var notes by rememberSaveable(id) { mutableStateOf("") }
     var savedNotes by rememberSaveable(id) { mutableStateOf("") }
-    var notesLoadedOnce by rememberSaveable(id) { mutableStateOf(false) }
+    var notesHydratedOnce by rememberSaveable(id) { mutableStateOf(false) }
     var notesState by remember(id) { mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Idle) }
     var notesLoadAttempt by remember(id) { mutableIntStateOf(0) }
     var showDiscardConfirm by remember(id) { mutableStateOf(false) }
@@ -296,11 +296,11 @@ fun ProfileExtrasDialog(
             try {
                 val loadedNotes = host.session.requestAvatarNotes(id)
                 if (loadedNotes != null) {
-                    if (!notesLoadedOnce || notes == savedNotes) {
+                    if (!notesHydratedOnce || notes == savedNotes) {
                         notes = loadedNotes
                     }
                     savedNotes = loadedNotes
-                    notesLoadedOnce = true
+                    notesHydratedOnce = true
                     notesState = AsyncLoadState.Loaded(loadedNotes)
                 } else {
                     notesState = AsyncLoadState.Error(notesLoadFailedMsg)

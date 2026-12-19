@@ -1060,6 +1060,22 @@
         <item quantity="other">%1$d Avatare in der Nähe</item>
     </plurals>
     <string name="social_radar_blocked_count">%1$d blockiert</string>
+    <string name="social_radar_compass_east">Osten</string>
+    <string name="social_radar_compass_east_north_east">Ostnordosten</string>
+    <string name="social_radar_compass_east_south_east">Ostsüdosten</string>
+    <string name="social_radar_compass_north">Norden</string>
+    <string name="social_radar_compass_north_east">Nordosten</string>
+    <string name="social_radar_compass_north_north_east">Nordnordosten</string>
+    <string name="social_radar_compass_north_north_west">Nordnordwesten</string>
+    <string name="social_radar_compass_north_west">Nordwesten</string>
+    <string name="social_radar_compass_south">Süden</string>
+    <string name="social_radar_compass_south_east">Südosten</string>
+    <string name="social_radar_compass_south_south_east">Südsüdosten</string>
+    <string name="social_radar_compass_south_south_west">Südsüdwesten</string>
+    <string name="social_radar_compass_south_west">Südwesten</string>
+    <string name="social_radar_compass_west">Westen</string>
+    <string name="social_radar_compass_west_north_west">Westnordwesten</string>
+    <string name="social_radar_compass_west_south_west">Westsüdwesten</string>
     <string name="social_radar_empty_avatars">Regionsradar: keine Avatare in der Nähe</string>
     <string name="social_radar_empty_objects">Regionsradar: keine Objekte in der Nähe</string>
     <string name="social_radar_freeze_order">Einfrieren-Order</string>

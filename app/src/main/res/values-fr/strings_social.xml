@@ -1097,6 +1097,22 @@
         <item quantity="other">%1$d avatars proches</item>
     </plurals>
     <string name="social_radar_blocked_count">%1$d bloqué(s)</string>
+    <string name="social_radar_compass_east">Est</string>
+    <string name="social_radar_compass_east_north_east">Est-nord-est</string>
+    <string name="social_radar_compass_east_south_east">Est-sud-est</string>
+    <string name="social_radar_compass_north">Nord</string>
+    <string name="social_radar_compass_north_east">Nord-est</string>
+    <string name="social_radar_compass_north_north_east">Nord-nord-est</string>
+    <string name="social_radar_compass_north_north_west">Nord-nord-ouest</string>
+    <string name="social_radar_compass_north_west">Nord-ouest</string>
+    <string name="social_radar_compass_south">Sud</string>
+    <string name="social_radar_compass_south_east">Sud-est</string>
+    <string name="social_radar_compass_south_south_east">Sud-sud-est</string>
+    <string name="social_radar_compass_south_south_west">Sud-sud-ouest</string>
+    <string name="social_radar_compass_south_west">Sud-ouest</string>
+    <string name="social_radar_compass_west">Ouest</string>
+    <string name="social_radar_compass_west_north_west">Ouest-nord-ouest</string>
+    <string name="social_radar_compass_west_south_west">Ouest-sud-ouest</string>
     <string name="social_radar_empty_avatars">Radar de région : aucun avatar proche</string>
     <string name="social_radar_empty_objects">Radar de région : aucun objet proche</string>
     <string name="social_radar_freeze_order">Ordre de blocage</string>

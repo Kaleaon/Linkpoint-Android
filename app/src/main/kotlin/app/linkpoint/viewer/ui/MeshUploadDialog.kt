@@ -98,8 +98,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1997,7 +1999,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = cs.tertiaryContainer.copy(alpha = 0.25f),
+        color = cs.subtleContainerTint(ContainerTone.TERTIARY),
         border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()

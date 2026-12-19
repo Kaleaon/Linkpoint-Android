@@ -1023,6 +1023,22 @@
         <item quantity="other">近くのアバター%1$d人</item>
     </plurals>
     <string name="social_radar_blocked_count">ブロック中%1$d人</string>
+    <string name="social_radar_compass_east">東</string>
+    <string name="social_radar_compass_east_north_east">東北東</string>
+    <string name="social_radar_compass_east_south_east">東南東</string>
+    <string name="social_radar_compass_north">北</string>
+    <string name="social_radar_compass_north_east">北東</string>
+    <string name="social_radar_compass_north_north_east">北北東</string>
+    <string name="social_radar_compass_north_north_west">北北西</string>
+    <string name="social_radar_compass_north_west">北西</string>
+    <string name="social_radar_compass_south">南</string>
+    <string name="social_radar_compass_south_east">南東</string>
+    <string name="social_radar_compass_south_south_east">南南東</string>
+    <string name="social_radar_compass_south_south_west">南南西</string>
+    <string name="social_radar_compass_south_west">南西</string>
+    <string name="social_radar_compass_west">西</string>
+    <string name="social_radar_compass_west_north_west">西北西</string>
+    <string name="social_radar_compass_west_south_west">西南西</string>
     <string name="social_radar_empty_avatars">リージョンレーダー：近くにアバターなし</string>
     <string name="social_radar_empty_objects">リージョンレーダー：近くにオブジェクトなし</string>
     <string name="social_radar_freeze_order">凍結注文</string>

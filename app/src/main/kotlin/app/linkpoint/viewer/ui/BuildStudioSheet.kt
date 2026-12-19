@@ -123,7 +123,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EditHistoryStack
@@ -5724,7 +5726,7 @@ private fun BuildStudioLegacyTextureCard(
 
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
                 Surface(
-                    color = cs.tertiaryContainer.copy(alpha = 0.28f),
+                    color = cs.subtleContainerTint(ContainerTone.TERTIARY),
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
