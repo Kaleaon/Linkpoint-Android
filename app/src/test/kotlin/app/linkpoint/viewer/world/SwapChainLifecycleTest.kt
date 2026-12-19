@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -839,5 +840,154 @@ class SwapChainLifecycleTest {
             ),
             events,
         )
+    }
+
+    @Test
+    fun `software GLES defers SwapChain creation until surfaceChanged caps dimensions`() {
+        assertTrue(
+            "Software OpenGL ES must defer SwapChain creation until surfaceChanged checks fixed-size cap",
+            shouldDeferSwapChainCreationUntilSurfaceChanged(postProcessingSupported = false),
+        )
+        assertFalse(
+            "Hardware GPU / Vulkan keeps eager SwapChain creation in surfaceCreated",
+            shouldDeferSwapChainCreationUntilSurfaceChanged(postProcessingSupported = true),
+        )
+        assertEquals(
+            480 to 480,
+            resolveSoftwareGlFixedSurfaceSize(
+                width = 512,
+                height = 512,
+                postProcessingSupported = false,
+                maxDimension = 480,
+            ),
+        )
+        assertEquals(
+            216 to 480,
+            resolveSoftwareGlFixedSurfaceSize(
+                width = 1080,
+                height = 2400,
+                postProcessingSupported = false,
+                maxDimension = 480,
+            ),
+        )
+        assertNull(
+            "Already-capped software GLES surface must not re-trigger setFixedSize",
+            resolveSoftwareGlFixedSurfaceSize(
+                width = 480,
+                height = 480,
+                postProcessingSupported = false,
+                maxDimension = 480,
+            ),
+        )
+        assertNull(
+            "Hardware GPU / Vulkan must keep native surface dimensions",
+            resolveSoftwareGlFixedSurfaceSize(
+                width = 1080,
+                height = 2400,
+                postProcessingSupported = true,
+                maxDimension = 480,
+            ),
+        )
+    }
+
+    @Test
+    fun `software GLES skips native SwapChain frame-completed callback and defers SwapChain until capped surfaceChanged`() {
+        assertFalse(
+            "Software OpenGL ES must avoid native SwapChain.setFrameCompletedCallback EGLSync waits",
+            shouldUseNativeFirstFrameCallback(postProcessingSupported = false),
+        )
+        assertTrue(
+            "Hardware GPU / Vulkan keeps native SwapChain.setFrameCompletedCallback",
+            shouldUseNativeFirstFrameCallback(postProcessingSupported = true),
+        )
+
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { events += "destroy:${it.id}" },
+        )
+
+        fun simulateSurfaceCreated(postProcessingSupported: Boolean) {
+            if (!shouldDeferSwapChainCreationUntilSurfaceChanged(postProcessingSupported)) {
+                val _ = coordinator.onSurfaceCreated {
+                    events += "createSwapChain"
+                    FakeSwapChain("eager")
+                }
+            }
+        }
+
+        fun simulateSurfaceChanged(width: Int, height: Int, postProcessingSupported: Boolean) {
+            val capped = resolveSoftwareGlFixedSurfaceSize(
+                width = width,
+                height = height,
+                postProcessingSupported = postProcessingSupported,
+                maxDimension = 480,
+            )
+            if (capped != null) {
+                events += "setFixedSize:${capped.first}x${capped.second}"
+                return
+            }
+            if (coordinator.windowSwapChain == null) {
+                val _ = coordinator.onSurfaceCreated {
+                    events += "createSwapChain:${width}x$height"
+                    FakeSwapChain("deferred-${width}x$height")
+                }
+            }
+            events += "viewport:${width}x$height"
+        }
+
+        // Software GLES path: 512x512 caps to 480x480 BEFORE any SwapChain is created.
+        simulateSurfaceCreated(postProcessingSupported = false)
+        assertNull("Software GLES must not create SwapChain during surfaceCreated", coordinator.windowSwapChain)
+        simulateSurfaceChanged(512, 512, postProcessingSupported = false)
+        assertNull("Software GLES must not create SwapChain before setFixedSize completes", coordinator.windowSwapChain)
+        simulateSurfaceChanged(480, 480, postProcessingSupported = false)
+        assertNotNull("Software GLES creates SwapChain once capped surfaceChanged arrives", coordinator.windowSwapChain)
+        // Follow-up surfaceChanged at the same size must reuse the existing SwapChain.
+        simulateSurfaceChanged(480, 480, postProcessingSupported = false)
+        assertEquals(
+            listOf(
+                "setFixedSize:480x480",
+                "createSwapChain:480x480",
+                "viewport:480x480",
+                "viewport:480x480",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `runBoundedCloseAction returns true on fast completion and false on hung close without blocking`() {
+        var ran = false
+        var timedOut = false
+        val fastOk = runBoundedCloseAction(
+            timeoutMs = 1_000L,
+            threadName = "test-fast-close",
+            action = { ran = true },
+            onTimeout = { timedOut = true },
+        )
+        assertTrue("Fast close action must complete within timeout", fastOk)
+        assertTrue("Fast close action must have executed", ran)
+        assertFalse("Fast close action must not invoke onTimeout", timedOut)
+
+        val unblock = java.util.concurrent.CountDownLatch(1)
+        var hungTimedOut = false
+        val startMs = System.currentTimeMillis()
+        try {
+            val hungOk = runBoundedCloseAction(
+                timeoutMs = 100L,
+                threadName = "test-hung-close",
+                action = {
+                    val _ = unblock.await(10L, java.util.concurrent.TimeUnit.SECONDS)
+                },
+                onTimeout = { hungTimedOut = true },
+            )
+            val elapsedMs = System.currentTimeMillis() - startMs
+            assertFalse("Hung close action must return false on timeout", hungOk)
+            assertTrue("Hung close action must invoke onTimeout", hungTimedOut)
+            assertTrue("Bounded close must return promptly instead of hanging (elapsed=${elapsedMs}ms)", elapsedMs < 2_000L)
+        } finally {
+            unblock.countDown()
+        }
     }
 }

@@ -23,6 +23,7 @@ import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.runBoundedCloseAction
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -213,6 +214,7 @@ class MultiTeleportPssSoakInstrumentationTest {
 
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
+        val filamentTeardownAbandoned = AtomicBoolean(false)
 
         fun stopActiveRenderersOnMainThread() {
             filamentRenderer?.let { renderer ->
@@ -231,12 +233,26 @@ class MultiTeleportPssSoakInstrumentationTest {
                 val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
                 val _ = runCatching { renderer.stop() }
                 val _ = runCatching { renderer.destroy() }
+                if (renderer.teardownAbandoned) {
+                    filamentTeardownAbandoned.set(true)
+                }
             }
             glesRenderer?.let { renderer ->
                 glesRenderer = null
                 val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
                 val _ = runCatching { renderer.stop() }
                 val _ = runCatching { renderer.destroy() }
+            }
+        }
+
+        fun frameDiagnosticsSummary(): String = if (useGles) {
+            "backend=gles"
+        } else {
+            val r = filamentRenderer
+            if (r == null) {
+                "rendered=-1 skipped=-1 consecutiveSkipped=-1"
+            } else {
+                "rendered=${r.renderedFrameCount} skipped=${r.skippedBeginFrameCount} consecutiveSkipped=${r.consecutiveSkippedBeginFrames}"
             }
         }
 
@@ -251,7 +267,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                 }
             }
 
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
@@ -388,6 +405,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         snapshotResidency = ::snapshotResidency,
                         localGrid = localGrid,
                         expectedRegion = localGrid?.regions?.first(),
+                        frameDiagnostics = ::frameDiagnosticsSummary,
                     )
 
                     val teleportSamples = ArrayList<PssMemorySample>(TELEPORT_COUNT + 1)
@@ -413,6 +431,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                             snapshotResidency = ::snapshotResidency,
                             localGrid = localGrid,
                             expectedRegion = targetRegion,
+                            frameDiagnostics = ::frameDiagnosticsSummary,
                         )
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -598,7 +617,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
                     Log.i(
                         LOG_TAG,
-                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed elapsedMs=$teardownElapsedMs",
+                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
                     )
                     if (!destroyed) {
                         val mainThread = android.os.Looper.getMainLooper().thread
@@ -609,6 +628,32 @@ class MultiTeleportPssSoakInstrumentationTest {
                     }
                     markStage("scenario-close")
                 }
+            } finally {
+                val closeStartMs = System.currentTimeMillis()
+                val closed = runBoundedCloseAction(
+                    timeoutMs = SCENARIO_CLOSE_TIMEOUT_MS,
+                    threadName = "soak-scenario-close-$backendName",
+                    action = { scenario.close() },
+                    onError = { err ->
+                        Log.w(LOG_TAG, "scenario-close[$backendName]: error closing ActivityScenario", err)
+                    },
+                    onTimeout = {
+                        val mainThread = android.os.Looper.getMainLooper().thread
+                        val state = runCatching { scenario.state }.getOrNull()
+                        Log.e(
+                            LOG_TAG,
+                            "scenario-close[$backendName]: ActivityScenario.close() timed out after ${SCENARIO_CLOSE_TIMEOUT_MS}ms " +
+                                "(state=$state abandoned=${filamentTeardownAbandoned.get()} mainState=${mainThread.state})",
+                        )
+                        for (frame in mainThread.stackTrace.take(24)) {
+                            Log.e(LOG_TAG, "scenario-close[$backendName]:   at $frame")
+                        }
+                    },
+                )
+                Log.i(
+                    LOG_TAG,
+                    "scenario-close[$backendName]: closed=$closed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=${System.currentTimeMillis() - closeStartMs}",
+                )
             }
         } finally {
             if (filamentRenderer != null || glesRenderer != null) {
@@ -657,6 +702,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         localGrid: AndroidLoopbackMultiRegionGrid? = null,
         expectedRegion: AndroidLoopbackMultiRegionGrid.SoakRegion? = null,
         timeoutMs: Long = 20_000L,
+        frameDiagnostics: () -> String = { "" },
     ) {
         val minSceneSize = if (localGrid != null && expectedRegion != null) 8 else 6
         val expectedMeshId = expectedRegion?.meshAssetId?.toString()
@@ -694,6 +740,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         } else {
             -1
         }
+        val frameInfo = frameDiagnostics()
         android.util.Log.i(
             "PssSoakSuite",
             "settle-timeout expected=$expectedRegionName actual=$actual " +
@@ -701,7 +748,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                 "capsSettled=$capsSettled meshRequested=$meshRequested " +
                 "regionTexRequested=$texRequestedCount " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1} " +
-                "totalMesh=${localGrid?.meshRequests?.size ?: -1}",
+                "totalMesh=${localGrid?.meshRequests?.size ?: -1} " +
+                frameInfo,
         )
         fail(
             "Timed out waiting to settle in $expectedRegionName " +
@@ -709,7 +757,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                 "capsSettled=$capsSettled, meshRequested=$meshRequested, " +
                 "regionTexRequested=$texRequestedCount, " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1}, " +
-                "totalMesh=${localGrid?.meshRequests?.size ?: -1})",
+                "totalMesh=${localGrid?.meshRequests?.size ?: -1}, $frameInfo)",
         )
     }
 
@@ -806,5 +854,6 @@ class MultiTeleportPssSoakInstrumentationTest {
         private const val LOG_TAG = "PssSoakSuite"
         private const val TELEPORT_COUNT = 10
         private const val WARMUP_CYCLES = 2
+        private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
     }
 }

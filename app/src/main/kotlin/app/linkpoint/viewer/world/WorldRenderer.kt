@@ -3003,7 +3003,7 @@ class WorldRenderer(
         view.isPostProcessingEnabled = postProcessingSupported
         view.isScreenSpaceRefractionEnabled = postProcessingSupported
         view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
-        view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
+        view.dithering = if (postProcessingSupported && RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
         } else {
             View.Dithering.NONE
@@ -3132,7 +3132,9 @@ class WorldRenderer(
             } else {
                 attachedSurface?.holder?.surface
             }
-            applySurfaceFrameRate(activeFrameRateSurface, decision)
+            if (postProcessingSupported) {
+                applySurfaceFrameRate(activeFrameRateSurface, decision)
+            }
             performanceHintController.updateTargetFps(decision.targetFps)
             stats = stats.copy(
                 vsyncStatus = decision.statusBadge,
@@ -3496,7 +3498,7 @@ class WorldRenderer(
         val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
         val workStartNs = System.nanoTime()
         if (renderer.beginFrame(extSc, frameTimeNanos)) {
-            if (!firstFrameGate.hasCompleted) {
+            if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 firstFrameCallbackTracker.attachIfNeeded(extSc)
             }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
@@ -3534,6 +3536,9 @@ class WorldRenderer(
                 }
             } finally {
                 renderer.endFrame()
+            }
+            if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+                val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
             dispatchPostFrameVideoRecorder(
                 displayWidth = extW,
@@ -4124,15 +4129,33 @@ class WorldRenderer(
 
     @Volatile private var destroyed = false
 
+    @Volatile internal var teardownAbandoned: Boolean = false
+        private set
+
+    @Volatile internal var renderedFrameCount: Long = 0L
+        private set
+
+    @Volatile internal var skippedBeginFrameCount: Long = 0L
+        private set
+
+    @Volatile internal var consecutiveSkippedBeginFrames: Long = 0L
+        private set
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
-            // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
-            // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
-            swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            // On software OpenGL ES (SwiftShader/llvmpipe/emulator), defer SwapChain creation until
+            // surfaceChanged confirms dimensions are within SOFTWARE_GL_MAX_SURFACE_DIMENSION so
+            // holder.setFixedSize() never mutates an ANativeWindow with a live EGLSurface bound on
+            // Filament's backend thread. Real GPUs and Vulkan create the SwapChain immediately.
+            if (!shouldDeferSwapChainCreationUntilSurfaceChanged(postProcessingSupported)) {
+                // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
+                // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
+                swapChainCoordinator.onSurfaceCreated {
+                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                }
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4146,7 +4169,13 @@ class WorldRenderer(
             viewportHeight = 0
             return
         }
-        if (!postProcessingSupported && maxOf(width, height) > SOFTWARE_GL_MAX_SURFACE_DIMENSION) {
+        val cappedSize = resolveSoftwareGlFixedSurfaceSize(
+            width = width,
+            height = height,
+            postProcessingSupported = postProcessingSupported,
+            maxDimension = SOFTWARE_GL_MAX_SURFACE_DIMENSION,
+        )
+        if (cappedSize != null) {
             // Software OpenGL ES (SwiftShader/llvmpipe/emulator) rasterises
             // every pixel on the CPU at full surface resolution; with
             // post-processing and dynamic resolution gated off there, a
@@ -4154,14 +4183,15 @@ class WorldRenderer(
             // test watchdog thread stops scheduling (Publish #661 soak:
             // teleport-cycle-6, then 55 s of logcat silence). Cap the
             // surface's long edge and let the compositor upscale; the
-            // follow-up surfaceChanged carries the capped size. Vulkan and
-            // real GPUs keep the native surface.
-            val scale = SOFTWARE_GL_MAX_SURFACE_DIMENSION.toFloat() / maxOf(width, height)
-            holder.setFixedSize(
-                (width * scale).toInt().coerceAtLeast(1),
-                (height * scale).toInt().coerceAtLeast(1),
-            )
+            // follow-up surfaceChanged carries the capped size and creates
+            // the SwapChain safely. Vulkan and real GPUs keep the native surface.
+            holder.setFixedSize(cappedSize.first, cappedSize.second)
             return
+        }
+        if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
+            swapChainCoordinator.onSurfaceCreated {
+                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            }
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -4289,7 +4319,9 @@ class WorldRenderer(
         frameSwapPhaseNs = 0L
         pssSampler.requestSampleIfDue(frameTimeNanos)
         if (renderer.beginFrame(sc, frameTimeNanos)) {
-            if (!firstFrameGate.hasCompleted) {
+            renderedFrameCount++
+            consecutiveSkippedBeginFrames = 0L
+            if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 firstFrameCallbackTracker.attachIfNeeded(sc)
             }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
@@ -4510,6 +4542,9 @@ class WorldRenderer(
                 renderer.endFrame()
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
+            if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+                val _ = mainHandler.post(firstFrameCompletedRunnable)
+            }
             if (cubemapRenderedThisFrame) {
                 cubemapCapture.markFrameRendered(frameCubemapToken)
             }
@@ -4585,6 +4620,8 @@ class WorldRenderer(
             // Filament skipped this frame because the GPU/backend thread is still busy.
             // Do not enqueue more update() uploads onto the backed-up command stream,
             // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
+            skippedBeginFrameCount++
+            consecutiveSkippedBeginFrames++
             val skippedWorkNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordSkippedFrame(
                 batterySaverEnabled = batterySaverEnabled,
@@ -5006,7 +5043,7 @@ class WorldRenderer(
         }
         val waterPowerPolicy = currentPowerLoadPolicy()
         val waterPresetLevel = currentGraphicsPreset().level
-        val rippleConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
+        val rippleConfig = if (postProcessingSupported && renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
             WaterRipplePolicy.resolve(
                 deviceTier = deviceTier,
                 presetLevel = waterPresetLevel,
@@ -12891,6 +12928,7 @@ class WorldRenderer(
                 engine.destroy()
             },
             onAbandonStalledBackend = { stage ->
+                teardownAbandoned = true
                 android.util.Log.e(
                     "WorldRenderer",
                     "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
@@ -12906,6 +12944,7 @@ class WorldRenderer(
      * native `Engine.destroy*` calls onto a stalled Filament command buffer.
      */
     private fun abandonStalledEngineOnDestroy() {
+        teardownAbandoned = true
         drawn.clear()
         preparedStaticCandidateCache.clear()
         readyAttachmentsVersion++
@@ -14313,4 +14352,86 @@ internal inline fun finishFilamentEngineDestroyBounded(
     }
     destroyEngineAndCoreHandles()
     return true
+}
+
+/**
+ * Pure-Kotlin policy deciding whether `surfaceCreated` should defer `Engine.createSwapChain`
+ * until `surfaceChanged` confirms dimensions are within [SOFTWARE_GL_MAX_SURFACE_DIMENSION].
+ *
+ * On software OpenGL ES renderers (`postProcessingSupported == false`), deferring creation ensures
+ * `SurfaceHolder.setFixedSize` always runs before Filament's backend thread binds an `EGLSurface`
+ * to the `ANativeWindow`. Real GPUs and Vulkan (`postProcessingSupported == true`) keep eager
+ * `SwapChain` creation in `surfaceCreated`.
+ */
+internal fun shouldDeferSwapChainCreationUntilSurfaceChanged(
+    postProcessingSupported: Boolean,
+): Boolean = !postProcessingSupported
+
+/**
+ * Computes the capped `(width, height)` for `SurfaceHolder.setFixedSize` on software OpenGL ES
+ * renderers when `maxOf(width, height) > maxDimension`, or returns `null` when the surface should
+ * keep its native dimensions (hardware GPU/Vulkan or already within [maxDimension]).
+ */
+internal fun resolveSoftwareGlFixedSurfaceSize(
+    width: Int,
+    height: Int,
+    postProcessingSupported: Boolean,
+    maxDimension: Int,
+): Pair<Int, Int>? {
+    if (postProcessingSupported || width <= 0 || height <= 0 || maxDimension <= 0) return null
+    val longEdge = maxOf(width, height)
+    if (longEdge <= maxDimension) return null
+    val scale = maxDimension.toFloat() / longEdge
+    return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
+}
+
+/**
+ * Pure-Kotlin policy deciding whether to attach Filament's native
+ * `SwapChain.setFrameCompletedCallback` (`EGLSyncKHR`/`GLSync` fence wait) for the one-shot
+ * first-frame signal. Software OpenGL ES renderers (`postProcessingSupported == false`) instead
+ * dispatch the one-shot signal on the main Handler after `renderer.endFrame()` returns.
+ */
+internal fun shouldUseNativeFirstFrameCallback(
+    postProcessingSupported: Boolean,
+): Boolean = postProcessingSupported
+
+/**
+ * Executes a blocking teardown/close [action] on a daemon thread and waits at most [timeoutMs] ms
+ * for completion, returning `true` if [action] finished within the budget or `false` if it timed
+ * out (invoking [onTimeout]). Used by instrumentation teardown to prevent an abandoned Filament
+ * SwapChain from wedging `ActivityScenario.close()` indefinitely after `PAUSED`.
+ */
+internal fun runBoundedCloseAction(
+    timeoutMs: Long,
+    threadName: String = "bounded-close",
+    action: () -> Unit,
+    onError: (Throwable) -> Unit = {},
+    onTimeout: () -> Unit = {},
+): Boolean {
+    val latch = java.util.concurrent.CountDownLatch(1)
+    val worker = Thread(
+        {
+            try {
+                action()
+            } catch (t: Throwable) {
+                onError(t)
+            } finally {
+                latch.countDown()
+            }
+        },
+        threadName,
+    ).apply {
+        isDaemon = true
+    }
+    worker.start()
+    val completed = try {
+        latch.await(timeoutMs.coerceAtLeast(1L), java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        false
+    }
+    if (!completed) {
+        onTimeout()
+    }
+    return completed
 }
