@@ -25,13 +25,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class PhototoolsTierCapsComposeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun phototoolsDrawerHidesHiRes2kAnd1080pVideoOnConstrainedTier() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -151,7 +150,6 @@ class PhototoolsTierCapsComposeTest {
         )
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun phototoolsDrawerTogglesLensVignetteAndRevealsSliders() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
