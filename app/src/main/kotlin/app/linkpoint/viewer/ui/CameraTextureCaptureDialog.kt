@@ -1,12 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
@@ -32,10 +34,10 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,13 +58,72 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import android.util.Size as AndroidSize
+
+internal fun buildCameraCaptureResolutionSelector(
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+): ResolutionSelector {
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+    return ResolutionSelector.Builder()
+        .setResolutionStrategy(
+            ResolutionStrategy(
+                AndroidSize(clampedCap, clampedCap),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+            ),
+        )
+        .build()
+}
+
+internal fun decodeAndCropCapturedJpeg(
+    bytes: ByteArray,
+    rotationDegrees: Int,
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+): Bitmap {
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+    val raw = BoundedBitmapDecoder.decodeByteArray(
+        bytes = bytes,
+        maxEdgePx = clampedCap,
+        preserveMinimumResolution = true,
+    ) ?: error("Failed to decode captured frame")
+    return try {
+        LocalTextureBitmapHelper.cropSquareAndScalePot(
+            source = raw,
+            rotationDegrees = rotationDegrees,
+            maxDimension = clampedCap,
+        )
+    } finally {
+        if (!raw.isRecycled) raw.recycle()
+    }
+}
+
+private suspend fun awaitCameraProvider(context: Context): ProcessCameraProvider = suspendCancellableCoroutine { continuation ->
+    val providerFuture = ProcessCameraProvider.getInstance(context)
+    providerFuture.addListener(
+        {
+            if (!continuation.isActive) return@addListener
+            try {
+                continuation.resume(providerFuture.get())
+            } catch (err: Throwable) {
+                continuation.resumeWithException(err)
+            }
+        },
+        ContextCompat.getMainExecutor(context),
+    )
+}
 
 /**
  * CameraX square-crop texture capture dialog with optional 2x2 tile-edge preview.
@@ -73,22 +134,77 @@ import java.util.concurrent.Executors
 internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cs = MaterialTheme.colorScheme
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
+    val isDisposed = remember { AtomicBoolean(false) }
 
     var useFrontCamera by remember { mutableStateOf(false) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var handedOffBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tilePreviewEnabled by remember { mutableStateOf(false) }
     var captureBusy by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
 
+    val showingViewfinder = capturedBitmap == null
+
+    LaunchedEffect(previewView, useFrontCamera, lifecycleOwner, showingViewfinder, clampedCap) {
+        if (!showingViewfinder) {
+            val _ = runCatching { cameraProvider?.unbindAll() }
+            imageCapture = null
+            return@LaunchedEffect
+        }
+        val activePreviewView = previewView ?: return@LaunchedEffect
+        try {
+            val provider = cameraProvider ?: awaitCameraProvider(ctx).also { cameraProvider = it }
+            if (isDisposed.get()) return@LaunchedEffect
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = activePreviewView.surfaceProvider
+            }
+            val capture = ImageCapture.Builder()
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setResolutionSelector(buildCameraCaptureResolutionSelector(clampedCap))
+                .build()
+            provider.unbindAll()
+            val preferred = if (useFrontCamera) {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            } else {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            }
+            val fallback = if (useFrontCamera) {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            } else {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            }
+            val selector = if (provider.hasCamera(preferred)) preferred else fallback
+            val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+            imageCapture = capture
+            cameraError = null
+        } catch (err: CancellationException) {
+            throw err
+        } catch (err: Throwable) {
+            cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
-            val _ = runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+            isDisposed.set(true)
+            val bmp = capturedBitmap
+            capturedBitmap = null
+            if (bmp != null && bmp !== handedOffBitmap && !bmp.isRecycled) {
+                bmp.recycle()
+            }
+            val _ = runCatching { cameraProvider?.unbindAll() }
+            cameraProvider = null
+            imageCapture = null
             captureExecutor.shutdown()
         }
     }
@@ -111,6 +227,7 @@ internal fun CameraTextureCaptureDialog(
                 ThemedButton(
                     onClick = {
                         val stamp = System.currentTimeMillis() / 1000L
+                        handedOffBitmap = previewBmp
                         onCaptured(previewBmp, "camera_texture_$stamp.png")
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_use_btn"),
@@ -135,22 +252,32 @@ internal fun CameraTextureCaptureDialog(
                                         val buffer = image.planes[0].buffer
                                         val bytes = ByteArray(buffer.remaining())
                                         val _ = buffer.get(bytes)
-                                        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                            ?: error("Failed to decode captured frame")
-                                        try {
-                                            LocalTextureBitmapHelper.cropSquareAndScalePot(
-                                                source = raw,
-                                                rotationDegrees = rotation,
-                                            )
-                                        } finally {
-                                            if (!raw.isRecycled) raw.recycle()
-                                        }
+                                        decodeAndCropCapturedJpeg(
+                                            bytes = bytes,
+                                            rotationDegrees = rotation,
+                                            maxDimension = clampedCap,
+                                        )
                                     }
                                     image.close()
                                     ContextCompat.getMainExecutor(ctx).execute {
+                                        if (isDisposed.get()) {
+                                            result.onSuccess { bmp ->
+                                                if (!bmp.isRecycled) bmp.recycle()
+                                            }
+                                            return@execute
+                                        }
                                         captureBusy = false
                                         result.onSuccess { bmp ->
+                                            val previous = capturedBitmap
                                             capturedBitmap = bmp
+                                            if (
+                                                previous != null &&
+                                                previous !== bmp &&
+                                                previous !== handedOffBitmap &&
+                                                !previous.isRecycled
+                                            ) {
+                                                previous.recycle()
+                                            }
                                         }.onFailure { err ->
                                             cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
                                         }
@@ -159,6 +286,7 @@ internal fun CameraTextureCaptureDialog(
 
                                 override fun onError(exception: ImageCaptureException) {
                                     ContextCompat.getMainExecutor(ctx).execute {
+                                        if (isDisposed.get()) return@execute
                                         captureBusy = false
                                         cameraError = exception.message ?: ctx.getString(R.string.upload_camera_unavailable)
                                     }
@@ -234,8 +362,12 @@ internal fun CameraTextureCaptureDialog(
                     Spacer(Modifier.weight(1f))
                     ThemedButton(
                         onClick = {
+                            val previous = capturedBitmap
                             capturedBitmap = null
                             tilePreviewEnabled = false
+                            if (previous != null && previous !== handedOffBitmap && !previous.isRecycled) {
+                                previous.recycle()
+                            }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
@@ -260,40 +392,13 @@ internal fun CameraTextureCaptureDialog(
                         .testTag("camera_capture_viewfinder"),
                 ) {
                     AndroidView(
-                        factory = { viewCtx -> PreviewView(viewCtx) },
-                        update = { previewView ->
-                            val providerFuture = ProcessCameraProvider.getInstance(previewView.context)
-                            providerFuture.addListener(
-                                {
-                                    runCatching {
-                                        val provider = providerFuture.get()
-                                        val preview = Preview.Builder().build().apply {
-                                            surfaceProvider = previewView.surfaceProvider
-                                        }
-                                        val capture = ImageCapture.Builder()
-                                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                                            .build()
-                                        provider.unbindAll()
-                                        val preferred = if (useFrontCamera) {
-                                            CameraSelector.DEFAULT_FRONT_CAMERA
-                                        } else {
-                                            CameraSelector.DEFAULT_BACK_CAMERA
-                                        }
-                                        val fallback = if (useFrontCamera) {
-                                            CameraSelector.DEFAULT_BACK_CAMERA
-                                        } else {
-                                            CameraSelector.DEFAULT_FRONT_CAMERA
-                                        }
-                                        val selector = if (provider.hasCamera(preferred)) preferred else fallback
-                                        val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-                                        imageCapture = capture
-                                        cameraError = null
-                                    }.onFailure { err ->
-                                        cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
-                                    }
-                                },
-                                ContextCompat.getMainExecutor(previewView.context),
-                            )
+                        factory = { viewCtx ->
+                            PreviewView(viewCtx).also { previewView = it }
+                        },
+                        onRelease = { released ->
+                            if (previewView === released) {
+                                previewView = null
+                            }
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
