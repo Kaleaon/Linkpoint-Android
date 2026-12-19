@@ -74,6 +74,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/liveTest/kotlin/LiveTest.kt": ("class LiveTest\n", False),
             "core/src/benchmarkTest/kotlin/CoreBench.kt": ("class CoreBench\n", False),
             "core/src/settingsTest/kotlin/SettingsTest.kt": ("class SettingsTest\n", False),
+            "wear/src/test/kotlin/WearTest.kt": ("class WearTest\n", False),
+            "wear/src/androidTest/kotlin/WearAndroidTest.kt": ("class WearAndroidTest\n", False),
             "mockgrid/src/main/kotlin/MockGrid.kt": ("class MockGrid\n", False),
             "test-vectors/sample.bin": ("vector-data\n", False),
             "tools/opensim/live.py": ("print('opensim')\n", False),
@@ -154,6 +156,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/test/kotlin/CoreTest.kt",
             "core/src/testFixtures/kotlin/FakeGrid.kt",
             "core/src/settingsTest/kotlin/SettingsTest.kt",
+            "wear/src/test/kotlin/WearTest.kt",
+            "wear/src/androidTest/kotlin/WearAndroidTest.kt",
             "README.md",
             "tools/ci/helper.py",
             "tools/opensim/live.py",
@@ -165,12 +169,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 13)  # 12 test/fixture/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 15)  # 14 test/fixture/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("mockgrid/src/main/kotlin/MockGrid.kt", tests_files)
         self.assertIn("test-vectors/sample.bin", tests_files)
         self.assertIn("core/src/testFixtures/kotlin/FakeGrid.kt", tests_files)
         self.assertIn("core/src/settingsTest/kotlin/SettingsTest.kt", tests_files)
+        self.assertIn("wear/src/test/kotlin/WearTest.kt", tests_files)
+        self.assertIn("wear/src/androidTest/kotlin/WearAndroidTest.kt", tests_files)
         self.assertIn("tools/opensim/live.py", tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", tests_files)
         self.assertTrue(os.access(tests_dir / "tools/j2k/make-fixtures.sh", os.X_OK))
@@ -182,8 +188,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
         self.assertEqual(manifest["import_build_file_count"], 19)
-        self.assertEqual(manifest["tests_only_file_count"], 12)
-        self.assertEqual(manifest["tests_only_total_files"], 13)
+        self.assertEqual(manifest["tests_only_file_count"], 14)
+        self.assertEqual(manifest["tests_only_total_files"], 15)
+        self.assertIn("wear/src/test/", manifest["included_prefixes"])
+        self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
 
@@ -243,7 +251,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 13)
+        self.assertEqual(len(remote_tests_files), 15)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("tools/opensim/live.py", remote_tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", remote_tests_files)
@@ -299,6 +307,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertFalse(rel.startswith("test-vectors/"), msg=f"unexpected test-vectors file: {rel}")
             self.assertFalse(rel.startswith("tools/opensim/"), msg=f"unexpected tools/opensim file: {rel}")
             self.assertFalse(rel.startswith("tools/j2k/"), msg=f"unexpected tools/j2k file: {rel}")
+            self.assertFalse(rel.startswith("wear/"), msg=f"unexpected wear file: {rel}")
             self.assertNotIn("/src/test/", rel)
             self.assertNotIn("/src/androidTest/", rel)
             self.assertNotIn("/src/benchmarkTest/", rel)
@@ -317,6 +326,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(os.access(result.import_build_dir / "tools/ci/setup_filament_matc.sh", os.X_OK))
 
         self.assertTrue(
+            any(rel.startswith("wear/src/test/") for rel in result.tests_only_files),
+            msg="tests-only export must retain wear/src/test/ unit test files",
+        )
+        self.assertFalse(
+            any(rel.startswith("wear/src/main/") for rel in result.tests_only_files),
+            msg="tests-only export must exclude wear/src/main/ production files",
+        )
+        self.assertTrue(
             any(rel.startswith("tools/opensim/") for rel in result.tests_only_files),
             msg="tests-only export must retain tools/opensim/ harness files",
         )
@@ -330,8 +347,29 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], head_sha)
         self.assertEqual(manifest["import_build_file_count"], result.import_build_count)
         self.assertEqual(manifest["tests_only_file_count"], result.tests_only_count)
+        self.assertIn("wear/src/test/", manifest["included_prefixes"])
+        self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
+
+    def test_directory_bucket_reports_wear_source_sets(self) -> None:
+        self.assertEqual(
+            export_sync_branches.directory_bucket("wear/src/test/kotlin/app/linkpoint/wear/WearTest.kt"),
+            "wear/src/test/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket("wear/src/androidTest/kotlin/WearAndroidTest.kt"),
+            "wear/src/androidTest/",
+        )
+        self.assertEqual(export_sync_branches.directory_bucket("wear/build.gradle.kts"), "wear/")
+        self.assertEqual(
+            export_sync_branches.directory_bucket("app/src/main/kotlin/App.kt"),
+            "app/src/main/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket("core/src/test/kotlin/CoreTest.kt"),
+            "core/src/test/",
+        )
 
     def _external_repo_git_redirect_env(self, slug: str, local_bare_repo: Path) -> dict[str, str]:
         """Map the pinned GitHub HTTPS URL for `slug` to a local bare repo via Git config."""
@@ -434,7 +472,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 13)
+            self.assertEqual(len(ext_files), 15)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
