@@ -568,12 +568,27 @@ object InventoryActionLogic {
 
     /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
     fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = when (result) {
-        is SaveOutfitResult.Success -> UiText.PluralResource(
-            R.plurals.social_inventory_saved_outfit,
-            result.linkedItemCount,
-            result.outfitName,
-            result.linkedItemCount,
-        )
+        is SaveOutfitResult.Success -> {
+            val saved = UiText.PluralResource(
+                R.plurals.social_inventory_saved_outfit,
+                result.linkedItemCount,
+                result.outfitName,
+                result.linkedItemCount,
+            )
+            if (result.skippedBrokenLinkCount > 0) {
+                UiText.StringResource(
+                    R.string.social_inventory_saved_outfit_with_note,
+                    saved,
+                    UiText.PluralResource(
+                        R.plurals.core_notice_broken_outfit_links_skipped,
+                        result.skippedBrokenLinkCount,
+                        result.skippedBrokenLinkCount,
+                    ),
+                )
+            } else {
+                saved
+            }
+        }
 
         is SaveOutfitResult.PartialFailure -> {
             val detail = result.reason?.takeIf { it.isNotBlank() }

@@ -1142,6 +1142,7 @@ sealed interface SaveOutfitResult {
         val linkedItemCount: Int,
         val unconfirmedItemCount: Int = 0,
         val cofUpdated: Boolean = true,
+        val skippedBrokenLinkCount: Int = 0,
     ) : SaveOutfitResult
 
     data class PartialFailure(
