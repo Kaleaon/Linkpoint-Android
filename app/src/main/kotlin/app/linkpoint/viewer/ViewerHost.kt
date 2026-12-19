@@ -10461,7 +10461,10 @@ class ViewerHost(
         if (removedCacheKeyInUse) {
             return
         }
-        scope.launch(Dispatchers.IO) {
+        // Tracked (Publish #665): awaitGridCacheIdle must not return
+        // before this job even starts -- an untracked launch left the
+        // mutex free, so idle waiters raced the profile deletion.
+        trackGridCacheJob(scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
                 val isActiveCache = wasActiveGrid ||
                     removedCacheKey == caches.activeGridKey() ||
@@ -10482,7 +10485,7 @@ class ViewerHost(
                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                 cacheOverview.value = caches.overview()
             }
-        }
+        })
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
