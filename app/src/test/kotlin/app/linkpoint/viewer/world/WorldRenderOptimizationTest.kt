@@ -579,6 +579,37 @@ class WorldRenderOptimizationTest {
                 gpuSkinningSupported = true,
             ),
         )
+        // Publish #649: on software OpenGL ES shadow mapping hangs the
+        // process under the translator, so every picked shadow detail
+        // resolves to 0 there; supported renderers keep the picked detail.
+        assertEquals(
+            0,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 2,
+                shadowsSupported = false,
+            ),
+        )
+        assertEquals(
+            0,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 3,
+                shadowsSupported = false,
+            ),
+        )
+        assertEquals(
+            2,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 2,
+                shadowsSupported = true,
+            ),
+        )
+        assertEquals(
+            0,
+            WorldRenderOptimization.resolveEffectiveShadowDetail(
+                shadowDetail = 0,
+                shadowsSupported = true,
+            ),
+        )
         // glTF PBR OPAQUE, MASK, and BLEND stay on GPU skinning when masked/unlit skinned shaders exist.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
