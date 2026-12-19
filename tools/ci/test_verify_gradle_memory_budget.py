@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _CI_DIR = str(Path(__file__).resolve().parent)
 if _CI_DIR not in sys.path:
@@ -341,6 +342,22 @@ class BudgetEvaluationAndCliTests(unittest.TestCase):
     def test_main_rejects_invalid_budget(self) -> None:
         self.assertEqual(vmb.main(["--max-rss-gib", "0"]), 2)
         self.assertEqual(vmb.main(["--sample-interval-ms", "0"]), 2)
+
+    def test_run_monitored_phase_skips_redundant_read_proc_swap_kib(self) -> None:
+        with mock.patch.object(
+            vmb,
+            "read_proc_swap_kib",
+            side_effect=AssertionError("read_proc_swap_kib should not be called"),
+        ):
+            result = vmb.run_monitored_phase(
+                "noop",
+                (sys.executable, "-c", "import time; time.sleep(0.1)"),
+                sample_interval_s=0.05,
+                include_gradle_daemons=False,
+                stream_output=False,
+            )
+        self.assertEqual(result.exit_code, 0)
+        self.assertGreaterEqual(result.sample_count, 1)
 
 
 if __name__ == "__main__":

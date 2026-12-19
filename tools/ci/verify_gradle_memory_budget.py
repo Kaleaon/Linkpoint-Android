@@ -605,28 +605,31 @@ def run_monitored_phase(
     peak_processes: tuple[ProcessSample, ...] = ()
     sample_count = 0
 
+    enrich_swap_from_proc = process_sampler is sample_processes_ps
+
     def take_sample() -> None:
         nonlocal peak_rss_kib, peak_swap_kib, peak_footprint_kib
         nonlocal peak_cgroup_bytes, peak_cgroup_current_bytes, peak_cgroup_anon_bytes
         nonlocal peak_processes, sample_count
         all_procs = process_sampler()
-        tracked_raw = select_tracked_processes(
+        tracked = select_tracked_processes(
             all_procs,
             proc.pid,
             include_gradle_daemons=include_gradle_daemons,
             exclude_pids=(self_pid,),
         )
-        tracked = [
-            ProcessSample(
-                pid=item.pid,
-                ppid=item.ppid,
-                rss_kib=item.rss_kib,
-                comm=item.comm,
-                args=item.args,
-                swap_kib=item.swap_kib if item.swap_kib > 0 else read_proc_swap_kib(item.pid),
-            )
-            for item in tracked_raw
-        ]
+        if enrich_swap_from_proc:
+            tracked = [
+                ProcessSample(
+                    pid=item.pid,
+                    ppid=item.ppid,
+                    rss_kib=item.rss_kib,
+                    comm=item.comm,
+                    args=item.args,
+                    swap_kib=item.swap_kib if item.swap_kib > 0 else read_proc_swap_kib(item.pid),
+                )
+                for item in tracked
+            ]
         rss_kib = sum(item.rss_kib for item in tracked)
         swap_kib = sum(item.swap_kib for item in tracked)
         footprint_kib = rss_kib + swap_kib
