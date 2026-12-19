@@ -457,17 +457,18 @@ private fun AnimationExplorerRowItem(
 
     val rowBg = if (expanded) cs.surfaceContainerHigh.copy(alpha = 0.5f) else Color.Transparent
 
+    val density = look.densityTokens
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(rowBg)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(

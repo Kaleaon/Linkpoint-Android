@@ -57,6 +57,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,6 +78,7 @@ internal fun CameraTextureCaptureDialog(
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
 
     var useFrontCamera by remember { mutableStateOf(false) }
@@ -177,7 +179,7 @@ internal fun CameraTextureCaptureDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().testTag("camera_capture_dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val previewBmp = capturedBitmap
             if (previewBmp != null) {
@@ -221,7 +223,7 @@ internal fun CameraTextureCaptureDialog(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedChip(

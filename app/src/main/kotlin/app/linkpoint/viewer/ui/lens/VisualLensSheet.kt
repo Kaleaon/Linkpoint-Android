@@ -101,12 +101,13 @@ fun VisualLensSheet(
             .fillMaxWidth()
             .testTag("visual_lens_sheet"),
     ) {
+        val density = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 460.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             VisualLensSourceControlRow(
                 sourceKind = sourceKind,
@@ -149,8 +150,8 @@ fun VisualLensSheet(
                         .testTag("visual_lens_empty_state"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(density.cardContentPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.visual_lens_empty),
@@ -178,8 +179,8 @@ fun VisualLensSheet(
                 if (scanResult.actionItems.isNotEmpty()) {
                     ThemedSectionTitle(stringResource(R.string.visual_lens_section_links))
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("visual_lens_links_row"),
@@ -223,10 +224,11 @@ private fun VisualLensSourceControlRow(
     onSwitchToPrimTexture: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (canSwitchToPrimTexture) {

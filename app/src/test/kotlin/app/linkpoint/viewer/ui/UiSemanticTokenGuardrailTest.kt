@@ -166,6 +166,149 @@ class UiSemanticTokenGuardrailTest {
     private val declarationLineRegex = Regex(
         """^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b""",
     )
+    private val arrangementSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(""")
+    private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
+    private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
+    private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+
+    /**
+     * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
+     * been migrated to `LocalLinkpointLook.current.densityTokens` (or `listSpacing` / `spacingUnit` /
+     * `layout.look.gap`). Remove entries as files are migrated; new spaced UI files must adopt
+     * density tokens from day one.
+     */
+    private val legacyNonDensitySpacedFiles = setOf(
+        "AdaptiveNonWorldSplitHost.kt",
+        "AdaptiveSplitCockpit.kt",
+        "AddCustomGridDialog.kt",
+        "AreaSearchPanel.kt",
+        "AssetBlacklistScreen.kt",
+        "AssetUploadPreviewCards.kt",
+        "AvatarHealthSheet.kt",
+        "BackupRestoreResetSection.kt",
+        "BlockedListScreen.kt",
+        "BodyShapeStudio.kt",
+        "BomLayerCards.kt",
+        "BomLayerManagerTab.kt",
+        "BugReportUi.kt",
+        "BuyLandModal.kt",
+        "CacheSettingsSection.kt",
+        "ChatRichContent.kt",
+        "ChatTranslationComponents.kt",
+        "ChatTranslationSettingsSection.kt",
+        "CockpitDragAndDrop.kt",
+        "ConnectedSessionActions.kt",
+        "ContactSetsUi.kt",
+        "ContactsScreen.kt",
+        "ControllerMappingDiagram.kt",
+        "ControlsSettingsScreen.kt",
+        "CustomThemeStudioSection.kt",
+        "DeveloperSettingsScreen.kt",
+        "EepEditorDialog.kt",
+        "ErrorRecoveryComponents.kt",
+        "EstateAdminTabs.kt",
+        "EstateToolsSection.kt",
+        "EstateTopObjectsSheet.kt",
+        "EventReminderDialog.kt",
+        "ExperiencesScreen.kt",
+        "GestureEditorDialog.kt",
+        "GesturesScreen.kt",
+        "GraphicsSettingsSection.kt",
+        "GridSearchScreen.kt",
+        "GridSplashPanel.kt",
+        "GroupLandAndMoneyTab.kt",
+        "GroupListSortFilter.kt",
+        "HelpAndGridStatusScreen.kt",
+        "HudOverlayLayoutControls.kt",
+        "InboundShareDestinationSheet.kt",
+        "InventoryAssetPickerSheet.kt",
+        "InventoryDialogs.kt",
+        "InventoryMediaPreviewSheet.kt",
+        "InventorySharePickerSheet.kt",
+        "InventoryShoppingToolsUi.kt",
+        "LanguagePicker.kt",
+        "LindenPaymentModal.kt",
+        "LindenSpendGuardrailUi.kt",
+        "LslScriptEditorDialog.kt",
+        "McpHudOverlays.kt",
+        "MeshUploadDialog.kt",
+        "MyEnvironmentsPickerSheet.kt",
+        "NotecardReaderSheet.kt",
+        "NotificationsAndConnectionSettingsSection.kt",
+        "ObjectBuySheet.kt",
+        "OutfitBomDialogs.kt",
+        "OutfitFolderActionBar.kt",
+        "OutfitLookbookSheet.kt",
+        "PlanetScreen.kt",
+        "PoserDrawer.kt",
+        "PostDisconnectChatSheet.kt",
+        "PresenceAndLogsUi.kt",
+        "PrivacyShieldBanner.kt",
+        "ProfileExtrasDialog.kt",
+        "ProfileInventoryTexturePicker.kt",
+        "ProfileScreen.kt",
+        "ProfileSocialSheets.kt",
+        "QuickPrefsDrawer.kt",
+        "QuickRoutinesSection.kt",
+        "ReportAbuseDialog.kt",
+        "ResourceInfoComponents.kt",
+        "SavedOutfitContentsList.kt",
+        "ScriptDialogInteractionContent.kt",
+        "SellLandModal.kt",
+        "SharedMediaSheet.kt",
+        "SocialAndRlvaUi.kt",
+        "SoundScreen.kt",
+        "SystemDialogSheetHost.kt",
+        "WardrobeLayerPickerSheet.kt",
+        "WorldActionSheet.kt",
+        "WorldAoDrawer.kt",
+        "WorldChatBar.kt",
+        "WorldMapLandmarksPanel.kt",
+        "WorldMapLegendSheet.kt",
+        "WorldMapSimInfoCard.kt",
+        "WorldMinimapOverlay.kt",
+        "WorldPerformanceOverlay.kt",
+        "WorldRadialPieMenu.kt",
+        "WornHudPanel.kt",
+        "components/KeywordAlertBadge.kt",
+        "components/LinkpointLoadingState.kt",
+        "components/LiquidGlassShaders.kt",
+        "components/SkinNativeControls.kt",
+        "components/TeleportHistoryDropdown.kt",
+        "components/ThemedCommerceConfirmationDialog.kt",
+        "components/UndoSnackbar.kt",
+        "crystal/TeleportModalSheet.kt",
+        "logo/LinkpointLogo.kt",
+        "qr/QrPairingSheet.kt",
+    )
+
+    /**
+     * Ratcheted per-file ceiling for unexempted `contentPadding = PaddingValues(0.dp)` overrides.
+     * Prefer default density-scaled `ThemedCard` / `ResponsiveScreenContainer` padding, or add an
+     * inline `// guardrail-allow-zero-padding: <reason>` comment for legitimate edge-to-edge/nested
+     * padding layouts. Lower or remove entries as files are cleaned up.
+     */
+    private val legacyZeroContentPaddingAllowlist = mapOf(
+        "AssetBlacklistScreen.kt" to 1,
+        "BackupRestoreResetSection.kt" to 1,
+        "BlockedListScreen.kt" to 1,
+        "ChatRichContent.kt" to 2,
+        "ChatTranslationSettingsSection.kt" to 2,
+        "ContactSetsUi.kt" to 2,
+        "ContactsScreen.kt" to 1,
+        "ExperiencesScreen.kt" to 2,
+        "GridSplashPanel.kt" to 1,
+        "InfoScreens.kt" to 1,
+        "LoginScreen.kt" to 2,
+        "OutfitLookbookSheet.kt" to 1,
+        "OutfitsAppearanceScreen.kt" to 2,
+        "ParcelAdminScreen.kt" to 2,
+        "ProfileScreen.kt" to 2,
+        "Root.kt" to 1,
+        "SettingsScreen.kt" to 1,
+        "WorldAoDrawer.kt" to 1,
+        "WornHudPanel.kt" to 2,
+    )
 
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",
@@ -1189,6 +1332,162 @@ class UiSemanticTokenGuardrailTest {
                 "(use ThemedSurface, ThemedCard, or ThemedInlineStatusBanner instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    private fun findDensityAdoptionViolation(relPath: String, lines: List<String>): String? {
+        var usesSpacedBy = false
+        var referencesDensityToken = false
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue
+            if (arrangementSpacedByRegex.find(line) != null) {
+                usesSpacedBy = true
+            }
+            if (densityTokenRefRegex.find(line) != null) {
+                referencesDensityToken = true
+            }
+        }
+        return if (usesSpacedBy && !referencesDensityToken) {
+            "$relPath: calls Arrangement.spacedBy(...) without referencing densityTokens, listSpacing, spacingUnit, or layout.look.gap"
+        } else {
+            null
+        }
+    }
+
+    private fun findZeroContentPaddingViolations(relPath: String, lines: List<String>): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (zeroContentPaddingRegex.find(line) != null) {
+                val prevLine = if (idx > 0) lines[idx - 1] else ""
+                val exempted = inlineZeroPaddingExemptionRegex.find(line) != null ||
+                    inlineZeroPaddingExemptionRegex.find(prevLine) != null
+                if (!exempted) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noNewSpacedUiFileBypassesDensityTokens() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        val observedLegacy = mutableSetOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val violation = findDensityAdoptionViolation(relPath, readSourceLines(file))
+            if (violation != null) {
+                observedLegacy += relPath
+                if (relPath !in legacyNonDensitySpacedFiles) {
+                    violations += violation
+                }
+            }
+        }
+
+        for (relPath in legacyNonDensitySpacedFiles) {
+            if (relPath !in observedLegacy) {
+                violations += "$relPath: stale legacyNonDensitySpacedFiles entry (file now adopts density tokens or no longer uses Arrangement.spacedBy; remove from allowlist)"
+            }
+        }
+
+        assertTrue(
+            "Found spaced UI file(s) bypassing LocalLinkpointLook.current.densityTokens outside the ratcheted allowlist " +
+                "(or stale allowlist entries to remove):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noNewUnexemptedZeroContentPaddingOverrides() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findZeroContentPaddingViolations(relPath, readSourceLines(file))
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = legacyZeroContentPaddingAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: unexempted contentPadding = PaddingValues(0.dp) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in legacyZeroContentPaddingAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyZeroContentPaddingAllowlist entry (0 remaining unexempted overrides; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyZeroContentPaddingAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
+
+        assertTrue(
+            "Found new unexempted contentPadding = PaddingValues(0.dp) override(s) outside the ratcheted allowlist " +
+                "(rely on default density-scaled ThemedCard/ResponsiveScreenContainer padding, or document with " +
+                "`// guardrail-allow-zero-padding: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun densityAndZeroPaddingGuardrailHelpersRejectViolationsAndAcceptExemptions() {
+        val unmigratedSpaced = listOf(
+            "Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {",
+            "    // densityTokens mentioned only in a comment does not count",
+            "    Text(\"Hello\")",
+            "}",
+        )
+        assertTrue(
+            "Expected unmigrated spaced file to be flagged",
+            findDensityAdoptionViolation("NewScreen.kt", unmigratedSpaced) != null,
+        )
+
+        val migratedDensityTokens = listOf(
+            "val density = LocalLinkpointLook.current.densityTokens",
+            "Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {}",
+        )
+        assertTrue(
+            "Expected file referencing densityTokens to pass",
+            findDensityAdoptionViolation("MigratedScreen.kt", migratedDensityTokens) == null,
+        )
+
+        val migratedLookGap = listOf(
+            "Column(verticalArrangement = Arrangement.spacedBy(layout.look.gap)) {}",
+        )
+        assertTrue(
+            "Expected file referencing layout.look.gap to pass",
+            findDensityAdoptionViolation("LookGapScreen.kt", migratedLookGap) == null,
+        )
+
+        val nonSpaced = listOf(
+            "Box(modifier = Modifier.fillMaxWidth()) {}",
+        )
+        assertTrue(
+            "Expected file without Arrangement.spacedBy to pass",
+            findDensityAdoptionViolation("SimpleBox.kt", nonSpaced) == null,
+        )
+
+        val zeroPaddingSample = listOf(
+            "ThemedCard(contentPadding = PaddingValues(0.dp)) {}",
+            "ThemedCard(contentPadding = PaddingValues(0.dp)) {} // guardrail-allow-zero-padding:",
+            "ThemedCard(contentPadding = PaddingValues(0.dp)) {} // guardrail-allow-zero-padding: SafeListItem provides inner padding",
+            "// guardrail-allow-zero-padding: full-bleed header banner",
+            "ThemedCard(contentPadding = PaddingValues(0.dp)) {}",
+            "// ThemedCard(contentPadding = PaddingValues(0.dp)) {} commented out",
+        )
+        val zeroPaddingViolations = findZeroContentPaddingViolations("SampleCard.kt", zeroPaddingSample)
+        assertTrue(
+            "Expected exactly 2 zero-padding violations (unexempted line 1 and empty-reason line 2), got: $zeroPaddingViolations",
+            zeroPaddingViolations.size == 2,
         )
     }
 }

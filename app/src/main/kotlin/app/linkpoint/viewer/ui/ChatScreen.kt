@@ -1762,7 +1762,7 @@ private fun Messages(
                                 openId = null
                                 openConferenceId = conf.sessionId
                             },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1816,7 +1816,7 @@ private fun Messages(
                             onClick = {
                                 openImThread(thread.peerId, displayName)
                             },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -2723,10 +2723,9 @@ internal fun ConferenceConversationView(
                                 isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
-                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Row(
@@ -3190,7 +3189,7 @@ private fun GroupsChat(
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,

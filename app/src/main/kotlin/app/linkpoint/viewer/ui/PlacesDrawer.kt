@@ -603,12 +603,13 @@ fun FavoritesBar(
         tonalElevation = 1.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val density = LocalLinkpointLook.current.densityTokens
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (favorites.isEmpty()) {
                     ThemedClickableSurface(
@@ -637,7 +638,7 @@ fun FavoritesBar(
                 } else {
                     LazyRow(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         contentPadding = PaddingValues(end = 4.dp),
                     ) {
                         items(favorites, key = { it.id }) { item ->

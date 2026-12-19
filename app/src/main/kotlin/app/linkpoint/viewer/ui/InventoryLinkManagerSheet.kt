@@ -701,13 +701,14 @@ internal fun InventoryLinkManagerSheetContent(
                     mutableMatches.filter { it.linkItem.id in selectedFindLinkIds }.map { it.linkItem }
                 }
 
+                val density = LocalLinkpointLook.current.densityTokens
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .heightIn(max = 420.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(horizontal = density.screenPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     item(key = "find_source_card") {
                         LinkManagerItemCard(

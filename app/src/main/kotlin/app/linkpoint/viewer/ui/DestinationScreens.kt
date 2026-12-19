@@ -1075,13 +1075,11 @@ fun TransactionsScreen(
                 ThemedCard(
                     shape = look.tileShape,
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(
                         text = formattedReceipt,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurface,
-                        modifier = Modifier.padding(12.dp),
                     )
                 }
             },
@@ -1384,11 +1382,9 @@ fun OfflineGridScreen(
                             resetTarget?.let { target ->
                                 ThemedCard(
                                     modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(0.dp),
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         Text(
                                             text = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
@@ -2311,7 +2307,7 @@ fun GridConsoleScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed scrollable console viewport with internal padding
             ) {
                 if (filtered.isEmpty()) {
                     val emptyState = GridConsoleLogic.resolveEmptyState(
@@ -2347,7 +2343,7 @@ fun GridConsoleScreen(
                     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
                         ) {
                             Text(
                                 text = emptyMessage,

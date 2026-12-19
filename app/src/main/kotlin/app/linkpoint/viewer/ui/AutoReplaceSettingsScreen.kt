@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -104,6 +105,7 @@ internal fun AutoReplaceSettingsScreen(
     BackHandler(onBack = onBack)
 
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val enabled by host.chatAutoReplaceEnabled.collectAsState()
@@ -219,9 +221,9 @@ internal fun AutoReplaceSettingsScreen(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .defaultMinSize(minHeight = 64.dp)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = density.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     ThemedIconButton(
                         onClick = onBack,
@@ -251,8 +253,8 @@ internal fun AutoReplaceSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = density.screenContentPadding,
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             // 1. Master Toggle Card
             item(key = "master_toggle_card") {
@@ -265,9 +267,9 @@ internal fun AutoReplaceSettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(density.cardContentPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                     ) {
                         val enableTitle = stringResource(R.string.settings_auto_replace_enable_title)
                         Column(modifier = Modifier.weight(1f)) {
@@ -299,7 +301,7 @@ internal fun AutoReplaceSettingsScreen(
             item(key = "import_export_row") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = {

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.delay
 
 /** A quick reply can only be sent once the resident typed something real. */
@@ -87,11 +88,12 @@ fun QuickReplyToastHost(
         controller.pruneExpired(System.currentTimeMillis())
     }
     if (items.isEmpty()) return
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         items.forEach { item ->
             QuickReplyToastCard(
@@ -136,6 +138,7 @@ private fun QuickReplyToastCard(
         messageCount = item.messageCount,
         moreMessagesLabel = moreMessagesLabel,
     )
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         modifier = Modifier
@@ -143,8 +146,13 @@ private fun QuickReplyToastCard(
             .testTag("quick_reply_toast_${item.conversationKey}"),
     ) {
         Column(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(
+                start = density.cardPadding,
+                end = density.listSpacing,
+                top = density.rowVerticalPadding,
+                bottom = density.cardPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -191,9 +199,9 @@ private fun QuickReplyToastCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, end = 8.dp),
+                    .padding(top = density.rowVerticalPadding / 2, end = density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedTextField(
                     value = item.draft,

@@ -43,6 +43,7 @@ import androidx.core.content.ContextCompat
 import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -68,6 +69,7 @@ internal fun MicSoundRecorderDialog(
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val scope = rememberCoroutineScope()
 
     val captureBuffer = remember { MicPcmCaptureBuffer() }
@@ -280,7 +282,7 @@ internal fun MicSoundRecorderDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().testTag("mic_record_dialog"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             Text(
                 text = stringResource(R.string.upload_mic_hint),
@@ -307,7 +309,7 @@ internal fun MicSoundRecorderDialog(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                 Text(
                     text = stringResource(R.string.upload_mic_level_label),
                     style = MaterialTheme.typography.labelSmall,
@@ -325,7 +327,7 @@ internal fun MicSoundRecorderDialog(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (isRecording) {
                     ThemedButton(

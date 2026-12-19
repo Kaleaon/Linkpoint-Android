@@ -1578,7 +1578,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
                                         else -> null
                                     },
-                                    contentPadding = PaddingValues(0.dp),
+                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                                 ) {
                                     SafeListItem(
                                         headlineContent = {
@@ -3829,7 +3829,7 @@ private fun ColumnScope.RadarObjectListSection(
                             width = if (isSelectedObj) 1.5.dp else 1.dp,
                             color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
                         ),
-                        contentPadding = PaddingValues(0.dp),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SafeListItem(
@@ -4327,7 +4327,7 @@ private fun RadarAvatarCard(
                     else -> cs.outlineVariant
                 },
             ),
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SafeListItem(
@@ -4931,7 +4931,10 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+            ThemedCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_chat_range_title),
@@ -4964,7 +4967,10 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+            ThemedCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_local_chat_title),

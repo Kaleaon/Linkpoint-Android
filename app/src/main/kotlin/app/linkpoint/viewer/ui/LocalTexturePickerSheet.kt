@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -135,9 +136,10 @@ internal fun LocalTexturePickerSheet(
         },
         confirmButton = {},
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth().testTag("local_texture_picker_sheet"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.world_build_studio_local_texture_subtitle),
@@ -147,7 +149,7 @@ internal fun LocalTexturePickerSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -206,7 +208,7 @@ internal fun LocalTexturePickerSheet(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     items(entries.reversed(), key = { it.id }) { entry ->
                         LocalTextureEntryRow(
@@ -267,6 +269,7 @@ private fun LocalTextureEntryRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val thumb = remember(entry.id) {
         runCatching {
             val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
@@ -282,9 +285,9 @@ private fun LocalTextureEntryRow(
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (thumb != null) {
                 Image(

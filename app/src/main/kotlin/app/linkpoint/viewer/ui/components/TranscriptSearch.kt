@@ -68,6 +68,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import java.util.UUID
 
@@ -669,12 +670,13 @@ internal fun ImInboxEmptyFilterState(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 20.dp)
+            .padding(horizontal = density.screenPadding, vertical = density.sectionSpacing)
             .testTag("im_inbox_empty_filter_state"),
-        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(

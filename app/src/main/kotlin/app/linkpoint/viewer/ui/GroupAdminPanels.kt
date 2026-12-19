@@ -71,6 +71,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -214,7 +215,7 @@ internal fun GroupInlineLoaderStateView(
             label = loadingText,
             labelStyle = MaterialTheme.typography.bodySmall,
             labelColor = cs.onSurfaceVariant,
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside parent section
             modifier = modifier
                 .fillMaxWidth()
                 .testTag(loadingTestTag),
@@ -224,7 +225,7 @@ internal fun GroupInlineLoaderStateView(
             modifier = modifier
                 .fillMaxWidth()
                 .testTag(errorTestTag),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedInlineStatusText(
                 text = state.errorMessage.orEmpty(),
@@ -340,13 +341,10 @@ private fun GroupRoleCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("group_role_card_${role.roleId}"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -585,14 +583,11 @@ internal fun LazyListScope.groupBansTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("group_ban_row_${entry.agentId}"),
-                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(

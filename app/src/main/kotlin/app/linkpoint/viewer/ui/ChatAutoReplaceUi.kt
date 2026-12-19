@@ -35,6 +35,7 @@ import app.linkpoint.core.chat.AutoReplaceSuppression
 import app.linkpoint.core.chat.ChatAutoReplaceEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -213,6 +214,7 @@ internal fun ChatAutoReplaceUndoBanner(
 ) {
     if (edit == null) return
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val summary = stringResource(
         R.string.social_chat_auto_replace_banner_summary,
         edit.originalKeyword,
@@ -230,9 +232,9 @@ internal fun ChatAutoReplaceUndoBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp),
+                .padding(start = density.cardPadding, end = density.rowVerticalPadding / 2),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = summary,

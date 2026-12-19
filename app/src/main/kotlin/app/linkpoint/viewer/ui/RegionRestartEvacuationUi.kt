@@ -45,6 +45,7 @@ import app.linkpoint.core.model.RegionRestartAlertParser
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -195,13 +196,14 @@ internal fun RegionRestartLandmarkPicker(
 ) {
     if (landmarks.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val effectiveSelected = selectedLandmark ?: landmarks.first()
     var expanded by remember { mutableStateOf(false) }
     val selectorCd = stringResource(R.string.region_restart_landmark_selector_cd)
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Text(
             text = stringResource(R.string.region_restart_evacuate_landmark_label),
@@ -233,7 +235,7 @@ internal fun RegionRestartLandmarkPicker(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Place,
@@ -329,6 +331,7 @@ internal fun NotificationRegionRestartEvacuationSection(
     nowMsProvider: () -> Long = System::currentTimeMillis,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val remainingSeconds = rememberRestartRemainingSeconds(
         restartAtMs = restartState?.restartAtMs,
         nowMsProvider = nowMsProvider,
@@ -341,8 +344,8 @@ internal fun NotificationRegionRestartEvacuationSection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(top = density.rowVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         if (remainingSeconds != null) {
             Row(
@@ -383,8 +386,8 @@ internal fun NotificationRegionRestartEvacuationSection(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
         ) {
             if (selectedLandmark != null) {
                 ThemedButton(
