@@ -17,7 +17,9 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import kotlinx.coroutines.CoroutineScope
@@ -392,5 +394,194 @@ class SecondaryMapPolicyAndGlesNormalParityTest {
         assertEquals(1f, lenSq, 1e-5f)
         assertEquals(0.8f, tiltedNormal.third, 1e-5f)
         assertEquals(0.42f, legacyGloss, 1e-5f)
+    }
+
+    @Test
+    fun `PostFrameGovernorReconciliation invalidates static pool and records telemetry on rendered CONSERVE entry and recovery`() {
+        val pacing = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            frameGovernor = AdaptiveFrameGovernor(
+                stepDownThresholdFrames = 2,
+                stepUpThresholdFrames = 3,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        val telemetry = FramePacingTelemetry()
+        var lastAllowSecondaryMaps = true
+        var poolInvalidationCount = 0
+        var forceSyncCount = 0
+        var dynamicResDirtyCount = 0
+        var sunShadowsDirtyCount = 0
+        var qualityPostDirtyCount = 0
+
+        fun reconcile(result: SharedFramePacingCoordinator.FrameCompletionResult) {
+            PostFrameGovernorReconciliation.apply(
+                frameResult = result,
+                lastBudgetAllowSecondaryMaps = lastAllowSecondaryMaps,
+                onVsyncDirty = {},
+                onDynamicResDirty = { dynamicResDirtyCount++ },
+                onSunShadowsDirty = { sunShadowsDirtyCount++ },
+                onQualityPostDirty = { qualityPostDirtyCount++ },
+                onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
+                    lastAllowSecondaryMaps = allowSecondaryMaps
+                    poolInvalidationCount++
+                    forceSyncCount++
+                },
+            )
+        }
+
+        // Thermal throttling on a rendered frame enters CONSERVE and sheds secondary maps
+        val throttledResult = pacing.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 12_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+            targetFps = 60f,
+        )
+        assertEquals(BudgetTier.CONSERVE, throttledResult.budget.tier)
+        assertFalse(throttledResult.budget.allowSecondaryMaterialMaps)
+
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = telemetry,
+            frameResult = throttledResult,
+            syncNanos = 2_000_000L,
+            avatarSkinNanos = 1_000_000L,
+            uiNanos = 500_000L,
+            swapNanos = 750_000L,
+            drawCalls = 42,
+            triangleCount = 12_000,
+            textureBytes = 4L * 1024L * 1024L,
+            geometryBytes = 2L * 1024L * 1024L,
+            shadowBufferBytes = 1L * 1024L * 1024L,
+        )
+        reconcile(throttledResult)
+
+        assertFalse(lastAllowSecondaryMaps)
+        assertEquals(1, poolInvalidationCount)
+        assertEquals(1, forceSyncCount)
+        assertEquals(1, dynamicResDirtyCount)
+        assertEquals(1, sunShadowsDirtyCount)
+        assertEquals(1, qualityPostDirtyCount)
+
+        val snapAfterConserve = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(1, snapAfterConserve.sampleCount)
+        assertEquals(42, snapAfterConserve.drawCalls)
+        assertEquals(12_000, snapAfterConserve.triangleCount)
+        assertTrue(snapAfterConserve.syncPhaseMs > 0f)
+        assertTrue(snapAfterConserve.uiPhaseMs > 0f)
+        assertTrue(snapAfterConserve.swapPhaseMs > 0f)
+
+        // Staying in CONSERVE on a subsequent frame does not re-invalidate the pool
+        val steadyConserveResult = pacing.recordRenderedFrame(
+            frameTimeNanos = 1_016_666_666L,
+            workNanos = 10_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+            targetFps = 60f,
+        )
+        reconcile(steadyConserveResult)
+        assertEquals(1, poolInvalidationCount)
+        assertEquals(1, forceSyncCount)
+
+        // Recovery out of CONSERVE restores allowSecondaryMaterialMaps and invalidates pool again
+        var frameTs = 1_033_333_333L
+        var steps = 0
+        while (pacing.currentBudget.tier == BudgetTier.CONSERVE && steps < 20) {
+            val recoveryResult = pacing.recordRenderedFrame(
+                frameTimeNanos = frameTs,
+                workNanos = 6_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 60f,
+            )
+            PostFrameGovernorReconciliation.recordRenderedTelemetry(
+                frameTelemetry = telemetry,
+                frameResult = recoveryResult,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 500_000L,
+                uiNanos = 250_000L,
+                swapNanos = 250_000L,
+                drawCalls = 42,
+                triangleCount = 12_000,
+                textureBytes = 4L * 1024L * 1024L,
+                geometryBytes = 2L * 1024L * 1024L,
+                shadowBufferBytes = 1L * 1024L * 1024L,
+            )
+            reconcile(recoveryResult)
+            frameTs += 16_666_666L
+            steps++
+        }
+
+        assertEquals(BudgetTier.BALANCED, pacing.currentBudget.tier)
+        assertTrue(lastAllowSecondaryMaps)
+        assertEquals(2, poolInvalidationCount)
+        assertEquals(2, forceSyncCount)
+        assertTrue(telemetry.snapshot(nowNanos = frameTs).sampleCount >= 2)
+    }
+
+    @Test
+    fun `PostFrameGovernorReconciliation invalidates static pool and records guarded jank telemetry on skipped CONSERVE transition`() {
+        val pacing = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            frameGovernor = AdaptiveFrameGovernor(
+                stepDownThresholdFrames = 2,
+                stepUpThresholdFrames = 3,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        val telemetry = FramePacingTelemetry()
+        var lastAllowSecondaryMaps = true
+        var poolInvalidationCount = 0
+        var forceSyncCount = 0
+        var dynamicResDirty = false
+        var sunShadowsDirty = false
+        var qualityPostDirty = false
+
+        // Skipped frame under thermal throttling flips directly into CONSERVE
+        val skippedResult = pacing.recordSkippedFrame(
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+            targetFps = 0f, // invalid refresh rate must be coerced safely
+            workNanos = 500_000L,
+        )
+        assertEquals(BudgetTier.CONSERVE, skippedResult.budget.tier)
+        assertFalse(skippedResult.budget.allowSecondaryMaterialMaps)
+
+        PostFrameGovernorReconciliation.recordSkippedTelemetry(
+            frameTelemetry = telemetry,
+            targetFps = 0f,
+            workNanos = 500_000L,
+        )
+        PostFrameGovernorReconciliation.apply(
+            frameResult = skippedResult,
+            lastBudgetAllowSecondaryMaps = lastAllowSecondaryMaps,
+            onVsyncDirty = {},
+            onDynamicResDirty = { dynamicResDirty = true },
+            onSunShadowsDirty = { sunShadowsDirty = true },
+            onQualityPostDirty = { qualityPostDirty = true },
+            onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
+                lastAllowSecondaryMaps = allowSecondaryMaps
+                poolInvalidationCount++
+                forceSyncCount++
+            },
+        )
+
+        assertFalse(lastAllowSecondaryMaps)
+        assertEquals(1, poolInvalidationCount)
+        assertEquals(1, forceSyncCount)
+        assertTrue(dynamicResDirty)
+        assertTrue(sunShadowsDirty)
+        assertTrue(qualityPostDirty)
+
+        // targetFps = 0f clamps to 24f (~41.67 ms interval) instead of dividing by zero
+        assertEquals((1_000_000_000.0 / 24f).toLong(), PostFrameGovernorReconciliation.targetFrameIntervalNanos(0f))
+        assertEquals((1_000_000_000.0 / 24f).toLong(), PostFrameGovernorReconciliation.targetFrameIntervalNanos(-30f))
+        assertEquals((1_000_000_000.0 / 144f).toLong(), PostFrameGovernorReconciliation.targetFrameIntervalNanos(240f))
+        assertEquals((1_000_000_000.0 / 60f).toLong(), PostFrameGovernorReconciliation.targetFrameIntervalNanos(Float.NaN))
+
+        val snap = telemetry.snapshot(nowNanos = 2_000_000_000L)
+        assertEquals(1, snap.sampleCount)
+        assertEquals(1, snap.jankFrames)
+        assertEquals(1000f / 24f, snap.p50FrameMs, 0.1f)
     }
 }
