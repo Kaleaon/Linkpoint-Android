@@ -759,6 +759,7 @@ class TerrainRenderer(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     maxTextureDimension: Int = TERRAIN_PBR_ARRAY_DIMENSION,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
+    private val useLitMaterial: Boolean = true,
 ) {
     private val pbrState = TerrainPbrLayerState()
     private var pbrArrayDimension: Int = resolveTerrainPbrArrayDimension(deviceTier, maxTextureDimension)
@@ -781,6 +782,23 @@ class TerrainRenderer(
     private val defaultEmissiveArray: Texture
     private val pbrArrayUploader: TerrainPbrArrayUploader<Texture>
     private val instance: MaterialInstance = materials.terrain.createInstance()
+    private val chunkMaterialInstance: MaterialInstance = if (useLitMaterial) {
+        instance
+    } else {
+        materials.face(
+            app = FaceAppearance(
+                FaceAppearance.NULL_ID,
+                floatArrayOf(0.45f, 0.52f, 0.36f, 1f),
+                1f,
+                1f,
+                0f,
+            ),
+            texture = null,
+            blend = false,
+            light = Lighting(),
+            outputLinear = false,
+        )
+    }
     private val clampSampler = TextureSampler(
         TextureSampler.MinFilter.LINEAR,
         TextureSampler.MagFilter.LINEAR,
@@ -823,11 +841,13 @@ class TerrainRenderer(
                 RenderableManager.Builder(1)
                     .boundingBox(newFace.bounds)
                     .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, newFace.vb, newFace.ib, 0, newFace.indexCount)
-                    .material(0, instance)
+                    .material(0, chunkMaterialInstance)
                     .culling(true)
                     // Spot and directional shadows: terrain shadow casting is distance-gated
-                    // per chunk; receiveShadows stays the Filament default (true).
+                    // per chunk; receiveShadows stays enabled on lit hardware GPUs and off on
+                    // software OpenGL ES unlit fallback.
                     .castShadows(castShadows)
+                    .receiveShadows(useLitMaterial)
                     .build(engine, e)
                 chunkEntities[chunkIdx] = e
                 chunkFaces[chunkIdx] = newFace

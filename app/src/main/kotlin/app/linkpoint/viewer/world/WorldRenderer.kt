@@ -1262,6 +1262,18 @@ class WorldRenderer(
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
 
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
+     * Filament's heavy `shadingModel : lit` PBR materials (`prim_lit*`, `terrain`) wedge
+     * `FEngine::loop` on the first populated world frame. Routing prims, avatars, hidden faces,
+     * and terrain chunks to the existing lightweight unlit diffuse materials (`prim`, `prim_mask`,
+     * `prim_blend`) with sRGB output avoids compiling or drawing `prim_lit`/`terrain` on
+     * SwiftShader while keeping Vulkan and real OpenGL ES GPUs 100% unchanged.
+     */
+    private val litMaterialSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isLitMaterialSupportedOnOpenGlEs(context)
+
     private val gpuTextures = GpuTextures(
         engine = engine,
         fetcher = textureFetcher,
@@ -1871,6 +1883,7 @@ class WorldRenderer(
         deviceTier = deviceTier,
         maxTextureDimension = effectiveTerrainMaxTextureDimension(),
         textureDestroyer = textureDestroyer,
+        useLitMaterial = litMaterialSupported,
     )
 
     private fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
@@ -7914,7 +7927,7 @@ class WorldRenderer(
         }
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
-            val mi = d.faceMaterials[faceIdx] ?: materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+            val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
             b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
             b.material(primIdx, mi)
         }
@@ -8012,6 +8025,20 @@ class WorldRenderer(
         d.blendFaceIndices = result.blendFaceIndices
     }
 
+    private fun hiddenFaceMaterial(pbr: ResolvedPbr? = null): MaterialInstance = if (litMaterialSupported) {
+        materials.faceLitMasked(INVISIBLE_APPEARANCE, null, pbr, cutoff = 1.0f)
+    } else {
+        materials.face(
+            app = INVISIBLE_APPEARANCE,
+            texture = null,
+            blend = false,
+            light = lighting,
+            outputLinear = postProcessingSupported,
+            masked = true,
+            cutoff = 1.0f,
+        )
+    }
+
     private fun instanceForWithLabel(
         o: SimObject,
         f: GpuFace,
@@ -8028,6 +8055,19 @@ class WorldRenderer(
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
             val baseNeedsSrgbDecode = tex?.requiresShaderSrgbDecode == true
+            if (!litMaterialSupported) {
+                val masked = tex != null && tex.hasAlpha
+                return materials.face(
+                    app = baseApp,
+                    texture = tex?.texture,
+                    blend = false,
+                    light = lighting,
+                    outputLinear = postProcessingSupported,
+                    masked = masked,
+                    cutoff = 0.5f,
+                    baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                ) to if (masked) "prim_mask" else "prim"
+            }
             return if (tex != null && tex.hasAlpha) {
                 materials.faceLitMasked(
                     baseApp,
@@ -8087,6 +8127,7 @@ class WorldRenderer(
             glow = app.glow,
             hud = hud,
             allowLitBlend = allowLitBlend,
+            allowLit = litMaterialSupported,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -8140,7 +8181,7 @@ class WorldRenderer(
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
-                materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
+                hiddenFaceMaterial() to "hidden"
 
             WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
                 materials.faceLitMasked(
@@ -8205,7 +8246,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
-                    outputLinear = !hud,
+                    outputLinear = !hud && postProcessingSupported,
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
@@ -8223,7 +8264,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
-                    outputLinear = !hud,
+                    outputLinear = !hud && postProcessingSupported,
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
@@ -8246,7 +8287,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
-                    outputLinear = !hud,
+                    outputLinear = !hud && postProcessingSupported,
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
@@ -8629,7 +8670,7 @@ class WorldRenderer(
             val mi: MaterialInstance
             val shaderLabel: String
             if (staticHidden) {
-                mi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                mi = hiddenFaceMaterial()
                 shaderLabel = "hidden"
             } else {
                 val effectiveId = rawEffectiveId?.takeUnless { invisible }
@@ -9626,7 +9667,7 @@ class WorldRenderer(
             val waterSplitDirty = BooleanArray(1)
             for (i in d.faces.indices) {
                 if (!d.appliedHidden[i]) {
-                    val hiddenMi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    val hiddenMi = hiddenFaceMaterial()
                     applyRefreshedFaceMaterial(d, i, hiddenMi, "hidden_water_prim", hud, waterSplitDirty)
                     touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
@@ -9791,7 +9832,7 @@ class WorldRenderer(
 
                     hud -> materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false, hud = true)
 
-                    else -> materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    else -> hiddenFaceMaterial()
                 }
                 val nextShaderPath = when {
                     wantStaticHighlight -> "prim_blend_highlight"
@@ -9923,7 +9964,7 @@ class WorldRenderer(
             }
             if (effectiveId != null && tex == null) {
                 if (isRiggedDisplayGated && d.appliedShaderPath[i] != "hidden_avatar_reveal_gate") {
-                    val hiddenMi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    val hiddenMi = hiddenFaceMaterial()
                     val nextShaderPath = "hidden_avatar_reveal_gate"
                     applyRefreshedFaceMaterial(d, i, hiddenMi, nextShaderPath, hud, splitDirty)
                     d.appliedHidden[i] = true
@@ -10041,7 +10082,7 @@ class WorldRenderer(
                         allowTwoPassBlend = false,
                     )
                 } else {
-                    materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    hiddenFaceMaterial()
                 }
                 val nextShaderPath = when {
                     isRiggedDisplayGated -> "hidden_avatar_reveal_gate"
@@ -10380,7 +10421,11 @@ class WorldRenderer(
                 bindAllJellyDollFaces = {
                     val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, o.localId))
                     val jellyApp = FaceAppearance(FaceAppearance.NULL_ID, rgba, 1f, 1f, 0f)
-                    val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                    val mi = if (litMaterialSupported) {
+                        materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                    } else {
+                        materials.face(jellyApp, null, blend = false, lighting, outputLinear = postProcessingSupported)
+                    }
                     for (i in d.faces.indices) {
                         rm.setMaterialInstanceAt(inst, i, mi)
                         d.invalidateTexAnimUv(i)
@@ -10394,7 +10439,7 @@ class WorldRenderer(
                         d.appliedHidden[i] = false
                         d.appliedPreview[i] = false
                         d.pbrFp[i] = -2
-                        d.appliedShaderPath[i] = "prim_lit_jelly"
+                        d.appliedShaderPath[i] = if (litMaterialSupported) "prim_lit_jelly" else "prim_jelly"
                         d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                         d.appliedInvisibleTex[i] = false
                         d.appliedFaceAlpha[i] = 1f
@@ -10503,7 +10548,7 @@ class WorldRenderer(
                 val hidden = resolvedHidden[i]
                 if (hidden) {
                     if (!d.appliedHidden[i] || d.pbrFp[i] != -3) {
-                        rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f))
+                        rm.setMaterialInstanceAt(inst, i, hiddenFaceMaterial(AVATAR_SKIN_PBR))
                         d.appliedHidden[i] = true
                         d.pbrFp[i] = -3
                         d.appliedShaderPath[i] = "hidden"
@@ -10543,7 +10588,12 @@ class WorldRenderer(
                 if (!hidden && effectiveId != null && tex == null) {
                     d.desiredBase[i] = effectiveId
                     if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE) {
-                        val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
+                        val fallbackApp = avatarFallbackAppearance(f.faceIndex)
+                        val fallbackMi = if (litMaterialSupported) {
+                            materials.faceLit(fallbackApp, null, AVATAR_SKIN_PBR)
+                        } else {
+                            materials.face(fallbackApp, null, blend = false, lighting, outputLinear = postProcessingSupported)
+                        }
                         rm.setMaterialInstanceAt(inst, i, fallbackMi)
                         d.invalidateTexAnimUv(i)
                         touchIfUnbound(d.applied[i], null)
@@ -10551,7 +10601,7 @@ class WorldRenderer(
                         d.appliedHidden[i] = false
                         d.appliedPreview[i] = false
                         d.pbrFp[i] = 0
-                        d.appliedShaderPath[i] = "prim_lit_fallback"
+                        d.appliedShaderPath[i] = if (litMaterialSupported) "prim_lit_fallback" else "prim_fallback"
                         d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                         d.appliedInvisibleTex[i] = false
                         d.appliedFaceAlpha[i] = 1f
@@ -10569,7 +10619,7 @@ class WorldRenderer(
                 }
 
                 val (mi, shaderLabel) = if (hidden) {
-                    materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f) to "hidden"
+                    hiddenFaceMaterial(AVATAR_SKIN_PBR) to "hidden"
                 } else {
                     instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
                 }
@@ -11680,9 +11730,13 @@ class WorldRenderer(
         }
         view.renderQuality = renderQuality
 
-        view.dithering = when (resolvedDithering) {
-            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
-            FilamentDithering.NONE -> View.Dithering.NONE
+        view.dithering = if (!postProcessingSupported) {
+            View.Dithering.NONE
+        } else {
+            when (resolvedDithering) {
+                FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+                FilamentDithering.NONE -> View.Dithering.NONE
+            }
         }
         view.shadowType = when {
             !shadowsSupported -> View.ShadowType.PCF
@@ -14396,17 +14450,6 @@ internal fun resolveSoftwareGlFixedSurfaceSize(
 internal fun shouldUseNativeFirstFrameCallback(
     postProcessingSupported: Boolean,
 ): Boolean = postProcessingSupported
-
-/**
- * Pure-Kotlin policy deciding whether instrumentation teardown must skip
- * `ActivityScenario.close()` after `WorldRenderer.destroy()` abandoned a stalled
- * `SwapChain`/`Engine`. Tearing down `MainActivity`'s `WorldSurfaceView` (`Surface`) while
- * Filament's wedged `FEngine::loop` still holds the abandoned `EGLSurface` can freeze or crash
- * the instrumentation process (`status -1`), swallowing the real JUnit failure.
- */
-internal fun shouldSkipActivityScenarioCloseAfterTeardown(
-    teardownAbandoned: Boolean,
-): Boolean = teardownAbandoned
 
 /**
  * Executes a blocking teardown/close [action] on a daemon thread and waits at most [timeoutMs] ms

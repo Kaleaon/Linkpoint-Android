@@ -36,7 +36,6 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.gles.GlesContextManager
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.runBoundedCloseAction
-import app.linkpoint.viewer.world.shouldSkipActivityScenarioCloseAfterTeardown
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -494,28 +493,21 @@ class TeleportPssSoakInstrumentationTest {
                 }
             } finally {
                 val abandoned = filamentTeardownAbandoned.get()
-                if (shouldSkipActivityScenarioCloseAfterTeardown(abandoned)) {
-                    Log.w(
-                        TAG,
-                        "[${backend.key}] skipping ActivityScenario.close() because Filament SwapChain teardown was abandoned",
-                    )
-                } else {
-                    val _ = runBoundedCloseAction(
-                        timeoutMs = 15_000L,
-                        threadName = "teleport-soak-scenario-close-${backend.key}",
-                        action = { scenario.close() },
-                        onError = { err ->
-                            Log.w(TAG, "[${backend.key}] error closing ActivityScenario", err)
-                        },
-                        onTimeout = {
-                            val mainThread = android.os.Looper.getMainLooper().thread
-                            Log.e(
-                                TAG,
-                                "[${backend.key}] ActivityScenario.close() timed out after 15000ms (mainState=${mainThread.state})",
-                            )
-                        },
-                    )
-                }
+                val _ = runBoundedCloseAction(
+                    timeoutMs = 15_000L,
+                    threadName = "teleport-soak-scenario-close-${backend.key}",
+                    action = { scenario.close() },
+                    onError = { err ->
+                        Log.w(TAG, "[${backend.key}] error closing ActivityScenario", err)
+                    },
+                    onTimeout = {
+                        val mainThread = android.os.Looper.getMainLooper().thread
+                        Log.e(
+                            TAG,
+                            "[${backend.key}] ActivityScenario.close() timed out after 15000ms (abandoned=$abandoned mainState=${mainThread.state})",
+                        )
+                    },
+                )
             }
         } finally {
             localGrid?.close()

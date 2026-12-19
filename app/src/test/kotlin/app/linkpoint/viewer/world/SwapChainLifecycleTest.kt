@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AlphaResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -992,14 +994,83 @@ class SwapChainLifecycleTest {
     }
 
     @Test
-    fun `shouldSkipActivityScenarioCloseAfterTeardown skips close only when Filament teardown was abandoned`() {
-        assertTrue(
-            "Abandoned Filament SwapChain teardown must skip ActivityScenario.close() to avoid killing instrumentation",
-            shouldSkipActivityScenarioCloseAfterTeardown(teardownAbandoned = true),
+    fun `selectFilamentFaceShader routes opaque masked and blended faces to unlit counterparts when allowLit is false`() {
+        val opaque = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 1f)
+        val masked = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = 1f,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.5f,
         )
-        assertFalse(
-            "Clean Filament teardown must still run bounded ActivityScenario.close()",
-            shouldSkipActivityScenarioCloseAfterTeardown(teardownAbandoned = false),
+        val blended = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 0.5f)
+        val hidden = AlphaResolver.resolve(hud = false, isInvisibleTexture = true, faceAlpha = 1f)
+
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(opaque, fullbright = false, allowLit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(opaque, fullbright = false, allowLit = false),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(masked, fullbright = false, allowLit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            WorldRenderOptimization.selectFilamentFaceShader(masked, fullbright = false, allowLit = false),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(blended, fullbright = false, allowLitBlend = true, allowLit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.selectFilamentFaceShader(blended, fullbright = false, allowLitBlend = true, allowLit = false),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            WorldRenderOptimization.selectFilamentFaceShader(hidden, fullbright = false, allowLit = false),
+        )
+    }
+
+    @Test
+    fun `selectFilamentFaceShader preserves fullbright and HUD routing regardless of allowLit`() {
+        val opaque = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 1f)
+        val masked = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = 1f,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.5f,
+        )
+        val blended = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 0.5f)
+
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(opaque, fullbright = true, allowLit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(opaque, fullbright = true, allowLit = false),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            WorldRenderOptimization.selectFilamentFaceShader(masked, fullbright = true, allowLit = false),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.selectFilamentFaceShader(blended, fullbright = false, allowLitBlend = false, allowLit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(opaque, fullbright = false, hud = true, allowLit = false),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.selectFilamentFaceShader(blended, fullbright = false, hud = true, allowLit = false),
         )
     }
 }
