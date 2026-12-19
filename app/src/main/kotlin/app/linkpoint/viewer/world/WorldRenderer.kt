@@ -2170,6 +2170,16 @@ class WorldRenderer(
 
     @Volatile private var qualityPostDirty: Boolean = true
 
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
+     * emulator), where Filament's FXAA program fails to compile and aborts the
+     * process (Publish #645). Vulkan and real GPUs keep FXAA. Resolved once at
+     * construction: the renderer identity cannot change for this engine's life.
+     */
+    private val fxaaSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isFxaaSupportedOnOpenGlEs(context)
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
         set(value) {
@@ -2891,7 +2901,7 @@ class WorldRenderer(
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = true
-        view.antiAliasing = View.AntiAliasing.FXAA
+        view.antiAliasing = if (fxaaSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
         } else {
@@ -11167,6 +11177,7 @@ class WorldRenderer(
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
+            fxaaSupported = fxaaSupported,
         ).requiresPostProcessing
         val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
@@ -11448,6 +11459,7 @@ class WorldRenderer(
             presetLevel = effectiveTier,
             motionVectorsSupported = motionVectorsSupported,
             stereoActive = stereoPreviewEnabled,
+            fxaaSupported = fxaaSupported,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,

@@ -976,6 +976,7 @@ object WorldRenderOptimization {
         },
         motionVectorsSupported: Boolean = true,
         stereoActive: Boolean = false,
+        fxaaSupported: Boolean = true,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val throttled = batterySaverEnabled ||
@@ -1016,10 +1017,12 @@ object WorldRenderOptimization {
         val taaUpscalingEnabled = taaEnabled && taaPlan.upscaling > DISABLED_TAA_UPSCALING_FACTOR
         val taaUpscalingFactor = taaPlan.upscaling
         val taaFeedback = taaPlan.feedback
-        val fxaaEnabled = when {
-            antiAliasingMode == AntiAliasingMode.FXAA -> true
-            else -> false
-        }
+        // FXAA is the lightweight AA kept under throttling, but it must never be
+        // enabled where Filament's FXAA program cannot compile: on software OpenGL ES
+        // renderers (SwiftShader/emulator) compilation aborts the whole process
+        // (Publish #645), so callers pass fxaaSupported = false there and the view
+        // falls back to AntiAliasing.NONE instead of crashing.
+        val fxaaEnabled = fxaaSupported && antiAliasingMode == AntiAliasingMode.FXAA
         val msaaSampleCount = when {
             throttled -> 1
             antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4

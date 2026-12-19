@@ -883,4 +883,45 @@ class FilamentVulkanBackendTest {
             PrefsKeyRegistry.EXACT_KEYS.any { it.key == "pbr_materials_enabled" },
         )
     }
+
+    @Test
+    fun `fxaa is unsupported on software OpenGL ES renderers and emulator builds only`() {
+        // Publish #645 logcat renderer string (managed-device ATD emulator).
+        assertTrue(
+            RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(
+                gpuRenderer = "Android Emulator OpenGL ES Translator (Google SwiftShader)",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(gpuRenderer = "llvmpipe (LLVM 17.0.6, 256 bits)"),
+        )
+        // Emulator build identity gates FXAA even before any GL_RENDERER probe is cached.
+        assertTrue(
+            RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(
+                gpuRenderer = "",
+                buildFingerprint = "Android/sdk_slim_x86_64/emulator64_x86_64:14/UE1A.230829.036.A1/11228894:userdebug/test-keys",
+                hardware = "ranchu",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(
+                gpuRenderer = "",
+                deviceModel = "sdk_gphone64_arm64",
+            ),
+        )
+        // Real GPUs and unknown renderers keep FXAA.
+        assertFalse(
+            RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(gpuRenderer = "Adreno (TM) 740"),
+        )
+        assertFalse(
+            RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(
+                gpuRenderer = "Mali-G715",
+                buildFingerprint = "google/panther/panther:14/UQ1A.231205.015/11228894:user/release-keys",
+                deviceModel = "Pixel 7",
+                hardware = "panther",
+                product = "panther",
+            ),
+        )
+        assertFalse(RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(gpuRenderer = ""))
+    }
 }
