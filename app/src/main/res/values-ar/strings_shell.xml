@@ -455,6 +455,8 @@
     <string name="offline_outbox_review_sync_all">مزامنة الكل (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">مزامنة المحدد (%1$d)</string>
     <string name="offline_outbox_review_syncing">جارٍ المزامنة…</string>
+    <string name="offline_outbox_select_item_cd">تحديد %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">تحديد العنصر المؤجل</string>
     <string name="offline_outbox_stale_badge">أقدم من 24 ساعة</string>
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>

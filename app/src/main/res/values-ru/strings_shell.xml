@@ -427,6 +427,8 @@
     <string name="offline_outbox_review_sync_all">Синхронизировать все (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Синхронизировать выбранные (%1$d)</string>
     <string name="offline_outbox_review_syncing">Синхронизация…</string>
+    <string name="offline_outbox_select_item_cd">Выбрать %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Выбрать элемент в очереди</string>
     <string name="offline_outbox_stale_badge">Старше 24 ч</string>
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>

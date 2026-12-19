@@ -399,6 +399,8 @@
     <string name="offline_outbox_review_sync_all">Alle synchronisieren (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Auswahl synchronisieren (%1$d)</string>
     <string name="offline_outbox_review_syncing">Synchronisierung…</string>
+    <string name="offline_outbox_select_item_cd">%1$s auswählen</string>
+    <string name="offline_outbox_select_item_fallback_cd">Element in der Warteschlange auswählen</string>
     <string name="offline_outbox_stale_badge">Älter als 24 Std.</string>
     <string name="offline_outbox_status_failed">Fehlgeschlagen</string>
     <string name="offline_outbox_status_pending">Ausstehend</string>

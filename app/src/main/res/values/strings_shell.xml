@@ -400,6 +400,8 @@
     <string name="offline_outbox_review_sync_all">Sync All (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sync Selected (%1$d)</string>
     <string name="offline_outbox_review_syncing">Syncing…</string>
+    <string name="offline_outbox_select_item_cd">Select %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Select queued item</string>
     <string name="offline_outbox_stale_badge">Older than 24h</string>
     <string name="offline_outbox_status_failed">Failed</string>
     <string name="offline_outbox_status_pending">Pending</string>

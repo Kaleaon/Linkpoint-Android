@@ -385,6 +385,8 @@
     <string name="offline_outbox_review_sync_all">모두 동기화 (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">선택 항목 동기화 (%1$d)</string>
     <string name="offline_outbox_review_syncing">동기화 중…</string>
+    <string name="offline_outbox_select_item_cd">%1$s 선택</string>
+    <string name="offline_outbox_select_item_fallback_cd">대기 중인 항목 선택</string>
     <string name="offline_outbox_stale_badge">24시간 이상 경과</string>
     <string name="offline_outbox_status_failed">실패</string>
     <string name="offline_outbox_status_pending">대기 중</string>
