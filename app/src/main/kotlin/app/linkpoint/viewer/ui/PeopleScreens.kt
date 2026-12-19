@@ -1070,6 +1070,7 @@ fun FriendsScreen(host: ViewerHost) {
         } else {
             statusLabel
         }
+        var pendingFriendTp by remember(f.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
         var friendShareFeedback by remember(f.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
         val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
         var lastShareFeedbackSeq by remember(f.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
@@ -1085,6 +1086,7 @@ fun FriendsScreen(host: ViewerHost) {
             }
         }
 
+        HostTeleportPromptDispatcher(host, pendingFriendTp) { pendingFriendTp = null }
         ThemedToolPanel(
             title = resolvedSetInfo.displayName(f.name),
             subtitle = detailSubtitle,
@@ -1137,9 +1139,7 @@ fun FriendsScreen(host: ViewerHost) {
                             stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
-                            val _ = runConnectedSessionAction(host.session) {
-                                host.session.offerTeleport(f.id)
-                            }
+                            pendingFriendTp = PendingTeleportPrompt(f.id, f.name.orEmpty(), TeleportMessageMode.OFFER, isFriend = true)
                         },
                         modifier = Modifier.testTag("friend_offer_tp_${f.id}"),
                     )
@@ -1154,9 +1154,7 @@ fun FriendsScreen(host: ViewerHost) {
                             stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
-                            val _ = runConnectedSessionAction(host.session) {
-                                host.session.requestTeleport(f.id)
-                            }
+                            pendingFriendTp = PendingTeleportPrompt(f.id, f.name.orEmpty(), TeleportMessageMode.REQUEST, isFriend = true)
                         },
                         modifier = Modifier.testTag("friend_request_tp_${f.id}"),
                     )
@@ -1824,6 +1822,7 @@ private class RadarUiState {
     var listHasFocus by mutableStateOf(false)
     var profileOf by mutableStateOf<Pair<UUID, String>?>(null)
     var confirmRemoveFriendId by mutableStateOf<Pair<UUID, String>?>(null)
+    var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
     var confirmEstateBanTarget by mutableStateOf<Pair<UUID, String>?>(null)
     var pendingParcelBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
 }
@@ -2036,6 +2035,7 @@ internal fun RadarScreenContent(
                 Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
+        HostTeleportPromptDispatcher(host, pendingTeleportPrompt) { pendingTeleportPrompt = null }
 
         val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
 
@@ -4557,9 +4557,12 @@ private fun RadarAvatarCard(
                                     stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
-                                    val _ = runConnectedSessionAction(host.session) {
-                                        host.session.offerTeleport(a.id)
-                                    }
+                                    pendingTeleportPrompt = PendingTeleportPrompt(
+                                        targetId = a.id,
+                                        recipientName = residentDisplayName,
+                                        mode = TeleportMessageMode.OFFER,
+                                        isFriend = isFriend,
+                                    )
                                 },
                                 modifier = Modifier.testTag("radar_action_offer"),
                             )
@@ -4574,9 +4577,12 @@ private fun RadarAvatarCard(
                                     stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
-                                    val _ = runConnectedSessionAction(host.session) {
-                                        host.session.requestTeleport(a.id)
-                                    }
+                                    pendingTeleportPrompt = PendingTeleportPrompt(
+                                        targetId = a.id,
+                                        recipientName = residentDisplayName,
+                                        mode = TeleportMessageMode.REQUEST,
+                                        isFriend = isFriend,
+                                    )
                                 },
                                 modifier = Modifier.testTag("radar_action_request"),
                             )

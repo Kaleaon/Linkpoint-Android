@@ -246,6 +246,8 @@ internal class ViewerHostSettingsBackupController(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                autoAcceptFriendTp = prefs.autoAcceptFriendTp,
+                busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
                 autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
                 autoAwayOnBackground = prefs.autoAwayOnBackground,

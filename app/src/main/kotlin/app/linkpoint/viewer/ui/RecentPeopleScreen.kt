@@ -747,6 +747,20 @@ private fun RecentPersonDetailPanel(
                 .verticalScroll(rememberScrollState()),
             verticalSpacing = 10.dp,
         ) {
+            var pendingTeleportPrompt by remember(person.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
+            pendingTeleportPrompt?.let { prompt ->
+                HostTeleportMessageDialog(
+                    host = host,
+                    prompt = prompt,
+                    onConfirm = { msg ->
+                        pendingTeleportPrompt = null
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.offerTeleport(prompt.targetId, msg)
+                        }
+                    },
+                    onDismiss = { pendingTeleportPrompt = null },
+                )
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -811,9 +825,12 @@ private fun RecentPersonDetailPanel(
                         "resident",
                     ),
                     onClick = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.offerTeleport(person.id)
-                        }
+                        pendingTeleportPrompt = PendingTeleportPrompt(
+                            targetId = person.id,
+                            recipientName = displayName,
+                            mode = TeleportMessageMode.OFFER,
+                            isFriend = isFriend,
+                        )
                     },
                     modifier = Modifier.testTag("recent_detail_offer_tp_${person.id}"),
                 )

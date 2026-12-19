@@ -793,6 +793,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">サインアップ クイック切り替えのために、ここにアカウントを追加するためにチェックをオンにします。</string>
     <string name="social_presence_and_logs_stored_lines">%1$s・%2$s保存ライン</string>
     <string name="social_presence_and_logs_switch">スイッチ</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">フレンドからテレポートの招待が届いたら自動的にテレポートします</string>
+    <string name="social_presence_auto_accept_friend_tp_title">フレンドからのテレポートを自動承認</string>
     <string name="social_presence_auto_away_background_summary">アプリ切り替え時にすぐ退席中にし、戻ったらオンラインへ復帰します</string>
     <string name="social_presence_auto_away_background_title">バックグラウンド時に自動退席</string>
     <string name="social_presence_auto_away_minutes">%1$d分</string>
@@ -809,6 +811,8 @@
     <string name="social_presence_busy_decline_inventory_title">取り込み中にインベントリ提供を自動辞退</string>
     <string name="social_presence_busy_decline_tp_summary">取り込み中は受信したテレポート招待を自動で辞退します</string>
     <string name="social_presence_busy_decline_tp_title">取り込み中にテレポートを自動辞退</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">取り込み中モードでもフレンドからの招待を有効のままにします</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">取り込み中の自動拒否からフレンドを除外</string>
     <string name="social_presence_collapse_away_busy_messages">カスタム離席・取り込み中メッセージを折りたたむ</string>
     <string name="social_presence_custom_away_busy_replies_summary">タップして離席・取り込み中の自動IMメッセージを編集</string>
     <string name="social_presence_custom_away_busy_replies_title">カスタム離席・取り込み中返信</string>
@@ -1101,6 +1105,15 @@
     <string name="social_social_and_rlva_requests">リクエスト: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) はデフォルトで無効になっています。RLVa-enabled の添付ファイルを使用する場合は、Settings → Advanced &amp; Safety で有効にします。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa はアクティブです。 オブジェクトは、ビューアの制限を提示していません。</string>
+    <string name="social_teleport_dialog_friend_policy_title">フレンドからの受信テレポート</string>
+    <string name="social_teleport_dialog_offer_helper">空欄の場合は \'Join me\' を送信します（最大254バイト）</string>
+    <string name="social_teleport_dialog_recipient">宛先: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">宛先: %1$s（フレンド）</string>
+    <string name="social_teleport_dialog_request_helper">空欄の場合は \'Could you send me a teleport?\' を送信します（最大254バイト）</string>
+    <string name="social_teleport_dialog_send_offer">招待を送信</string>
+    <string name="social_teleport_dialog_send_request">リクエストを送信</string>
+    <string name="social_teleport_offer_dialog_title">テレポートを招待</string>
+    <string name="social_teleport_request_dialog_title">テレポートをリクエスト</string>
     <string name="social_texture_picker_empty">ロードされたインベントリフォルダに見つかったテクスチャはありません。</string>
     <string name="social_texture_picker_load_more">テキストフォルダをロードする</string>
     <string name="social_texture_picker_loading">在庫のテクスチャを読み込みます…</string>

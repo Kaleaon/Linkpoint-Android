@@ -30625,7 +30625,7 @@ class ViewerSession(
         }
     }
 
-    private fun checkManualTeleportAllowedWhileSeated(): Boolean {
+    internal fun checkManualTeleportAllowedWhileSeated(): Boolean {
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
         // pendingGroundSitAfterStand covers the arrival window where a ground sit
         // requested during a teleport has been queued for the destination but not yet

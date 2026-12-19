@@ -40,6 +40,23 @@ class PresenceAndAoTest {
     }
 
     @Test
+    fun `PresenceConfig defaults friend teleport policies to opt-in false and preserves copy updates`() {
+        val base = PresenceConfig()
+        assertTrue(base.busyAutoDeclineTp)
+        assertFalse(base.autoAcceptFriendTp)
+        assertFalse(base.busyExemptFriendsFromTpDecline)
+
+        val updated = base.copy(
+            autoAcceptFriendTp = true,
+            busyExemptFriendsFromTpDecline = true,
+        )
+        assertTrue(updated.autoAcceptFriendTp)
+        assertTrue(updated.busyExemptFriendsFromTpDecline)
+        assertFalse(base.autoAcceptFriendTp)
+        assertFalse(base.busyExemptFriendsFromTpDecline)
+    }
+
+    @Test
     fun `PresenceAutoReplyPolicy respects status, cooldown, and loop safety`() {
         val policy = PresenceAutoReplyPolicy(cooldownMs = 10_000L)
         val selfId = UUID.randomUUID()

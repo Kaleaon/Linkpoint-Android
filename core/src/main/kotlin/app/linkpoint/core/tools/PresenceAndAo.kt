@@ -31,6 +31,8 @@ data class PresenceConfig(
     val awayMessage: String = DEFAULT_AWAY_MESSAGE,
     val busyMessage: String = DEFAULT_BUSY_MESSAGE,
     val busyAutoDeclineTp: Boolean = true,
+    val autoAcceptFriendTp: Boolean = false,
+    val busyExemptFriendsFromTpDecline: Boolean = false,
     val busyAutoDeclineInventory: Boolean = true,
     val autoAwayTimeoutSeconds: Int = DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
     val autoAwayOnBackground: Boolean = false,

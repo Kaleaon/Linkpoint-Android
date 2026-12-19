@@ -538,6 +538,7 @@ fun WorldActionSheet(
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
     var showProfile by remember(hit) { mutableStateOf(false) }
+    var pendingTeleportPrompt by remember(hit) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
@@ -636,12 +637,7 @@ fun WorldActionSheet(
                                 label = stringResource(R.string.social_profile_extras_offer_tp),
                                 icon = Icons.Filled.TravelExplore,
                                 onClick = {
-                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.offerTeleport(targetId)
-                                        }
-                                    ) {
-                                        statusMsg = context.getString(R.string.world_action_status_tp_offer_sent)
-                                    }
+                                    pendingTeleportPrompt = PendingTeleportPrompt(targetId, displayName, TeleportMessageMode.OFFER, session.friends.value.any { it.id == targetId })
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
                             )
@@ -1668,6 +1664,34 @@ fun WorldActionSheet(
 
     if (showProfile && targetId != null) {
         ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
+    }
+    WorldActionTeleportPromptHost(host, pendingTeleportPrompt, disconnectedMsg, { statusMsg = it }) { pendingTeleportPrompt = null }
+}
+
+@Composable
+private fun WorldActionTeleportPromptHost(
+    host: ViewerHost,
+    prompt: PendingTeleportPrompt?,
+    disconnectedMsg: String,
+    onStatus: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    prompt?.let { active ->
+        HostTeleportMessageDialog(
+            host = host,
+            prompt = active,
+            onConfirm = { msg ->
+                onDismiss()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.offerTeleport(active.targetId, msg)
+                    }
+                ) {
+                    onStatus(context.getString(R.string.world_action_status_tp_offer_sent))
+                }
+            },
+            onDismiss = onDismiss,
+        )
     }
 }
 
