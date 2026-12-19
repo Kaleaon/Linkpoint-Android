@@ -195,6 +195,35 @@ object RenderBackendProbe {
      */
     internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS
 
+    /**
+     * `GL_RENDERER` substrings for software OpenGL ES rasterizers on which Filament's
+     * built-in FXAA post-processing program fails to compile (Publish #645: SwiftShader
+     * rejects the FXAA fragment shader with a structure-constructor error and Filament
+     * aborts the process via an uncaught `PostconditionPanic`, so there is no Java
+     * exception to catch after the fact). FXAA must be gated off before
+     * `View.antiAliasing` is set to `FXAA` on these renderers; real GPUs are unaffected.
+     */
+    internal val SOFTWARE_GL_RENDERER_TOKENS: List<String> = listOf(
+        "swiftshader",
+        "llvmpipe",
+        "lavapipe",
+        "android emulator",
+    )
+
+    /**
+     * Android emulator build-identity substrings (fingerprint/model/hardware/product)
+     * identifying the same software-renderer environment when no `GL_RENDERER` string
+     * has been probed or cached yet, e.g. the managed-device ATD image
+     * (`Android/sdk_slim_x86_64/emulator64_x86_64`, hardware `ranchu`).
+     */
+    internal val EMULATOR_BUILD_TOKENS: List<String> = listOf(
+        "sdk_gphone",
+        "sdk_slim",
+        "emulator64",
+        "goldfish",
+        "ranchu",
+    )
+
     /** Decode Android's `ConfigurationInfo.reqGlEsVersion` packed hex value (e.g. `0x00030002` -> 3.2). */
     fun decodeGlEsVersion(reqGlEsVersion: Int): Pair<Int, Int> {
         if (reqGlEsVersion <= 0) return 0 to 0
@@ -471,6 +500,49 @@ object RenderBackendProbe {
             .lowercase()
         if (haystack.isBlank()) return false
         return VULKAN_DRIVER_DENYLIST.any { token -> haystack.contains(token) }
+    }
+
+    /**
+     * Pure classifier: true when Filament's FXAA program must not be enabled on this
+     * OpenGL ES renderer, either because [gpuRenderer] names a software rasterizer
+     * ([SOFTWARE_GL_RENDERER_TOKENS]) or because the build identity names an Android
+     * emulator image ([EMULATOR_BUILD_TOKENS]), which renders through SwiftShader.
+     * Unknown/blank inputs return false so real GPUs keep FXAA.
+     */
+    internal fun isFxaaUnsupportedSoftwareGlRenderer(
+        gpuRenderer: String,
+        buildFingerprint: String = "",
+        deviceModel: String = "",
+        hardware: String = "",
+        product: String = "",
+    ): Boolean {
+        val renderer = gpuRenderer.lowercase()
+        if (SOFTWARE_GL_RENDERER_TOKENS.any { token -> renderer.contains(token) }) return true
+        val buildIdentity = listOf(buildFingerprint, deviceModel, hardware, product)
+            .joinToString(" ")
+            .lowercase()
+        return EMULATOR_BUILD_TOKENS.any { token -> buildIdentity.contains(token) }
+    }
+
+    /**
+     * Resolve whether `View.AntiAliasing.FXAA` may be enabled on this device's OpenGL ES
+     * driver. Uses the cached/persisted `GL_RENDERER` probe (probing once via the
+     * existing 1x1 EGL pbuffer when nothing is cached) plus emulator build identity,
+     * so the answer is deterministic on first launch and every launch after.
+     */
+    fun isFxaaSupportedOnOpenGlEs(context: Context): Boolean {
+        val gpuRenderer = resolveGpuRenderer(
+            prefs = runCatching { Prefs(context) }.getOrNull(),
+            buildFingerprint = Build.FINGERPRINT.orEmpty(),
+            allowEglProbe = true,
+        )
+        return !isFxaaUnsupportedSoftwareGlRenderer(
+            gpuRenderer = gpuRenderer,
+            buildFingerprint = Build.FINGERPRINT.orEmpty(),
+            deviceModel = Build.MODEL.orEmpty(),
+            hardware = Build.HARDWARE.orEmpty(),
+            product = Build.PRODUCT.orEmpty(),
+        )
     }
 
     /**
