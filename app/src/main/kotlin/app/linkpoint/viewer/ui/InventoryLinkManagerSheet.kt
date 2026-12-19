@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Checkroom
@@ -92,6 +90,9 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -972,7 +973,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
-                        .toggleable(
+                        .audioToggleable(
                             value = deleteLinksOnly,
                             enabled = !isRunning,
                             role = Role.Switch,
@@ -1307,7 +1308,11 @@ private fun SegmentedTabButton(
             .clip(LocalLinkpointLook.current.chipShape)
             .background(containerColor)
             .semantics { this.selected = selected }
-            .clickable(role = Role.Tab, onClick = onClick)
+            .audioClickable(
+                role = Role.Tab,
+                sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
+                onClick = onClick,
+            )
             .padding(horizontal = 8.dp),
     ) {
         Text(
@@ -1766,7 +1771,12 @@ private fun ReplaceAffectedRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+            .audioToggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() },
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("link_manager_replace_row_${match.linkItem.id}"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2071,7 +2081,7 @@ private fun LinkManagerItemPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clickable(role = Role.Button) { onSelect(item) }
+                                .audioClickable(role = Role.Button) { onSelect(item) }
                                 .testTag("link_manager_picker_item_${item.id}"),
                         ) {
                             Row(

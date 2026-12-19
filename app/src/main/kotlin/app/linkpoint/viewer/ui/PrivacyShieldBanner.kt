@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +39,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
@@ -73,7 +73,7 @@ internal fun PrivacyShieldHeaderPill(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .clip(pillShape)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = clickActionLabel,
                 onClick = onClick,

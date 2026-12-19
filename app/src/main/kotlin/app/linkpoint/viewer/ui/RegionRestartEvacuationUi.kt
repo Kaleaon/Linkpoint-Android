@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -217,7 +217,7 @@ internal fun RegionRestartLandmarkPicker(
                     .semantics {
                         contentDescription = "$selectorCd: ${effectiveSelected.name}"
                     }
-                    .clickable(role = Role.DropdownList) { expanded = !expanded }
+                    .audioClickable(role = Role.DropdownList) { expanded = !expanded }
                     .testTag(selectorTestTag),
                 shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainerLowest,

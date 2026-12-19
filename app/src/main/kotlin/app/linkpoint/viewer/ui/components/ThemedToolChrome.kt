@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -512,7 +509,7 @@ internal fun ToolPanelCloseButton(
         PanelCloseStyle.BEVELED_SQUARE -> Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(enabled = closeEnabled, role = Role.Button, onClick = handleClose)
+                .audioClickable(enabled = closeEnabled, role = Role.Button, sound = null, onClick = handleClose)
                 .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -1115,7 +1112,6 @@ internal fun PanelChromeHeader(
     topStripTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
 ) {
-    val performUiAudio = rememberUiAudioPerformer()
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
         if (expanded) {
@@ -1138,15 +1134,15 @@ internal fun PanelChromeHeader(
     val interactiveHeaderModifier = if (isCollapsible) {
         Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = toggleLabel,
-                onClick = {
-                    if (playToggleSound) {
-                        LinkpointUiAudio.performToggle(performUiAudio, !expanded)
-                    }
-                    onToggleExpanded()
+                sound = if (playToggleSound) {
+                    if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                } else {
+                    null
                 },
+                onClick = onToggleExpanded,
             )
             .semantics {
                 stateDescription = toggleStateDesc.orEmpty()
@@ -1557,22 +1553,25 @@ fun ThemedHudChip(
         }
     }
     val interactionModifier = when {
-        checked != null -> Modifier.toggleable(
+        checked != null -> Modifier.audioToggleable(
             value = checked,
             enabled = enabled,
             role = if (role == Role.Button) Role.Checkbox else role,
+            sound = { null },
             onValueChange = { hapticClick() },
         )
 
-        selected != null || role == Role.Tab || role == Role.RadioButton -> Modifier.selectable(
+        selected != null || role == Role.Tab || role == Role.RadioButton -> Modifier.audioSelectable(
             selected = isActive,
             enabled = enabled,
+            sound = null,
             onClick = hapticClick,
             role = role,
         )
 
-        else -> Modifier.clickable(
+        else -> Modifier.audioClickable(
             enabled = enabled,
+            sound = null,
             onClick = hapticClick,
             role = role,
         )

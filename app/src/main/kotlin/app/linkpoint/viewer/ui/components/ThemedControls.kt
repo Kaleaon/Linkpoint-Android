@@ -1026,8 +1026,8 @@ fun ThemedTabRow(
 
 /**
  * Look-driven wrapper around Material 3 [Tab] applying [LocalLinkpointLook] selection colors,
- * typography emphasis, focus ring shape (`navIndicatorShape`), and the `48.dp` minimum
- * touch-target floor.
+ * typography emphasis, focus ring shape (`navIndicatorShape`), the `48.dp` minimum
+ * touch-target floor, and [UiInteractionSound.TAB_SWITCH] interaction audio on unselected taps.
  */
 @Composable
 fun ThemedTab(
@@ -1040,8 +1040,10 @@ fun ThemedTab(
     selectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
     unselectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).unselectedContentColor,
     interactionSource: MutableInteractionSource? = null,
+    sound: UiInteractionSound? = UiInteractionSound.TAB_SWITCH,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = LocalUiAudioFeedback.current
     val baseLabelStyle = MaterialTheme.typography.labelLarge
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
@@ -1056,7 +1058,12 @@ fun ThemedTab(
     CompositionLocalProvider(LocalFocusRingShape provides look.navIndicatorShape) {
         Tab(
             selected = selected,
-            onClick = onClick,
+            onClick = {
+                if (!selected && sound != null) {
+                    performUiAudio(sound)
+                }
+                onClick()
+            },
             modifier = modifier.defaultMinSize(minHeight = look.densityTokens.minTouchTarget),
             enabled = enabled,
             text = styledText,
