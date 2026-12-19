@@ -11,7 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -257,7 +257,7 @@ class LocalTextureRegistryTest {
     }
 
     @Test
-    fun `ViewerSession clears local textures on disconnect logout`() = runBlocking {
+    fun `ViewerSession clears local textures on disconnect logout`() = runTest {
         val http = object : Http {
             override suspend fun get(
                 url: String,
