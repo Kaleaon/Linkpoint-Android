@@ -117,9 +117,10 @@ data class RenderTierPolicy(
      *
      * On [DeviceTier.CONSTRAINED], optional post-FX (`aurora_sky`, `god_rays`), local reflection
      * probe GGX prefiltering (`probe_ggx_prefilter`), dedicated planar mirrors (`prim_mirror`),
-     * lit translucent blending (`prim_lit_blend`), and two-pass blend materials
-     * (`prim_blend_2pass`, `prim_lit_blend_2pass`) are disabled, while `beacon`,
-     * `weather_precip`, and remaining core world materials remain enabled.
+     * directional shadow-receiving water (`water_lit`), lit translucent blending
+     * (`prim_lit_blend`), and two-pass blend materials (`prim_blend_2pass`, `prim_lit_blend_2pass`)
+     * are disabled, while `beacon`, `weather_precip`, and remaining core world materials remain
+     * enabled.
      */
     fun isMaterialEnabled(name: String): Boolean = when (name) {
         MATERIAL_AURORA_SKY,
@@ -129,6 +130,8 @@ data class RenderTierPolicy(
         MATERIAL_PROBE_GGX_PREFILTER -> allowLocalProbeCapture
 
         MATERIAL_PRIM_MIRROR -> allowPlanarMirrors
+
+        MATERIAL_WATER_LIT -> tier != DeviceTier.CONSTRAINED
 
         MATERIAL_PRIM_BLEND_2PASS -> allowTwoPassBlend
 
@@ -216,6 +219,7 @@ data class RenderTierPolicy(
         const val MATERIAL_GOD_RAYS: String = "god_rays"
         const val MATERIAL_PROBE_GGX_PREFILTER: String = "probe_ggx_prefilter"
         const val MATERIAL_PRIM_MIRROR: String = "prim_mirror"
+        const val MATERIAL_WATER_LIT: String = "water_lit"
         const val MATERIAL_PRIM_BLEND_2PASS: String = "prim_blend_2pass"
         const val MATERIAL_PRIM_LIT_BLEND: String = "prim_lit_blend"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS: String = "prim_lit_blend_2pass"

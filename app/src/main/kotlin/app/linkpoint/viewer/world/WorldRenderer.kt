@@ -1718,6 +1718,15 @@ class WorldRenderer(
             RenderTierPolicy.MATERIAL_PRIM_MIRROR -> {
                 forceSync = true
             }
+
+            RenderTierPolicy.MATERIAL_WATER_LIT -> {
+                environmentRenderer.onWaterLitMaterialAttached()
+                waterPrimRenderer.onWaterLitMaterialAttached()
+                lastEnv = 0L
+                waterPrimSyncCache.clear()
+                sunShadowsDirty = true
+                forceSync = true
+            }
         }
         return true
     }
