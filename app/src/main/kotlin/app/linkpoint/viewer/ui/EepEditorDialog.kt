@@ -670,7 +670,7 @@ fun EepEditorDialog(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 )
             }
-            errorText?.let {
+            errorText?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 ThemedInlineStatusText(
                     text = it,
                     color = cs.error,
@@ -679,7 +679,7 @@ fun EepEditorDialog(
                     modifier = Modifier.testTag("eep_editor_error"),
                 )
             }
-            statusText?.let {
+            statusText?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 ThemedInlineStatusText(
                     text = it,
                     color = cs.primary,
