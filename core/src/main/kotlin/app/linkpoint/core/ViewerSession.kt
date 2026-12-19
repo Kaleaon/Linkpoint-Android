@@ -17569,7 +17569,7 @@ class ViewerSession(
                     return OutfitActionResult.Failed(msg)
                 }
                 try {
-                    createInventoryFolderAsync(personalParentId, sourceFolderName)
+                    createInventoryFolderAsync(personalParentId, sourceFolderName, folderType = 47)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -17594,6 +17594,22 @@ class ViewerSession(
                 lockedWearableSlots = lockedWearableSlots,
             )
             if (materialized.failureMessage != null) {
+                if (fixedDestinationFolderId != null) {
+                    try {
+                        try {
+                            purgeInventoryFolderAsync(fixedDestinationFolderId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Best-effort purge; still attempt folder removal below.
+                        }
+                        removeInventoryFolderAsync(fixedDestinationFolderId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Best-effort rollback; preserve original copy failure result.
+                    }
+                }
                 return OutfitActionResult.Failed(materialized.failureMessage)
             }
 
