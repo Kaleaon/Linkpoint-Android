@@ -174,7 +174,6 @@
     <string name="commerce_inv_reset_view_cd">إعادة ضبط العرض</string>
     <string name="commerce_inv_reset_zoom_pan_cd">إعادة ضبط التكبير والتحريك</string>
     <string name="commerce_inv_texture_preview_cd">معاينة نسيج %1$s</string>
-    <string name="commerce_inv_unpacking_box">جارٍ تفريغ الصندوق…</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d بايت</string>
@@ -297,7 +296,6 @@
     <string name="commerce_upload_copied">تم النسخ</string>
     <string name="commerce_upload_copy_uuid">نسخ UUID</string>
     <string name="commerce_upload_error_empty_payload">الحمولة المرمّزة فارغة؛ أعد اختيار ملف الأصل.</string>
-    <string name="commerce_upload_error_open_output_stream">تعذر فتح دفق الإخراج</string>
     <string name="commerce_upload_error_save_glb">تعذر حفظ .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">فشلت الكتابة</string>
     <string name="commerce_upload_gltf_mesh_pipeline">مسار شبكات glTF 2.0</string>
@@ -312,7 +310,14 @@
     <string name="commerce_upload_notice_copied_uuid">تم نسخ معرّف UUID %1$s إلى الحافظة.</string>
     <string name="commerce_upload_notice_encoded_bvh">تم ترميز BVH ← SL .anim v1.0 (%1$s، الأولوية %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (%1$d×%2$d، %3$s).</string>
-    <string name="commerce_upload_notice_packaged_mesh">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</string>
+    <plurals name="commerce_upload_notice_packaged_mesh">
+        <item quantity="zero">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
+        <item quantity="one">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
+        <item quantity="two">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلثان عاليان، %2$d رأس غلاف).</item>
+        <item quantity="few">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلثات عالية، %2$d رأس غلاف).</item>
+        <item quantity="many">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلثًا عاليًا، %2$d رأس غلاف).</item>
+        <item quantity="other">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
+    </plurals>
     <string name="commerce_upload_notice_quoted">قدّر الخادم %1$s لـ \"%2$s\".</string>
     <string name="commerce_upload_notice_saved_glb">تم حفظ ملف glTF 2.0 الثنائي المحوّل (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">تم رفع \"%1$s\" إلى %2$s (تم تحديث المخزون ورصيد L$).</string>
@@ -431,7 +436,14 @@
     <string name="upload_grid_offline">غير متصل بشبكة — لا يزال بإمكانك تحويل .dae إلى glTF 2.0 وحفظ .glb محلياً.</string>
     <string name="upload_grid_ready">الشبكة جاهزة · الرفع نشط · الهدف: %1$s</string>
     <string name="upload_local_texture_promoted_banner">ترقية الملمس المحلي \"%1$s\" — سيحل الرفع المؤكد محل المعاينة المحلية على وجوه البريم المرتبطة.</string>
-    <string name="upload_local_texture_promoted_status">تم رفع \"%1$s\" وتحديث %2$d بريم بمعرّف UUID لملمس الخادم.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="zero">تم رفع \"%1$s\" وتحديث %2$d بريم بمعرّف UUID لملمس الخادم.</item>
+        <item quantity="one">تم رفع \"%1$s\" وتحديث %2$d بريم بمعرّف UUID لملمس الخادم.</item>
+        <item quantity="two">تم رفع \"%1$s\" وتحديث %2$d بريمان بمعرّف UUID لملمس الخادم.</item>
+        <item quantity="few">تم رفع \"%1$s\" وتحديث %2$d بريمات بمعرّف UUID لملمس الخادم.</item>
+        <item quantity="many">تم رفع \"%1$s\" وتحديث %2$d بريمًا بمعرّف UUID لملمس الخادم.</item>
+        <item quantity="other">تم رفع \"%1$s\" وتحديث %2$d بريم بمعرّف UUID لملمس الخادم.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">تسجيل مقطع صوتي</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>

@@ -5,7 +5,10 @@
     <string name="app_functions_error_kill_switch_engaged">Blocked: Linkpoint Emergency Kill Switch is engaged.</string>
     <string name="app_functions_error_missing_routine_selector">Provide \'routineId\' or \'routineName\'. Available routines: %1$s</string>
     <string name="app_functions_error_routine_already_running">Another Quick Routine (\'%1$s\') is already running.</string>
-    <string name="app_functions_error_routine_cancelled">Routine \'%1$s\' cancelled (%2$d/%3$d steps): %4$s</string>
+    <plurals name="app_functions_error_routine_cancelled">
+        <item quantity="one">Routine \'%1$s\' cancelled (%2$d/%3$d step): %4$s</item>
+        <item quantity="other">Routine \'%1$s\' cancelled (%2$d/%3$d steps): %4$s</item>
+    </plurals>
     <string name="app_functions_error_routine_failed">Routine \'%1$s\' failed at step %2$d/%3$d (%4$s): %5$s</string>
     <string name="app_functions_error_routine_not_found">No saved Quick Routine matched id=\'%1$s\' name=\'%2$s\'. Available routines: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner is not initialized.</string>
@@ -430,7 +433,6 @@
     <string name="settings_auto_replace_import_empty">Selected file is empty.</string>
     <string name="settings_auto_replace_import_invalid_schema">File is not a valid Firestorm autoreplace.xml LLSD document.</string>
     <string name="settings_auto_replace_import_list">Import List</string>
-    <string name="settings_auto_replace_import_malformed">Could not parse LLSD XML: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">The auto-replace file is not valid XML.</string>
     <string name="settings_auto_replace_import_no_lists">No valid replacement lists were found in the selected file.</string>
     <string name="settings_auto_replace_import_read_error">Could not read file: %1$s</string>
@@ -455,7 +457,6 @@
     <string name="settings_auto_replace_replacement_label">Replacement</string>
     <string name="settings_auto_replace_save">Save</string>
     <string name="settings_auto_replace_screen_title">Auto-Replace Settings</string>
-    <string name="settings_auto_replace_xml_error">XML error</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Off — dictated text stays in the chat bar so you can review before sending</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes</string>
     <string name="settings_auto_send_dictated_chat_title">Auto-send dictated messages</string>

@@ -97,7 +97,11 @@ internal fun formatOfflineOutboxError(
         context.getString(R.string.offline_outbox_encryption_unavailable)
 
     OfflineOutboxError.QUEUE_FULL ->
-        context.getString(R.string.offline_outbox_queue_full, OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT)
+        context.resources.getQuantityString(
+            R.plurals.offline_outbox_queue_full,
+            OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT,
+            OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT,
+        )
 
     OfflineOutboxError.EMPTY_CONTENT ->
         context.getString(R.string.offline_outbox_empty_content)

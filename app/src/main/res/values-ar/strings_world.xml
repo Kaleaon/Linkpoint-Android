@@ -418,7 +418,14 @@
     </plurals>
     <string name="unpack_no_copyable">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب لمسه في العالم).</string>
     <string name="unpack_no_copyable_returned">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب ارتداءه أو لمسه في العالم). تمت إعادة الصندوق إلى المخزون.</string>
-    <string name="unpack_no_items_arrived">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</string>
+    <plurals name="unpack_no_items_arrived">
+        <item quantity="zero">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="one">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="two">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="few">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="many">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="other">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+    </plurals>
     <string name="unpack_not_connected">غير متصل بأي منطقة.</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="zero">تم التحقق من %1$d فقط من أصل %2$d عنصر في \"%3$s\" قبل انتهاء المهلة. تُرك الكائن في العالم.</item>
@@ -477,7 +484,6 @@
     <string name="visual_lens_model_download_low_storage">لا توجد مساحة تخزين كافية لتنزيل حزمة اللغة.</string>
     <string name="visual_lens_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="visual_lens_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
-    <string name="visual_lens_qr_badge">رمز QR</string>
     <string name="visual_lens_scanning">جارٍ المسح على الجهاز…</string>
     <string name="visual_lens_section_links">الروابط ورموز QR المكتشفة</string>
     <string name="visual_lens_section_text">النص المستخرج</string>
@@ -509,10 +515,8 @@
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
-    <string name="world_action_object_fallback_title">كائن #%1$d</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_resident_blocked">تم حظر المقيم</string>
-    <string name="world_action_resident_fallback_title">مقيم #%1$d</string>
     <string name="world_action_resident_unblocked">تم إلغاء حظر المقيم</string>
     <string name="world_action_scan_sign">مسح اللافتة</string>
     <string name="world_action_section_build_inventory">البناء والمخزون</string>
@@ -543,13 +547,11 @@
     <string name="world_action_status_return_sent">تم إرسال طلب الإعادة</string>
     <string name="world_action_status_take_copy_sent">تم إرسال طلب أخذ نسخة</string>
     <string name="world_action_status_take_sent">تم إرسال طلب الأخذ</string>
-    <string name="world_action_status_touched_face">تم لمس الوجه %1$d</string>
     <string name="world_action_status_touched_object">تم لمس %1$s</string>
     <string name="world_action_status_tp_offer_sent">تم إرسال عرض الانتقال الفوري</string>
     <string name="world_action_status_updated_name_desc">تم تحديث الاسم والوصف</string>
     <string name="world_action_take_chip">أخذ</string>
     <string name="world_action_take_copy_chip">أخذ نسخة</string>
-    <string name="world_action_teleport_offer_sent">تم إرسال دعوة الانتقال</string>
     <string name="world_action_touched_object">تم لمس الكائن</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
@@ -1677,10 +1679,6 @@
     <string name="world_hud_show_all">اظهروا</string>
     <string name="world_hud_shown_badge">(شوين)</string>
     <string name="world_hud_toggle_cd">تبديل إظهار %1$s</string>
-    <string name="world_inventory_links_delete_failed">فشل حذف الرابط</string>
-    <string name="world_inventory_links_folder_fallback">مجلد</string>
-    <string name="world_inventory_links_replace_failed">فشل استبدال الرابط</string>
-    <string name="world_inventory_links_root_fallback">مخزوني</string>
     <string name="world_inventory_rez_in_world">إظهار في العالم</string>
     <string name="world_inventory_rez_in_world_desc">مكان الجسم أمام خفرتك</string>
     <string name="world_joystick_mode_strafe">حركة جانبية</string>
@@ -1819,7 +1817,6 @@
     <string name="world_map_legend_layer_people">الأشخاص</string>
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
-    <string name="world_map_location_hidden_rlva_message">تفاصيل موقع المنطقة مقيّدة حالياً بواسطة أمر RLVa نشط (%1$s).</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>
@@ -1854,7 +1851,6 @@
         <item quantity="many">%1$d مقيمًا</item>
         <item quantity="other">%1$d مقيم</item>
     </plurals>
-    <string name="world_map_rlva_locked_message">الوصول إلى خريطة العالم مقيّد حالياً بواسطة أمر RLVa نشط (%1$s).</string>
     <string name="world_map_same_region_altitude_hint">الارتفاع الحالي (%1$d م)</string>
     <string name="world_map_scan_qr_prompt">امسح رمز QR لـ SLurl لتعبئة وجهة على الخريطة.</string>
     <string name="world_map_scanned_slurl">SLurl الممسوح: %1$s</string>
@@ -1882,7 +1878,6 @@
     <string name="world_map_teleport_to_region_or_slurl">الانتقال الفوري إلى منطقة أو SLurl</string>
     <string name="world_map_teleporting_to">جارٍ الانتقال إلى %1$s</string>
     <string name="world_map_teleporting_to_friend">جارٍ الانتقال إلى %1$s في %2$s</string>
-    <string name="world_map_waiting_for_region_data">في انتظار بيانات المنطقة.</string>
     <string name="world_map_waiting_region_data">بانتظار بيانات المنطقة.</string>
     <string name="world_minimap_about_land">حول الأرض</string>
     <string name="world_minimap_action_inspect_target">فحص %1$s</string>
@@ -1895,7 +1890,14 @@
     <string name="world_minimap_altitude_level">نفس المستوى</string>
     <string name="world_minimap_auto_center">توسيط تلقائي</string>
     <string name="world_minimap_autopilot_waypoint_cd">نقطة طريق الطيار الآلي</string>
-    <string name="world_minimap_blocked_count">%1$d محظور</string>
+    <plurals name="world_minimap_blocked_count">
+        <item quantity="zero">%1$d محظور</item>
+        <item quantity="one">%1$d محظور</item>
+        <item quantity="two">%1$d محظوران</item>
+        <item quantity="few">%1$d محظورون</item>
+        <item quantity="many">%1$d محظورًا</item>
+        <item quantity="other">%1$d محظور</item>
+    </plurals>
     <string name="world_minimap_callout_dismiss_cd">إغلاق بطاقة المقيم</string>
     <string name="world_minimap_callout_walk">مشي</string>
     <string name="world_minimap_cd_restricted">الخريطة المصغرة، التكبير %1$s، %2$s</string>
@@ -1954,7 +1956,6 @@
     <string name="world_object_buy_error_balance_timeout">تعذر التحقق من رصيد L$. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_contents_timeout">تعذر تحميل محتويات الكائن. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_missing_id">تعذر تحميل محتويات الكائن. معرّف الكائن مفقود.</string>
-    <string name="world_object_kind_generic">كائن</string>
     <string name="world_object_weights_download">التنزيل</string>
     <string name="world_object_weights_error">تعذر تحميل أوزان الكائن (%1$s).</string>
     <string name="world_object_weights_land_impact">تأثير الأرض</string>
@@ -1990,8 +1991,6 @@
     <string name="world_outfit_lookbook_wear">ارتداء</string>
     <string name="world_outfit_replace_chip">استبدال</string>
     <string name="world_outfits_refresh_cd">تحديث الأزياء</string>
-    <string name="world_parcel_admin_error_invalid_uuid">أدخل معرّف UUID صالحًا للمقيم (مثل 00000000-0000-0000-0000-000000000000).</string>
-    <string name="world_parcel_admin_error_select_resident">ابحث عن مقيم واختره أولًا.</string>
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
@@ -2149,7 +2148,6 @@
     <string name="world_places_landmark_updated">تم تحديث المعلم</string>
     <string name="world_places_move_landmark_title">نقل المعلم</string>
     <string name="world_places_no_favorites_chip">المفضّلات في الأماكن</string>
-    <string name="world_places_preview_world_map_cd">معاينة على خريطة العالم</string>
     <string name="world_places_slurl_copied">تم نسخ SLurl إلى الحافظة</string>
     <string name="world_places_tab_destinations">الوجهات</string>
     <string name="world_places_tab_favorites">المفضّلون</string>
@@ -2214,10 +2212,6 @@
     <string name="world_poser_confirm_delete_preset_title">تُحذف \"بوز بريست\"؟</string>
     <string name="world_poser_delete_preset_cd">حذف الإعداد المسبق %1$s</string>
     <string name="world_poser_enable_local_title">تفعيل مُنسّق الوضعيات المحلي</string>
-    <string name="world_poser_error_compile_anim">فشل تجميع حمولة .anim.</string>
-    <string name="world_poser_error_open_document">تعذر فتح المستند الوجهة للكتابة.</string>
-    <string name="world_poser_error_quote_failed">تعذر الحصول على تسعيرة رسوم الرفع من الشبكة.</string>
-    <string name="world_poser_error_upload_failed">فشل رفع الرسوم المتحركة.</string>
     <string name="world_poser_export_anim_action">تصدير .anim</string>
     <string name="world_poser_export_failed">تعذر تصدير ملف .anim: %1$s</string>
     <plurals name="world_poser_export_success">
@@ -2368,10 +2362,6 @@
     <string name="world_screen_banner_unable_to_buy">تعذر شراء %1$s</string>
     <string name="world_screen_banner_unable_to_pay">تعذر الدفع لـ %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">تعذر الجلوس على %1$s</string>
-    <string name="world_screen_capture_360_capturing">جارٍ التقاط بانوراما 360°…</string>
-    <string name="world_screen_capture_360_interrupted">تمت مقاطعة التقاط بانوراما 360°</string>
-    <string name="world_screen_capture_360_stitch_failed">فشل دمج بانوراما 360°</string>
-    <string name="world_screen_capture_360_stitching">جارٍ دمج صورة JPEG بانورامية 360°…</string>
     <string name="world_script_debug_action_clear_all_cd">مسح جميع سجلات تصحيح البرامج النصية</string>
     <string name="world_script_debug_action_clear_tab">مسح التبويب</string>
     <string name="world_script_debug_action_copy">نسخ</string>

@@ -551,12 +551,12 @@ internal object RadarAccessibility {
             friendCount > 0 && blockedCount > 0 -> UiText.StringResource(
                 R.string.social_radar_list_join,
                 UiText.PluralResource(R.plurals.social_radar_friends_count, friendCount, friendCount),
-                UiText.StringResource(R.string.social_radar_blocked_count, blockedCount),
+                UiText.PluralResource(R.plurals.social_radar_blocked_count, blockedCount, blockedCount),
             )
 
             friendCount > 0 -> UiText.PluralResource(R.plurals.social_radar_friends_count, friendCount, friendCount)
 
-            blockedCount > 0 -> UiText.StringResource(R.string.social_radar_blocked_count, blockedCount)
+            blockedCount > 0 -> UiText.PluralResource(R.plurals.social_radar_blocked_count, blockedCount, blockedCount)
 
             else -> null
         }

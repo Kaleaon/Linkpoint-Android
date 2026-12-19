@@ -159,7 +159,11 @@
     <string name="core_notice_group_join_failed">Impossible de rejoindre le groupe</string>
     <string name="core_notice_group_land_contribution_negative">La contribution foncière ne peut pas être négative.</string>
     <string name="core_notice_group_leave_failed">Impossible de quitter le groupe</string>
-    <string name="core_notice_insufficient_balance">Solde insuffisant : L$%1$d requis, L$%2$d disponibles.</string>
+    <plurals name="core_notice_insufficient_balance">
+        <item quantity="one">Solde insuffisant : L$%1$d requis, L$%2$d disponibles.</item>
+        <item quantity="many">Solde insuffisant : L$%1$d requis, L$%2$d disponibles.</item>
+        <item quantity="other">Solde insuffisant : L$%1$d requis, L$%2$d disponibles.</item>
+    </plurals>
     <string name="core_notice_inv_copy_item_failed">Impossible de copier l\'élément d\'inventaire.</string>
     <string name="core_notice_inv_create_folder_failed">Impossible de créer le dossier d\'inventaire.</string>
     <string name="core_notice_inv_delete_folder_failed">Impossible de supprimer le dossier d\'inventaire.</string>
@@ -259,8 +263,16 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restriction RLVa active : impossible de se téléporter en étant assis</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restriction RLVa active : l\'objet est au-delà de la portée de toucher de %1$s</string>
     <string name="core_notice_save_new_shape_failed">Impossible d\'enregistrer la nouvelle silhouette.</string>
-    <string name="core_notice_save_outfit_all_links_failed">Impossible d\'enregistrer la tenue %1$s : les %2$d liens ont échoué.</string>
-    <string name="core_notice_save_outfit_partial">%1$s enregistré partiellement (%2$d enregistrés, %3$d en échec).</string>
+    <plurals name="core_notice_save_outfit_all_links_failed">
+        <item quantity="one">Impossible d\'enregistrer la tenue %1$s : le %2$d lien a échoué.</item>
+        <item quantity="many">Impossible d\'enregistrer la tenue %1$s : les %2$d liens ont échoué.</item>
+        <item quantity="other">Impossible d\'enregistrer la tenue %1$s : les %2$d liens ont échoué.</item>
+    </plurals>
+    <plurals name="core_notice_save_outfit_partial">
+        <item quantity="one">%1$s enregistré partiellement (%2$d enregistré, %3$d en échec).</item>
+        <item quantity="many">%1$s enregistré partiellement (%2$d enregistrés, %3$d en échec).</item>
+        <item quantity="other">%1$s enregistré partiellement (%2$d enregistrés, %3$d en échec).</item>
+    </plurals>
     <string name="core_notice_save_shape_failed">Impossible d\'enregistrer la silhouette.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Certains anciens liens de tenue n\'ont pas pu être supprimés.</string>
     <string name="core_notice_stand_up_before_flying">Levez-vous avant de voler</string>
@@ -275,7 +287,11 @@
     <string name="core_notice_unable_to_sit">Impossible de s\'asseoir sur cet objet.</string>
     <string name="core_notice_update_outfit_layer_order_failed">Impossible d\'enregistrer l\'ordre des couches de la tenue.</string>
     <string name="core_notice_update_outfit_links_failed">Impossible de mettre à jour les liens de la tenue.</string>
-    <string name="core_notice_update_outfit_partial">Tenue mise à jour partiellement (%1$d enregistrés, %2$d en échec).</string>
+    <plurals name="core_notice_update_outfit_partial">
+        <item quantity="one">Tenue mise à jour partiellement (%1$d enregistré, %2$d en échec).</item>
+        <item quantity="many">Tenue mise à jour partiellement (%1$d enregistrés, %2$d en échec).</item>
+        <item quantity="other">Tenue mise à jour partiellement (%1$d enregistrés, %2$d en échec).</item>
+    </plurals>
     <string name="core_notice_use_move_to_trash">Utilisez Placer dans la corbeille pour mettre des éléments dans la corbeille.</string>
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
     <string name="core_recovery_attempts_progress">Tentative %1$d sur %2$d</string>
@@ -707,12 +723,28 @@
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
     <string name="inventory_clipboard_copied">« %1$s » copié — ouvrez un dossier et choisissez Coller.</string>
-    <string name="inventory_clipboard_copied_many">%1$d éléments copiés — ouvrez un dossier et choisissez Coller.</string>
-    <string name="inventory_clipboard_count">%1$d éléments</string>
+    <plurals name="inventory_clipboard_copied_many">
+        <item quantity="one">%1$d élément copiés — ouvrez un dossier et choisissez Coller.</item>
+        <item quantity="many">%1$d éléments copiés — ouvrez un dossier et choisissez Coller.</item>
+        <item quantity="other">%1$d éléments copiés — ouvrez un dossier et choisissez Coller.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_count">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="many">%1$d éléments</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
     <string name="inventory_clipboard_pasted">« %1$s » collé dans %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Lien vers « %1$s » collé dans %2$s.</string>
-    <string name="inventory_clipboard_pasted_link_many">Liens vers %1$d éléments collés dans %2$s.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d éléments collés dans %2$s.</string>
+    <plurals name="inventory_clipboard_pasted_link_many">
+        <item quantity="one">Liens vers %1$d élément collés dans %2$s.</item>
+        <item quantity="many">Liens vers %1$d éléments collés dans %2$s.</item>
+        <item quantity="other">Liens vers %1$d éléments collés dans %2$s.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_pasted_many">
+        <item quantity="one">%1$d élément collés dans %2$s.</item>
+        <item quantity="many">%1$d éléments collés dans %2$s.</item>
+        <item quantity="other">%1$d éléments collés dans %2$s.</item>
+    </plurals>
     <string name="inventory_empty_filtered">Aucun élément ne correspond à la recherche ou aux filtres actuels.</string>
     <string name="inventory_empty_inbox">Aucun article n \' a encore été reçu.</string>
     <string name="inventory_empty_library">Cette grille n\'a pas fourni de bibliothèque.</string>
@@ -905,7 +937,11 @@
     <string name="link_manager_error_unknown_folder">dossier inconnu</string>
     <string name="link_manager_hide_error_details">Masquer les détails</string>
     <string name="link_manager_jump">Aller</string>
-    <string name="link_manager_picker_cap_notice">Affichage des %1$d premiers éléments sur %2$d correspondants. Affinez votre recherche pour réduire les résultats.</string>
+    <plurals name="link_manager_picker_cap_notice">
+        <item quantity="one">Affichage du %1$d premier élément sur %2$d correspondant. Affinez votre recherche pour réduire les résultats.</item>
+        <item quantity="many">Affichage des %1$d premiers éléments sur %2$d correspondants. Affinez votre recherche pour réduire les résultats.</item>
+        <item quantity="other">Affichage des %1$d premiers éléments sur %2$d correspondants. Affinez votre recherche pour réduire les résultats.</item>
+    </plurals>
     <string name="link_manager_picker_empty">Aucun élément correspondant trouvé.</string>
     <string name="link_manager_picker_replacement_title">Sélectionner l’élément de remplacement</string>
     <string name="link_manager_picker_search_hint">Rechercher des éléments…</string>
@@ -1210,7 +1246,6 @@
     <string name="phototools_video_replay_save">Enregistrer la relecture</string>
     <string name="phototools_video_replay_saving">Enregistrement…</string>
     <string name="phototools_video_replay_status">Relecture armée · %1$ds en mémoire</string>
-    <string name="phototools_video_replay_window">Fenêtre de relecture</string>
     <string name="phototools_video_share_chooser">Partager le clip vidéo</string>
     <string name="phototools_video_share_clip">Partager le clip</string>
     <string name="phototools_video_share_failed">Impossible de partager le clip vidéo.</string>
@@ -1266,7 +1301,11 @@
     <string name="qs_tile_voice_off">Voix désactivée</string>
     <string name="quick_reply_dismiss">Ignorer</string>
     <string name="quick_reply_hint">Répondre…</string>
-    <string name="quick_reply_new_messages">%1$d nouveaux messages</string>
+    <plurals name="quick_reply_new_messages">
+        <item quantity="one">%1$d nouveau message</item>
+        <item quantity="many">%1$d nouveaux messages</item>
+        <item quantity="other">%1$d nouveaux messages</item>
+    </plurals>
     <string name="quick_reply_open">Ouvrir</string>
     <string name="quick_reply_send">Envoyer</string>
     <string name="radar_alert_anonymous_resident">Quelqu\'un</string>

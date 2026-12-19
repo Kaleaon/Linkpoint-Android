@@ -400,7 +400,12 @@
     </plurals>
     <string name="unpack_no_copyable">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте коснуться в мире).</string>
     <string name="unpack_no_copyable_returned">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте надеть или коснуться в мире). Коробка возвращена в инвентарь.</string>
-    <string name="unpack_no_items_arrived">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</string>
+    <plurals name="unpack_no_items_arrived">
+        <item quantity="one">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</item>
+        <item quantity="few">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</item>
+        <item quantity="many">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</item>
+        <item quantity="other">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</item>
+    </plurals>
     <string name="unpack_not_connected">Нет подключения к региону.</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">До тайм-аута подтверждено только %1$d из %2$d объекта в «%3$s». Объект остался в мире.</item>
@@ -455,7 +460,6 @@
     <string name="visual_lens_model_download_low_storage">Недостаточно свободного места для загрузки языкового пакета.</string>
     <string name="visual_lens_model_download_metered">Загрузка только по Wi-Fi включена в лимитной сети.</string>
     <string name="visual_lens_model_download_title">Требуется офлайн-пакет языка (%1$s → %2$s, ~%3$d МБ)</string>
-    <string name="visual_lens_qr_badge">QR-код</string>
     <string name="visual_lens_scanning">Сканирование на устройстве…</string>
     <string name="visual_lens_section_links">Найденные ссылки и QR</string>
     <string name="visual_lens_section_text">Распознанный текст</string>
@@ -487,10 +491,8 @@
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
-    <string name="world_action_object_fallback_title">Объект #%1$d</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_resident_blocked">Житель заблокирован</string>
-    <string name="world_action_resident_fallback_title">Житель #%1$d</string>
     <string name="world_action_resident_unblocked">Житель разблокирован</string>
     <string name="world_action_scan_sign">Сканировать вывеску</string>
     <string name="world_action_section_build_inventory">Строительство и инвентарь</string>
@@ -521,13 +523,11 @@
     <string name="world_action_status_return_sent">Запрос на возврат отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
-    <string name="world_action_status_touched_face">Выбрана грань %1$d</string>
     <string name="world_action_status_touched_object">Касание: %1$s</string>
     <string name="world_action_status_tp_offer_sent">Приглашение на телепорт отправлено</string>
     <string name="world_action_status_updated_name_desc">Название и описание обновлены</string>
     <string name="world_action_take_chip">Взять</string>
     <string name="world_action_take_copy_chip">Взять копию</string>
-    <string name="world_action_teleport_offer_sent">Приглашение на телепорт отправлено</string>
     <string name="world_action_touched_object">Объект затронут</string>
     <string name="world_action_unpack_chip">Распаковать</string>
     <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
@@ -1561,10 +1561,6 @@
     <string name="world_hud_show_all">Показать все</string>
     <string name="world_hud_shown_badge">Показан</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
-    <string name="world_inventory_links_delete_failed">Не удалось удалить ссылку</string>
-    <string name="world_inventory_links_folder_fallback">Папка</string>
-    <string name="world_inventory_links_replace_failed">Не удалось заменить ссылку</string>
-    <string name="world_inventory_links_root_fallback">Мой инвентарь</string>
     <string name="world_inventory_rez_in_world">Поставить в мире</string>
     <string name="world_inventory_rez_in_world_desc">Разместить объект перед вашим аватаром</string>
     <string name="world_joystick_mode_strafe">Шаг вбок</string>
@@ -1701,7 +1697,6 @@
     <string name="world_map_legend_layer_people">Люди</string>
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
-    <string name="world_map_location_hidden_rlva_message">Сведения о местоположении региона сейчас ограничены активной командой RLVa (%1$s).</string>
     <string name="world_map_mini_bookmark">Закладка</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>
@@ -1732,7 +1727,6 @@
         <item quantity="many">%1$d жителей</item>
         <item quantity="other">%1$d жителя</item>
     </plurals>
-    <string name="world_map_rlva_locked_message">Доступ к карте мира сейчас ограничен активной командой RLVa (%1$s).</string>
     <string name="world_map_same_region_altitude_hint">Текущая высота (%1$d м)</string>
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>
@@ -1760,7 +1754,6 @@
     <string name="world_map_teleport_to_region_or_slurl">Телепорт в регион или по SLurl</string>
     <string name="world_map_teleporting_to">Телепортация в %1$s</string>
     <string name="world_map_teleporting_to_friend">Телепортация к %1$s в %2$s</string>
-    <string name="world_map_waiting_for_region_data">Ожидание данных региона.</string>
     <string name="world_map_waiting_region_data">Ожидание данных региона.</string>
     <string name="world_minimap_about_land">О земле</string>
     <string name="world_minimap_action_inspect_target">Осмотреть %1$s</string>
@@ -1773,7 +1766,12 @@
     <string name="world_minimap_altitude_level">На уровне</string>
     <string name="world_minimap_auto_center">Автоцентрирование</string>
     <string name="world_minimap_autopilot_waypoint_cd">Точка автопилота</string>
-    <string name="world_minimap_blocked_count">заблокировано: %1$d</string>
+    <plurals name="world_minimap_blocked_count">
+        <item quantity="one">заблокировано: %1$d</item>
+        <item quantity="few">заблокировано: %1$d</item>
+        <item quantity="many">заблокировано: %1$d</item>
+        <item quantity="other">заблокировано: %1$d</item>
+    </plurals>
     <string name="world_minimap_callout_dismiss_cd">Закрыть карточку жителя</string>
     <string name="world_minimap_callout_walk">Идти</string>
     <string name="world_minimap_cd_restricted">Мини-карта, масштаб %1$s, %2$s</string>
@@ -1826,7 +1824,6 @@
     <string name="world_object_buy_error_balance_timeout">Не удалось проверить баланс L$. Симулятор не ответил за 10 секунд.</string>
     <string name="world_object_buy_error_contents_timeout">Не удалось загрузить содержимое объекта. Симулятор не ответил за 10 секунд.</string>
     <string name="world_object_buy_error_missing_id">Не удалось загрузить содержимое объекта. Отсутствует идентификатор.</string>
-    <string name="world_object_kind_generic">Объект</string>
     <string name="world_object_weights_download">Загрузка</string>
     <string name="world_object_weights_error">Не удалось загрузить вес объекта (%1$s).</string>
     <string name="world_object_weights_land_impact">Влияние на землю</string>
@@ -1860,8 +1857,6 @@
     <string name="world_outfit_lookbook_wear">Надеть</string>
     <string name="world_outfit_replace_chip">Заменить</string>
     <string name="world_outfits_refresh_cd">Обновить образы</string>
-    <string name="world_parcel_admin_error_invalid_uuid">Введите корректный UUID жителя (напр. 00000000-0000-0000-0000-000000000000).</string>
-    <string name="world_parcel_admin_error_select_resident">Сначала найдите и выберите жителя.</string>
     <string name="world_parcel_section_allowed_banned">Разрешённые и заблокированные жители</string>
     <string name="world_parcel_section_rights_flags">Права и флаги участка</string>
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
@@ -2019,7 +2014,6 @@
     <string name="world_places_landmark_updated">Закладка обновлена</string>
     <string name="world_places_move_landmark_title">Переместить закладку</string>
     <string name="world_places_no_favorites_chip">Закрепите избранное в «Местах»</string>
-    <string name="world_places_preview_world_map_cd">Показать на карте мира</string>
     <string name="world_places_slurl_copied">SLurl скопирован в буфер обмена</string>
     <string name="world_places_tab_destinations">Места</string>
     <string name="world_places_tab_favorites">Избранное</string>
@@ -2076,10 +2070,6 @@
     <string name="world_poser_confirm_delete_preset_title">Удалить пресет позы?</string>
     <string name="world_poser_delete_preset_cd">Удалить заготовку %1$s</string>
     <string name="world_poser_enable_local_title">Включить локальный позер</string>
-    <string name="world_poser_error_compile_anim">Не удалось скомпилировать данные .anim.</string>
-    <string name="world_poser_error_open_document">Не удалось открыть целевой документ для записи.</string>
-    <string name="world_poser_error_quote_failed">Не удалось получить расчёт стоимости загрузки от грида.</string>
-    <string name="world_poser_error_upload_failed">Ошибка загрузки анимации.</string>
     <string name="world_poser_export_anim_action">Экспорт .anim</string>
     <string name="world_poser_export_failed">Не удалось экспортировать файл .anim: %1$s</string>
     <plurals name="world_poser_export_success">
@@ -2224,10 +2214,6 @@
     <string name="world_screen_banner_unable_to_buy">Невозможно купить %1$s</string>
     <string name="world_screen_banner_unable_to_pay">Невозможно оплатить %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Не удалось сесть на %1$s</string>
-    <string name="world_screen_capture_360_capturing">Съёмка панорамы 360°…</string>
-    <string name="world_screen_capture_360_interrupted">Съёмка 360° прервана</string>
-    <string name="world_screen_capture_360_stitch_failed">Ошибка склейки 360°</string>
-    <string name="world_screen_capture_360_stitching">Склейка равнопрямоугольного JPEG 360°…</string>
     <string name="world_script_debug_action_clear_all_cd">Очистить все журналы отладки скриптов</string>
     <string name="world_script_debug_action_clear_tab">Очистить вкладку</string>
     <string name="world_script_debug_action_copy">Копировать</string>

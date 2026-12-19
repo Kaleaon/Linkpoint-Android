@@ -373,7 +373,9 @@
     </plurals>
     <string name="unpack_no_copyable">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试在世界中点击它）。</string>
     <string name="unpack_no_copyable_returned">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试穿戴或在世界中点击它）。盒子已退回库存。</string>
-    <string name="unpack_no_items_arrived">“%1$s”中未收到任何项目（已验证 0/%2$d）。请检查库存或重新解包。</string>
+    <plurals name="unpack_no_items_arrived">
+        <item quantity="other">“%1$s”中未收到任何项目（已验证 0/%2$d）。请检查库存或重新解包。</item>
+    </plurals>
     <string name="unpack_not_connected">未连接到区域。</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="other">超时前仅在“%3$s”中验证了 %1$d/%2$d 个项目。该物体已留在世界内。</item>
@@ -422,7 +424,6 @@
     <string name="visual_lens_model_download_low_storage">可用存储空间不足，无法下载该语言包。</string>
     <string name="visual_lens_model_download_metered">计费网络下已启用仅限 Wi-Fi 下载。</string>
     <string name="visual_lens_model_download_title">需要离线语言包 (%1$s → %2$s，约 %3$d MB)</string>
-    <string name="visual_lens_qr_badge">二维码</string>
     <string name="visual_lens_scanning">正在本机扫描…</string>
     <string name="visual_lens_section_links">检测到的链接与二维码</string>
     <string name="visual_lens_section_text">提取的文字</string>
@@ -454,10 +455,8 @@
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
     <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
-    <string name="world_action_object_fallback_title">物体 #%1$d</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_resident_blocked">已屏蔽该居民</string>
-    <string name="world_action_resident_fallback_title">居民 #%1$d</string>
     <string name="world_action_resident_unblocked">已取消屏蔽该居民</string>
     <string name="world_action_scan_sign">扫描标牌</string>
     <string name="world_action_section_build_inventory">建造与物品栏</string>
@@ -488,13 +487,11 @@
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
-    <string name="world_action_status_touched_face">已触碰面 %1$d</string>
     <string name="world_action_status_touched_object">已触碰 %1$s</string>
     <string name="world_action_status_tp_offer_sent">已发送传送邀请</string>
     <string name="world_action_status_updated_name_desc">已更新名称和描述</string>
     <string name="world_action_take_chip">拾取</string>
     <string name="world_action_take_copy_chip">获取副本</string>
-    <string name="world_action_teleport_offer_sent">已发送传送邀请</string>
     <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
@@ -1387,10 +1384,6 @@
     <string name="world_hud_show_all">全部显示</string>
     <string name="world_hud_shown_badge">显示</string>
     <string name="world_hud_toggle_cd">切换 %1$s 可见性</string>
-    <string name="world_inventory_links_delete_failed">删除链接失败</string>
-    <string name="world_inventory_links_folder_fallback">文件夹</string>
-    <string name="world_inventory_links_replace_failed">替换链接失败</string>
-    <string name="world_inventory_links_root_fallback">我的库存</string>
     <string name="world_inventory_rez_in_world">世界的雷兹</string>
     <string name="world_inventory_rez_in_world_desc">将对象放置在您的外观前</string>
     <string name="world_joystick_mode_strafe">斯特拉夫语Name</string>
@@ -1524,7 +1517,6 @@
     <string name="world_map_legend_layer_people">人物</string>
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
-    <string name="world_map_location_hidden_rlva_message">当前活跃的 RLVa 命令（%1$s）已限制显示区域位置详情。</string>
     <string name="world_map_mini_bookmark">书签</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">远程端口主机</string>
@@ -1549,7 +1541,6 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">%1$d 位居民</item>
     </plurals>
-    <string name="world_map_rlva_locked_message">当前活跃的 RLVa 命令（%1$s）已限制访问世界地图。</string>
     <string name="world_map_same_region_altitude_hint">当前高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">扫描 SLurl 二维码以填充地图目的地。</string>
     <string name="world_map_scanned_slurl">已扫描 SLurl：%1$s</string>
@@ -1577,7 +1568,6 @@
     <string name="world_map_teleport_to_region_or_slurl">传送到区域或SLurl</string>
     <string name="world_map_teleporting_to">正在传送至 %1$s</string>
     <string name="world_map_teleporting_to_friend">正在传送至 %2$s 的 %1$s</string>
-    <string name="world_map_waiting_for_region_data">正在等待区域数据。</string>
     <string name="world_map_waiting_region_data">正在等待区域数据。</string>
     <string name="world_minimap_about_land">关于土地</string>
     <string name="world_minimap_action_inspect_target">检查 %1$s</string>
@@ -1590,7 +1580,9 @@
     <string name="world_minimap_altitude_level">同高度</string>
     <string name="world_minimap_auto_center">自动居中</string>
     <string name="world_minimap_autopilot_waypoint_cd">自动驾驶路径点</string>
-    <string name="world_minimap_blocked_count">已屏蔽 %1$d 人</string>
+    <plurals name="world_minimap_blocked_count">
+        <item quantity="other">已屏蔽 %1$d 人</item>
+    </plurals>
     <string name="world_minimap_callout_dismiss_cd">关闭居民卡片</string>
     <string name="world_minimap_callout_walk">行走</string>
     <string name="world_minimap_cd_restricted">小地图，缩放 %1$s，%2$s</string>
@@ -1634,7 +1626,6 @@
     <string name="world_object_buy_error_balance_timeout">无法验证 L$ 余额。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_contents_timeout">无法加载物体内容。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_missing_id">无法加载物体内容。缺少物体标识符。</string>
-    <string name="world_object_kind_generic">物体</string>
     <string name="world_object_weights_download">下载</string>
     <string name="world_object_weights_error">无法加载物体权重（%1$s）。</string>
     <string name="world_object_weights_land_impact">土地影响</string>
@@ -1665,8 +1656,6 @@
     <string name="world_outfit_lookbook_wear">穿戴</string>
     <string name="world_outfit_replace_chip">替换</string>
     <string name="world_outfits_refresh_cd">刷新装扮</string>
-    <string name="world_parcel_admin_error_invalid_uuid">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
-    <string name="world_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>
@@ -1824,7 +1813,6 @@
     <string name="world_places_landmark_updated">地标已更新</string>
     <string name="world_places_move_landmark_title">移动地标</string>
     <string name="world_places_no_favorites_chip">位置上的平子最爱</string>
-    <string name="world_places_preview_world_map_cd">在世界地图中预览</string>
     <string name="world_places_slurl_copied">已将 SLurl 复制到剪贴板</string>
     <string name="world_places_tab_destinations">目的地</string>
     <string name="world_places_tab_favorites">爱好</string>
@@ -1869,10 +1857,6 @@
     <string name="world_poser_confirm_delete_preset_title">删除 Pose 预设 ?</string>
     <string name="world_poser_delete_preset_cd">删除预设 %1$s</string>
     <string name="world_poser_enable_local_title">启用本地摆姿器</string>
-    <string name="world_poser_error_compile_anim">编译 .anim 数据失败。</string>
-    <string name="world_poser_error_open_document">无法打开目标文档进行写入。</string>
-    <string name="world_poser_error_quote_failed">无法从网格获取上传费用报价。</string>
-    <string name="world_poser_error_upload_failed">动画上传失败。</string>
     <string name="world_poser_export_anim_action">导出 .anim</string>
     <string name="world_poser_export_failed">无法导出 .anim 文件：%1$s</string>
     <plurals name="world_poser_export_success">
@@ -2008,10 +1992,6 @@
     <string name="world_screen_banner_unable_to_buy">无法购买 %1$s</string>
     <string name="world_screen_banner_unable_to_pay">无法向 %1$s 付款</string>
     <string name="world_screen_banner_unable_to_sit_on">无法坐于 %1$s</string>
-    <string name="world_screen_capture_360_capturing">正在拍摄 360° 全景…</string>
-    <string name="world_screen_capture_360_interrupted">360° 拍摄已中断</string>
-    <string name="world_screen_capture_360_stitch_failed">360° 拼接失败</string>
-    <string name="world_screen_capture_360_stitching">正在拼接 360° 等距柱状 JPEG…</string>
     <string name="world_script_debug_action_clear_all_cd">清除所有脚本调试日志</string>
     <string name="world_script_debug_action_clear_tab">清除标签页</string>
     <string name="world_script_debug_action_copy">复制</string>

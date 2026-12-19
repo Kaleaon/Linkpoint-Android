@@ -482,7 +482,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     }
 
     is SessionNoticeReason.InsufficientLindenBalance ->
-        LocalizedStringSpec(R.string.core_notice_insufficient_balance, listOf(requiredAmount, currentBalance))
+        LocalizedPluralSpec(R.plurals.core_notice_insufficient_balance, requiredAmount, listOf(requiredAmount, currentBalance))
 
     is SessionNoticeReason.CannotTargetAvatar -> LocalizedStringSpec(
         when (action) {
@@ -722,13 +722,13 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         LocalizedStringSpec(R.string.core_notice_create_outfit_folder_failed, listOf(outfitName))
 
     is SessionNoticeReason.SaveOutfitAllLinksFailed ->
-        LocalizedStringSpec(R.string.core_notice_save_outfit_all_links_failed, listOf(outfitName, linkCount))
+        LocalizedPluralSpec(R.plurals.core_notice_save_outfit_all_links_failed, linkCount, listOf(outfitName, linkCount))
 
     is SessionNoticeReason.SaveOutfitPartiallySaved ->
-        LocalizedStringSpec(R.string.core_notice_save_outfit_partial, listOf(outfitName, savedCount, failedCount))
+        LocalizedPluralSpec(R.plurals.core_notice_save_outfit_partial, savedCount, listOf(outfitName, savedCount, failedCount))
 
     is SessionNoticeReason.UpdateOutfitPartiallyUpdated ->
-        LocalizedStringSpec(R.string.core_notice_update_outfit_partial, listOf(savedCount, failedCount))
+        LocalizedPluralSpec(R.plurals.core_notice_update_outfit_partial, savedCount, listOf(savedCount, failedCount))
 
     is SessionNoticeReason.UpdateOutfitLinksFailed ->
         LocalizedStringSpec(R.string.core_notice_update_outfit_links_failed)

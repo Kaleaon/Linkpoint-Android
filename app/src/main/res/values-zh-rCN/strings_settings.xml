@@ -6,7 +6,9 @@
     <string name="app_functions_error_kill_switch_engaged">已阻止：Linkpoint 紧急停止开关已启用。</string>
     <string name="app_functions_error_missing_routine_selector">请提供 \'routineId\' 或 \'routineName\'。可用例程：%1$s</string>
     <string name="app_functions_error_routine_already_running">另一个快捷例程（“%1$s”）已在运行中。</string>
-    <string name="app_functions_error_routine_cancelled">例程“%1$s”已取消（%2$d/%3$d 步）：%4$s</string>
+    <plurals name="app_functions_error_routine_cancelled">
+        <item quantity="other">例程“%1$s”已取消（%2$d/%3$d 步）：%4$s</item>
+    </plurals>
     <string name="app_functions_error_routine_failed">例程“%1$s”在第 %2$d/%3$d 步（%4$s）失败：%5$s</string>
     <string name="app_functions_error_routine_not_found">未找到匹配 id=\'%1$s\' name=\'%2$s\' 的已保存快捷例程。可用例程：%3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner 尚未初始化。</string>
@@ -421,7 +423,6 @@
     <string name="settings_auto_replace_import_empty">所选文件为空。</string>
     <string name="settings_auto_replace_import_invalid_schema">该文件不是有效的 Firestorm autoreplace.xml LLSD 文档。</string>
     <string name="settings_auto_replace_import_list">导入列表</string>
-    <string name="settings_auto_replace_import_malformed">无法解析 LLSD XML：%1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">自动替换文件不是有效的 XML。</string>
     <string name="settings_auto_replace_import_no_lists">在所选文件中未找到有效的替换列表。</string>
     <string name="settings_auto_replace_import_read_error">无法读取文件：%1$s</string>
@@ -445,7 +446,6 @@
     <string name="settings_auto_replace_replacement_label">替换内容</string>
     <string name="settings_auto_replace_save">保存</string>
     <string name="settings_auto_replace_screen_title">自动替换设置</string>
-    <string name="settings_auto_replace_xml_error">XML 错误</string>
     <string name="settings_auto_send_dictated_chat_summary_off">关闭 — 听写文本保留在聊天栏中，便于发送前检查</string>
     <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
     <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>

@@ -391,7 +391,11 @@
     </plurals>
     <string name="unpack_no_copyable">Aucun élément copiable trouvé dans « %1$s » (il utilise peut-être un script au toucher — essayez de le toucher).</string>
     <string name="unpack_no_copyable_returned">Aucun élément copiable trouvé dans « %1$s » (il utilise peut-être un script au toucher — essayez de le porter ou le toucher). Boîte renvoyée dans l\'inventaire.</string>
-    <string name="unpack_no_items_arrived">Aucun élément reçu dans « %1$s » (0 sur %2$d vérifié). Vérifiez votre inventaire ou réessayez.</string>
+    <plurals name="unpack_no_items_arrived">
+        <item quantity="one">Aucun élément reçu dans « %1$s » (0 sur %2$d vérifié). Vérifiez votre inventaire ou réessayez.</item>
+        <item quantity="many">Aucun élément reçu dans « %1$s » (0 sur %2$d vérifié). Vérifiez votre inventaire ou réessayez.</item>
+        <item quantity="other">Aucun élément reçu dans « %1$s » (0 sur %2$d vérifié). Vérifiez votre inventaire ou réessayez.</item>
+    </plurals>
     <string name="unpack_not_connected">Non connecté à une région.</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Seulement %1$d sur %2$d élément vérifié dans « %3$s » avant expiration. L\'objet est resté dans le monde.</item>
@@ -444,7 +448,6 @@
     <string name="visual_lens_model_download_low_storage">Espace libre insuffisant pour télécharger ce pack de langue.</string>
     <string name="visual_lens_model_download_metered">Les téléchargements Wi-Fi uniquement sont activés sur un réseau limité.</string>
     <string name="visual_lens_model_download_title">Pack de langue hors ligne requis (%1$s → %2$s, ~%3$d Mo)</string>
-    <string name="visual_lens_qr_badge">Code QR</string>
     <string name="visual_lens_scanning">Analyse sur l\'appareil…</string>
     <string name="visual_lens_section_links">Liens et QR détectés</string>
     <string name="visual_lens_section_text">Texte extrait</string>
@@ -476,10 +479,8 @@
     <string name="world_action_derender_temp">Débardeur (Temp)</string>
     <string name="world_action_error_request_failed">Échec de la requête</string>
     <string name="world_action_object_blocked">Objet bloqué</string>
-    <string name="world_action_object_fallback_title">Objet #%1$d</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_resident_blocked">Résident bloqué</string>
-    <string name="world_action_resident_fallback_title">Résident #%1$d</string>
     <string name="world_action_resident_unblocked">Résident débloqué</string>
     <string name="world_action_scan_sign">Scanner le panneau</string>
     <string name="world_action_section_build_inventory">Construction et inventaire</string>
@@ -510,13 +511,11 @@
     <string name="world_action_status_return_sent">Demande de renvoi envoyée</string>
     <string name="world_action_status_take_copy_sent">Demande de prise de copie envoyée</string>
     <string name="world_action_status_take_sent">Demande de prise envoyée</string>
-    <string name="world_action_status_touched_face">Face %1$d touchée</string>
     <string name="world_action_status_touched_object">%1$s touché</string>
     <string name="world_action_status_tp_offer_sent">Offre de téléportation envoyée</string>
     <string name="world_action_status_updated_name_desc">Nom et description mis à jour</string>
     <string name="world_action_take_chip">Prendre</string>
     <string name="world_action_take_copy_chip">Prendre une copie</string>
-    <string name="world_action_teleport_offer_sent">Offre de téléportation envoyée</string>
     <string name="world_action_touched_object">Objet touché</string>
     <string name="world_action_unpack_chip">Déballer</string>
     <string name="world_always_run_locked_cd">Course permanente verrouillée par RLVa</string>
@@ -1503,10 +1502,6 @@
     <string name="world_hud_show_all">Afficher tout</string>
     <string name="world_hud_shown_badge">Montré</string>
     <string name="world_hud_toggle_cd">Basculer la visibilité de %1$s</string>
-    <string name="world_inventory_links_delete_failed">Échec de la suppression du lien</string>
-    <string name="world_inventory_links_folder_fallback">Dossier</string>
-    <string name="world_inventory_links_replace_failed">Échec du remplacement du lien</string>
-    <string name="world_inventory_links_root_fallback">Mon inventaire</string>
     <string name="world_inventory_rez_in_world">Rez dans le monde</string>
     <string name="world_inventory_rez_in_world_desc">Placez l\'objet devant votre avatar</string>
     <string name="world_joystick_mode_strafe">Fraise</string>
@@ -1642,7 +1637,6 @@
     <string name="world_map_legend_layer_people">Personnes</string>
     <string name="world_map_legend_reset">Réinitialiser</string>
     <string name="world_map_legend_title">Légende et calques</string>
-    <string name="world_map_location_hidden_rlva_message">Les détails de localisation de la région sont actuellement restreints par une commande RLVa active (%1$s).</string>
     <string name="world_map_mini_bookmark">Signet</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Téléportation</string>
@@ -1671,7 +1665,6 @@
         <item quantity="many">%1$d résidents</item>
         <item quantity="other">%1$d résidents</item>
     </plurals>
-    <string name="world_map_rlva_locked_message">L\'accès à la carte du monde est actuellement restreint par une commande RLVa active (%1$s).</string>
     <string name="world_map_same_region_altitude_hint">Altitude actuelle (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scannez un code QR SLurl pour renseigner une destination sur la carte.</string>
     <string name="world_map_scanned_slurl">SLurl scannée : %1$s</string>
@@ -1699,7 +1692,6 @@
     <string name="world_map_teleport_to_region_or_slurl">Téléport vers la région ou SLurl</string>
     <string name="world_map_teleporting_to">Téléportation vers %1$s</string>
     <string name="world_map_teleporting_to_friend">Téléportation vers %1$s à %2$s</string>
-    <string name="world_map_waiting_for_region_data">En attente des données de la région.</string>
     <string name="world_map_waiting_region_data">En attente des données de la région.</string>
     <string name="world_minimap_about_land">À propos du terrain</string>
     <string name="world_minimap_action_inspect_target">Inspecter %1$s</string>
@@ -1712,7 +1704,11 @@
     <string name="world_minimap_altitude_level">Même niveau</string>
     <string name="world_minimap_auto_center">Centrage automatique</string>
     <string name="world_minimap_autopilot_waypoint_cd">Point de passage du pilote automatique</string>
-    <string name="world_minimap_blocked_count">%1$d bloqué(s)</string>
+    <plurals name="world_minimap_blocked_count">
+        <item quantity="one">%1$d bloqué</item>
+        <item quantity="many">%1$d bloqué(s)</item>
+        <item quantity="other">%1$d bloqués</item>
+    </plurals>
     <string name="world_minimap_callout_dismiss_cd">Fermer la fiche du résident</string>
     <string name="world_minimap_callout_walk">Marcher</string>
     <string name="world_minimap_cd_restricted">Minicarte, zoom %1$s, %2$s</string>
@@ -1762,7 +1758,6 @@
     <string name="world_object_buy_error_balance_timeout">Impossible de vérifier le solde L$. Le simulateur n\'a pas répondu sous 10 secondes.</string>
     <string name="world_object_buy_error_contents_timeout">Impossible de charger le contenu de l\'objet. Le simulateur n\'a pas répondu sous 10 secondes.</string>
     <string name="world_object_buy_error_missing_id">Impossible de charger le contenu de l\'objet. Identifiant manquant.</string>
-    <string name="world_object_kind_generic">Objet</string>
     <string name="world_object_weights_download">Téléchargement</string>
     <string name="world_object_weights_error">Impossible de charger les poids de l\'objet (%1$s).</string>
     <string name="world_object_weights_land_impact">Impact au sol</string>
@@ -1795,8 +1790,6 @@
     <string name="world_outfit_lookbook_wear">Porter</string>
     <string name="world_outfit_replace_chip">Remplacer</string>
     <string name="world_outfits_refresh_cd">Actualiser les tenues</string>
-    <string name="world_parcel_admin_error_invalid_uuid">Saisissez un UUID de résident valide (ex. 00000000-0000-0000-0000-000000000000).</string>
-    <string name="world_parcel_admin_error_select_resident">Recherchez et sélectionnez d\'abord un résident.</string>
     <string name="world_parcel_section_allowed_banned">Résidents autorisés et bannis</string>
     <string name="world_parcel_section_rights_flags">Droits et options de parcelle</string>
     <string name="world_parcel_section_terraform_brush">Pinceau de terraformation (autour de l\'avatar)</string>
@@ -1954,7 +1947,6 @@
     <string name="world_places_landmark_updated">Repère mis à jour</string>
     <string name="world_places_move_landmark_title">Déplacer le repère</string>
     <string name="world_places_no_favorites_chip">Pin favorites dans Places</string>
-    <string name="world_places_preview_world_map_cd">Aperçu sur la carte du monde</string>
     <string name="world_places_slurl_copied">SLurl copiée dans le presse-papiers</string>
     <string name="world_places_tab_destinations">Destinations</string>
     <string name="world_places_tab_favorites">Favoris</string>
@@ -2007,10 +1999,6 @@
     <string name="world_poser_confirm_delete_preset_title">Supprimer le préréglage de la position?</string>
     <string name="world_poser_delete_preset_cd">Supprimer le préréglage %1$s</string>
     <string name="world_poser_enable_local_title">Activer le poseur local</string>
-    <string name="world_poser_error_compile_anim">Échec de la compilation des données .anim.</string>
-    <string name="world_poser_error_open_document">Impossible d\'ouvrir le document de destination en écriture.</string>
-    <string name="world_poser_error_quote_failed">Impossible d\'obtenir le devis de frais d\'envoi depuis la grille.</string>
-    <string name="world_poser_error_upload_failed">Échec de l\'envoi de l\'animation.</string>
     <string name="world_poser_export_anim_action">Exporter .anim</string>
     <string name="world_poser_export_failed">Impossible d\'exporter le fichier .anim : %1$s</string>
     <plurals name="world_poser_export_success">
@@ -2152,10 +2140,6 @@
     <string name="world_screen_banner_unable_to_buy">Impossible d\'acheter %1$s</string>
     <string name="world_screen_banner_unable_to_pay">Impossible de payer %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Impossible de s\'asseoir sur %1$s</string>
-    <string name="world_screen_capture_360_capturing">Capture du panorama 360°…</string>
-    <string name="world_screen_capture_360_interrupted">Capture 360° interrompue</string>
-    <string name="world_screen_capture_360_stitch_failed">Échec de l\'assemblage 360°</string>
-    <string name="world_screen_capture_360_stitching">Assemblage du JPEG équirectangulaire 360°…</string>
     <string name="world_script_debug_action_clear_all_cd">Effacer tous les journaux de débogage de script</string>
     <string name="world_script_debug_action_clear_tab">Vider l\'onglet</string>
     <string name="world_script_debug_action_copy">Copier</string>

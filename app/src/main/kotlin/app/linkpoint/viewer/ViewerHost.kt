@@ -11325,6 +11325,7 @@ class ViewerHost(
         if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
         val favoriteItems = session.favoriteLandmarks.value
         val maxLandmarks = appSearchIndexManager.maxLandmarks
+        val generation = appSearchIndexManager.currentCloseGeneration
         synchronized(appSearchFriendsSyncLock) {
             appSearchLandmarksSyncJob?.cancel()
             appSearchLandmarksSyncJob = scope.launch(Dispatchers.IO) {
@@ -11336,7 +11337,7 @@ class ViewerHost(
                     recentTeleports = recentTeleports,
                     maxEntries = maxLandmarks,
                 )
-                val _ = appSearchIndexManager.syncLandmarks(accountScope, entries)
+                val _ = appSearchIndexManager.syncLandmarks(accountScope, entries, generation)
             }
         }
     }
@@ -11344,6 +11345,7 @@ class ViewerHost(
     private fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
         if (!systemSearchIndexingEnabled.value) return
         if (accountScope.isBlank()) return
+        val generation = appSearchIndexManager.currentCloseGeneration
         synchronized(appSearchFriendsSyncLock) {
             appSearchOutfitsSyncJob?.cancel()
             appSearchOutfitsSyncJob = scope.launch(Dispatchers.IO) {
@@ -11357,7 +11359,7 @@ class ViewerHost(
                         pinned = meta.folderId in pinned,
                     )
                 }
-                val _ = appSearchIndexManager.syncOutfits(accountScope, entries)
+                val _ = appSearchIndexManager.syncOutfits(accountScope, entries, generation)
             }
         }
     }
@@ -11401,6 +11403,7 @@ class ViewerHost(
             maxDocuments = appSearchIndexManager.maxFriends,
         )
         val snapshotKey = accountScope to projected
+        val generation = appSearchIndexManager.currentCloseGeneration
         val debounceMs = appSearchFriendsSyncDebounceMs.coerceAtLeast(0L)
         synchronized(appSearchFriendsSyncLock) {
             appSearchFriendsSyncJob?.cancel()
@@ -11415,7 +11418,7 @@ class ViewerHost(
                     lastSyncedAppSearchFriends == snapshotKey
                 }
                 if (alreadySynced) return@launch
-                val synced = appSearchIndexManager.syncFriends(accountScope, projected)
+                val synced = appSearchIndexManager.syncFriends(accountScope, projected, generation)
                 if (synced) {
                     synchronized(appSearchFriendsSyncLock) {
                         lastSyncedAppSearchFriends = snapshotKey
@@ -11428,8 +11431,9 @@ class ViewerHost(
     private fun scheduleAppSearchClearAccount(accountScope: String) {
         if (accountScope.isBlank()) return
         cancelAppSearchFriendsSync(resetCache = true)
+        val generation = appSearchIndexManager.currentCloseGeneration
         scope.launch(Dispatchers.IO) {
-            val _ = appSearchIndexManager.clearAccount(accountScope)
+            val _ = appSearchIndexManager.clearAccount(accountScope, generation)
         }
     }
 

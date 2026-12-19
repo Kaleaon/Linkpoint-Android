@@ -6,7 +6,14 @@
     <string name="app_functions_error_kill_switch_engaged">محظور: مفتاح الإيقاف الطارئ في Linkpoint مفعّل.</string>
     <string name="app_functions_error_missing_routine_selector">يرجى تقديم \'routineId\' أو \'routineName\'. الروتينات المتاحة: %1$s</string>
     <string name="app_functions_error_routine_already_running">هناك روتين سريع آخر («%1$s») قيد التشغيل بالفعل.</string>
-    <string name="app_functions_error_routine_cancelled">تم إلغاء الروتين «%1$s» (%2$d/%3$d خطوة): %4$s</string>
+    <plurals name="app_functions_error_routine_cancelled">
+        <item quantity="zero">تم إلغاء الروتين «%1$s» (%2$d/%3$d خطوة): %4$s</item>
+        <item quantity="one">تم إلغاء الروتين «%1$s» (%2$d/%3$d خطوة): %4$s</item>
+        <item quantity="two">تم إلغاء الروتين «%1$s» (%2$d/%3$d خطوتان): %4$s</item>
+        <item quantity="few">تم إلغاء الروتين «%1$s» (%2$d/%3$d خطوات): %4$s</item>
+        <item quantity="many">تم إلغاء الروتين «%1$s» (%2$d/%3$d خطوة): %4$s</item>
+        <item quantity="other">تم إلغاء الروتين «%1$s» (%2$d/%3$d خطوة): %4$s</item>
+    </plurals>
     <string name="app_functions_error_routine_failed">فشل الروتين «%1$s» عند الخطوة %2$d/%3$d (%4$s): %5$s</string>
     <string name="app_functions_error_routine_not_found">لم يطابق أي روتين سريع محفوظ المعرّف \'%1$s\' أو الاسم \'%2$s\'. الروتينات المتاحة: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">مشغّل الروتينات السريعة غير مهيّأ.</string>
@@ -451,7 +458,6 @@
     <string name="settings_auto_replace_import_empty">الملف المحدد فارغ.</string>
     <string name="settings_auto_replace_import_invalid_schema">الملف ليس مستند LLSD صالحًا لملف autoreplace.xml من Firestorm.</string>
     <string name="settings_auto_replace_import_list">استيراد القائمة</string>
-    <string name="settings_auto_replace_import_malformed">تعذر تحليل LLSD XML: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">ملف الاستبدال التلقائي ليس بتنسيق XML صالح.</string>
     <string name="settings_auto_replace_import_no_lists">لم يتم العثور على قوائم استبدال صالحة في الملف المحدد.</string>
     <string name="settings_auto_replace_import_read_error">تعذرت قراءة الملف: %1$s</string>
@@ -480,7 +486,6 @@
     <string name="settings_auto_replace_replacement_label">الاستبدال</string>
     <string name="settings_auto_replace_save">حفظ</string>
     <string name="settings_auto_replace_screen_title">إعدادات الاستبدال التلقائي</string>
-    <string name="settings_auto_replace_xml_error">خطأ XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملى في شريط الدردشة لمراجعته قبل الإرسال</string>
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>

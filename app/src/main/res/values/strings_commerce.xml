@@ -165,7 +165,6 @@
     <string name="commerce_inv_reset_view_cd">Reset view</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Reset zoom and pan</string>
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
-    <string name="commerce_inv_unpacking_box">Unpacking box…</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>
@@ -284,7 +283,6 @@
     <string name="commerce_upload_copied">Copied</string>
     <string name="commerce_upload_copy_uuid">Copy UUID</string>
     <string name="commerce_upload_error_empty_payload">Encoded payload is empty; re-select the asset file.</string>
-    <string name="commerce_upload_error_open_output_stream">Could not open output stream</string>
     <string name="commerce_upload_error_save_glb">Could not save .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">write failed</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 Mesh Pipeline</string>
@@ -299,7 +297,10 @@
     <string name="commerce_upload_notice_copied_uuid">Copied UUID %1$s to clipboard.</string>
     <string name="commerce_upload_notice_encoded_bvh">Encoded BVH → SL .anim v1.0 (%1$s, priority %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Encoded to JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_packaged_mesh">Packaged Multi-LOD LLMesh (%1$d high tris, %2$d hull verts).</string>
+    <plurals name="commerce_upload_notice_packaged_mesh">
+        <item quantity="one">Packaged Multi-LOD LLMesh (%1$d high tri, %2$d hull verts).</item>
+        <item quantity="other">Packaged Multi-LOD LLMesh (%1$d high tris, %2$d hull verts).</item>
+    </plurals>
     <string name="commerce_upload_notice_quoted">Server quoted %1$s for \"%2$s\".</string>
     <string name="commerce_upload_notice_saved_glb">Saved converted glTF 2.0 binary (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">Uploaded \"%1$s\" to %2$s (inventory &amp; L$ balance refreshed).</string>
@@ -414,7 +415,10 @@
     <string name="upload_grid_offline">Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally.</string>
     <string name="upload_grid_ready">Grid Ready · Upload active · Target: %1$s</string>
     <string name="upload_local_texture_promoted_banner">Promoting Local Texture "%1$s" — confirmed upload will replace the local preview on bound prim faces.</string>
-    <string name="upload_local_texture_promoted_status">Uploaded "%1$s" and updated %2$d prim(s) with the server texture UUID.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="one">Uploaded "%1$s" and updated %2$d prim with the server texture UUID.</item>
+        <item quantity="other">Uploaded "%1$s" and updated %2$d prims with the server texture UUID.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Record Sound Clip</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
