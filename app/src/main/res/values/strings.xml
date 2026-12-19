@@ -26,6 +26,11 @@
     <string name="camera_snap_reset_default">Reset Default</string>
     <string name="camera_snap_set_angle">Set Angle</string>
     <string name="capture_status_dismiss_cd">Dismiss capture status</string>
+    <string name="chat_clipboard_label_group_message">Group message</string>
+    <string name="chat_composer_hint_say">Say nearby (or /tp, /home…)</string>
+    <string name="chat_composer_hint_shout">Shout to region (or /tp, /home…)</string>
+    <string name="chat_composer_hint_whisper">Whisper nearby (or /tp, /home…)</string>
+    <string name="chat_composer_send_cd">Send</string>
     <string name="chat_group_switcher_more_cd">More groups (%1$d)</string>
     <string name="chat_im_switcher_more_cd">More conversations (%1$d)</string>
     <string name="chat_keyword_alert_badge">Keyword alert</string>

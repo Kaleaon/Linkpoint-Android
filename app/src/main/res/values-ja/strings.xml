@@ -25,6 +25,11 @@
     <string name="camera_snap_reset_default">デフォルトリセット</string>
     <string name="camera_snap_set_angle">設定角度</string>
     <string name="capture_status_dismiss_cd">キャプチャ状態を閉じる</string>
+    <string name="chat_clipboard_label_group_message">グループメッセージ</string>
+    <string name="chat_composer_hint_say">近くで話す（/tp、/home…も可）</string>
+    <string name="chat_composer_hint_shout">リージョンに叫ぶ（/tp、/home…も可）</string>
+    <string name="chat_composer_hint_whisper">近くでささやく（/tp、/home…も可）</string>
+    <string name="chat_composer_send_cd">送信</string>
     <string name="chat_group_switcher_more_cd">その他のグループ (%1$d)</string>
     <string name="chat_im_switcher_more_cd">その他の会話 (%1$d)</string>
     <string name="chat_keyword_alert_badge">キーワード通知</string>

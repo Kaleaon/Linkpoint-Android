@@ -25,6 +25,11 @@
     <string name="camera_snap_reset_default">초기 설정</string>
     <string name="camera_snap_set_angle">세트 각</string>
     <string name="capture_status_dismiss_cd">캡처 상태 닫기</string>
+    <string name="chat_clipboard_label_group_message">그룹 메시지</string>
+    <string name="chat_composer_hint_say">근처에 말하기 (/tp, /home…도 가능)</string>
+    <string name="chat_composer_hint_shout">리전에 외치기 (/tp, /home…도 가능)</string>
+    <string name="chat_composer_hint_whisper">근처에 속삭이기 (/tp, /home…도 가능)</string>
+    <string name="chat_composer_send_cd">보내기</string>
     <string name="chat_group_switcher_more_cd">더 많은 그룹 (%1$d)</string>
     <string name="chat_im_switcher_more_cd">더 많은 대화 (%1$d)</string>
     <string name="chat_keyword_alert_badge">키워드 알림</string>
