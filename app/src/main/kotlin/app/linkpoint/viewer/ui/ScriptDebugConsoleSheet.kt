@@ -178,7 +178,7 @@ fun ScriptDebugConsoleSheet(
             onCopyText(payload)
         } else {
             val cm = context.getSystemService(ClipboardManager::class.java)
-            cm?.setPrimaryClip(ClipData.newPlainText("Script Debug", payload))
+            cm?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.shell_script_debug_clipboard_label), payload))
         }
         copiedFeedback = true
     }

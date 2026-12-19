@@ -549,6 +549,7 @@
     <string name="service_title_reconnecting_grid">%1$s · Riconnessione (%2$s)</string>
     <string name="shell_action_copy_link">Copia link</string>
     <string name="shell_action_link_copied">Link copiato</string>
+    <string name="shell_appearance_canonical_badge">Canonico</string>
     <string name="shell_apply_action">Applica</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Risoluzione di %1$d nome oggetto…</item>
@@ -793,11 +794,13 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Invia segnalazione errore di ripristino all’endpoint di segnalazione</string>
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
+    <string name="shell_grid_console_logs_clipboard_label">Log console griglia</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reimposta password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
+    <string name="shell_grid_splash_link_clipboard_label">Link griglia</string>
     <string name="shell_grid_splash_live_status_unavailable">Stato live non disponibile</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Nessun URL Guida alle destinazioni configurato per %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
@@ -1051,6 +1054,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_response">Risposta</string>
     <string name="shell_notification_center_submit">Invia</string>
     <string name="shell_notification_center_this_link_will_open_in">Questo collegamento si aprirà nel browser del dispositivo fuori da Linkpoint. Verifica l\'host prima di continuare.</string>
+    <string name="shell_notification_web_link_clipboard_label">Link web</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
     <string name="shell_redo_action">Ripeti</string>
@@ -1116,6 +1120,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voce (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controlli vocali</string>
+    <string name="shell_script_debug_clipboard_label">Debug script</string>
     <string name="shell_skin_switch_metro_off">Disattivo</string>
     <string name="shell_skin_switch_metro_on">Attivo</string>
     <string name="shell_skin_switch_off">NO</string>

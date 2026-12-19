@@ -519,6 +519,7 @@
     <string name="service_title_reconnecting_grid">%1$s · 다시 연결 중 (%2$s)</string>
     <string name="shell_action_copy_link">링크 복사</string>
     <string name="shell_action_link_copied">링크 복사됨</string>
+    <string name="shell_appearance_canonical_badge">표준</string>
     <string name="shell_apply_action">적용</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$d 객체 이름을 해결 …</item>
@@ -745,11 +746,13 @@
     <string name="shell_error_recovery_send_report_cd">복구 오류 보고서를 보고 엔드포인트로 보내기</string>
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
+    <string name="shell_grid_console_logs_clipboard_label">그리드 콘솔 로그</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>
     <string name="shell_grid_splash_endpoint_reset_password">비밀번호 재설정</string>
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
     <string name="shell_grid_splash_endpoints">엔드포인트</string>
+    <string name="shell_grid_splash_link_clipboard_label">그리드 링크</string>
     <string name="shell_grid_splash_live_status_unavailable">실시간 상태를 불러올 수 없음</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">대상 가이드 URL이 %1$s에 대해 구성되지 않습니다.</string>
     <string name="shell_grid_splash_note">주: %1$s</string>
@@ -997,6 +1000,7 @@
     <string name="shell_notification_center_response">의논하기</string>
     <string name="shell_notification_center_submit">제출하기</string>
     <string name="shell_notification_center_this_link_will_open_in">이 링크는 Linkpoint 이외의 장치 브라우저에서 열립니다. 계속하기 전에 호스트를 검증합니다.</string>
+    <string name="shell_notification_web_link_clipboard_label">웹 링크</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
@@ -1058,6 +1062,7 @@
     <string name="shell_root_uid">모델 번호: %1$s</string>
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
+    <string name="shell_script_debug_clipboard_label">스크립트 디버그</string>
     <string name="shell_skin_switch_metro_off">꺼짐</string>
     <string name="shell_skin_switch_metro_on">켜짐</string>
     <string name="shell_skin_switch_off">꺼짐</string>

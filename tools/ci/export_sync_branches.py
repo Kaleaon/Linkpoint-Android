@@ -72,6 +72,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/liveTest/",
     "core/src/benchmarkTest/",
     "core/src/settingsTest/",
+    "wear/src/test/",
+    "wear/src/androidTest/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
@@ -174,7 +176,7 @@ def directory_bucket(rel_path: str) -> str:
     parts = norm.split("/")
     if len(parts) == 1:
         return "<root>"
-    if parts[0] in {"app", "core"} and len(parts) >= 3 and parts[1] == "src":
+    if parts[0] in {"app", "core", "wear"} and len(parts) >= 3 and parts[1] == "src":
         return "/".join(parts[:3]) + "/"
     if len(parts) >= 2:
         return parts[0] + "/"
@@ -379,6 +381,7 @@ def _redact_secret(text: str, secret: str | None) -> str:
 _EXTERNAL_REPO_SLUG_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
 )
+_SOURCE_COMMIT_TRAILER_RE = re.compile(r"^Source-Commit:\s*([0-9a-fA-F]{7,64})\s*$")
 
 
 def _resolve_external_repo_url(repo_spec: str) -> str:
@@ -412,7 +415,7 @@ def _mirror_tests_only_to_external_repo(
     author_email: str = DEFAULT_AUTHOR_EMAIL,
     target_branch: str = "main",
 ) -> str | None:
-    """Mirror staged `tests-only` tree to an external repository using an isolated non-shallow repo."""
+    """Mirror staged `tests-only` tree to an external repository using an isolated repo."""
     try:
         remote_url = _resolve_external_repo_url(external_repo)
     except ExportError as exc:
@@ -460,16 +463,48 @@ def _mirror_tests_only_to_external_repo(
             )
 
         remote_ref = f"refs/remotes/external/{target_branch}"
-        fetch_proc = _run_git(
-            ["fetch", "--no-tags", "external", f"refs/heads/{target_branch}:{remote_ref}"],
+        ls_proc = _run_git(
+            ["ls-remote", "--heads", "external", f"refs/heads/{target_branch}"],
             cwd=mirror_repo,
             env=env,
         )
+        if ls_proc.returncode != 0:
+            raise ExportError(
+                _redact_secret(
+                    f"external mirror git ls-remote for '{external_repo}' failed: {ls_proc.stderr.strip()}",
+                    token,
+                )
+            )
+
         parent_sha: str | None = None
-        if fetch_proc.returncode == 0:
+        if ls_proc.stdout.strip():
+            fetch_proc = _run_git(
+                [
+                    "fetch",
+                    "--no-tags",
+                    "--depth=1",
+                    "external",
+                    f"refs/heads/{target_branch}:{remote_ref}",
+                ],
+                cwd=mirror_repo,
+                env=env,
+            )
+            if fetch_proc.returncode != 0:
+                raise ExportError(
+                    _redact_secret(
+                        f"external mirror git fetch from '{external_repo}' failed: {fetch_proc.stderr.strip()}",
+                        token,
+                    )
+                )
             rev_proc = _run_git(["rev-parse", "--verify", remote_ref], cwd=mirror_repo, env=env)
-            if rev_proc.returncode == 0:
-                parent_sha = rev_proc.stdout.strip()
+            if rev_proc.returncode != 0 or not rev_proc.stdout.strip():
+                raise ExportError(
+                    _redact_secret(
+                        f"external mirror git rev-parse failed for '{remote_ref}': {rev_proc.stderr.strip()}",
+                        token,
+                    )
+                )
+            parent_sha = rev_proc.stdout.strip()
 
         tree_sha = _build_tree_from_dir(mirror_repo, tests_dir)
         if parent_sha is not None:
@@ -495,7 +530,7 @@ def _mirror_tests_only_to_external_repo(
         new_sha = commit_proc.stdout.strip()
 
         push_proc = _run_git(
-            ["push", "--force", remote_url, f"{new_sha}:refs/heads/{target_branch}"],
+            ["push", remote_url, f"{new_sha}:refs/heads/{target_branch}"],
             cwd=mirror_repo,
             env=env,
         )
@@ -507,6 +542,65 @@ def _mirror_tests_only_to_external_repo(
                 )
             )
         return new_sha
+
+
+def _read_source_commit_trailer(repo_dir: Path, commit_sha: str) -> str | None:
+    """Return the `Source-Commit` trailer SHA from `commit_sha`, or None if absent."""
+    proc = _run_git(["show", "-s", "--format=%B", commit_sha], cwd=repo_dir)
+    if proc.returncode != 0:
+        return None
+    found: str | None = None
+    for line in proc.stdout.splitlines():
+        match = _SOURCE_COMMIT_TRAILER_RE.match(line.strip())
+        if match:
+            found = match.group(1)
+    return found
+
+
+def _ensure_monotonic_source_commit(
+    repo_dir: Path,
+    remote: str,
+    branch_name: str,
+    parent_sha: str,
+    source_sha: str,
+) -> None:
+    """Reject publishing `source_sha` if it is strictly older than `parent_sha`'s `Source-Commit`."""
+    existing_source_sha = _read_source_commit_trailer(repo_dir, parent_sha)
+    if existing_source_sha is None or existing_source_sha == source_sha:
+        return
+
+    has_existing = (
+        _run_git(["cat-file", "-e", f"{existing_source_sha}^{{commit}}"], cwd=repo_dir).returncode == 0
+    )
+    shallow_proc = _run_git(["rev-parse", "--is-shallow-repository"], cwd=repo_dir)
+    is_shallow = shallow_proc.returncode == 0 and shallow_proc.stdout.strip() == "true"
+
+    if not has_existing or is_shallow:
+        fetch_sha = _run_git(["fetch", "--no-tags", remote, existing_source_sha], cwd=repo_dir)
+        if fetch_sha.returncode != 0:
+            fallback_args = (
+                ["fetch", "--no-tags", "--unshallow", remote, "refs/heads/main"]
+                if is_shallow
+                else ["fetch", "--no-tags", remote, "refs/heads/main"]
+            )
+            fallback_proc = _run_git(fallback_args, cwd=repo_dir)
+            if fallback_proc.returncode != 0 and is_shallow:
+                _run_git(["fetch", "--no-tags", remote, "refs/heads/main"], cwd=repo_dir)
+
+    ancestry_proc = _run_git(
+        ["merge-base", "--is-ancestor", source_sha, existing_source_sha],
+        cwd=repo_dir,
+    )
+    if ancestry_proc.returncode == 0:
+        raise ExportError(
+            f"refusing to regress '{branch_name}': source commit {source_sha} is strictly older "
+            f"than already-published Source-Commit {existing_source_sha} on {parent_sha}."
+        )
+    if ancestry_proc.returncode != 1:
+        raise ExportError(
+            f"failed to verify Source-Commit ordering for '{branch_name}' "
+            f"({source_sha} vs {existing_source_sha}): {ancestry_proc.stderr.strip()}"
+        )
 
 
 def publish_staged_branches(
@@ -578,6 +672,15 @@ def publish_staged_branches(
             rev_proc = _run_git(["rev-parse", "--verify", remote_ref], cwd=resolved_repo)
             if rev_proc.returncode == 0:
                 parent_sha = rev_proc.stdout.strip()
+
+        if parent_sha is not None:
+            _ensure_monotonic_source_commit(
+                repo_dir=resolved_repo,
+                remote=remote,
+                branch_name=branch_name,
+                parent_sha=parent_sha,
+                source_sha=sha,
+            )
 
         tree_sha = _build_tree_from_dir(resolved_repo, branch_dir)
 

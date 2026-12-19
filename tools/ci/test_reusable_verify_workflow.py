@@ -10,6 +10,9 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml"
+BENCHMARK_BASELINE_REFRESH_YML = (
+    REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
+)
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
@@ -21,6 +24,10 @@ EXPECTED_BUILD_CACHE_SPECS = {
     "app-test-and-lint": (
         "app-test",
         ["app-test-", "app-build-", "core-"],
+    ),
+    "app-lint-debug": (
+        "app-lint-debug",
+        ["app-lint-debug-", "app-test-", "app-build-", "core-"],
     ),
     "app-lint-release": (
         "app-lint-release",
@@ -52,6 +59,28 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties')"
 )
+EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH = (
+    "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
+    "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
+    "'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py')"
+)
+
+EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
+    "core-and-mockgrid": (
+        "gradle-config-cache-v1-${{ runner.os }}-core-and-mockgrid-"
+        "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-"
+        "spotless-${{ needs.preflight.outputs.spotless }}-"
+        "core-${{ needs.preflight.outputs.core }}-"
+        "mockgrid-${{ needs.preflight.outputs.mockgrid }}-"
+        "oar-${{ inputs.verify_mockgrid_oar }}-"
+        f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
+    ),
+    "wear-test-and-lint": (
+        "gradle-config-cache-v1-${{ runner.os }}-wear-test-and-lint-"
+        "${{ github.event_name != 'pull_request' && inputs.assemble_apks && 'release' || 'debug' }}-"
+        f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
+    ),
+}
 
 
 def _load_workflow(path: Path) -> dict:
@@ -153,8 +182,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(len(config_restores), 1, f"{job_id}: expected 1 config-cache restore step")
                 self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
 
-                expected_config_key = (
-                    f"gradle-config-cache-v1-${{{{ runner.os }}}}-{job_id}-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
+                expected_config_hash = (
+                    EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH
+                    if job_id == "import-build-compile"
+                    else EXPECTED_CONFIG_CACHE_HASH
+                )
+                expected_config_key = EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS.get(
+                    job_id,
+                    f"gradle-config-cache-v1-${{{{ runner.os }}}}-{job_id}-${{{{ {expected_config_hash} }}}}",
                 )
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
@@ -163,24 +198,130 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 config_save_if = str(config_saves[0].get("if") or "")
                 self.assertIn("always()", config_save_if)
                 self.assertIn("!cancelled()", config_save_if)
-                self.assertIn("github.event_name != 'pull_request'", config_save_if)
+                if job_id in EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS:
+                    self.assertNotIn("github.event_name != 'pull_request'", config_save_if)
+                else:
+                    self.assertIn("github.event_name != 'pull_request'", config_save_if)
+                self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
 
-    def test_app_test_and_lint_gates_lint_debug_on_tests_succeeding(self) -> None:
+    def test_benchmark_baseline_refresh_uses_split_build_and_config_caches(self) -> None:
+        wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
+        steps = wf["jobs"]["refresh-baseline"]["steps"]
+
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            uses = str(step.get("uses") or "")
+            self.assertFalse(
+                uses.startswith("actions/cache@"),
+                f"refresh-baseline: expected split actions/cache/restore+save, found {uses}",
+            )
+
+        build_restores = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+            and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        build_saves = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+            and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_restores), 1)
+        self.assertEqual(len(build_saves), 1)
+
+        build_restore_idx, build_restore = build_restores[0]
+        build_save_idx, build_save = build_saves[0]
+        expected_build_key = (
+            "gradle-build-cache-v2-${{ runner.os }}-benchmarks-"
+            "${{ github.sha }}-${{ github.run_attempt }}"
+        )
+        self.assertEqual(build_restore.get("id"), "restore-build-cache")
+        self.assertEqual(build_restore["with"]["key"], expected_build_key)
+        self.assertEqual(build_save["with"]["key"], expected_build_key)
+
+        actual_fallbacks = [
+            line.strip()
+            for line in build_restore["with"]["restore-keys"].splitlines()
+            if line.strip()
+        ]
+        expected_fallbacks = [
+            "gradle-build-cache-v2-${{ runner.os }}-benchmarks-",
+            "gradle-build-cache-v2-${{ runner.os }}-app-test-",
+            "gradle-build-cache-v2-${{ runner.os }}-core-",
+        ]
+        self.assertEqual(actual_fallbacks, expected_fallbacks)
+
+        build_save_if = str(build_save.get("if") or "")
+        self.assertIn("always()", build_save_if)
+        self.assertIn("!cancelled()", build_save_if)
+        self.assertIn("steps.restore-build-cache.outcome == 'success'", build_save_if)
+        self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+
+        config_restores = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+            and s.get("with", {}).get("path") == ".gradle/configuration-cache"
+        ]
+        config_saves = [
+            (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+            and s.get("with", {}).get("path") == ".gradle/configuration-cache"
+        ]
+        self.assertEqual(len(config_restores), 1)
+        self.assertEqual(len(config_saves), 1)
+
+        config_restore_idx, config_restore = config_restores[0]
+        config_save_idx, config_save = config_saves[0]
+        expected_config_key = (
+            "gradle-config-cache-v1-${{ runner.os }}-benchmarks-"
+            f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
+        )
+        self.assertEqual(config_restore.get("id"), "restore-config-cache")
+        self.assertEqual(config_restore["with"]["key"], expected_config_key)
+        self.assertEqual(config_save["with"]["key"], expected_config_key)
+
+        config_save_if = str(config_save.get("if") or "")
+        self.assertIn("always()", config_save_if)
+        self.assertIn("!cancelled()", config_save_if)
+        self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
+        self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
+
+        gradle_indices = [
+            idx
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(gradle_indices), 1)
+        gradle_idx = gradle_indices[0]
+        self.assertLess(build_restore_idx, gradle_idx)
+        self.assertLess(config_restore_idx, gradle_idx)
+        self.assertGreater(build_save_idx, gradle_idx)
+        self.assertGreater(config_save_idx, gradle_idx)
+
+    def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         steps = self._jobs["app-test-and-lint"]["steps"]
         by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
 
         self.assertIn("app-tests", by_id)
-        self.assertIn("app-lint-debug", by_id)
-        tests_idx, tests_step = by_id["app-tests"]
-        lint_idx, lint_step = by_id["app-lint-debug"]
-        self.assertLess(tests_idx, lint_idx, "app-tests must run before app-lint-debug")
+        self.assertNotIn("app-lint-debug", by_id)
+        _, tests_step = by_id["app-tests"]
 
         tests_run = str(tests_step.get("run") or "")
         for task in (
             ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
             ":app:testNativeJ2k",
+            ":app:testNativeVorbis",
             ":app:testDebugUnitTest",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
@@ -190,18 +331,33 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn(":app:lintDebug", tests_run)
         self.assertNotIn("--continue", tests_run)
 
-        lint_run = str(lint_step.get("run") or "")
-        self.assertIn(":app:lintDebug", lint_run)
-        self.assertIn("--dependency-verification=strict", lint_run)
-        lint_if = str(lint_step.get("if") or "")
-        self.assertEqual(lint_if, "needs.preflight.outputs.app == 'true'")
-        self.assertNotIn("always()", lint_if)
-        self.assertNotIn("failure()", lint_if)
-
         junit_steps = [s for s in steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")]
         self.assertEqual(len(junit_steps), 1)
         self.assertIn("!cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-tests.outcome != 'skipped'", str(junit_steps[0].get("if") or ""))
+
+        lint_job = self._jobs["app-lint-debug"]
+        self.assertEqual(lint_job.get("needs"), ["preflight"])
+        self.assertEqual(lint_job.get("if"), "needs.preflight.outputs.app == 'true'")
+
+        lint_steps = lint_job["steps"]
+        gradle_steps = [s for s in lint_steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
+        self.assertEqual(len(gradle_steps), 1)
+        lint_run = str(gradle_steps[0].get("run") or "")
+        self.assertIn(":app:lintDebug", lint_run)
+        self.assertIn("--dependency-verification=strict", lint_run)
+        self.assertIn("--build-cache", lint_run)
+        self.assertIn("--no-daemon", lint_run)
+        self.assertIn("--stacktrace", lint_run)
+
+        upload_steps = [
+            s for s in lint_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(upload_steps[0].get("if"), "failure() || cancelled()")
+        self.assertEqual(upload_steps[0]["with"]["name"], "app-lint-debug-reports-${{ github.run_attempt }}")
+        self.assertIn("app/build/reports/lint-results-*.*", upload_steps[0]["with"]["path"])
 
 
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:
@@ -229,11 +385,58 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(reusable_input["type"], "boolean")
         self.assertIs(reusable_input["default"], False)
 
-        steps = self._jobs["app-instrumentation"]["steps"]
+        reusable_outputs = reusable_triggers["workflow_call"].get("outputs", {})
+        self.assertEqual(
+            reusable_outputs.get("instrumentation_outcome", {}).get("value"),
+            "${{ jobs.app-instrumentation.outputs.instrumentation_outcome }}",
+        )
+
+        instrumentation_job = self._jobs["app-instrumentation"]
+        self.assertEqual(
+            instrumentation_job.get("outputs", {}).get("instrumentation_outcome"),
+            "${{ steps.app-instrumentation-tests.outcome }}",
+        )
+
+        steps = instrumentation_job["steps"]
         by_id = {s.get("id"): s for s in steps if isinstance(s, dict) and s.get("id")}
         self.assertEqual(
             by_id["app-instrumentation-tests"].get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
+        )
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("name") == "Upload instrumentation JUnit XML and HTML failure reports"
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        upload_step = upload_steps[0]
+        self.assertEqual(
+            upload_step.get("if"),
+            "${{ !cancelled() && (failure() || steps.app-instrumentation-tests.outcome == 'failure') }}",
+        )
+        self.assertEqual(
+            upload_step.get("uses"),
+            "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+        )
+        self.assertEqual(
+            upload_step.get("with", {}).get("name"),
+            "app-instrumentation-reports-${{ github.run_attempt }}",
+        )
+        self.assertEqual(
+            upload_step.get("with", {}).get("if-no-files-found"),
+            "ignore",
+        )
+
+        release_steps = publish["jobs"]["release"]["steps"]
+        notes_steps = [
+            s for s in release_steps
+            if isinstance(s, dict) and s.get("name") == "Prepare GitHub Release notes"
+        ]
+        self.assertEqual(len(notes_steps), 1)
+        self.assertEqual(
+            notes_steps[0].get("env", {}).get("INSTRUMENTATION_OUTCOME"),
+            "${{ needs.verify.outputs.instrumentation_outcome }}",
         )
 
     def test_app_instrumentation_publishes_pss_soak_summary_after_upload(self) -> None:
