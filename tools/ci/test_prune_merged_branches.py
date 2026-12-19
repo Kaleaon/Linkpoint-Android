@@ -1258,6 +1258,59 @@ class PruneMergedBranchesTest(unittest.TestCase):
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
         self.assertGreaterEqual(hygiene_wf.count('--prefix ""'), 2)
 
+    def test_pr_branch_cleanup_workflow_uses_disjoint_job_concurrency_groups(self) -> None:
+        workflow_path = REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml"
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            "puts JSON.generate(wf)"
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(workflow_path)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflow = json.loads(proc.stdout)
+
+        self.assertNotIn(
+            "concurrency",
+            workflow,
+            "pr-branch-cleanup.yml must not share a workflow-level concurrency group across pull_request and push",
+        )
+
+        jobs = workflow.get("jobs", {})
+        close_conc = jobs["pr-close-cleanup"].get("concurrency")
+        guard_conc = jobs["post-merge-push-guard"].get("concurrency")
+
+        self.assertIsInstance(close_conc, dict)
+        self.assertIsInstance(guard_conc, dict)
+
+        close_group = close_conc.get("group")
+        guard_group = guard_conc.get("group")
+
+        self.assertIsInstance(close_group, str)
+        self.assertIsInstance(guard_group, str)
+        self.assertTrue(close_group.strip(), "pr-close-cleanup must define a non-empty concurrency.group")
+        self.assertTrue(guard_group.strip(), "post-merge-push-guard must define a non-empty concurrency.group")
+        self.assertNotEqual(
+            close_group.strip(),
+            guard_group.strip(),
+            "pr-close-cleanup and post-merge-push-guard must use distinct concurrency.group expressions",
+        )
+        self.assertEqual(close_group.strip(), "pr-close-cleanup-${{ github.event.pull_request.head.ref }}")
+        self.assertEqual(guard_group.strip(), "post-merge-push-guard-${{ github.ref_name }}")
+        self.assertIs(
+            close_conc.get("cancel-in-progress"),
+            False,
+            "pr-close-cleanup must set cancel-in-progress: false to avoid cancelling pending branch deletions",
+        )
+        self.assertIs(
+            guard_conc.get("cancel-in-progress"),
+            True,
+            "post-merge-push-guard should set cancel-in-progress: true so newer pushes supersede stale guard checks",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
