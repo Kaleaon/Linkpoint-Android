@@ -37,7 +37,7 @@ import java.util.UUID
  * resolves and passes the linkset root prim (`worldActionRoot`) rather than a tapped child prim.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldActionSheetUnpackRobolectricTest {
 
     @get:Rule
