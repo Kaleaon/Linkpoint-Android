@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <plurals name="wear_complication_friends_cd">
         <item quantity="other">オンラインのフレンド %1$d 人</item>
@@ -49,4 +49,46 @@
     <string name="wear_voice_live">マイク有効</string>
     <string name="wear_voice_muted">ミュート中</string>
     <string name="wear_voice_off">ボイスオフ</string>
+    <string name="wear_action_back">戻る</string>
+    <string name="wear_action_shutter">シャッター</string>
+    <string name="wear_action_stop_routine">ルーチンを停止</string>
+    <string name="wear_camera_capturing">撮影中…</string>
+    <string name="wear_camera_countdown">%1$d秒後に撮影…</string>
+    <string name="wear_camera_error_viewport">先にスマートフォンで3Dビューを開いてください</string>
+    <string name="wear_camera_ready_hint">スマートフォンの3Dビューを撮影します</string>
+    <string name="wear_camera_saved">保存済み: %1$s</string>
+    <string name="wear_camera_take_snapshot">スナップショット撮影</string>
+    <string name="wear_camera_timer_3s">3秒タイマー</string>
+    <string name="wear_camera_title">カメラシャッター</string>
+    <string name="wear_im_dictate_unavailable">音声入力を利用できません</string>
+    <string name="wear_im_empty">未読IMはありません</string>
+    <string name="wear_im_quick_reply_brb">すぐ戻ります</string>
+    <string name="wear_im_quick_reply_busy">今は話せません</string>
+    <string name="wear_im_quick_reply_omw">向かっています</string>
+    <string name="wear_im_quick_reply_thanks">ありがとう！</string>
+    <string name="wear_im_reply_dictate">音声で返信</string>
+    <string name="wear_im_reply_prompt">%1$sに返信</string>
+    <string name="wear_im_title">未読IM</string>
+    <string name="wear_nav_camera">カメラ</string>
+    <string name="wear_nav_im_reply">IM</string>
+    <string name="wear_nav_radar">レーダー</string>
+    <string name="wear_nav_routines">ルーチン</string>
+    <string name="wear_radar_distance_m">%1$d m</string>
+    <string name="wear_radar_empty">近くにアバターはいません</string>
+    <string name="wear_radar_title">周辺レーダー</string>
+    <string name="wear_routines_cancelled">キャンセル済み</string>
+    <string name="wear_routines_completed">完了</string>
+    <string name="wear_routines_empty">同期済みルーチンなし</string>
+    <string name="wear_routines_failed">ルーチン失敗</string>
+    <string name="wear_routines_running">実行中 %1$d/%2$d</string>
+    <string name="wear_routines_title">クイックルーチン</string>
+    <plurals name="wear_nav_im_unread_summary">
+        <item quantity="other">未読 %1$d件</item>
+    </plurals>
+    <plurals name="wear_nav_radar_count_summary">
+        <item quantity="other">近く %1$d人</item>
+    </plurals>
+    <plurals name="wear_nav_routines_count_summary">
+        <item quantity="other">%1$d件利用可能</item>
+    </plurals>
 </resources>

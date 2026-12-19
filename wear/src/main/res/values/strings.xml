@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <plurals name="wear_complication_friends_cd">
         <item quantity="one">%1$d friend online</item>
@@ -56,4 +56,49 @@
     <string name="wear_voice_live">Mic live</string>
     <string name="wear_voice_muted">Muted</string>
     <string name="wear_voice_off">Voice off</string>
+    <string name="wear_action_back">Back</string>
+    <string name="wear_action_shutter">Shutter</string>
+    <string name="wear_action_stop_routine">Stop routine</string>
+    <string name="wear_camera_capturing">Capturing…</string>
+    <string name="wear_camera_countdown">Capturing in %1$d…</string>
+    <string name="wear_camera_error_viewport">Open the 3D view on your phone first</string>
+    <string name="wear_camera_ready_hint">Captures the active 3D view on your phone</string>
+    <string name="wear_camera_saved">Saved: %1$s</string>
+    <string name="wear_camera_take_snapshot">Take Snapshot</string>
+    <string name="wear_camera_timer_3s">3s Timer</string>
+    <string name="wear_camera_title">Camera Shutter</string>
+    <string name="wear_im_dictate_unavailable">Voice input unavailable</string>
+    <string name="wear_im_empty">No unread IMs</string>
+    <string name="wear_im_quick_reply_brb">Be right back</string>
+    <string name="wear_im_quick_reply_busy">Can\'t talk now</string>
+    <string name="wear_im_quick_reply_omw">On my way</string>
+    <string name="wear_im_quick_reply_thanks">Thanks!</string>
+    <string name="wear_im_reply_dictate">Dictate reply</string>
+    <string name="wear_im_reply_prompt">Reply to %1$s</string>
+    <string name="wear_im_title">Unread IMs</string>
+    <string name="wear_nav_camera">Camera</string>
+    <string name="wear_nav_im_reply">IMs</string>
+    <string name="wear_nav_radar">Radar</string>
+    <string name="wear_nav_routines">Routines</string>
+    <string name="wear_radar_distance_m">%1$d m</string>
+    <string name="wear_radar_empty">No avatars nearby</string>
+    <string name="wear_radar_title">Nearby Radar</string>
+    <string name="wear_routines_cancelled">Cancelled</string>
+    <string name="wear_routines_completed">Completed</string>
+    <string name="wear_routines_empty">No routines synced</string>
+    <string name="wear_routines_failed">Routine failed</string>
+    <string name="wear_routines_running">Running %1$d/%2$d</string>
+    <string name="wear_routines_title">Quick Routines</string>
+    <plurals name="wear_nav_im_unread_summary">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
+    <plurals name="wear_nav_radar_count_summary">
+        <item quantity="one">%1$d nearby</item>
+        <item quantity="other">%1$d nearby</item>
+    </plurals>
+    <plurals name="wear_nav_routines_count_summary">
+        <item quantity="one">%1$d available</item>
+        <item quantity="other">%1$d available</item>
+    </plurals>
 </resources>

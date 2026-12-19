@@ -1,27 +1,21 @@
 package app.linkpoint.wear.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
@@ -31,19 +25,29 @@ import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
-import androidx.wear.compose.material.TitleCard
 import androidx.wear.compose.material.Vignette
 import androidx.wear.compose.material.VignettePosition
 import androidx.wear.compose.material.dialog.Alert
 import androidx.wear.compose.material.dialog.Dialog
-import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearPresenceSnapshot
+import app.linkpoint.core.wear.WearRadarSnapshot
+import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.wear.R
 import app.linkpoint.wear.data.WearCommandResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+enum class WearDestination {
+    OVERVIEW,
+    IM,
+    RADAR,
+    ROUTINES,
+    CAMERA,
+}
 
 object WearCompanionTestTags {
     const val CONTROLS_LIST = "wear_controls_list"
@@ -59,11 +63,38 @@ object WearCompanionTestTags {
     const val TELEPORT_CONFIRM_DIALOG = "wear_teleport_confirm_dialog"
     const val TELEPORT_CONFIRM_YES = "wear_teleport_confirm_yes"
     const val TELEPORT_CONFIRM_CANCEL = "wear_teleport_confirm_cancel"
+
+    const val NAV_IM_CHIP = "wear_nav_im_chip"
+    const val NAV_RADAR_CHIP = "wear_nav_radar_chip"
+    const val NAV_ROUTINES_CHIP = "wear_nav_routines_chip"
+    const val NAV_CAMERA_CHIP = "wear_nav_camera_chip"
+    const val BACK_CHIP = "wear_back_chip"
+
+    const val IM_LIST = "wear_im_list"
+    const val IM_EMPTY_TEXT = "wear_im_empty_text"
+    const val IM_THREAD_PREFIX = "wear_im_thread_"
+    const val IM_DICTATE_CHIP = "wear_im_dictate_chip"
+    const val IM_CANNED_CHIP_PREFIX = "wear_im_canned_"
+
+    const val RADAR_LIST = "wear_radar_list"
+    const val RADAR_EMPTY_TEXT = "wear_radar_empty_text"
+    const val RADAR_ITEM_PREFIX = "wear_radar_item_"
+
+    const val ROUTINES_LIST = "wear_routines_list"
+    const val ROUTINES_STATUS_CARD = "wear_routines_status_card"
+    const val ROUTINES_STOP_CHIP = "wear_routines_stop_chip"
+    const val ROUTINES_EMPTY_TEXT = "wear_routines_empty_text"
+    const val ROUTINE_ITEM_PREFIX = "wear_routine_item_"
+
+    const val CAMERA_LIST = "wear_camera_list"
+    const val CAMERA_STATUS_CARD = "wear_camera_status_card"
+    const val CAMERA_SHUTTER_CHIP = "wear_camera_shutter_chip"
+    const val CAMERA_TIMER_CHIP = "wear_camera_timer_chip"
 }
 
 private const val SENT_FEEDBACK_DURATION_MS = 2_500L
 
-private sealed interface WearCommandFeedback {
+internal sealed interface WearCommandFeedback {
     data class Sending(val command: WearCommand) : WearCommandFeedback
 
     data class Sent(val command: WearCommand) : WearCommandFeedback
@@ -74,20 +105,98 @@ private sealed interface WearCommandFeedback {
     ) : WearCommandFeedback
 }
 
+@Composable
+internal fun WearCommandFeedbackBanner(
+    feedback: WearCommandFeedback?,
+    onRetry: (WearCommand) -> Unit,
+) {
+    when (feedback) {
+        is WearCommandFeedback.Sending -> {
+            Text(
+                text = stringResource(R.string.wear_command_sending),
+                color = WearStatusPalette.TextSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
+            )
+        }
+
+        is WearCommandFeedback.Sent -> {
+            Text(
+                text = stringResource(R.string.wear_command_sent),
+                color = WearStatusPalette.Online,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
+            )
+        }
+
+        is WearCommandFeedback.Failed -> {
+            val errorText = when (feedback.result) {
+                WearCommandResult.NoConnectedPhone ->
+                    stringResource(R.string.wear_command_error_no_phone)
+
+                WearCommandResult.Sent,
+                is WearCommandResult.Failed,
+                -> stringResource(R.string.wear_command_error_failed)
+            }
+            Chip(
+                onClick = { onRetry(feedback.command) },
+                colors = ChipDefaults.chipColors(
+                    backgroundColor = WearStatusPalette.Danger,
+                    contentColor = WearStatusPalette.TextPrimary,
+                    secondaryContentColor = WearStatusPalette.TextPrimary,
+                ),
+                label = {
+                    Text(
+                        text = errorText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                secondaryLabel = {
+                    Text(
+                        text = stringResource(R.string.wear_command_tap_to_retry),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(WearCompanionTestTags.COMMAND_RETRY_CHIP),
+            )
+        }
+
+        null -> Unit
+    }
+}
+
 /**
- * Wear Compose quick-controls companion screen supporting both round and square watch viewports.
+ * Wear Compose interactive companion screen supporting both round and square watch viewports.
  *
- * Displays current region summary, online friends & unread IM counts, Voice Mute toggle,
- * Away/Busy presence controls, and Teleport Home guarded by an explicit confirmation dialog.
+ * Hosts the presence overview and quick-controls plus interactive views for unread IM quick-reply,
+ * nearby avatar radar, Quick Routines execution, and remote 3D camera shutter.
  */
 @Composable
 fun WearCompanionScreen(
     snapshot: WearPresenceSnapshot,
     onCommand: suspend (WearCommand) -> WearCommandResult,
     modifier: Modifier = Modifier,
+    unreadIms: WearImUnreadSnapshot = WearImUnreadSnapshot.EMPTY,
+    nearbyRadar: WearRadarSnapshot = WearRadarSnapshot.EMPTY,
+    routines: WearRoutinesSnapshot = WearRoutinesSnapshot.EMPTY,
+    cameraStatus: WearCameraStatusSnapshot = WearCameraStatusSnapshot.IDLE,
+    initialDestination: WearDestination = WearDestination.OVERVIEW,
 ) {
     val norm = snapshot.normalized()
-    val listState = rememberScalingLazyListState()
+    var destination by rememberSaveable { mutableStateOf(initialDestination) }
+    val listState = key(destination) { rememberScalingLazyListState() }
     val scope = rememberCoroutineScope()
     var showTeleportConfirm by rememberSaveable { mutableStateOf(false) }
     var commandFeedback by remember { mutableStateOf<WearCommandFeedback?>(null) }
@@ -133,6 +242,13 @@ fun WearCompanionScreen(
         }
     }
 
+    val feedbackBanner: @Composable () -> Unit = {
+        WearCommandFeedbackBanner(
+            feedback = commandFeedback,
+            onRetry = ::dispatchCommand,
+        )
+    }
+
     MaterialTheme {
         Scaffold(
             modifier = modifier.fillMaxSize(),
@@ -140,359 +256,63 @@ fun WearCompanionScreen(
             vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) },
             positionIndicator = { PositionIndicator(scalingLazyListState = listState) },
         ) {
-            ScalingLazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag(WearCompanionTestTags.CONTROLS_LIST),
-                state = listState,
-                autoCentering = AutoCenteringParams(itemIndex = 0),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                item {
-                    val statusLabel = when {
-                        !norm.connected -> stringResource(R.string.wear_presence_offline)
-                        norm.presenceStatus == PresenceStatus.AWAY -> stringResource(R.string.wear_presence_away)
-                        norm.presenceStatus == PresenceStatus.BUSY -> stringResource(R.string.wear_presence_busy)
-                        else -> stringResource(R.string.wear_presence_online)
-                    }
-                    val statusColor = WearStatusPalette.statusColor(norm.connected, norm.presenceStatus)
-                    val regionTitle = if (norm.connected) {
-                        norm.regionName ?: stringResource(R.string.wear_region_unknown)
-                    } else {
-                        stringResource(R.string.wear_presence_offline)
-                    }
-
-                    TitleCard(
-                        onClick = { dispatchCommand(WearCommand.RequestSync) },
-                        enabled = !isSending,
-                        backgroundPainter = ColorPainter(WearStatusPalette.CardSurface),
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
-                        timeColor = statusColor,
-                        title = {
-                            Text(
-                                text = regionTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        time = {
-                            Text(
-                                text = statusLabel,
-                                color = statusColor,
-                                maxLines = 1,
-                                modifier = Modifier.testTag(WearCompanionTestTags.STATUS_BADGE),
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(WearCompanionTestTags.REGION_CARD),
-                    ) {
-                        if (norm.connected) {
-                            val friendsText = pluralStringResource(
-                                R.plurals.wear_friends_count,
-                                norm.onlineFriendsCount,
-                                norm.onlineFriendsCount,
-                            )
-                            val summary = if (norm.unreadImCount > 0) {
-                                val imText = stringResource(R.string.wear_unread_im_count, norm.unreadImCount)
-                                "$friendsText · $imText"
-                            } else {
-                                friendsText
-                            }
-                            Text(
-                                text = summary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.wear_status_disconnected_hint),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+            when (destination) {
+                WearDestination.OVERVIEW -> {
+                    WearOverviewScreen(
+                        norm = norm,
+                        unreadIms = unreadIms,
+                        nearbyRadar = nearbyRadar,
+                        routines = routines,
+                        listState = listState,
+                        commandFeedback = commandFeedback,
+                        inFlightCommand = inFlightCommand,
+                        isSending = isSending,
+                        onCommand = ::dispatchCommand,
+                        onNavigate = { destination = it },
+                        onRequestTeleportHome = { showTeleportConfirm = true },
+                    )
                 }
 
-                when (val feedback = commandFeedback) {
-                    is WearCommandFeedback.Sending -> {
-                        item {
-                            Text(
-                                text = stringResource(R.string.wear_command_sending),
-                                color = WearStatusPalette.TextSecondary,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
-                            )
-                        }
-                    }
-
-                    is WearCommandFeedback.Sent -> {
-                        item {
-                            Text(
-                                text = stringResource(R.string.wear_command_sent),
-                                color = WearStatusPalette.Online,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
-                            )
-                        }
-                    }
-
-                    is WearCommandFeedback.Failed -> {
-                        item {
-                            val errorText = when (feedback.result) {
-                                WearCommandResult.NoConnectedPhone ->
-                                    stringResource(R.string.wear_command_error_no_phone)
-
-                                WearCommandResult.Sent,
-                                is WearCommandResult.Failed,
-                                -> stringResource(R.string.wear_command_error_failed)
-                            }
-                            Chip(
-                                onClick = { dispatchCommand(feedback.command) },
-                                colors = ChipDefaults.chipColors(
-                                    backgroundColor = WearStatusPalette.Danger,
-                                    contentColor = WearStatusPalette.TextPrimary,
-                                    secondaryContentColor = WearStatusPalette.TextPrimary,
-                                ),
-                                label = {
-                                    Text(
-                                        text = errorText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                secondaryLabel = {
-                                    Text(
-                                        text = stringResource(R.string.wear_command_tap_to_retry),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag(WearCompanionTestTags.COMMAND_RETRY_CHIP),
-                            )
-                        }
-                    }
-
-                    null -> Unit
+                WearDestination.IM -> {
+                    WearImReplyScreen(
+                        unreadIms = unreadIms,
+                        listState = listState,
+                        isSending = isSending,
+                        feedbackBanner = feedbackBanner,
+                        onSendReply = ::dispatchCommand,
+                        onBack = { destination = WearDestination.OVERVIEW },
+                    )
                 }
 
-                if (norm.connected) {
-                    item {
-                        val voiceLabel = when {
-                            !norm.voiceActive -> stringResource(R.string.wear_voice_off)
-                            norm.voiceMuted -> stringResource(R.string.wear_voice_muted)
-                            else -> stringResource(R.string.wear_voice_live)
-                        }
-                        val voiceSecondary = when {
-                            inFlightCommand == WearCommand.ToggleVoiceMute ->
-                                stringResource(R.string.wear_command_sending)
+                WearDestination.RADAR -> {
+                    WearRadarScreen(
+                        radar = nearbyRadar,
+                        listState = listState,
+                        onBack = { destination = WearDestination.OVERVIEW },
+                    )
+                }
 
-                            !norm.voiceActive -> null
+                WearDestination.ROUTINES -> {
+                    WearRoutinesScreen(
+                        routinesSnapshot = routines,
+                        listState = listState,
+                        isSending = isSending,
+                        feedbackBanner = feedbackBanner,
+                        onRunRoutine = ::dispatchCommand,
+                        onStopRoutine = { dispatchCommand(WearCommand.StopQuickRoutine) },
+                        onBack = { destination = WearDestination.OVERVIEW },
+                    )
+                }
 
-                            norm.voiceMuted -> stringResource(R.string.wear_action_unmute)
-
-                            else -> stringResource(R.string.wear_action_mute)
-                        }
-                        val voiceColors = when {
-                            !norm.voiceActive -> ChipDefaults.secondaryChipColors()
-                            norm.voiceMuted -> ChipDefaults.chipColors(backgroundColor = WearStatusPalette.VoiceMuted)
-                            else -> ChipDefaults.chipColors(backgroundColor = WearStatusPalette.VoiceLive)
-                        }
-                        Chip(
-                            onClick = { dispatchCommand(WearCommand.ToggleVoiceMute) },
-                            enabled = norm.voiceActive && !isSending,
-                            colors = voiceColors,
-                            label = {
-                                Text(
-                                    text = voiceLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            secondaryLabel = voiceSecondary?.let { hint ->
-                                {
-                                    Text(
-                                        text = hint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(WearCompanionTestTags.VOICE_MUTE_CHIP),
-                        )
-                    }
-
-                    item {
-                        val isAway = norm.presenceStatus == PresenceStatus.AWAY
-                        val awayTarget = if (isAway) PresenceStatus.ONLINE else PresenceStatus.AWAY
-                        val awayCommand = WearCommand.SetPresence(awayTarget)
-                        val awaySecondary = if (inFlightCommand == awayCommand) {
-                            stringResource(R.string.wear_command_sending)
-                        } else {
-                            null
-                        }
-                        Chip(
-                            onClick = { dispatchCommand(awayCommand) },
-                            enabled = !isSending,
-                            colors = if (isAway) {
-                                ChipDefaults.chipColors(
-                                    backgroundColor = WearStatusPalette.Away,
-                                    contentColor = WearStatusPalette.TextOnAmber,
-                                    secondaryContentColor = WearStatusPalette.TextOnAmber,
-                                )
-                            } else {
-                                ChipDefaults.secondaryChipColors()
-                            },
-                            label = {
-                                Text(
-                                    text = if (isAway) {
-                                        stringResource(R.string.wear_action_online)
-                                    } else {
-                                        stringResource(R.string.wear_action_away)
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            secondaryLabel = awaySecondary?.let { hint ->
-                                {
-                                    Text(
-                                        text = hint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(WearCompanionTestTags.AWAY_CHIP),
-                        )
-                    }
-
-                    item {
-                        val isBusy = norm.presenceStatus == PresenceStatus.BUSY
-                        val busyTarget = if (isBusy) PresenceStatus.ONLINE else PresenceStatus.BUSY
-                        val busyCommand = WearCommand.SetPresence(busyTarget)
-                        val busySecondary = if (inFlightCommand == busyCommand) {
-                            stringResource(R.string.wear_command_sending)
-                        } else {
-                            null
-                        }
-                        Chip(
-                            onClick = { dispatchCommand(busyCommand) },
-                            enabled = !isSending,
-                            colors = if (isBusy) {
-                                ChipDefaults.chipColors(
-                                    backgroundColor = WearStatusPalette.Busy,
-                                    contentColor = WearStatusPalette.TextOnAmber,
-                                    secondaryContentColor = WearStatusPalette.TextOnAmber,
-                                )
-                            } else {
-                                ChipDefaults.secondaryChipColors()
-                            },
-                            label = {
-                                Text(
-                                    text = if (isBusy) {
-                                        stringResource(R.string.wear_action_online)
-                                    } else {
-                                        stringResource(R.string.wear_action_busy)
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            secondaryLabel = busySecondary?.let { hint ->
-                                {
-                                    Text(
-                                        text = hint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(WearCompanionTestTags.BUSY_CHIP),
-                        )
-                    }
-
-                    item {
-                        val tpSecondary = if (inFlightCommand == WearCommand.TeleportHome) {
-                            stringResource(R.string.wear_command_sending)
-                        } else {
-                            null
-                        }
-                        Chip(
-                            onClick = { showTeleportConfirm = true },
-                            enabled = !isSending,
-                            colors = ChipDefaults.chipColors(backgroundColor = WearStatusPalette.Danger),
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.wear_action_teleport_home),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            secondaryLabel = tpSecondary?.let { hint ->
-                                {
-                                    Text(
-                                        text = hint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(WearCompanionTestTags.TELEPORT_HOME_CHIP),
-                        )
-                    }
-                } else {
-                    item {
-                        val syncSecondary = if (inFlightCommand == WearCommand.RequestSync) {
-                            stringResource(R.string.wear_command_sending)
-                        } else {
-                            null
-                        }
-                        Chip(
-                            onClick = { dispatchCommand(WearCommand.RequestSync) },
-                            enabled = !isSending,
-                            colors = ChipDefaults.primaryChipColors(),
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.wear_action_sync),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            secondaryLabel = syncSecondary?.let { hint ->
-                                {
-                                    Text(
-                                        text = hint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(WearCompanionTestTags.SYNC_CHIP),
-                        )
-                    }
+                WearDestination.CAMERA -> {
+                    WearCameraScreen(
+                        cameraStatus = cameraStatus,
+                        listState = listState,
+                        isSending = isSending,
+                        feedbackBanner = feedbackBanner,
+                        onCapture = ::dispatchCommand,
+                        onBack = { destination = WearDestination.OVERVIEW },
+                    )
                 }
             }
 

@@ -19,12 +19,29 @@ class WearMainActivity : ComponentActivity() {
         WearPresenceStore.hydrateFromDataClient(this)
         WearCommandSender.sendAsync(this, WearCommand.RequestSync) { }
 
+        val initialDestination = intent?.getStringExtra(EXTRA_DESTINATION)
+            ?.let { raw -> runCatching { WearDestination.valueOf(raw) }.getOrNull() }
+            ?: WearDestination.OVERVIEW
+
         setContent {
             val snapshot by WearPresenceStore.snapshot.collectAsStateWithLifecycle()
+            val unreadIms by WearPresenceStore.unreadIms.collectAsStateWithLifecycle()
+            val nearbyRadar by WearPresenceStore.nearbyRadar.collectAsStateWithLifecycle()
+            val routines by WearPresenceStore.routines.collectAsStateWithLifecycle()
+            val cameraStatus by WearPresenceStore.cameraStatus.collectAsStateWithLifecycle()
             WearCompanionScreen(
                 snapshot = snapshot,
+                unreadIms = unreadIms,
+                nearbyRadar = nearbyRadar,
+                routines = routines,
+                cameraStatus = cameraStatus,
+                initialDestination = initialDestination,
                 onCommand = { command -> WearCommandSender.send(this, command) },
             )
         }
+    }
+
+    companion object {
+        const val EXTRA_DESTINATION = "app.linkpoint.wear.extra.DESTINATION"
     }
 }

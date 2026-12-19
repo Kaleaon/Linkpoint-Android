@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <plurals name="wear_complication_friends_cd">
         <item quantity="one">%1$d amico online</item>
@@ -59,4 +59,52 @@
     <string name="wear_voice_live">Mic. attivo</string>
     <string name="wear_voice_muted">Silenziato</string>
     <string name="wear_voice_off">Voce spenta</string>
+    <string name="wear_action_back">Indietro</string>
+    <string name="wear_action_shutter">Scatta</string>
+    <string name="wear_action_stop_routine">Ferma routine</string>
+    <string name="wear_camera_capturing">Acquisizione…</string>
+    <string name="wear_camera_countdown">Scatto tra %1$d…</string>
+    <string name="wear_camera_error_viewport">Apri prima la vista 3D sul telefono</string>
+    <string name="wear_camera_ready_hint">Acquisisce la vista 3D attiva sul telefono</string>
+    <string name="wear_camera_saved">Salvato: %1$s</string>
+    <string name="wear_camera_take_snapshot">Scatta foto</string>
+    <string name="wear_camera_timer_3s">Timer 3 s</string>
+    <string name="wear_camera_title">Scatto remoto</string>
+    <string name="wear_im_dictate_unavailable">Input vocale non disponibile</string>
+    <string name="wear_im_empty">Nessun IM non letto</string>
+    <string name="wear_im_quick_reply_brb">Torno subito</string>
+    <string name="wear_im_quick_reply_busy">Non posso parlare ora</string>
+    <string name="wear_im_quick_reply_omw">Sto arrivando</string>
+    <string name="wear_im_quick_reply_thanks">Grazie!</string>
+    <string name="wear_im_reply_dictate">Detta risposta</string>
+    <string name="wear_im_reply_prompt">Rispondi a %1$s</string>
+    <string name="wear_im_title">IM non letti</string>
+    <string name="wear_nav_camera">Fotocamera</string>
+    <string name="wear_nav_im_reply">IM</string>
+    <string name="wear_nav_radar">Radar</string>
+    <string name="wear_nav_routines">Routine</string>
+    <string name="wear_radar_distance_m">%1$d m</string>
+    <string name="wear_radar_empty">Nessun avatar vicino</string>
+    <string name="wear_radar_title">Radar vicini</string>
+    <string name="wear_routines_cancelled">Annullata</string>
+    <string name="wear_routines_completed">Completata</string>
+    <string name="wear_routines_empty">Nessuna routine sincronizzata</string>
+    <string name="wear_routines_failed">Routine non riuscita</string>
+    <string name="wear_routines_running">In corso %1$d/%2$d</string>
+    <string name="wear_routines_title">Routine rapide</string>
+    <plurals name="wear_nav_im_unread_summary">
+        <item quantity="one">%1$d non letti</item>
+        <item quantity="many">%1$d non letti</item>
+        <item quantity="other">%1$d non letti</item>
+    </plurals>
+    <plurals name="wear_nav_radar_count_summary">
+        <item quantity="one">%1$d vicini</item>
+        <item quantity="many">%1$d vicini</item>
+        <item quantity="other">%1$d vicini</item>
+    </plurals>
+    <plurals name="wear_nav_routines_count_summary">
+        <item quantity="one">%1$d disponibili</item>
+        <item quantity="many">%1$d disponibili</item>
+        <item quantity="other">%1$d disponibili</item>
+    </plurals>
 </resources>

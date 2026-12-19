@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <plurals name="wear_complication_friends_cd">
         <item quantity="one">%1$d друг в сети</item>
@@ -64,4 +64,55 @@
     <string name="wear_voice_live">Микрофон вкл.</string>
     <string name="wear_voice_muted">Без звука</string>
     <string name="wear_voice_off">Голос выкл.</string>
+    <string name="wear_action_back">Назад</string>
+    <string name="wear_action_shutter">Снимок</string>
+    <string name="wear_action_stop_routine">Остановить сценарий</string>
+    <string name="wear_camera_capturing">Съемка…</string>
+    <string name="wear_camera_countdown">Съемка через %1$d…</string>
+    <string name="wear_camera_error_viewport">Сначала откройте 3D-вид на телефоне</string>
+    <string name="wear_camera_ready_hint">Делает снимок активного 3D-вида на телефоне</string>
+    <string name="wear_camera_saved">Сохранено: %1$s</string>
+    <string name="wear_camera_take_snapshot">Сделать снимок</string>
+    <string name="wear_camera_timer_3s">Таймер 3 с</string>
+    <string name="wear_camera_title">Затвор камеры</string>
+    <string name="wear_im_dictate_unavailable">Голосовой ввод недоступен</string>
+    <string name="wear_im_empty">Нет непрочитанных IM</string>
+    <string name="wear_im_quick_reply_brb">Скоро вернусь</string>
+    <string name="wear_im_quick_reply_busy">Не могу говорить</string>
+    <string name="wear_im_quick_reply_omw">Уже в пути</string>
+    <string name="wear_im_quick_reply_thanks">Спасибо!</string>
+    <string name="wear_im_reply_dictate">Надиктовать ответ</string>
+    <string name="wear_im_reply_prompt">Ответить %1$s</string>
+    <string name="wear_im_title">Непрочитанные IM</string>
+    <string name="wear_nav_camera">Камера</string>
+    <string name="wear_nav_im_reply">IM</string>
+    <string name="wear_nav_radar">Радар</string>
+    <string name="wear_nav_routines">Сценарии</string>
+    <string name="wear_radar_distance_m">%1$d м</string>
+    <string name="wear_radar_empty">Рядом нет аватаров</string>
+    <string name="wear_radar_title">Радар рядом</string>
+    <string name="wear_routines_cancelled">Отменено</string>
+    <string name="wear_routines_completed">Готово</string>
+    <string name="wear_routines_empty">Нет синхронизированных сценариев</string>
+    <string name="wear_routines_failed">Ошибка сценария</string>
+    <string name="wear_routines_running">Выполнение %1$d/%2$d</string>
+    <string name="wear_routines_title">Быстрые сценарии</string>
+    <plurals name="wear_nav_im_unread_summary">
+        <item quantity="one">Непрочитано: %1$d</item>
+        <item quantity="few">Непрочитано: %1$d</item>
+        <item quantity="many">Непрочитано: %1$d</item>
+        <item quantity="other">Непрочитано: %1$d</item>
+    </plurals>
+    <plurals name="wear_nav_radar_count_summary">
+        <item quantity="one">Рядом: %1$d</item>
+        <item quantity="few">Рядом: %1$d</item>
+        <item quantity="many">Рядом: %1$d</item>
+        <item quantity="other">Рядом: %1$d</item>
+    </plurals>
+    <plurals name="wear_nav_routines_count_summary">
+        <item quantity="one">Доступно: %1$d</item>
+        <item quantity="few">Доступно: %1$d</item>
+        <item quantity="many">Доступно: %1$d</item>
+        <item quantity="other">Доступно: %1$d</item>
+    </plurals>
 </resources>

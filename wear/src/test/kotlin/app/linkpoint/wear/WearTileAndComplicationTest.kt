@@ -11,13 +11,24 @@ import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearCameraCaptureState
+import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearImPreview
+import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearPresenceSnapshot
+import app.linkpoint.core.wear.WearQuickRoutineItem
+import app.linkpoint.core.wear.WearRadarSnapshot
+import app.linkpoint.core.wear.WearRoutineRunState
+import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.wear.complication.buildLinkpointComplicationData
 import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceDataMapCodec
 import app.linkpoint.wear.data.WearPresenceStore
+import app.linkpoint.wear.tile.ACTION_CAPTURE_SNAPSHOT
+import app.linkpoint.wear.tile.ACTION_OPEN_COMPANION
 import app.linkpoint.wear.tile.ACTION_REQUEST_SYNC
 import app.linkpoint.wear.tile.ACTION_TOGGLE_AWAY
 import app.linkpoint.wear.tile.ACTION_TOGGLE_VOICE_MUTE
@@ -335,6 +346,101 @@ class WearTileAndComplicationTest {
             "Expected 'Sent to phone' in tile texts, got $sentTexts",
             sentTexts.contains("Sent to phone"),
         )
+    }
+
+    @Test
+    fun `wear DataMap codec and store persist multi-path companion snapshots`() {
+        val imSnapshot = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "peer-1",
+                    peerName = "Alice",
+                    lastMessagePreview = "Hi from SL!",
+                    unreadCount = 2,
+                    timestampMs = 1_000L,
+                ),
+            ),
+            updatedAtMs = 2_000L,
+        )
+        val radarSnapshot = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(
+                WearNearbyAvatar(id = "a1", displayName = "Alice", distanceMeters = 5.5),
+            ),
+            totalCount = 1,
+            updatedAtMs = 3_000L,
+        )
+        val routinesSnapshot = WearRoutinesSnapshot(
+            connected = true,
+            routines = listOf(
+                WearQuickRoutineItem(id = "r1", name = "Arrive Home", summary = "2 steps"),
+            ),
+            runState = WearRoutineRunState.RUNNING,
+            activeRoutineId = "r1",
+            activeRoutineName = "Arrive Home",
+            stepIndex = 1,
+            totalSteps = 2,
+            statusMessage = "Running",
+            updatedAtMs = 4_000L,
+        )
+        val cameraSnapshot = WearCameraStatusSnapshot(
+            state = WearCameraCaptureState.SAVED,
+            fileName = "Linkpoint_01.jpg",
+            updatedAtMs = 5_000L,
+        )
+
+        assertEquals(imSnapshot, WearPresenceDataMapCodec.unreadImsFromDataMap(WearPresenceDataMapCodec.toDataMap(imSnapshot)))
+        assertEquals(radarSnapshot, WearPresenceDataMapCodec.radarFromDataMap(WearPresenceDataMapCodec.toDataMap(radarSnapshot)))
+        assertEquals(routinesSnapshot, WearPresenceDataMapCodec.routinesFromDataMap(WearPresenceDataMapCodec.toDataMap(routinesSnapshot)))
+        assertEquals(cameraSnapshot, WearPresenceDataMapCodec.cameraStatusFromDataMap(WearPresenceDataMapCodec.toDataMap(cameraSnapshot)))
+
+        WearPresenceStore.updateUnreadIms(context, imSnapshot)
+        WearPresenceStore.updateNearbyRadar(context, radarSnapshot)
+        WearPresenceStore.updateRoutines(context, routinesSnapshot)
+        WearPresenceStore.updateCameraStatus(context, cameraSnapshot)
+
+        // Simulate cold process restart and verify hydration from SharedPreferences.
+        WearPresenceStore.resetForTesting()
+        val _ = WearPresenceStore.read(context)
+        assertEquals(imSnapshot, WearPresenceStore.unreadIms.value)
+        assertEquals(radarSnapshot, WearPresenceStore.nearbyRadar.value)
+        assertEquals(routinesSnapshot, WearPresenceStore.routines.value)
+        assertEquals(cameraSnapshot, WearPresenceStore.cameraStatus.value)
+    }
+
+    @Test
+    fun `connected tile exposes shutter action and open-companion launch action`() {
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+
+        val connected = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        val layout = buildLinkpointTileLayout(context, mapWearTileModel(connected), roundParams)
+        val clickables = collectClickableIds(layout)
+        assertTrue(ACTION_CAPTURE_SNAPSHOT in clickables)
+        assertTrue(ACTION_OPEN_COMPANION in clickables)
+        assertEquals(WearCommand.CaptureSnapshot(countdownSeconds = 0), resolveTileCommand(ACTION_CAPTURE_SNAPSHOT))
+
+        val dispatched = mutableListOf<WearCommand>()
+        WearCommandSender.dispatcher = { _, command, onResult ->
+            dispatched += command
+            onResult(WearCommandResult.Sent)
+        }
+        val tile = handleLinkpointTileRequest(context, ACTION_CAPTURE_SNAPSHOT, roundParams)
+            .get(5, TimeUnit.SECONDS)
+        assertNotNull(tile)
+        assertEquals(listOf<WearCommand>(WearCommand.CaptureSnapshot(countdownSeconds = 0)), dispatched)
     }
 
     private fun collectClickableIds(root: LayoutElementBuilders.LayoutElement): Set<String> {

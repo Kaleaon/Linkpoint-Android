@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <plurals name="wear_complication_friends_cd">
         <item quantity="zero">لا يوجد أصدقاء متصلون (%1$d)</item>
@@ -74,4 +74,61 @@
     <string name="wear_voice_live">الميكروفون نشط</string>
     <string name="wear_voice_muted">مكتوم</string>
     <string name="wear_voice_off">الصوت متوقف</string>
+    <string name="wear_action_back">رجوع</string>
+    <string name="wear_action_shutter">التقاط</string>
+    <string name="wear_action_stop_routine">إيقاف الروتين</string>
+    <string name="wear_camera_capturing">جارٍ الالتقاط…</string>
+    <string name="wear_camera_countdown">الالتقاط خلال %1$d…</string>
+    <string name="wear_camera_error_viewport">افتح العرض ثلاثي الأبعاد على هاتفك أولاً</string>
+    <string name="wear_camera_ready_hint">يلتقط العرض ثلاثي الأبعاد النشط على هاتفك</string>
+    <string name="wear_camera_saved">تم الحفظ: %1$s</string>
+    <string name="wear_camera_take_snapshot">التقاط لقطة</string>
+    <string name="wear_camera_timer_3s">مؤقت 3 ثوانٍ</string>
+    <string name="wear_camera_title">غالق الكاميرا</string>
+    <string name="wear_im_dictate_unavailable">الإدخال الصوتي غير متاح</string>
+    <string name="wear_im_empty">لا توجد رسائل غير مقروءة</string>
+    <string name="wear_im_quick_reply_brb">سأعود حالاً</string>
+    <string name="wear_im_quick_reply_busy">لا يمكنني التحدث الآن</string>
+    <string name="wear_im_quick_reply_omw">في طريقي</string>
+    <string name="wear_im_quick_reply_thanks">شكراً!</string>
+    <string name="wear_im_reply_dictate">إملاء الرد</string>
+    <string name="wear_im_reply_prompt">الرد على %1$s</string>
+    <string name="wear_im_title">رسائل غير مقروءة</string>
+    <string name="wear_nav_camera">الكاميرا</string>
+    <string name="wear_nav_im_reply">الرسائل</string>
+    <string name="wear_nav_radar">الرادار</string>
+    <string name="wear_nav_routines">الروتين</string>
+    <string name="wear_radar_distance_m">%1$d م</string>
+    <string name="wear_radar_empty">لا يوجد أفاتار بالقرب</string>
+    <string name="wear_radar_title">رادار القريبين</string>
+    <string name="wear_routines_cancelled">تم الإلغاء</string>
+    <string name="wear_routines_completed">اكتمل</string>
+    <string name="wear_routines_empty">لا توجد روتينات متزامنة</string>
+    <string name="wear_routines_failed">فشل الروتين</string>
+    <string name="wear_routines_running">قيد التشغيل %1$d/%2$d</string>
+    <string name="wear_routines_title">روتين سريع</string>
+    <plurals name="wear_nav_im_unread_summary">
+        <item quantity="zero">%1$d غير مقروءة</item>
+        <item quantity="one">%1$d غير مقروءة</item>
+        <item quantity="two">%1$d غير مقروءة</item>
+        <item quantity="few">%1$d غير مقروءة</item>
+        <item quantity="many">%1$d غير مقروءة</item>
+        <item quantity="other">%1$d غير مقروءة</item>
+    </plurals>
+    <plurals name="wear_nav_radar_count_summary">
+        <item quantity="zero">%1$d بالقرب</item>
+        <item quantity="one">%1$d بالقرب</item>
+        <item quantity="two">%1$d بالقرب</item>
+        <item quantity="few">%1$d بالقرب</item>
+        <item quantity="many">%1$d بالقرب</item>
+        <item quantity="other">%1$d بالقرب</item>
+    </plurals>
+    <plurals name="wear_nav_routines_count_summary">
+        <item quantity="zero">%1$d متاحة</item>
+        <item quantity="one">%1$d متاحة</item>
+        <item quantity="two">%1$d متاحة</item>
+        <item quantity="few">%1$d متاحة</item>
+        <item quantity="many">%1$d متاحة</item>
+        <item quantity="other">%1$d متاحة</item>
+    </plurals>
 </resources>
