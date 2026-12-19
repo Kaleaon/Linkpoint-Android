@@ -70,7 +70,7 @@ def _load_workflow(path: Path) -> dict:
 
 
 def _load_reusable_verify_jobs() -> dict:
-    return _load_workflow(REUSABLE_VERIFY_YML).fetch("jobs")
+    return _load_workflow(REUSABLE_VERIFY_YML)["jobs"]
 
 
 class ReusableVerifyWorkflowTest(unittest.TestCase):
