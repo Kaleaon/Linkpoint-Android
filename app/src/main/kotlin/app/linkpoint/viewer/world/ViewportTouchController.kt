@@ -36,6 +36,10 @@ class ViewportTouchController(
     private val onHudGrabMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onHudGrabUp: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onHudGrabCancel: () -> Unit = {},
+    private val onGizmoGrabDown: (view: View, x: Float, y: Float, toolType: Int) -> Boolean = { _, _, _, _ -> false },
+    private val onGizmoGrabMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    private val onGizmoGrabUp: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    private val onGizmoGrabCancel: () -> Unit = {},
     private val isHapticsEnabled: () -> Boolean = { true },
     private val isDoubleTapEnabled: () -> Boolean = { false },
     private val onFallbackTap: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
@@ -72,6 +76,7 @@ class ViewportTouchController(
     private var twoFingerPanAccumY = 0f
     private var twoFingerPanEngaged = false
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
+    private var gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
     private var pendingSingleTapView: View? = null
     private var pendingSingleTapRunnable: Runnable? = null
@@ -83,9 +88,10 @@ class ViewportTouchController(
     private var mouseLastY = 0f
     private var mouseMovedBeyondSlop = false
 
-    /** True while an active drag, pinch, HUD grab, stylus side-button press, or mouse-button drag is in progress. */
+    /** True while an active drag, pinch, HUD grab, gizmo grab, stylus side-button press, or mouse-button drag is in progress. */
     val isPointerGestureActive: Boolean
         get() = hudGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
+            gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
             stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID ||
             activeMouseGesture != ActiveMouseGesture.NONE ||
             tapDetector.ownedPointerCount > 0
@@ -288,6 +294,10 @@ class ViewportTouchController(
             handleCancel()
             tapDetector.clearDoubleTapHistory()
             hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+                gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                onGizmoGrabCancel()
+            }
             stylusPrimaryButtonPointerId = pointerId
             worldSv?.onViewportTouchDown?.invoke()
             val _ = onStylusPrimaryButton(v, x, y)
@@ -297,10 +307,18 @@ class ViewportTouchController(
         if (onHudGrabDown(v, x, y)) {
             tapDetector.clearDoubleTapHistory()
             hudGrabPointerId = pointerId
+            gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
             worldSv?.onViewportTouchDown?.invoke()
             return
         }
         hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
+        if (onGizmoGrabDown(v, x, y, toolType)) {
+            tapDetector.clearDoubleTapHistory()
+            gizmoGrabPointerId = pointerId
+            worldSv?.onViewportTouchDown?.invoke()
+            return
+        }
+        gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
         val ownedCount = handlePointerDown(pointerId, x, y, eventTimeMs)
         if (ownedCount == 1) {
             worldSv?.onViewportTouchDown?.invoke()
@@ -317,6 +335,7 @@ class ViewportTouchController(
     ) {
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
+        if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
         cancelPendingSingleTap()
         val worldSv = v as? WorldSurfaceView
         if (onHudGrabDown(v, x, y)) {
@@ -350,6 +369,16 @@ class ViewportTouchController(
             }
             return
         }
+        if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            val coords = lookup(gizmoGrabPointerId)
+            if (coords != null) {
+                onGizmoGrabMove(v, coords.first, coords.second)
+            } else {
+                gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                onGizmoGrabCancel()
+            }
+            return
+        }
         val _ = handlePointersMove(viewHeight = viewHeight.coerceAtLeast(1), lookup = lookup)
     }
 
@@ -375,6 +404,13 @@ class ViewportTouchController(
             }
             return
         }
+        if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            if (pointerId == gizmoGrabPointerId) {
+                gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                onGizmoGrabUp(v, x, y)
+            }
+            return
+        }
         syncOwned()
         val _ = finishPointerUp(v, pointerId, x, y, eventTimeMs, invokePerformClick)
     }
@@ -385,6 +421,10 @@ class ViewportTouchController(
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
             onHudGrabCancel()
+        }
+        if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            onGizmoGrabCancel()
         }
         handleCancel()
     }
@@ -409,6 +449,17 @@ class ViewportTouchController(
                 onHudGrabUp(v, x, y)
             } else {
                 onHudGrabCancel()
+            }
+            handleCancel()
+            return
+        }
+        if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            val isGrabPointer = pointerId == gizmoGrabPointerId
+            gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            if (isGrabPointer) {
+                onGizmoGrabUp(v, x, y)
+            } else {
+                onGizmoGrabCancel()
             }
             handleCancel()
             return

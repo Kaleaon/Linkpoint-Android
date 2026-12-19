@@ -926,6 +926,22 @@ private fun createBuildStudioExtendedFields(
  * - Face Texture & Material parameters (UUID, RGBA tint, repeat U/V, offset U/V, rotation, glow, fullbright)
  * - Contents (Task Inventory: New Script, Add Item, Edit Script, Read Notecard, Remove)
  */
+private fun syncBuildTransformFieldsFromSimObject(
+    transformFields: BuildStudioTransformFields,
+    obj: SimObject,
+) {
+    val latestEuler = obj.rotation.toEulerDegrees()
+    transformFields.px = LocaleFormatters.formatDecimal(obj.position.x, decimals = 3)
+    transformFields.py = LocaleFormatters.formatDecimal(obj.position.y, decimals = 3)
+    transformFields.pz = LocaleFormatters.formatDecimal(obj.position.z, decimals = 3)
+    transformFields.sx = LocaleFormatters.formatDecimal(obj.scale.x, decimals = 3)
+    transformFields.sy = LocaleFormatters.formatDecimal(obj.scale.y, decimals = 3)
+    transformFields.sz = LocaleFormatters.formatDecimal(obj.scale.z, decimals = 3)
+    transformFields.rx = LocaleFormatters.formatDecimal(latestEuler.x, decimals = 1)
+    transformFields.ry = LocaleFormatters.formatDecimal(latestEuler.y, decimals = 1)
+    transformFields.rz = LocaleFormatters.formatDecimal(latestEuler.z, decimals = 1)
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
@@ -947,6 +963,8 @@ fun BuildStudioSheet(
     embeddedInSheet: Boolean = false,
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
+    externalBatchPositionHistory: BuildBatchPositionHistory? = null,
+    externalTransformSyncRevision: Int = 0,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -1168,7 +1186,8 @@ fun BuildStudioSheet(
     val activeHistory = selectedObjectId?.let { id ->
         historyByObject.getOrPut(id) { EditHistoryStack() }
     }
-    val batchPositionHistory = remember { BuildBatchPositionHistory() }
+    val localBatchPositionHistory = remember { BuildBatchPositionHistory() }
+    val batchPositionHistory = externalBatchPositionHistory ?: localBatchPositionHistory
     var batchHistoryRevision by remember { mutableIntStateOf(0) }
     var lastEditWasBatch by remember { mutableStateOf(false) }
     val baselineObject = liveSelectedObject ?: selectedObject
@@ -1183,6 +1202,13 @@ fun BuildStudioSheet(
             baselineObject = baselineObject,
             initialEuler = initialEuler,
         )
+    }
+    LaunchedEffect(selectedObjectId, externalTransformSyncRevision) {
+        if (externalTransformSyncRevision > 0) {
+            selectedObjectId?.let { session.scene.get(it) }?.let { syncBuildTransformFieldsFromSimObject(transformFields, it) }
+            batchHistoryRevision += 1
+            if (batchPositionHistory.canUndo) lastEditWasBatch = true
+        }
     }
     var shapeParams by remember(selectedObjectId) {
         mutableStateOf(
