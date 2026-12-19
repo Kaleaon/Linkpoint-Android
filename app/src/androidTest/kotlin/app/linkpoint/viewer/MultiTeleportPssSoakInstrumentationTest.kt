@@ -411,7 +411,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         // mesh=2 at assert time). Wait deterministically for
                         // the async asset pipeline to request each region's
                         // distinct assets before asserting counts.
-                        val assetsRequested = awaitCondition(timeoutMs = 60_000L) {
+                        val assetsRequested = awaitCondition(timeoutMs = 25_000L) {
                             localGrid.textureRequests.size >= TELEPORT_COUNT &&
                                 localGrid.meshRequests.size >= TELEPORT_COUNT
                         }
