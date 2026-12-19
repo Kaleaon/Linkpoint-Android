@@ -30,6 +30,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -236,19 +237,22 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val balanceField = app.host.session.javaClass.getDeclaredField("_balance").apply {
             isAccessible = true
         }
+
+        @Suppress("UNCHECKED_CAST")
+        val balanceFlow = balanceField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<Int?>
+        balanceFlow.value = 1000
+
+        // The confirm gate requires a CONNECTED session; the shared test host
+        // may be left RECONNECTING by an earlier test class, so pin the state
+        // for this test and restore it afterwards.
         val stateField = app.host.session.javaClass.getDeclaredField("_state").apply {
             isAccessible = true
         }
 
         @Suppress("UNCHECKED_CAST")
-        val balanceFlow = balanceField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<Int?>
-
-        @Suppress("UNCHECKED_CAST")
-        val stateFlow = stateField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<ConnectionState>
-        val previousState = stateFlow.value
-        balanceFlow.value = 1000
+        val stateFlow = stateField.get(app.host.session) as MutableStateFlow<ConnectionState>
+        val originalState = stateFlow.value
         stateFlow.value = ConnectionState.CONNECTED
-
         try {
             app.host.updateLindenSpendGuardrails(
                 LindenSpendGuardrailConfig(
@@ -297,7 +301,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             composeRule.onNodeWithTag("payment_guardrail_banner").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("payment_confirm_send_button").assertIsEnabled()
         } finally {
-            stateFlow.value = previousState
+            stateFlow.value = originalState
         }
     }
 }

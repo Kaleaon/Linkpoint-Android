@@ -182,9 +182,9 @@ fun Modifier.liquidGlassSurface(
     )
 
     onDrawBehind {
-        if (
-            agslShader != null &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        // RuntimeShader throws on software canvases (Robolectric draw, bitmap
+        // capture, HW acceleration off); fall back to the frosted brushes there.
+        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             drawContext.canvas.nativeCanvas.isHardwareAccelerated
         ) {
             agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
@@ -249,9 +249,7 @@ fun Modifier.frutigerAeroGloss(
         ),
     )
     onDrawBehind {
-        if (
-            agslShader != null &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             drawContext.canvas.nativeCanvas.isHardwareAccelerated
         ) {
             agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))

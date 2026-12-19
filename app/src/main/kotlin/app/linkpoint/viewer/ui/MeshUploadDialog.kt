@@ -113,7 +113,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -2000,10 +1999,11 @@ private fun UploadStudioHeaderBalancePill(
 private fun LocalTexturePromotionBanner(localName: String) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
-        contentColor = cs.onTertiaryContainer,
         border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.4f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_local_texture_promoted_banner"),

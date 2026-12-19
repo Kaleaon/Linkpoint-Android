@@ -1617,9 +1617,12 @@ fun BuildStudioSheet(
                         linksetMembers.size,
                     )
                 }
-            Surface(
-                color = cs.surfaceContainerLow,
+            ThemedSurface(
+                containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
             ) {
                 Column(
@@ -5725,10 +5728,9 @@ private fun BuildStudioLegacyTextureCard(
             }
 
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
-                    contentColor = cs.onTertiaryContainer,
+                Surface(
+                    color = cs.subtleContainerTint(ContainerTone.TERTIARY),
+                    shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
                 ) {

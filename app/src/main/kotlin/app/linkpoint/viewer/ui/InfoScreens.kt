@@ -9875,8 +9875,8 @@ internal fun PostGroupNoticeDialogContent(
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
@@ -9893,13 +9893,20 @@ internal fun PostGroupNoticeDialogContent(
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else if (!isConnected) {
+                        // Preserve the draft and surface the reconnecting copy directly;
+                        // routing it through Result/toUserFacingError classified the
+                        // localized message as a generic send failure.
                         validationError = disconnectedMsg
                     } else {
                         validationError = null
                         onSendNotice(subject, body, selectedItem).fold(
                             onSuccess = { onDismiss() },
                             onFailure = { error ->
-                                validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
+                                validationError = if (error.message == disconnectedMsg) {
+                                    disconnectedMsg
+                                } else {
+                                    error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
+                                }
                             },
                         )
                     }

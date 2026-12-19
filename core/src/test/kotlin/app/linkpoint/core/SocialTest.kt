@@ -523,14 +523,15 @@ class MuteListTest {
      * `delay(heldMs)` continuations until [releaseHeld] resumes them inline on the
      * calling thread, so a timeout job's post-delay body runs synchronously and its
      * effect is assertable without wall-clock polling. All other delays (ping,
-     * agent-update, watchdog) delegate to the real Default delay. The held duration
-     * is distinctive so only the mute-xfer timeout delays are held.
+     * agent-update, watchdog) run on a real timer scope. The held duration is
+     * distinctive so only the mute-xfer timeout delays are held.
      */
     @OptIn(InternalCoroutinesApi::class)
     private class HeldDelayDispatcher(private val heldMs: Long) :
         CoroutineDispatcher(),
         Delay {
         private val held = java.util.concurrent.CopyOnWriteArrayList<CancellableContinuation<Unit>>()
+        private val timerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val inlineRelease = ThreadLocal.withInitial { false }
         val heldSignal = TestSignal()
         val heldCount: Int get() = held.size
@@ -548,7 +549,10 @@ class MuteListTest {
                 held += continuation
                 heldSignal.signal()
             } else {
-                (Dispatchers.Default as Delay).scheduleResumeAfterDelay(timeMillis, continuation)
+                timerScope.launch {
+                    kotlinx.coroutines.delay(timeMillis)
+                    continuation.resumeWith(Result.success(Unit))
+                }
             }
         }
 
@@ -556,7 +560,17 @@ class MuteListTest {
             timeMillis: Long,
             block: Runnable,
             context: kotlin.coroutines.CoroutineContext,
-        ): DisposableHandle = (Dispatchers.Default as Delay).invokeOnTimeout(timeMillis, block, context)
+        ): DisposableHandle {
+            val timer = timerScope.launch {
+                kotlinx.coroutines.delay(timeMillis)
+                block.run()
+            }
+            return DisposableHandle { timer.cancel() }
+        }
+
+        fun close() {
+            timerScope.cancel()
+        }
 
         fun releaseHeld() {
             inlineRelease.set(true)
@@ -619,6 +633,7 @@ class MuteListTest {
             } finally {
                 s.logout()
                 sc.cancel()
+                heldDelay.close()
             }
         }
 

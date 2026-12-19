@@ -191,6 +191,18 @@ class OfflineGridCacheComposeRobolectricTest {
                 }
             }
             composeRule.waitForIdle()
+            // Entering the cache subview launches an async overview refresh that
+            // overwrites the seeded overview with a real snapshot; let it settle,
+            // then pin the sample overview so bucket enablement is deterministic
+            // regardless of leftover on-disk cache contents.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.lastCacheOverviewRefreshJob?.isCompleted == true
+            }
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(sampleOverview())
+                host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            }
+            composeRule.waitForIdle()
 
             // Tapping bucket clear opens ConfirmDestructiveDialog without showing a premature notice.
             val textureBucketBtn = composeRule.onNodeWithTag("offline_grid_clear_bucket_${CacheBucket.TEXTURES.dirName}")
@@ -224,6 +236,7 @@ class OfflineGridCacheComposeRobolectricTest {
 
             // Reset to Idle and restore sample overview so clear-all button is rendered.
             composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(sampleOverview())
                 host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
             }
             composeRule.waitForIdle()
@@ -260,7 +273,7 @@ class OfflineGridCacheComposeRobolectricTest {
         } finally {
             host.caches.clearBucket(CacheBucket.TEXTURES)
             host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
-            host.cacheOverview.value = originalOverview
+            host.setCacheOverviewForTest(originalOverview)
             host.subViews.reset()
         }
     }

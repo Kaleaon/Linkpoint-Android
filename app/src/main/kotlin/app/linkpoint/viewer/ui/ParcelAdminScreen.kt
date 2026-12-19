@@ -133,6 +133,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -603,7 +604,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 val trimmed = residentQuery.trim()
                 if (trimmed.length >= 2) {
                     delay(250)
-                    host.session.searchPeople(trimmed)
+                    // Local friend/nearby suggestions still render while disconnected;
+                    // the directory search requires a live circuit and must not crash
+                    // the screen if the connection drops during the debounce.
+                    val _ = runCatching { host.session.searchPeople(trimmed) }
                 }
             }
         }
@@ -687,15 +691,20 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
 
                 if (!canManage) {
-                    ThemedCard(
-                        modifier = Modifier.fillMaxWidth().testTag("parcel_readonly_banner"),
-                        contentPadding = PaddingValues(10.dp),
+                    ThemedSurface(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth().testTag("parcel_readonly_banner"),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_parcel_admin_readonly_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(10.dp),
                         )
                     }
                 }
@@ -2849,17 +2858,22 @@ internal fun ParcelBoundsSelectorSection(
         )
 
         if (isConnected && !canDivideOrJoin) {
-            ThemedCard(
+            ThemedSurface(
+                containerColor = cs.secondaryContainer,
+                contentColor = cs.onSecondaryContainer,
+                shape = MaterialTheme.shapes.small,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("parcel_bounds_unauthorized_notice"),
-                contentPadding = PaddingValues(10.dp),
-                containerColor = cs.secondaryContainer,
             ) {
                 Text(
                     text = stringResource(R.string.settings_parcel_bounds_unauthorized),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSecondaryContainer,
+                    modifier = Modifier.padding(10.dp),
                 )
             }
         }
