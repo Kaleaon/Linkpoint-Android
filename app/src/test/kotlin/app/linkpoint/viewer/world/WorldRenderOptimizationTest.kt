@@ -4458,4 +4458,33 @@ class WorldRenderOptimizationTest {
         assertEquals(1.0f, resolution.maxScale, 0.001f)
         assertFalse(resolution.highQualityUpscaling)
     }
+
+    @Test
+    fun `unsupported software OpenGL ES gates off static instancing`() {
+        val opaqueFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+        val opaquePrim = SimObject(localId = 101L, pcode = PCode.PRIM, textures = TextureEntry(opaqueFace, emptyMap()))
+
+        // Real hardware GPUs / Vulkan keep static instancing enabled.
+        assertTrue(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = opaquePrim,
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+                staticInstancingSupported = true,
+            ),
+        )
+
+        // Software OpenGL ES (e.g. SwiftShader 4.0.0.1 with GL_MAX_VERTEX_UNIFORM_VECTORS = 256)
+        // disables static instancing so CONFIG_MAX_INSTANCES uniform arrays are never linked.
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = opaquePrim,
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+                staticInstancingSupported = false,
+            ),
+        )
+    }
 }
