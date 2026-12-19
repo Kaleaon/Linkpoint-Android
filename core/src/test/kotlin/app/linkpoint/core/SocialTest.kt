@@ -7,6 +7,8 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
@@ -518,59 +520,9 @@ class MuteListTest {
         }
     }
 
-    /**
-     * Dispatcher that delegates all work to [Dispatchers.Default] but holds
-     * `delay(heldMs)` continuations until [releaseHeld] resumes them inline on the
-     * calling thread, so a timeout job's post-delay body runs synchronously and its
-     * effect is assertable without wall-clock polling. All other delays (ping,
-     * agent-update, watchdog) delegate to the real Default delay. The held duration
-     * is distinctive so only the mute-xfer timeout delays are held.
-     */
-    @OptIn(InternalCoroutinesApi::class)
-    private class HeldDelayDispatcher(private val heldMs: Long) :
-        CoroutineDispatcher(),
-        Delay {
-        private val held = java.util.concurrent.CopyOnWriteArrayList<CancellableContinuation<Unit>>()
-        private val inlineRelease = ThreadLocal.withInitial { false }
-        val heldSignal = TestSignal()
-        val heldCount: Int get() = held.size
-
-        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
-            if (inlineRelease.get()) {
-                block.run()
-            } else {
-                Dispatchers.Default.dispatch(context, block)
-            }
-        }
-
-        override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
-            if (timeMillis == heldMs) {
-                held += continuation
-                heldSignal.signal()
-            } else {
-                (Dispatchers.Default as Delay).scheduleResumeAfterDelay(timeMillis, continuation)
-            }
-        }
-
-        override fun invokeOnTimeout(
-            timeMillis: Long,
-            block: Runnable,
-            context: kotlin.coroutines.CoroutineContext,
-        ): DisposableHandle = (Dispatchers.Default as Delay).invokeOnTimeout(timeMillis, block, context)
-
-        fun releaseHeld() {
-            inlineRelease.set(true)
-            try {
-                for (continuation in held) {
-                    continuation.resumeWith(Result.success(Unit))
-                }
-            } finally {
-                inlineRelease.set(false)
-            }
-        }
-    }
-
-    @Test fun muteXferEnforcesTimeoutActiveCapAndMaxByteLimit() = runBlocking {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun muteXferEnforcesTimeoutActiveCapAndMaxByteLimit() = runBlocking {
         val agent = UUID.randomUUID()
 
         // 1. Stalled mute Xfer expires after muteXferTimeoutMs and active entry count is capped.
@@ -581,8 +533,8 @@ class MuteListTest {
                 // Never send packets so the transfer stalls until timeout.
             },
         ).use { sim ->
-            val heldDelay = HeldDelayDispatcher(heldMs = 137L)
-            val sc = CoroutineScope(SupervisorJob() + heldDelay)
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.muteXferTimeoutMs = 137L
             try {
@@ -603,14 +555,11 @@ class MuteListTest {
                     s.activeMuteXferCount(),
                 )
 
-                // Every created xfer scheduled exactly one held timeout delay (the
-                // evicted ones are cancelled and resume as no-ops). Releasing the held
-                // delays runs each timeout job inline, so expiry of all stalled xfers
-                // is complete when releaseHeld() returns.
-                val _ = heldDelay.heldSignal.awaitValue(what = "held mute xfer timeout delays") {
-                    heldDelay.heldCount.takeIf { it >= ViewerSession.MAX_ACTIVE_MUTE_XFERS + 5 }
-                }
-                heldDelay.releaseHeld()
+                // UnconfinedTestDispatcher enters each timeout coroutine's delay(137L)
+                // synchronously before RequestXfer is sent, so advancing virtual time by
+                // muteXferTimeoutMs expires all remaining stalled xfers deterministically.
+                scheduler.advanceTimeBy(137L)
+                scheduler.runCurrent()
                 assertEquals(
                     "Stalled mute xfers must expire when their timeout delay elapses",
                     0,
