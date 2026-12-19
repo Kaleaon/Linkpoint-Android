@@ -1761,6 +1761,7 @@ fun AssetUploadScreen(
     }
 
     AssetUploadCaptureDialogs(
+        host = host,
         showCameraCaptureDialog = showCameraCaptureDialog,
         showMicRecordDialog = showMicRecordDialog,
         onCameraCaptured = { pngBytes, capturedName ->
@@ -2101,6 +2102,7 @@ private fun UploadStudioSharedSourceBanner(
 
 @Composable
 private fun AssetUploadCaptureDialogs(
+    host: ViewerHost,
     showCameraCaptureDialog: Boolean,
     showMicRecordDialog: Boolean,
     onCameraCaptured: (ByteArray, String) -> Unit,
@@ -2122,6 +2124,7 @@ private fun AssetUploadCaptureDialogs(
     }
     if (showMicRecordDialog) {
         MicSoundRecorderDialog(
+            host = host,
             onRecorded = onMicRecorded,
             onDismiss = onDismissMic,
         )
