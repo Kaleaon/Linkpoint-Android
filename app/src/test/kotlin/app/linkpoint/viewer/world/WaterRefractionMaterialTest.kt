@@ -438,7 +438,7 @@ class WaterRefractionMaterialTest {
         )
         assertTrue(
             "WorldRenderer checks shouldReleaseRefractionTarget when refraction is inactive",
-            worldSrc.contains("FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)"),
+            worldSrc.contains("FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)"),
         )
     }
 
