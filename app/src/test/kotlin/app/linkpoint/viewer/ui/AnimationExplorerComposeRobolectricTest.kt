@@ -62,7 +62,7 @@ import java.util.UUID
  * Unknown source graceful degradation, offline safety, >= 48dp touch targets, and AO preservation.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class AnimationExplorerComposeRobolectricTest {
 
     @get:Rule

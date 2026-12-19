@@ -559,6 +559,23 @@ object RenderBackendProbe {
     fun isPostProcessingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
+     * Resolve whether Filament GPU bone skinning may be enabled on this
+     * device's OpenGL ES driver. Same software-renderer gate as
+     * [isFxaaSupportedOnOpenGlEs]: Publish #648 proved the skinning variant
+     * of Filament's built-in depth/shadow material ("Filament Default
+     * Material") aborts on SwiftShader with "Vertex shader active uniforms
+     * exceed GL_MAX_VERTEX_UNIFORM_VECTORS (256)" -- the dynamically indexed
+     * bone-transform array alone exceeds the 256-vector vertex uniform
+     * budget the emulator translator reports, and Filament aborts via an
+     * uncaught `PostconditionPanic`, so there is no Java exception to catch.
+     * Skinned renderables must therefore never be built on these renderers;
+     * the CPU skinning path renders the same posed geometry instead. Real
+     * GPUs (and Vulkan, which never consults this gate) keep GPU skinning.
+     */
+    fun isGpuSkinningSupportedOnOpenGlEs(context: Context): Boolean =
+        isFxaaSupportedOnOpenGlEs(context)
+
+    /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
      * native Filament graphics API ([FilamentBackendApi.VULKAN] vs [FilamentBackendApi.OPENGL_ES])
