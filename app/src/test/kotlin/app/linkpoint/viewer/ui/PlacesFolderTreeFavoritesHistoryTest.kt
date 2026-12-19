@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -408,5 +411,98 @@ class PlacesFolderTreeFavoritesHistoryTest {
         val _ = composeRule.onNodeWithTag("places_create_landmark_folder_option_$clubsFolderId").assertIsDisplayed()
         composeRule.onNodeWithTag("places_create_landmark_folder_option_$trashId").assertDoesNotExist()
         composeRule.onNodeWithTag("places_create_landmark_folder_option_$libraryLmId").assertDoesNotExist()
+    }
+
+    @Test
+    fun filteredEmptyLandmarksAndHistoryShowStateBlockRecoveryActionsAndClearButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.randomUUID()
+        val landmarksRootId = UUID.randomUUID()
+        val favId = UUID.randomUUID()
+        val rootLm = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = landmarksRootId,
+            name = "Home Loft",
+            assetType = ViewerSession.FT_LANDMARK,
+            invType = ViewerSession.FT_LANDMARK,
+            description = "Morris (64, 64, 30)",
+            assetId = UUID.randomUUID(),
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                landmarksRootId to InventoryFolder(landmarksRootId, rootId, "Landmarks", ViewerSession.FT_LANDMARK, 1),
+                favId to InventoryFolder(favId, rootId, "Favorites", ViewerSession.FT_FAVORITES, 1),
+            ),
+            items = mapOf(landmarksRootId to listOf(rootLm)),
+            loaded = setOf(landmarksRootId, favId),
+        )
+        val historyEntry = TeleportHistoryEntry(
+            regionName = "Ahern",
+            regionHandle = 1L,
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            timestampMs = System.currentTimeMillis(),
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_region", RegionInfo(name = "Ahern", access = 13, handle = 1L))
+        setSessionFlow(host.session, "_inventory", inv)
+        setSessionFlow(host.session, "_allLandmarks", ViewerSession.extractAllLandmarks(inv))
+        setSessionFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setSessionFlow(host.session, "_teleportHistory", TeleportHistoryState(recentLocations = listOf(historyEntry)))
+        host.openPlacesDrawer(PlacesTab.LANDMARKS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    val open by host.placesDrawerOpen.collectAsState()
+                    if (open) {
+                        PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Filter landmarks to zero matches -> shows filtered copy, trailing clear icon >= 48dp, and Clear filter CTA
+        composeRule.onNodeWithTag("places_landmarks_filter").performTextInput("NoSuchPlace")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("places_landmarks_empty_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("No landmarks match your filter.").assertIsDisplayed()
+        composeRule.onNodeWithText("No landmarks loaded yet.", substring = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("places_landmarks_filter_clear")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_primary_cta")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("places_landmark_row_${rootLm.id}").assertIsDisplayed()
+
+        // Trailing clear button also clears landmarkFilter
+        composeRule.onNodeWithTag("places_landmarks_filter").performTextInput("Nope")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("places_landmarks_filter_clear").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("places_landmark_row_${rootLm.id}").assertIsDisplayed()
+
+        // History tab filtered empty -> Clear search CTA restores history entries
+        val _ = composeRule.onNodeWithTag("places_tab_history").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("places_history_search").performTextInput("MissingRegion")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("places_history_empty_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("No matching teleport history entries.").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_primary_cta")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Ahern", substring = true).assertIsDisplayed()
     }
 }

@@ -1154,6 +1154,7 @@
     <string name="social_recent_filter_im">IM</string>
     <string name="social_recent_filter_nearby">Nelle vicinanze</string>
     <string name="social_recent_filtered_empty">Nessun residente recente corrisponde alla ricerca o al filtro.</string>
+    <string name="social_recent_reset_filters">Ripristina filtri</string>
     <string name="social_recent_search_placeholder">Cerca residenti recenti</string>
     <string name="social_recent_sort_label">Ordina: %1$s</string>
     <string name="social_recent_sort_most_recent">Più recenti</string>

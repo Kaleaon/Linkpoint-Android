@@ -662,6 +662,8 @@
         <item quantity="many">Recolher %1$d de objetos?</item>
         <item quantity="other">Recolher %1$d objetos?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Conecte-se a uma região para pesquisar objetos e residentes próximos.</string>
+    <string name="world_area_search_empty_region">Nenhum objeto ou residente detectado nesta região ainda.</string>
     <string name="world_area_search_empty_selection">Nenhum objeto selecionado ainda. Escolha um objeto em Próximos ou inspecione o objeto mais próximo.</string>
     <string name="world_area_search_filter_creator_placeholder">Nome do criador ou UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contém texto na descrição…</string>
@@ -691,6 +693,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Região</string>
+    <string name="world_area_search_refresh">Atualizar</string>
     <string name="world_area_search_scripted">Roteiro</string>
     <string name="world_area_search_search_name_hover_text_owner">Nome de busca, texto, proprietário, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Procure objetos e avatares próximos.</string>
@@ -1896,7 +1899,10 @@
     <string name="world_places_action_share_qr">Compartilhar QR</string>
     <string name="world_places_action_share_slurl">Mostrar QR / Copiar SLurl</string>
     <string name="world_places_action_show_on_map">Mostrar no mapa</string>
+    <string name="world_places_clear_filter">Limpar filtro</string>
     <string name="world_places_clear_history">História clara.</string>
+    <string name="world_places_clear_landmark_filter_cd">Limpar filtro de marcos</string>
+    <string name="world_places_clear_search">Limpar pesquisa</string>
     <string name="world_places_close_cd">Fechar Lugares</string>
     <string name="world_places_create_folder_button">Nova pasta</string>
     <string name="world_places_create_folder_name_label">Nome da pasta</string>
@@ -1950,6 +1956,7 @@
     <string name="world_places_landmark_unresolved">As coordenadas do marco ainda não estão disponíveis.</string>
     <string name="world_places_landmark_update_failed">Não foi possível atualizar o marco.</string>
     <string name="world_places_landmark_updated">Marco atualizado</string>
+    <string name="world_places_landmarks_empty_filter">Nenhum marco corresponde ao seu filtro.</string>
     <string name="world_places_move_landmark_title">Mover marco</string>
     <string name="world_places_no_favorites_chip">\"Pin\" favoritos em Places</string>
     <string name="world_places_slurl_copied">SLurl copiada para a área de transferência</string>

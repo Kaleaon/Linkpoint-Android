@@ -156,6 +156,8 @@
     <string name="experiences_allow_cd">Allow Experience %1$s</string>
     <string name="experiences_block">Block</string>
     <string name="experiences_block_cd">Block Experience %1$s</string>
+    <string name="experiences_clear_search">Clear search</string>
+    <string name="experiences_clear_search_cd">Clear Experiences search</string>
     <string name="experiences_detail_close_cd">Close Experience details</string>
     <string name="experiences_detail_description_empty">No description provided by this Experience.</string>
     <string name="experiences_detail_maturity_label">Maturity: %1$s</string>
@@ -191,6 +193,8 @@
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
     <string name="experiences_unsupported_body">This grid does not advertise AgentExperiences or UpdateAgentExperiences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
+    <string name="experiences_view_allowed">Show allowed</string>
+    <string name="experiences_view_blocked">Show blocked</string>
     <string name="local_grid_error_no_lan_address">No private Wi-Fi/LAN address found. Connect to Wi-Fi or choose device-only mode.</string>
     <string name="local_grid_error_no_network_interface">No network interface is available</string>
     <string name="local_grid_error_start_failed">Could not start the local region</string>
@@ -1028,6 +1032,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_owner">%1$s · Owner: %2$s</string>
     <string name="shell_notification_center_requested">Requested: %1$s</string>
     <string name="shell_notification_center_response">Response</string>
+    <string name="shell_notification_center_show_all">Show all</string>
     <string name="shell_notification_center_submit">Submit</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>

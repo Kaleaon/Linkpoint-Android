@@ -1110,6 +1110,7 @@
     <string name="social_recent_filter_im">IM</string>
     <string name="social_recent_filter_nearby">Nearby</string>
     <string name="social_recent_filtered_empty">No recent residents match your search or filter.</string>
+    <string name="social_recent_reset_filters">Reset filters</string>
     <string name="social_recent_search_placeholder">Search recent residents</string>
     <string name="social_recent_sort_label">Sort: %1$s</string>
     <string name="social_recent_sort_most_recent">Most Recent</string>

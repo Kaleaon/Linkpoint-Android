@@ -1198,6 +1198,7 @@
     <string name="social_recent_filter_im">ЛС</string>
     <string name="social_recent_filter_nearby">Рядом</string>
     <string name="social_recent_filtered_empty">Нет недавних жителей, соответствующих поиску или фильтру.</string>
+    <string name="social_recent_reset_filters">Сбросить фильтры</string>
     <string name="social_recent_search_placeholder">Поиск недавних жителей</string>
     <string name="social_recent_sort_label">Сортировка: %1$s</string>
     <string name="social_recent_sort_most_recent">Сначала новые</string>

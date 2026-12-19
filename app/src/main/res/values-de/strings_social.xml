@@ -1110,6 +1110,7 @@
     <string name="social_recent_filter_im">IM</string>
     <string name="social_recent_filter_nearby">In der Nähe</string>
     <string name="social_recent_filtered_empty">Keine kürzlichen Einwohner entsprechen deiner Suche oder deinem Filter.</string>
+    <string name="social_recent_reset_filters">Filter zurücksetzen</string>
     <string name="social_recent_search_placeholder">Kürzliche Einwohner suchen</string>
     <string name="social_recent_sort_label">Sortieren: %1$s</string>
     <string name="social_recent_sort_most_recent">Neueste</string>

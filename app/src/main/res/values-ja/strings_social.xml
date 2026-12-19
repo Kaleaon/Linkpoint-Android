@@ -1066,6 +1066,7 @@
     <string name="social_recent_filter_im">IM</string>
     <string name="social_recent_filter_nearby">付近</string>
     <string name="social_recent_filtered_empty">検索またはフィルターに一致する最近の住人はいません。</string>
+    <string name="social_recent_reset_filters">フィルターをリセット</string>
     <string name="social_recent_search_placeholder">最近の住人を検索</string>
     <string name="social_recent_sort_label">並び替え: %1$s</string>
     <string name="social_recent_sort_most_recent">最新順</string>

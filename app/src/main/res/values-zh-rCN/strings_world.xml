@@ -608,6 +608,8 @@
     <plurals name="world_area_search_confirm_take_title">
         <item quantity="other">拿取 %1$d 个物体？</item>
     </plurals>
+    <string name="world_area_search_empty_offline">连接到区域以搜索附近的物体和居民。</string>
+    <string name="world_area_search_empty_region">此区域尚未检测到物体或居民。</string>
     <string name="world_area_search_empty_selection">尚未选择对象。请从附近列表中选择对象，或检查最近的对象。</string>
     <string name="world_area_search_filter_creator_placeholder">创建者名称或 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">包含描述文本…</string>
@@ -635,6 +637,7 @@
     <string name="world_area_search_range_256m">256 米</string>
     <string name="world_area_search_range_512m">512 米</string>
     <string name="world_area_search_range_region">全区域</string>
+    <string name="world_area_search_refresh">刷新</string>
     <string name="world_area_search_scripted">脚本</string>
     <string name="world_area_search_search_name_hover_text_owner">搜索名称 悬空文本 拥有者 UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象( A)</string>
@@ -1762,7 +1765,10 @@
     <string name="world_places_action_share_qr">分享二维码</string>
     <string name="world_places_action_share_slurl">显示二维码 / 复制 SLurl</string>
     <string name="world_places_action_show_on_map">在地图上显示</string>
+    <string name="world_places_clear_filter">清除筛选</string>
     <string name="world_places_clear_history">清除历史</string>
+    <string name="world_places_clear_landmark_filter_cd">清除地标筛选</string>
+    <string name="world_places_clear_search">清除搜索</string>
     <string name="world_places_close_cd">关闭地点</string>
     <string name="world_places_create_folder_button">新建文件夹</string>
     <string name="world_places_create_folder_name_label">文件夹名称</string>
@@ -1816,6 +1822,7 @@
     <string name="world_places_landmark_unresolved">地标坐标暂不可用。</string>
     <string name="world_places_landmark_update_failed">无法更新地标。</string>
     <string name="world_places_landmark_updated">地标已更新</string>
+    <string name="world_places_landmarks_empty_filter">没有符合筛选条件的地标。</string>
     <string name="world_places_move_landmark_title">移动地标</string>
     <string name="world_places_no_favorites_chip">位置上的平子最爱</string>
     <string name="world_places_slurl_copied">已将 SLurl 复制到剪贴板</string>

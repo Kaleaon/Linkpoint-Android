@@ -608,6 +608,8 @@
     <plurals name="world_area_search_confirm_take_title">
         <item quantity="other">오브젝트 %1$d개를 가져올까요?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">근처 오브젝트와 주민을 검색하려면 리전에 연결하세요.</string>
+    <string name="world_area_search_empty_region">이 리전에서 아직 감지된 오브젝트나 주민이 없습니다.</string>
     <string name="world_area_search_empty_selection">아직 선택된 오브젝트가 없습니다. 주변 목록에서 선택하거나 가장 가까운 오브젝트를 검사하세요.</string>
     <string name="world_area_search_filter_creator_placeholder">제작자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">설명 텍스트 포함…</string>
@@ -635,6 +637,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">지역</string>
+    <string name="world_area_search_refresh">새로고침</string>
     <string name="world_area_search_scripted">스크립팅</string>
     <string name="world_area_search_search_name_hover_text_owner">검색 이름, 호버 텍스트, 소유자, UUID …</string>
     <string name="world_area_search_search_nearby_objects_avatars">인근 개체 및 avatars 검색</string>
@@ -1762,7 +1765,10 @@
     <string name="world_places_action_share_qr">QR 공유</string>
     <string name="world_places_action_share_slurl">QR 표시 / SLurl 복사</string>
     <string name="world_places_action_show_on_map">지도에 표시</string>
+    <string name="world_places_clear_filter">필터 지우기</string>
     <string name="world_places_clear_history">명확한 역사</string>
+    <string name="world_places_clear_landmark_filter_cd">랜드마크 필터 지우기</string>
+    <string name="world_places_clear_search">검색어 지우기</string>
     <string name="world_places_close_cd">장소 닫기</string>
     <string name="world_places_create_folder_button">새 폴더</string>
     <string name="world_places_create_folder_name_label">폴더 이름</string>
@@ -1816,6 +1822,7 @@
     <string name="world_places_landmark_unresolved">랜드마크 좌표를 아직 사용할 수 없습니다.</string>
     <string name="world_places_landmark_update_failed">랜드마크를 업데이트할 수 없습니다.</string>
     <string name="world_places_landmark_updated">랜드마크가 업데이트되었습니다</string>
+    <string name="world_places_landmarks_empty_filter">필터와 일치하는 랜드마크가 없습니다.</string>
     <string name="world_places_move_landmark_title">랜드마크 이동</string>
     <string name="world_places_no_favorites_chip">Pin 즐겨s 에 장소</string>
     <string name="world_places_slurl_copied">SLurl이 클립보드에 복사되었습니다</string>

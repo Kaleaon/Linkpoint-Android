@@ -315,15 +315,29 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                 )
                 HorizontalDivider(color = cs.outlineVariant)
                 if (visibleRecent.isEmpty()) {
+                    val isFilteredEmpty = recentPeople.isNotEmpty()
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LinkpointStateBlock(
                             message = stringResource(
-                                if (recentPeople.isEmpty()) {
-                                    R.string.social_recent_empty
-                                } else {
+                                if (isFilteredEmpty) {
                                     R.string.social_recent_filtered_empty
+                                } else {
+                                    R.string.social_recent_empty
                                 },
                             ),
+                            actionLabel = if (isFilteredEmpty) {
+                                stringResource(R.string.social_recent_reset_filters)
+                            } else {
+                                null
+                            },
+                            onAction = if (isFilteredEmpty) {
+                                {
+                                    searchQuery = ""
+                                    filter = RecentPeopleFilter.ALL
+                                }
+                            } else {
+                                null
+                            },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("recent_people_empty_state"),

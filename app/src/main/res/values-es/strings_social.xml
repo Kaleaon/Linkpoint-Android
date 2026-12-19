@@ -1154,6 +1154,7 @@
     <string name="social_recent_filter_im">MI</string>
     <string name="social_recent_filter_nearby">Cercanos</string>
     <string name="social_recent_filtered_empty">Ningún residente reciente coincide con tu búsqueda o filtro.</string>
+    <string name="social_recent_reset_filters">Restablecer filtros</string>
     <string name="social_recent_search_placeholder">Buscar residentes recientes</string>
     <string name="social_recent_sort_label">Ordenar: %1$s</string>
     <string name="social_recent_sort_most_recent">Más recientes</string>

@@ -111,10 +111,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -1730,7 +1732,13 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     }
     Spacer(Modifier.height(6.dp))
     if (favorites.isEmpty()) {
-        PlacesEmptyState(stringResource(R.string.world_places_empty_favorites))
+        LinkpointStateBlock(
+            message = stringResource(R.string.world_places_empty_favorites),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("places_favorites_empty_state"),
+        )
     } else {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1851,6 +1859,25 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                     modifier = Modifier.size(18.dp),
                 )
             },
+            trailingIcon = {
+                if (landmarkFilter.isNotEmpty()) {
+                    ThemedIconButton(
+                        onClick = { onLandmarkFilterChange("") },
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                            )
+                            .testTag("places_landmarks_filter_clear"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Clear,
+                            contentDescription = stringResource(R.string.world_places_clear_landmark_filter_cd),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            },
             singleLine = true,
         )
         ThemedButton(
@@ -1877,7 +1904,15 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     val isSearchingLandmarks = landmarkFilter.isNotBlank()
     if (isSearchingLandmarks) {
         if (filteredLandmarks.isEmpty()) {
-            PlacesEmptyState(stringResource(R.string.world_places_empty_landmarks))
+            LinkpointStateBlock(
+                message = stringResource(R.string.world_places_landmarks_empty_filter),
+                actionLabel = stringResource(R.string.world_places_clear_filter),
+                onAction = { onLandmarkFilterChange("") },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("places_landmarks_empty_state"),
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1941,7 +1976,13 @@ private fun ColumnScope.PlacesLandmarksTabContent(
             }
         }
     } else if (landmarkTree.isEmpty) {
-        PlacesEmptyState(stringResource(R.string.world_places_empty_landmarks))
+        LinkpointStateBlock(
+            message = stringResource(R.string.world_places_empty_landmarks),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("places_landmarks_empty_state"),
+        )
     } else {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -2161,9 +2202,23 @@ private fun ColumnScope.PlacesHistoryTabContent(
     )
     Spacer(Modifier.height(8.dp))
     if (recentLocations.isEmpty()) {
-        PlacesEmptyState(stringResource(R.string.world_places_empty_history))
+        LinkpointStateBlock(
+            message = stringResource(R.string.world_places_empty_history),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("places_history_empty_state"),
+        )
     } else if (historySections.isEmpty()) {
-        PlacesEmptyState(stringResource(R.string.world_places_history_empty_filter))
+        LinkpointStateBlock(
+            message = stringResource(R.string.world_places_history_empty_filter),
+            actionLabel = stringResource(R.string.world_places_clear_search),
+            onAction = { onHistorySearchQueryChange("") },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("places_history_empty_state"),
+        )
     } else {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -3564,21 +3619,5 @@ internal fun PlacesHistoryRow(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PlacesEmptyState(message: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 24.dp, horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

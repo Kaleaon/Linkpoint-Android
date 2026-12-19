@@ -162,6 +162,8 @@
     <string name="experiences_allow_cd">Permitir Experiência %1$s</string>
     <string name="experiences_block">Bloquear</string>
     <string name="experiences_block_cd">Bloquear Experiência %1$s</string>
+    <string name="experiences_clear_search">Limpar pesquisa</string>
+    <string name="experiences_clear_search_cd">Limpar pesquisa de Experiências</string>
     <string name="experiences_detail_close_cd">Fechar detalhes da Experiência</string>
     <string name="experiences_detail_description_empty">Nenhuma descrição fornecida por esta Experiência.</string>
     <string name="experiences_detail_maturity_label">Classificação: %1$s</string>
@@ -199,6 +201,8 @@
     <string name="experiences_search_label">Pesquisar por nome, proprietário ou UUID</string>
     <string name="experiences_unsupported_body">Esta grade não anuncia AgentExperiences nem UpdateAgentExperiences. As Experiências do Second Life não estão disponíveis no OpenSim e em grades locais.</string>
     <string name="experiences_unsupported_title">Experiências não compatíveis nesta grade</string>
+    <string name="experiences_view_allowed">Mostrar permitidas</string>
+    <string name="experiences_view_blocked">Mostrar bloqueadas</string>
     <string name="local_grid_error_no_lan_address">Nenhum endereço Wi-Fi/LAN privado encontrado. Conecte-se ao Wi-Fi ou escolha o modo somente neste dispositivo.</string>
     <string name="local_grid_error_no_network_interface">Nenhuma interface de rede disponível</string>
     <string name="local_grid_error_start_failed">Não foi possível iniciar a região local</string>
@@ -1052,6 +1056,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_owner">%1$s · Proprietário: %2$s</string>
     <string name="shell_notification_center_requested">Pedido: %1$s</string>
     <string name="shell_notification_center_response">Resposta</string>
+    <string name="shell_notification_center_show_all">Mostrar tudo</string>
     <string name="shell_notification_center_submit">Submeta-se.</string>
     <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no seu navegador de dispositivos fora do Linkpoint.</string>
     <string name="shell_notification_web_link_clipboard_label">Link da web</string>

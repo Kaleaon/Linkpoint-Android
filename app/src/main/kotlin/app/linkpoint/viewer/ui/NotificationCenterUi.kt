@@ -107,6 +107,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -1081,15 +1082,32 @@ fun NotificationCenterDrawer(
 
                     // Notification cards list
                     if (filtered.isEmpty()) {
+                        val hasOtherNotifications = selectedFilter != NotificationFilterTab.ALL && notifications.isNotEmpty()
                         Box(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = stringResource(R.string.shell_notification_center_no_notifications_in, stringResource(selectedFilter.labelRes)),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("notification_empty_state"),
+                            LinkpointStateBlock(
+                                message = stringResource(
+                                    R.string.shell_notification_center_no_notifications_in,
+                                    stringResource(selectedFilter.labelRes),
+                                ),
+                                actionLabel = if (hasOtherNotifications) {
+                                    stringResource(R.string.shell_notification_center_show_all)
+                                } else {
+                                    null
+                                },
+                                onAction = if (hasOtherNotifications) {
+                                    {
+                                        selectedFilter = NotificationFilterTab.ALL
+                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("notification_empty_state"),
                             )
                         }
                     } else {

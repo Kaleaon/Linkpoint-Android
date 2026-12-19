@@ -1066,6 +1066,7 @@
     <string name="social_recent_filter_im">IM</string>
     <string name="social_recent_filter_nearby">주변</string>
     <string name="social_recent_filtered_empty">검색 또는 필터와 일치하는 최근 주민이 없습니다.</string>
+    <string name="social_recent_reset_filters">필터 초기화</string>
     <string name="social_recent_search_placeholder">최근 주민 검색</string>
     <string name="social_recent_sort_label">정렬: %1$s</string>
     <string name="social_recent_sort_most_recent">최신순</string>

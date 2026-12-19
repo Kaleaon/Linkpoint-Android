@@ -634,6 +634,8 @@
         <item quantity="one">Take %1$d object?</item>
         <item quantity="other">Take %1$d objects?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Connect to a region to search nearby objects and residents.</string>
+    <string name="world_area_search_empty_region">No objects or residents detected in this region yet.</string>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
@@ -662,6 +664,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Region</string>
+    <string name="world_area_search_refresh">Refresh</string>
     <string name="world_area_search_scripted">Scripted</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
@@ -1830,7 +1833,10 @@
     <string name="world_places_action_share_qr">Share QR</string>
     <string name="world_places_action_share_slurl">Show QR / Copy SLurl</string>
     <string name="world_places_action_show_on_map">Show on Map</string>
+    <string name="world_places_clear_filter">Clear filter</string>
     <string name="world_places_clear_history">Clear History</string>
+    <string name="world_places_clear_landmark_filter_cd">Clear landmark filter</string>
+    <string name="world_places_clear_search">Clear search</string>
     <string name="world_places_close_cd">Close Places</string>
     <string name="world_places_create_folder_button">New folder</string>
     <string name="world_places_create_folder_name_label">Folder name</string>
@@ -1884,6 +1890,7 @@
     <string name="world_places_landmark_unresolved">Landmark coordinates are not available yet.</string>
     <string name="world_places_landmark_update_failed">Could not update landmark.</string>
     <string name="world_places_landmark_updated">Landmark updated</string>
+    <string name="world_places_landmarks_empty_filter">No landmarks match your filter.</string>
     <string name="world_places_move_landmark_title">Move Landmark</string>
     <string name="world_places_no_favorites_chip">Pin favorites in Places</string>
     <string name="world_places_slurl_copied">SLurl copied to clipboard</string>
