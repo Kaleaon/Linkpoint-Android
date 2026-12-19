@@ -559,6 +559,33 @@ object RenderBackendProbe {
     fun isPostProcessingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
+     * Resolve whether Filament shadow mapping (`View.isShadowingEnabled`, sun/spot shadow casters)
+     * may be enabled on this device's OpenGL ES driver. On software OpenGL ES 3.0 renderers
+     * (SwiftShader 4.0.0.1 / Android Emulator), `GL_MAX_VERTEX_UNIFORM_VECTORS` is 256 and
+     * Filament's built-in `"Filament Default Material"` depth/shadow pass aborts in
+     * `OpenGLProgram::initialize` (`PostconditionPanic`) when linking >256-uniform variants.
+     */
+    fun isShadowMappingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+
+    /**
+     * Resolve whether Filament hardware GPU bone skinning (`RenderableManager.Builder.skinning`)
+     * may be enabled on this device's OpenGL ES driver. On software OpenGL ES 3.0 renderers
+     * (SwiftShader 4.0.0.1 / Android Emulator), Filament's `SKINNING_OR_MORPHING` vertex shaders
+     * declare `BonesUniforms[256]` + `MorphingUniforms[256]`, exceeding
+     * `GL_MAX_VERTEX_UNIFORM_VECTORS (256)` and aborting native program linking; falling back to
+     * CPU skinning renders and animates identically without linking those variants.
+     */
+    fun isHardwareSkinningSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+
+    /**
+     * Resolve whether Filament static hardware instancing (`RenderableManager.Builder.instances`)
+     * may be enabled on this device's OpenGL ES driver. Software OpenGL ES 3.0 renderers with a
+     * 256 vertex uniform vector cap stay on individual renderables to avoid `CONFIG_MAX_INSTANCES`
+     * uniform-array link failures.
+     */
+    fun isStaticInstancingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+
+    /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
      * native Filament graphics API ([FilamentBackendApi.VULKAN] vs [FilamentBackendApi.OPENGL_ES])

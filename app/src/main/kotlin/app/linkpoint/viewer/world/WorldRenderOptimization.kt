@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
+import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.json.JSONArray
@@ -1183,7 +1184,9 @@ object WorldRenderOptimization {
         distanceMeters: Float,
         boundingRadiusMeters: Float,
         drawDistanceMeters: Float,
+        shadowsSupported: Boolean = true,
     ): Boolean {
+        if (!shadowsSupported) return false
         if (hud) return false
         if (obj.isAvatar) return distanceMeters <= SHADOW_MAX_CASTER_DISTANCE
         val maxShadowDist = minOf(drawDistanceMeters * 0.65f, SHADOW_MAX_CASTER_DISTANCE)
@@ -1205,6 +1208,33 @@ object WorldRenderOptimization {
             if (!hasShadowingFace) return false
         }
         return true
+    }
+
+    /**
+     * Resolve whether Filament directional sun shadows (and `View.isShadowingEnabled`) should be
+     * active. Always false when [shadowsSupported] is false (software OpenGL ES renderers where
+     * `"Filament Default Material"` depth/shadow variants exceed `GL_MAX_VERTEX_UNIFORM_VECTORS`).
+     */
+    fun resolveSunShadowsEnabled(
+        shadowDetail: Int,
+        cascades: Int,
+        shadowsSupported: Boolean = true,
+    ): Boolean = shadowsSupported && sunShadowsEnabled(shadowDetail) && cascades > 0
+
+    /**
+     * Resolve the effective spot-light shadow detail level, forcing `0` (disabled) when
+     * [shadowsSupported] is false or spot shadows are throttled off by budget/GPU/battery state.
+     */
+    fun resolveEffectiveSpotShadowDetail(
+        shadowDetail: Int,
+        allowSpotShadows: Boolean,
+        gpuOverloaded: Boolean,
+        batterySaverEnabled: Boolean,
+        shadowsSupported: Boolean = true,
+    ): Int = if (!shadowsSupported || !allowSpotShadows || gpuOverloaded || batterySaverEnabled) {
+        0
+    } else {
+        shadowDetail
     }
 
     /**
@@ -2096,6 +2126,16 @@ object WorldRenderOptimization {
         )
     }
 
+    /**
+     * Resolve whether Filament hardware GPU bone skinning may be used at runtime.
+     * Falls back to CPU skinning when [hardwareGpuSkinningSupported] is false (e.g. software
+     * OpenGL ES 3.0 renderers with a 256 vertex uniform vector cap).
+     */
+    fun resolveEffectiveGpuSkinningEnabled(
+        gpuSkinningEnabled: Boolean,
+        hardwareGpuSkinningSupported: Boolean = true,
+    ): Boolean = gpuSkinningEnabled && hardwareGpuSkinningSupported
+
     /** Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader. */
     fun canUseOpaqueGpuSkinning(
         gpuSkinningEnabled: Boolean,
@@ -2104,7 +2144,11 @@ object WorldRenderOptimization {
         boneCount: Int,
         allFacesRigged: Boolean,
         anyFaceRequiresCpu: Boolean,
-    ): Boolean = gpuSkinningEnabled &&
+        hardwareGpuSkinningSupported: Boolean = true,
+    ): Boolean = resolveEffectiveGpuSkinningEnabled(
+        gpuSkinningEnabled = gpuSkinningEnabled,
+        hardwareGpuSkinningSupported = hardwareGpuSkinningSupported,
+    ) &&
         materialReady &&
         !cpuSkinRequired &&
         boneCount in 1..255 &&

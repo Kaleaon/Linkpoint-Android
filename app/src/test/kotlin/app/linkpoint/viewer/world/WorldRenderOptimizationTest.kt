@@ -4401,4 +4401,131 @@ class WorldRenderOptimizationTest {
         assertEquals(1.0f, resolution.maxScale, 0.001f)
         assertFalse(resolution.highQualityUpscaling)
     }
+
+    @Test
+    fun `unsupported software OpenGL ES gates off shadow mapping, hardware GPU skinning, and static instancing`() {
+        val opaqueFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+        val opaquePrim = SimObject(localId = 101L, pcode = PCode.PRIM, textures = TextureEntry(opaqueFace, emptyMap()))
+        val avatar = SimObject(localId = 40L, pcode = PCode.AVATAR)
+
+        // Real hardware GPUs / Vulkan keep shadows, GPU skinning, and static instancing enabled.
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                opaquePrim,
+                hud = false,
+                distanceMeters = 10f,
+                boundingRadiusMeters = 1.5f,
+                drawDistanceMeters = 128f,
+                shadowsSupported = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                avatar,
+                hud = false,
+                distanceMeters = 5f,
+                boundingRadiusMeters = 1.0f,
+                drawDistanceMeters = 128f,
+                shadowsSupported = true,
+            ),
+        )
+        assertTrue(WorldRenderOptimization.resolveSunShadowsEnabled(shadowDetail = 2, cascades = 3, shadowsSupported = true))
+        assertEquals(
+            2,
+            WorldRenderOptimization.resolveEffectiveSpotShadowDetail(
+                shadowDetail = 2,
+                allowSpotShadows = true,
+                gpuOverloaded = false,
+                batterySaverEnabled = false,
+                shadowsSupported = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.resolveEffectiveGpuSkinningEnabled(
+                gpuSkinningEnabled = true,
+                hardwareGpuSkinningSupported = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.canUseOpaqueGpuSkinning(
+                gpuSkinningEnabled = true,
+                materialReady = true,
+                cpuSkinRequired = false,
+                boneCount = 26,
+                allFacesRigged = true,
+                anyFaceRequiresCpu = false,
+                hardwareGpuSkinningSupported = true,
+            ),
+        )
+        assertTrue(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = opaquePrim,
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+                staticInstancingSupported = true,
+            ),
+        )
+
+        // Software OpenGL ES (e.g. SwiftShader 4.0.0.1 with GL_MAX_VERTEX_UNIFORM_VECTORS = 256)
+        // disables shadow mapping, GPU skinning (falling back to CPU skinning), and static instancing
+        // so Filament Default Material >256-uniform variants are never linked.
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                opaquePrim,
+                hud = false,
+                distanceMeters = 10f,
+                boundingRadiusMeters = 1.5f,
+                drawDistanceMeters = 128f,
+                shadowsSupported = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                avatar,
+                hud = false,
+                distanceMeters = 5f,
+                boundingRadiusMeters = 1.0f,
+                drawDistanceMeters = 128f,
+                shadowsSupported = false,
+            ),
+        )
+        assertFalse(WorldRenderOptimization.resolveSunShadowsEnabled(shadowDetail = 3, cascades = 4, shadowsSupported = false))
+        assertEquals(
+            0,
+            WorldRenderOptimization.resolveEffectiveSpotShadowDetail(
+                shadowDetail = 3,
+                allowSpotShadows = true,
+                gpuOverloaded = false,
+                batterySaverEnabled = false,
+                shadowsSupported = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.resolveEffectiveGpuSkinningEnabled(
+                gpuSkinningEnabled = true,
+                hardwareGpuSkinningSupported = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.canUseOpaqueGpuSkinning(
+                gpuSkinningEnabled = true,
+                materialReady = true,
+                cpuSkinRequired = false,
+                boneCount = 26,
+                allFacesRigged = true,
+                anyFaceRequiresCpu = false,
+                hardwareGpuSkinningSupported = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = opaquePrim,
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+                staticInstancingSupported = false,
+            ),
+        )
+    }
 }

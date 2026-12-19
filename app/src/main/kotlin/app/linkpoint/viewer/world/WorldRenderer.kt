@@ -263,7 +263,9 @@ internal object StaticInstancingPolicy {
         hasAttachRoot: Boolean,
         isWaterHidden: Boolean,
         isAnimesh: Boolean = o.isAnimesh,
+        staticInstancingSupported: Boolean = true,
     ): Boolean {
+        if (!staticInstancingSupported) return false
         if (o.isAvatar || (o.pcode != PCode.PRIM && !PCode.isFoliage(o.pcode))) return false
         if (hasOwnerAvatar || hasAttachRoot) return false
         if (o.flexible != null || isAnimesh) return false
@@ -2183,6 +2185,39 @@ class WorldRenderer(
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
 
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
+     * `GL_MAX_VERTEX_UNIFORM_VECTORS` is 256 and Filament's built-in `"Filament Default Material"`
+     * depth/shadow pass aborts in `OpenGLProgram::initialize` (`PostconditionPanic`). Vulkan and
+     * real hardware GPUs keep shadow mapping enabled.
+     */
+    private val shadowMappingSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isShadowMappingSupportedOnOpenGlEs(context)
+
+    /**
+     * False only on software OpenGL ES renderers, where Filament's `SKINNING_OR_MORPHING` vertex
+     * shaders (`BonesUniforms[256]` + `MorphingUniforms[256]`) exceed the 256 vertex uniform
+     * vector cap. Avatars and rigged meshes fall back cleanly to CPU skinning there.
+     */
+    private val hardwareGpuSkinningSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isHardwareSkinningSupportedOnOpenGlEs(context)
+
+    /**
+     * False only on software OpenGL ES renderers, where `CONFIG_MAX_INSTANCES` uniform arrays can
+     * exceed the 256 vertex uniform vector cap; static prims render individually instead.
+     */
+    private val staticInstancingSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isStaticInstancingSupportedOnOpenGlEs(context)
+
+    private val effectiveGpuSkinningEnabled: Boolean
+        get() = WorldRenderOptimization.resolveEffectiveGpuSkinningEnabled(
+            gpuSkinningEnabled = gpuSkinningEnabled,
+            hardwareGpuSkinningSupported = hardwareGpuSkinningSupported,
+        )
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
         set(value) {
@@ -2903,7 +2938,7 @@ class WorldRenderer(
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, true)
         view.shadowType = View.ShadowType.PCF
-        view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
+        view.isShadowingEnabled = shadowMappingSupported && sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = postProcessingSupported
         view.isScreenSpaceRefractionEnabled = postProcessingSupported
@@ -5259,7 +5294,7 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
-                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
@@ -5388,7 +5423,14 @@ class WorldRenderer(
             val ownerKey = c.ownerAvatar?.localId ?: 0L
             val animeshRoot = session.scene.animeshRoot(o)
             val animeshRootKey = animeshRoot?.localId ?: 0L
-            val castShadows = WorldRenderOptimization.shouldCastShadows(o, hud = false, dist, effectiveRadius, drawDist)
+            val castShadows = WorldRenderOptimization.shouldCastShadows(
+                o,
+                hud = false,
+                dist,
+                effectiveRadius,
+                drawDist,
+                shadowsSupported = shadowMappingSupported,
+            )
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
@@ -5409,6 +5451,7 @@ class WorldRenderer(
                     hasAttachRoot = c.attachRoot != null,
                     isWaterHidden = o.localId in waterHiddenLocalIds,
                     isAnimesh = animeshRoot != null,
+                    staticInstancingSupported = staticInstancingSupported,
                 )
             ) {
                 visibleStaticCandidateIds += o.localId
@@ -5507,7 +5550,7 @@ class WorldRenderer(
                 forceSync = true
             } else {
                 val built: Drawn? = if (o.isAvatar) {
-                    val useGpuAvatar = gpuSkinningEnabled
+                    val useGpuAvatar = effectiveGpuSkinningEnabled
                     val faces = if (useGpuAvatar) {
                         val maxIdx = (AvatarBodyMesh.SKIN.jointNames.size - 1).coerceIn(0, 255)
                         val cacheKey = RiggedMeshCacheKey(
@@ -6224,6 +6267,7 @@ class WorldRenderer(
             boneCount = boneCount,
             allFacesRigged = allFacesRigged,
             anyFaceRequiresCpu = anyFaceRequiresCpu,
+            hardwareGpuSkinningSupported = hardwareGpuSkinningSupported,
         )
     }
 
@@ -6280,7 +6324,7 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
-                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
@@ -7144,11 +7188,13 @@ class WorldRenderer(
         }
         val effectsBudget = resolveEffectsBudget()
         val gpuOverloaded = framePacing.isGpuOverloaded
-        val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || gpuOverloaded || effectiveBatterySaver) {
-            0
-        } else {
-            shadowDetail
-        }
+        val effectiveSpotShadowDetail = WorldRenderOptimization.resolveEffectiveSpotShadowDetail(
+            shadowDetail = shadowDetail,
+            allowSpotShadows = currentBudget.allowSpotShadows,
+            gpuOverloaded = gpuOverloaded,
+            batterySaverEnabled = effectiveBatterySaver,
+            shadowsSupported = shadowMappingSupported,
+        )
         val spotShadowMapSize = resolveSpotShadowMapSize(
             deviceTier = deviceTier,
             shadowDetail = effectiveSpotShadowDetail,
@@ -7517,7 +7563,7 @@ class WorldRenderer(
         meshLod = meshLod,
         ownerKey = ownerKey,
         attachmentPoint = attachmentPoint,
-        gpuSkinningEnabled = gpuSkinningEnabled,
+        gpuSkinningEnabled = effectiveGpuSkinningEnabled,
         cpuSkinRequired = o.localId in cpuSkinRequiredIds,
         pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
         animeshRootLocalId = animeshRootLocalId,
@@ -10938,7 +10984,11 @@ class WorldRenderer(
             cascadeReduction = budget.sunCascadeReduction,
             deviceTier = deviceTier,
         )
-        val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
+        val enabled = WorldRenderOptimization.resolveSunShadowsEnabled(
+            shadowDetail = shadowDetail,
+            cascades = cascades,
+            shadowsSupported = shadowMappingSupported,
+        )
         view.isShadowingEnabled = enabled
         val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
             sunShadowsActive = enabled,
