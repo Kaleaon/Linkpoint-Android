@@ -2862,8 +2862,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         wf_path = fixture / ".github/workflows/ruleset-sync.yml"
         content = wf_path.read_text(encoding="utf-8")
-        target = "uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0"
-        replacement = "uses: actions/checkout@v5"
+        target = "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
+        replacement = "uses: actions/checkout@v7"
         self.assertIn(target, content)
         wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
