@@ -1808,6 +1808,7 @@
     <string name="world_minimap_stop_autopilot_cd">Остановить автопилот</string>
     <string name="world_minimap_stop_tracking">Остановить отслеживание</string>
     <string name="world_minimap_track">Отслеживать</string>
+    <string name="world_minimap_waypoint_label">Мини-карта</string>
     <string name="world_minimap_world_map">Карта мира</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>

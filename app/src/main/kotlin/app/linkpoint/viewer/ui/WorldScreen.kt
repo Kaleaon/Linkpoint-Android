@@ -6290,7 +6290,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                     ) {
                         DirectionalPadButton(
                             icon = Icons.Filled.KeyboardArrowUp,
-                            label = "Forward",
+                            label = stringResource(R.string.world_touch_joystick_action_forward),
                             interactionSource = fwdInteraction,
                             onStepClick = { onPulseForwardStep(1) },
                             testTag = "world_move_forward",
@@ -6359,7 +6359,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                         }
                         DirectionalPadButton(
                             icon = Icons.Filled.KeyboardArrowDown,
-                            label = "Back",
+                            label = stringResource(R.string.world_touch_joystick_action_backward),
                             interactionSource = backInteraction,
                             onStepClick = { onPulseForwardStep(-1) },
                             testTag = "world_move_back",
@@ -7501,6 +7501,7 @@ internal fun BoxScope.WorldMinimapHud(
     LaunchedEffect(region?.handle) {
         host.recenterMiniMap()
     }
+    val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
     val trackedAvatarId = miniMapState.trackedAvatarId
     val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
         trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
@@ -7540,7 +7541,7 @@ internal fun BoxScope.WorldMinimapHud(
         sceneObjects = sceneObjects,
         onTapWalk = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
-                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+                host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)
             }
         },
         onLongPressTeleport = { x, y ->

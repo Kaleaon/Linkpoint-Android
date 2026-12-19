@@ -1613,6 +1613,7 @@
     <string name="world_minimap_stop_autopilot_cd">停止自动驾驶</string>
     <string name="world_minimap_stop_tracking">停止追踪</string>
     <string name="world_minimap_track">追踪</string>
+    <string name="world_minimap_waypoint_label">小地图</string>
     <string name="world_minimap_world_map">世界地图</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>

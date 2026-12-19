@@ -1938,6 +1938,7 @@
     <string name="world_minimap_stop_autopilot_cd">إيقاف الطيار الآلي</string>
     <string name="world_minimap_stop_tracking">إيقاف التتبع</string>
     <string name="world_minimap_track">تتبع</string>
+    <string name="world_minimap_waypoint_label">الخريطة المصغرة</string>
     <string name="world_minimap_world_map">خريطة العالم</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
