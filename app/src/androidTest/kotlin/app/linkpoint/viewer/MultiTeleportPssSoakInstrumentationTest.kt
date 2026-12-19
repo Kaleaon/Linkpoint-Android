@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -132,7 +133,11 @@ class MultiTeleportPssSoakInstrumentationTest {
         // the instrumentation process dies) before each stage; the last
         // marker in the uploaded artifact names where the process died.
         // Diagnostics only: no assertion, timeout, or workload change.
+        val currentStage = AtomicReference("start")
+        val stageSinceMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
         fun markStage(stage: String) {
+            currentStage.set(stage)
+            stageSinceMs.set(System.currentTimeMillis())
             Log.i(LOG_TAG, "stage[$backendName]: $stage")
             val _ = runCatching {
                 val additionalDir = InstrumentationRegistry.getArguments()
@@ -148,6 +153,42 @@ class MultiTeleportPssSoakInstrumentationTest {
             }
         }
         markStage("start")
+
+        // Wedge watchdog (Publish #649/#650): both runs hung ~139 s with no
+        // logcat after a teleport-cycle marker and were killed by the
+        // instrumentation timeout, leaving no stack. If a stage makes no
+        // progress for 25 s, dump the main/render/test thread stacks to
+        // logcat every 10 s so the wedge site reaches CI. Diagnostics only:
+        // no assertion, timeout, or workload change.
+        val watchdogStop = AtomicBoolean(false)
+        val watchdog = Thread {
+            while (!watchdogStop.get()) {
+                Thread.sleep(10_000L)
+                val stageAgeMs = System.currentTimeMillis() - stageSinceMs.get()
+                if (!watchdogStop.get() && stageAgeMs > 25_000L) {
+                    val dump = StringBuilder()
+                    dump.appendLine(
+                        "wedge-watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs",
+                    )
+                    for ((thread, stack) in Thread.getAllStackTraces()) {
+                        val name = thread.name
+                        if (name == "main" || name.contains("Filament", ignoreCase = true) ||
+                            name.contains("render", ignoreCase = true) ||
+                            name.contains("Instrumentation", ignoreCase = true)
+                        ) {
+                            dump.appendLine("thread $name state=${thread.state}")
+                            for (frame in stack.take(24)) {
+                                dump.appendLine("  at $frame")
+                            }
+                        }
+                    }
+                    Log.e(LOG_TAG, dump.toString())
+                }
+            }
+        }
+        watchdog.isDaemon = true
+        watchdog.name = "pss-soak-wedge-watchdog"
+        watchdog.start()
 
         val profile = MemoryBudgetProfile.forAndroidContext(
             context = app,
@@ -294,16 +335,32 @@ class MultiTeleportPssSoakInstrumentationTest {
                     )
 
                     fun snapshotResidency(): RendererMemoryResidency {
+                        // Bounded main-thread hop (Publish #650): runOnMainSync
+                        // blocks forever when the main thread wedges inside a
+                        // frame, so the settle deadline is never rechecked and
+                        // the run dies at the instrumentation timeout with no
+                        // stack. Fail labelled instead; the wedge watchdog
+                        // dumps the stacks.
                         val result = AtomicReference(RendererMemoryResidency(0L, 0L, false, 0))
-                        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                            result.set(
-                                if (useGles) {
-                                    glesRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
-                                } else {
-                                    filamentRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
-                                },
-                            )
+                        val latch = CountDownLatch(1)
+                        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                        val _ = handler.post {
+                            try {
+                                result.set(
+                                    if (useGles) {
+                                        glesRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
+                                    } else {
+                                        filamentRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
+                                    },
+                                )
+                            } finally {
+                                latch.countDown()
+                            }
                         }
+                        assertTrue(
+                            "Main thread wedged >30s during residency snapshot at stage ${currentStage.get()}",
+                            latch.await(30, TimeUnit.SECONDS),
+                        )
                         return result.get()
                     }
 
@@ -506,6 +563,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                 }
             }
             localGrid?.close()
+            watchdogStop.set(true)
         }
     }
 
