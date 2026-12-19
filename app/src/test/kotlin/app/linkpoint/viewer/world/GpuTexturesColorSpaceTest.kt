@@ -557,4 +557,44 @@ class GpuTexturesColorSpaceTest {
         assertEquals(128, linearMediaView.height)
         assertFalse(linearMediaView.requiresShaderSrgbDecode)
     }
+
+    @Test
+    fun resolveGpuMipmapSupportGatesOffMipmapsWhenBackendDisallowsGpuGeneration() {
+        assertTrue(
+            GpuTextures.resolveGpuMipmapSupport(
+                allowGpuMipmapGeneration = true,
+                formatMipmappable = true,
+            ),
+        )
+        assertFalse(
+            GpuTextures.resolveGpuMipmapSupport(
+                allowGpuMipmapGeneration = true,
+                formatMipmappable = false,
+            ),
+        )
+        assertFalse(
+            "Software OpenGL ES gate must disable GPU mipmap generation even when driver reports format mipmappable",
+            GpuTextures.resolveGpuMipmapSupport(
+                allowGpuMipmapGeneration = false,
+                formatMipmappable = true,
+            ),
+        )
+        assertFalse(
+            GpuTextures.resolveGpuMipmapSupport(
+                allowGpuMipmapGeneration = false,
+                formatMipmappable = false,
+            ),
+        )
+
+        val gatedTerrainPlan = resolveTerrainPbrArrayMipPlan(
+            dim = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+            supportsRgba8Mipmaps = GpuTextures.resolveGpuMipmapSupport(
+                allowGpuMipmapGeneration = false,
+                formatMipmappable = true,
+            ),
+        )
+        assertEquals(1, gatedTerrainPlan.levels)
+        assertFalse(gatedTerrainPlan.generateGpuMipmaps)
+        assertEquals(Texture.Usage.DEFAULT, gatedTerrainPlan.usage)
+    }
 }

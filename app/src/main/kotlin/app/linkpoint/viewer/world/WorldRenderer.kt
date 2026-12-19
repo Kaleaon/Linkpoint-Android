@@ -1249,6 +1249,17 @@ class WorldRenderer(
         deviceTier = deviceTier,
         isTexturePendingDestroy = textureDestroyer::isPendingDestroy,
     )
+
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
+     * `Texture.generateMipmaps(engine)` (notably `glGenerateMipmap(GL_TEXTURE_2D_ARRAY)` on
+     * `SRGB8_A8` terrain detail arrays) stalls/wedges Filament's OpenGL ES backend thread during
+     * multi-teleport soaks. Vulkan and real OpenGL ES GPUs keep full GPU mipmap generation.
+     */
+    private val gpuMipmapGenerationSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
+
     private val gpuTextures = GpuTextures(
         engine = engine,
         fetcher = textureFetcher,
@@ -1256,6 +1267,7 @@ class WorldRenderer(
         initialBudgetBytes = memoryBudgetProfile.gpuTextureBudgetBytes,
         textureDestroyer = textureDestroyer,
         deviceTier = deviceTier,
+        allowGpuMipmapGeneration = gpuMipmapGenerationSupported,
     )
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
@@ -1854,9 +1866,15 @@ class WorldRenderer(
         materialFetcher = materialFetcher,
         textureFetcher = textureFetcherRef,
         deviceTier = deviceTier,
-        maxTextureDimension = textureFetcherRef.maxDimension,
+        maxTextureDimension = effectiveTerrainMaxTextureDimension(),
         textureDestroyer = textureDestroyer,
     )
+
+    private fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
+        textureFetcherRef.maxDimension
+    } else {
+        minOf(textureFetcherRef.maxDimension, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED)
+    }
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
     private val particleTextureApplied = HashSet<Pair<UUID, Boolean>>()
     private val particleBatchTextures = HashMap<Pair<UUID, Boolean>, Texture>()
@@ -12186,7 +12204,7 @@ class WorldRenderer(
             predictivePreloadCoordinator.clearAll()
         }
         materials.updateDeviceTier(nextTier)
-        terrain.updateDeviceTier(nextTier, textureFetcherRef.maxDimension)
+        terrain.updateDeviceTier(nextTier, effectiveTerrainMaxTextureDimension())
         val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
         applyResolvedBudgetOnRenderThread(tierBudget)
         vsyncDirty = true
@@ -12288,7 +12306,7 @@ class WorldRenderer(
             gpuTextures.flushCachedTextures()
             legacyBumpCache.clearLuminanceCache()
             terrain.resetPbrCaches()
-            terrain.updateDeviceTier(deviceTier, textureFetcherRef.maxDimension)
+            terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
         if (request.flushMedia) {
             gpuTextures.clearMediaTextures()
@@ -12735,7 +12753,7 @@ class WorldRenderer(
         frameMetricsBridge.destroy()
         pssSampler.destroy()
         performanceHintController.close()
-        val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
+        val initialBackendFlushed = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
         preparedStaticCandidateCache.clear()
@@ -12843,22 +12861,35 @@ class WorldRenderer(
         for (res in remainingHdr) {
             res.release(engine, textureDestroyer)
         }
-        textureDestroyer.flushAll()
         val hadSwapChains = swapChainCoordinator.hasAnySwapChain
-        swapChainCoordinator.destroyAll()
-        if (hadSwapChains) {
-            val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer swapchain destroy")
-        }
-        Geometry.releaseScratchBuffers()
-        view.scene = null
-        view.camera = null
-        view.renderTarget = null
-        engine.destroyView(view)
-        engine.destroyScene(scene)
-        engine.destroyRenderer(renderer)
-        engine.destroyCameraComponent(cameraEntity)
-        EntityManager.get().destroy(cameraEntity)
-        engine.destroy()
+        val _ = finishFilamentEngineDestroyBounded(
+            initialBackendFlushed = initialBackendFlushed,
+            hasAnySwapChain = hadSwapChains,
+            flushAllTextures = { textureDestroyer.flushAll() },
+            destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
+            abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
+            flushAfterSwapChainDestroy = {
+                flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer swapchain destroy")
+            },
+            releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
+            destroyEngineAndCoreHandles = {
+                view.scene = null
+                view.camera = null
+                view.renderTarget = null
+                engine.destroyView(view)
+                engine.destroyScene(scene)
+                engine.destroyRenderer(renderer)
+                engine.destroyCameraComponent(cameraEntity)
+                EntityManager.get().destroy(cameraEntity)
+                engine.destroy()
+            },
+            onAbandonStalledBackend = { stage ->
+                android.util.Log.e(
+                    "WorldRenderer",
+                    "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
+                )
+            },
+        )
     }
 
     private fun flushEngineBounded(timeoutNanos: Long, reason: String): Boolean = flushFilamentEngineBounded(
@@ -14157,4 +14188,44 @@ internal inline fun flushStoppedTrimTexturesBounded(
         flushAllTextures()
     }
     return flushed
+}
+
+/**
+ * Pure-Kotlin teardown coordinator for the synchronous end of [WorldRenderer.destroy].
+ *
+ * When [initialBackendFlushed] is true, runs the full synchronous Filament teardown
+ * (`textureDestroyer.flushAll()` -> `swapChainCoordinator.destroyAll()` -> bounded post-swapchain
+ * flush -> `engine.destroyView/Scene/Renderer/destroy()`). When [initialBackendFlushed] is false
+ * (or the post-swapchain flush times out), abandons SwapChains without calling native
+ * `Engine.destroySwapChain` (`Engine.nDestroySwapChain`) and skips `engine.destroy()` (which blocks
+ * forever in `mDriverThread.join()`), preventing a permanent Android main-thread wedge while still
+ * releasing CPU scratch buffers.
+ */
+internal inline fun finishFilamentEngineDestroyBounded(
+    initialBackendFlushed: Boolean,
+    hasAnySwapChain: Boolean,
+    flushAllTextures: () -> Unit,
+    destroyAllSwapChains: () -> Unit,
+    abandonAllSwapChains: () -> Unit,
+    flushAfterSwapChainDestroy: () -> Boolean,
+    releaseScratchBuffers: () -> Unit,
+    destroyEngineAndCoreHandles: () -> Unit,
+    onAbandonStalledBackend: (stage: String) -> Unit,
+): Boolean {
+    if (!initialBackendFlushed) {
+        abandonAllSwapChains()
+        releaseScratchBuffers()
+        onAbandonStalledBackend("initial-flush-timeout")
+        return false
+    }
+    flushAllTextures()
+    destroyAllSwapChains()
+    val postSwapChainFlushed = if (hasAnySwapChain) flushAfterSwapChainDestroy() else true
+    releaseScratchBuffers()
+    if (!postSwapChainFlushed) {
+        onAbandonStalledBackend("swapchain-flush-timeout")
+        return false
+    }
+    destroyEngineAndCoreHandles()
+    return true
 }
