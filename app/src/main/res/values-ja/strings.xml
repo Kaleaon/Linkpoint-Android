@@ -1317,9 +1317,6 @@
     <string name="settings_backup_select_none">選択を解除</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
     <string name="settings_graphics_max_texture_res_title">最大テクスチャ解像度</string>
-    <string name="settings_pip_summary_off">オフ — Linkpoint の背景をフローティングのピクチャーウィンドウを開くことなく、アプリを離れる</string>
-    <string name="settings_pip_summary_on">アクティブ — 3D World タブを残して、ライブビューポートをフローティング 30 FPS クイックミュートとフルスクリーン制御でピクチャー・イン・ピクチャー・ウィンドウに縮小します。</string>
-    <string name="settings_pip_title">ピクチャーインピクチャーモード</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>
     <string name="shortcut_teleport_home_short">ホームへテレポート</string>

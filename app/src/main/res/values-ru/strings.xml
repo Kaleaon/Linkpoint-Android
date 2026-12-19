@@ -1461,9 +1461,6 @@
     <string name="settings_backup_select_none">Снять выбор</string>
     <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>
     <string name="settings_graphics_max_texture_res_title">Максимальное разрешение текстур</string>
-    <string name="settings_pip_summary_off">Выкл. — при выходе из Linkpoint приложение сворачивается в фон без плавающего окна</string>
-    <string name="settings_pip_summary_on">Активно — при выходе с вкладки «3D-мир» живое окно сворачивается в плавающее окно 30 FPS с быстрым отключением звука и разворотом</string>
-    <string name="settings_pip_title">Режим «Картинка в картинке»</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>
     <string name="shortcut_teleport_home_short">Телепорт домой</string>

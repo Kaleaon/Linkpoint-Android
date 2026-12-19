@@ -2185,6 +2185,8 @@
     <string name="world_tools_more_mcp_agent">MCP 에이전트</string>
     <string name="world_tools_panic_stop">공황 정지</string>
     <string name="world_tools_photo">의 특징</string>
+    <string name="world_tools_pip">PiP</string>
+    <string name="world_tools_pip_on">PiP · 켜짐</string>
     <string name="world_tools_poser">팟캐스트</string>
     <string name="world_tools_poser_on">포저 · 켜짐</string>
     <string name="world_tools_quick_routines">빠른 루틴</string>

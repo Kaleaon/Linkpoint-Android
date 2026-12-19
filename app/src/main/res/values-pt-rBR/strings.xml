@@ -1413,9 +1413,6 @@
     <string name="settings_backup_select_none">Desmarcar tudo</string>
     <string name="settings_graphics_max_texture_res_summary">Limita o tamanho decodificado de texturas do mundo e avatares (ajustado aos limites da GPU) para equilibrar nitidez e memória</string>
     <string name="settings_graphics_max_texture_res_title">Resolução máxima de texturas</string>
-    <string name="settings_pip_summary_off">Off - deixando Linkpoint fundos do aplicativo sem abrir uma janela de imagem flutuante</string>
-    <string name="settings_pip_summary_on">Ativo: deixar a guia 3D World encolhe o viewport ao vivo em uma janela flutuante de 30 FPS com controles rápidos mudos e de tela cheia</string>
-    <string name="settings_pip_title">Modo Imagem em Imagens</string>
     <string name="shortcut_switch_account_long">Alternar para %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleportar para casa</string>
     <string name="shortcut_teleport_home_short">Teleportar para casa</string>
