@@ -1116,7 +1116,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             messageLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             onClose()
@@ -1132,7 +1132,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             offerTpLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             val _ = runConnectedSessionAction(host.session) {
@@ -1149,7 +1149,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             requestTpLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             val _ = runConnectedSessionAction(host.session) {
@@ -1166,7 +1166,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             locateOnMapLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             onClose()
@@ -1182,7 +1182,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             payLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
                         modifier = Modifier.testTag("friend_pay_${f.id}"),
@@ -1195,7 +1195,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             shareLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = { host.openInventorySharePicker(f.id, f.name ?: "—") },
                         modifier = Modifier.testTag("friend_share_${f.id}"),
@@ -1208,7 +1208,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             profileLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = { profileOf = f.id to (f.name ?: "") },
                         modifier = Modifier.testTag("friend_profile_${f.id}"),
@@ -1223,7 +1223,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             saveContactLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             val now = System.currentTimeMillis()
@@ -1242,7 +1242,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             blockLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             val label = f.name.orEmpty()
@@ -1265,7 +1265,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             reportFriendLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             host.openAbuseReport(
@@ -1286,7 +1286,7 @@ fun FriendsScreen(host: ViewerHost) {
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             removeFriendLabel,
                             f.name,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = { confirmRemoveFriend = f },
                         modifier = Modifier.testTag("friend_remove_${f.id}"),
@@ -3819,7 +3819,7 @@ private fun ColumnScope.RadarObjectListSection(
                     val objOwnerId = sceneObj?.ownerId?.takeIf { it != UUID(0L, 0L) }
                     val objOwnerName = obj.ownerName
                         ?: objOwnerId?.let { host.session.knownName(it) }
-                        ?: "Resident"
+                        ?: stringResource(R.string.social_people_resident_fallback)
 
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -4304,7 +4304,12 @@ private fun RadarAvatarCard(
         } else {
             baseDetail
         }
-        val residentDisplayName = if (hideNames) "A resident" else resolvedSet.displayName(a.name)
+        val residentFallback = stringResource(R.string.social_people_resident_fallback)
+        val residentDisplayName = if (hideNames) {
+            stringResource(R.string.social_people_a_resident_fallback)
+        } else {
+            resolvedSet.displayName(a.name)
+        }
         val markerKind = RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)
         val avatarZDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), refPos.z)
         val isTrackingThis = activeBeacon?.label == residentDisplayName &&
@@ -4480,7 +4485,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     profileRadarLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = { profileOf = a.id to (a.name ?: "—") },
                                 modifier = Modifier.testTag("radar_action_profile"),
@@ -4492,7 +4497,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     imLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = { host.imTarget.value = a.id to (a.name ?: "—") },
                                 modifier = Modifier.testTag("radar_action_im"),
@@ -4505,7 +4510,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     trackLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     if (isTrackingThis) {
@@ -4530,7 +4535,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     teleportLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     val _ = runConnectedSessionAction(host.session) {
@@ -4547,7 +4552,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     offerLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     val _ = runConnectedSessionAction(host.session) {
@@ -4564,7 +4569,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     requestLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     val _ = runConnectedSessionAction(host.session) {
@@ -4583,7 +4588,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     followLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     if (isFollowingThis) {
@@ -4603,7 +4608,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     lookAtLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     val sceneObj = host.session.scene.findByFullId(a.id)
@@ -4628,19 +4633,23 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     walkToLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     host.session.startAutoPilotTo(
                                         a.x.toFloat(),
                                         a.y.toFloat(),
                                         a.z.toFloat(),
-                                        label = a.name ?: "Resident",
+                                        label = a.name ?: residentFallback,
                                     )
                                 },
                                 modifier = Modifier.testTag("radar_action_walk"),
                             )
-                            val friendActionLabel = if (isFriend) "Unfriend" else "Add Friend"
+                            val friendActionLabel = if (isFriend) {
+                                stringResource(R.string.social_people_unfriend)
+                            } else {
+                                stringResource(R.string.social_profile_extras_add_friend)
+                            }
                             ThemedHudChip(
                                 label = friendActionLabel,
                                 icon = if (isFriend) Icons.Filled.PersonRemove else Icons.Filled.PersonAdd,
@@ -4648,11 +4657,11 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     friendActionLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     if (isFriend) {
-                                        confirmRemoveFriendId = a.id to (a.name ?: "Resident")
+                                        confirmRemoveFriendId = a.id to (a.name ?: residentFallback)
                                     } else {
                                         val _ = runConnectedSessionAction(host.session) {
                                             host.session.sendFriendRequest(a.id)
@@ -4668,7 +4677,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     payRadarLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—"))
@@ -4684,7 +4693,7 @@ private fun RadarAvatarCard(
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     toggleAvatarModLabel,
                                     residentDisplayName,
-                                    "resident",
+                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
                                     moderationAvatarId = if (isModerationOpen) null else a.id
@@ -4749,7 +4758,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         muteLabel,
                         residentDisplayName,
-                        "resident",
+                        stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         val label = a.name.orEmpty()
@@ -4771,7 +4780,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         derenderLabel,
                         residentDisplayName,
-                        "resident",
+                        stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         val _ = host.derenderTemporary(
@@ -4791,7 +4800,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         freezeLabel,
                         residentDisplayName,
-                        "resident",
+                        stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         val _ = runConnectedSessionAction(host.session) {
@@ -4809,7 +4818,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         ejectLabel,
                         residentDisplayName,
-                        "resident",
+                        stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         val _ = runConnectedSessionAction(host.session) {
@@ -4827,7 +4836,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         banLabel,
                         residentDisplayName,
-                        "resident",
+                        stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         pendingParcelBanTarget = PendingParcelBanTarget(
@@ -4848,7 +4857,7 @@ private fun RadarAvatarModerationPanel(
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             estateBanLabel,
                             residentDisplayName,
-                            "resident",
+                            stringResource(R.string.social_people_resident_fallback),
                         ),
                         onClick = {
                             confirmEstateBanTarget = a.id to residentDisplayName
@@ -4864,7 +4873,7 @@ private fun RadarAvatarModerationPanel(
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         reportRadarLabel,
                         residentDisplayName,
-                        "resident",
+                        stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
                         host.openAbuseReport(

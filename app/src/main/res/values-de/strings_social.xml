@@ -771,6 +771,7 @@
     <string name="social_outfits_status_restored_sliders">Vorherige Form-Regler wiederhergestellt</string>
     <string name="social_outfits_status_saved">%1$s gespeichert</string>
     <string name="social_outfits_status_saved_and_wearing">\"%1$s\" gespeichert und angezogen</string>
+    <string name="social_people_a_resident_fallback">Ein Bewohner</string>
     <string name="social_people_badge_blocked">Blockiert</string>
     <string name="social_people_badge_friend">Freund</string>
     <string name="social_people_friends_empty_all">Das Grid hat keine Freundesliste gesendet.</string>
@@ -812,6 +813,7 @@
     <string name="social_people_remove_from_your_friends_list">Entfernen Sie %1$s aus Ihrer Freundesliste?</string>
     <string name="social_people_request">Antrag</string>
     <string name="social_people_request_teleport">Anfrage Teleport</string>
+    <string name="social_people_resident_fallback">Bewohner</string>
     <string name="social_people_save_contact">Speichern Sie Kontakt</string>
     <string name="social_people_saved_contact">Gerettet</string>
     <string name="social_people_see_online">Siehe Online</string>
@@ -819,6 +821,7 @@
     <string name="social_people_tap_radar_teleport">Radar tippen: Teleportieren</string>
     <string name="social_people_tap_radar_walk_to">Radar tippen: Hingehen</string>
     <string name="social_people_this_resident_fallback">dieser Bewohner</string>
+    <string name="social_people_unfriend">Freund entfernen</string>
     <string name="social_people_walk_to">Zu Fuß zum</string>
     <string name="social_presence_and_logs_auto_reply">Auto-Antwort</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Auswärts und beschäftigt Trigger-Simulator Präsenz-Animationen und Auto-Antwort höchstens einmal alle 10 Minuten pro Bewohner.</string>

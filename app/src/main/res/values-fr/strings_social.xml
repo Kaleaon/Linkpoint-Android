@@ -805,6 +805,7 @@
     <string name="social_outfits_status_restored_sliders">Curseurs de forme précédents restaurés</string>
     <string name="social_outfits_status_saved">%1$s enregistré</string>
     <string name="social_outfits_status_saved_and_wearing">Enregistré et porté : « %1$s »</string>
+    <string name="social_people_a_resident_fallback">Un résident</string>
     <string name="social_people_badge_blocked">Bloqué</string>
     <string name="social_people_badge_friend">Ami</string>
     <string name="social_people_friends_empty_all">La grille n\'a envoyé aucune liste d\'amis.</string>
@@ -846,6 +847,7 @@
     <string name="social_people_remove_from_your_friends_list">Supprimer %1$s de votre liste d\'amis?</string>
     <string name="social_people_request">Demande</string>
     <string name="social_people_request_teleport">Demande Teleport</string>
+    <string name="social_people_resident_fallback">Résident</string>
     <string name="social_people_save_contact">Enregistrer le contact</string>
     <string name="social_people_saved_contact">Enregistrer</string>
     <string name="social_people_see_online">Voir en ligne</string>
@@ -853,6 +855,7 @@
     <string name="social_people_tap_radar_teleport">Toucher radar : Téléporter</string>
     <string name="social_people_tap_radar_walk_to">Toucher radar : Marcher vers</string>
     <string name="social_people_this_resident_fallback">ce résident</string>
+    <string name="social_people_unfriend">Retirer l’ami</string>
     <string name="social_people_walk_to">Marcher jusqu\'à</string>
     <string name="social_presence_and_logs_auto_reply">Réponse automatique</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Les animations de présence du simulateur de déclenchement de l\'autoroute et de l\'auto-répondre au plus une fois toutes les 10 minutes par résident.</string>

@@ -805,6 +805,7 @@
     <string name="social_outfits_status_restored_sliders">Controles de forma anteriores restaurados</string>
     <string name="social_outfits_status_saved">%1$s salvo</string>
     <string name="social_outfits_status_saved_and_wearing">Salvo e vestindo \"%1$s\"</string>
+    <string name="social_people_a_resident_fallback">Um residente</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
     <string name="social_people_friends_empty_all">A grade não enviou a lista de amigos.</string>
@@ -846,6 +847,7 @@
     <string name="social_people_remove_from_your_friends_list">Remover o %1$s da sua lista de amigos?</string>
     <string name="social_people_request">Pedido.</string>
     <string name="social_people_request_teleport">Solicitar Teleporto.</string>
+    <string name="social_people_resident_fallback">Residente</string>
     <string name="social_people_save_contact">Salvar contato</string>
     <string name="social_people_saved_contact">Salvo.</string>
     <string name="social_people_see_online">Veja Online</string>
@@ -853,6 +855,7 @@
     <string name="social_people_tap_radar_teleport">Toque no radar: Teleportar</string>
     <string name="social_people_tap_radar_walk_to">Toque no radar: Caminhar até</string>
     <string name="social_people_this_resident_fallback">este residente</string>
+    <string name="social_people_unfriend">Remover amigo</string>
     <string name="social_people_walk_to">Caminhe para</string>
     <string name="social_presence_and_logs_auto_reply">Resposta automática</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away e Busy simulador de gatilhos animações presença e resposta automática no máximo uma vez a cada 10 minutos por residente.</string>

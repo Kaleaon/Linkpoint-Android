@@ -805,6 +805,7 @@
     <string name="social_outfits_status_restored_sliders">Cursori forma precedenti ripristinati</string>
     <string name="social_outfits_status_saved">%1$s salvato</string>
     <string name="social_outfits_status_saved_and_wearing">Salvato e indossato \"%1$s\"</string>
+    <string name="social_people_a_resident_fallback">Un residente</string>
     <string name="social_people_badge_blocked">Bloccato</string>
     <string name="social_people_badge_friend">Amico</string>
     <string name="social_people_friends_empty_all">La grid non ha inviato la lista amici.</string>
@@ -846,6 +847,7 @@
     <string name="social_people_remove_from_your_friends_list">Rimuovere %1$s dalla lista amici?</string>
     <string name="social_people_request">Richiedi</string>
     <string name="social_people_request_teleport">Richiedi teletrasporto</string>
+    <string name="social_people_resident_fallback">Residente</string>
     <string name="social_people_save_contact">Salva contatto</string>
     <string name="social_people_saved_contact">Salvato</string>
     <string name="social_people_see_online">Vedi stato online</string>
@@ -853,6 +855,7 @@
     <string name="social_people_tap_radar_teleport">Tocca radar: Teletrasporta</string>
     <string name="social_people_tap_radar_walk_to">Tocca radar: Cammina verso</string>
     <string name="social_people_this_resident_fallback">questo residente</string>
+    <string name="social_people_unfriend">Rimuovi amico</string>
     <string name="social_people_walk_to">Cammina verso</string>
     <string name="social_presence_and_logs_auto_reply">Risposta automatica</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Assente e Occupato attivano le animazioni di presenza sul simulatore e la risposta automatica al massimo una volta ogni 10 minuti per residente.</string>
