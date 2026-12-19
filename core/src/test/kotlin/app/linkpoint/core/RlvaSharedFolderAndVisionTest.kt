@@ -1208,10 +1208,12 @@ class RlvaSharedFolderAndVisionTest {
                 }
                 try {
                     // Sit down and activate @unsit=n without blocking tploc/tplm/tplure.
+                    // This sit is issued while the initial teleport's handoff may
+                    // still be in flight: sitOnGround() latches seated
+                    // synchronously, but the arrival reset clears it and the
+                    // viewer re-latches on arrival, so await seated rather than
+                    // asserting it immediately (CI #7951 / Publish #646 flake).
                     assertTrue(session.sitOnGround())
-                    // Seated state is published from the server update, not
-                    // synchronously by sitOnGround(); await it (CI #7951
-                    // flake: immediate assert raced the publication).
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
                         if (it) it else null
                     }
@@ -1250,9 +1252,7 @@ class RlvaSharedFolderAndVisionTest {
 
                     // Sit down again and re-enable @unsit=n to test teleportForward() and every remaining manual teleport path.
                     assertTrue(session.sitOnGround())
-                    // Seated state is published from the server update, not
-                    // synchronously by sitOnGround(); await it (CI #7951
-                    // flake: immediate assert raced the publication).
+                    // Await seated for the same arrival-reset reason as above.
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
                         if (it) it else null
                     }
