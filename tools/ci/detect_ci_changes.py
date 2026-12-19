@@ -209,6 +209,11 @@ IMPORT_BUILD_RE = re.compile(
     r"|gradle\.properties$"
     r"|core/build\.gradle"
     r"|app/build\.gradle"
+    r"|app/src/main/cpp/"
+    r"|app/src/debug/"
+    r"|app/src/main/AndroidManifest\.xml$"
+    r"|app/src/main/res/"
+    r"|core/src/main/resources/"
     r"|materials/"
     r"|tools/compile_materials\.sh$"
     r"|tools/ci/setup_filament_matc\.sh$"
@@ -581,6 +586,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app unit tests, and lint.")
         else:
             lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
+    elif job == "app-lint-debug":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and debug lint.")
+        else:
+            lines.append("Running Android SDK, Filament matc setup, and Android debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and release lint.")
@@ -607,12 +617,13 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
-                "No import-build manifest, budget, exporter, shader source, material tooling, Gradle build, "
-                "or Android SDK tooling changes detected; skipping slim import-build compile check."
+                "No import-build manifest, budget, exporter, native C++, debug source, Android manifest/resource, "
+                "core resource, shader source, material tooling, Gradle build, or Android SDK tooling changes "
+                "detected; skipping slim import-build debug APK check."
             )
         else:
             lines.append(
-                "Exporting slim import-build tree and running Kotlin and Filament material compilation verification."
+                "Exporting slim import-build tree and assembling the debug APK with packaged Filament shader verification."
             )
     elif job == "benchmarks":
         if not flags["benchmarks"]:
@@ -847,6 +858,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=(
             "core-and-mockgrid",
             "app-test-and-lint",
+            "app-lint-debug",
             "app-lint-release",
             "app-build",
             "app-instrumentation",
