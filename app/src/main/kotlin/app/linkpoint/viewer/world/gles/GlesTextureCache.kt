@@ -207,7 +207,11 @@ internal class GlesTextureCache(
 
     /** Update the active [DeviceTier] media texture ceiling on the GL render thread. */
     fun updateDeviceTier(tier: DeviceTier) {
+        val previousCap = effectiveMediaMaxDimension
         maxMediaTextureDimension = RenderTierPolicy.forTier(tier).maxMediaTextureDimension
+        if (effectiveMediaMaxDimension < previousCap) {
+            coordinator.evictOversizedMediaTextures()
+        }
     }
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
