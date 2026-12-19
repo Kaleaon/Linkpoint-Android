@@ -288,21 +288,19 @@ internal object RadarAccessibility {
      * non-finite distance is unknown (see [classifyDistanceBand]'s
      * OUT_OF_RANGE), never "within 20 m" just because -5 <= 20.
      */
-    fun isInChatRange(distanceMeters: Float): Boolean =
-        distanceMeters.isFinite() && distanceMeters >= 0f &&
-            distanceMeters <= SAY_RANGE_METERS
+    fun isInChatRange(distanceMeters: Float): Boolean = distanceMeters.isFinite() && distanceMeters >= 0f &&
+        distanceMeters <= SAY_RANGE_METERS
 
     /**
      * Rounded meters for a distance chip, or null (unknown) for a
      * negative/non-finite wire distance: "-5m" is a fabricated
      * measurement, while a genuine 0 still renders as 0.
      */
-    fun displayRoundedMeters(distanceMeters: Float): Int? =
-        if (distanceMeters.isFinite() && distanceMeters >= 0f) {
-            saturatingRoundedMeters(distanceMeters)
-        } else {
-            null
-        }
+    fun displayRoundedMeters(distanceMeters: Float): Int? = if (distanceMeters.isFinite() && distanceMeters >= 0f) {
+        saturatingRoundedMeters(distanceMeters)
+    } else {
+        null
+    }
 
     fun classifyDistanceBand(distanceMeters: Float): RadarDistanceBand = when {
         !distanceMeters.isFinite() || distanceMeters < 0f -> RadarDistanceBand.OUT_OF_RANGE
