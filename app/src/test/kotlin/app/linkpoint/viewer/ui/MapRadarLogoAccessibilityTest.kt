@@ -149,6 +149,8 @@ class MapRadarLogoAccessibilityTest {
         assertNull(RadarAccessibility.displayRoundedMeters(-5f))
         assertNull(RadarAccessibility.displayRoundedMeters(Float.NaN))
         assertNull(RadarAccessibility.displayRoundedMeters(Float.POSITIVE_INFINITY))
+        // Same position: bearing undefined, never fabricated North.
+        assertNull(RadarAccessibility.compassBearing(dx = 0.0, dy = 0.0))
         assertNull(RadarAccessibility.compassBearing(dx = Double.NaN, dy = 10.0))
         assertNull(RadarAccessibility.compassBearing(dx = 10.0, dy = Double.POSITIVE_INFINITY))
 

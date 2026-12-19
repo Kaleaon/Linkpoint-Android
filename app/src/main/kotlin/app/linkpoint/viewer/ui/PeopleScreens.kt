@@ -341,12 +341,14 @@ internal object RadarAccessibility {
     /**
      * Maps Second Life horizontal offset ([dx] East, [dy] North) to an 8-point compass bearing.
      * 0° = North (+Y), 90° = East (+X), 180° = South (-Y), 270° = West (-X).
-     * Null when the offset is non-finite: no bearing is known.
+     * Null when the offset is non-finite or zero: no bearing is known
+     * (a same-position target has no direction, never North).
      */
     fun compassBearing(dx: Double, dy: Double): Int? {
         // A non-finite offset has no bearing; atan2(NaN, ..) would
         // silently report North, inventing a direction.
         if (!dx.isFinite() || !dy.isFinite()) return null
+        if (dx == 0.0 && dy == 0.0) return null
         val deg = Math.toDegrees(atan2(dx, dy))
         val normalized = ((deg % 360.0) + 360.0) % 360.0
         val sector = floor((normalized + 22.5) / 45.0).toInt() % 8
@@ -5034,7 +5036,8 @@ internal object RadarElevationLogic {
     fun computeCompassBearing(dx: Float, dy: Float): Int? {
         // Non-finite offset: no bearing, never a fabricated "N".
         if (!dx.isFinite() || !dy.isFinite()) return null
-        if (dx == 0f && dy == 0f) return R.string.social_radar_compass_north
+        // Same position: bearing undefined, omit it (never North).
+        if (dx == 0f && dy == 0f) return null
         // In SL coordinates +Y is North and +X is East.
         val deg = (Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0
         val index = ((deg + 11.25) / 22.5).toInt() % COMPASS_POINTS.size
