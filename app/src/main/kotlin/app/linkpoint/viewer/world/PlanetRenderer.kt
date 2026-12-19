@@ -453,6 +453,10 @@ class PlanetRenderer(
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
+    private val fxaaSupported: Boolean = RenderBackendProbe.isFilamentFxaaSupported(
+        context = context,
+        activeFilamentApi = activeFilamentApi,
+    )
     private var renderer: Renderer? = null
     private var scene: Scene? = null
     private var view: View? = null
@@ -718,7 +722,7 @@ class PlanetRenderer(
         } else {
             View.Dithering.NONE
         }
-        view.antiAliasing = if (qualityPost.fxaaEnabled && nextProfile.antiAliasingEnabled) {
+        view.antiAliasing = if (fxaaSupported && qualityPost.fxaaEnabled && nextProfile.antiAliasingEnabled) {
             View.AntiAliasing.FXAA
         } else {
             View.AntiAliasing.NONE

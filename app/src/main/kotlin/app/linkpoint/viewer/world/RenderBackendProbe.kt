@@ -26,6 +26,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import java.util.Locale
 
 /**
  * Structured reason explaining why Filament automatically fell back to OpenGL ES.
@@ -194,6 +195,167 @@ object RenderBackendProbe {
      * stalls, missing extensions, or stability regressions in Auto mode.
      */
     internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS
+
+    /**
+     * Substrings identifying software OpenGL ES renderers and Android emulator GLES translators
+     * (such as SwiftShader) whose GLSL ES 3.00 shader compiler rejects Filament's built-in `fxaa`
+     * fragment shader with a native `PostconditionPanic` / `SIGABRT`.
+     *
+     * Intentionally excludes real mobile hardware GPUs (Adreno, Mali, PowerVR, Xclipse, etc.) so
+     * hardware devices keep `View.AntiAliasing.FXAA` working normally.
+     */
+    internal val SOFTWARE_GLES_RENDERER_TOKENS: List<String> = listOf(
+        "swiftshader",
+        "llvmpipe",
+        "lavapipe",
+        "softpipe",
+        "swrast",
+        "android emulator",
+        "goldfish",
+        "ranchu",
+    )
+
+    private val EMULATOR_HARDWARE_OR_BOARD_TOKENS: List<String> = listOf(
+        "ranchu",
+        "goldfish",
+        "cutf",
+        "vsoc",
+    )
+
+    private val EMULATOR_PRODUCT_TOKENS: List<String> = listOf(
+        "sdk_gphone",
+        "sdk_google",
+        "emulator",
+        "aosp_atd",
+        "google_atd",
+        "aosp_cf_",
+        "sdk_x86",
+        "vbox86",
+    )
+
+    private val EMULATOR_FINGERPRINT_TOKENS: List<String> = listOf(
+        "emulator",
+        "sdk_gphone",
+        "aosp_atd",
+        "google_atd",
+        "goldfish",
+        "ranchu",
+        "vsoc",
+    )
+
+    private val EMULATOR_MODEL_TOKENS: List<String> = listOf(
+        "emulator",
+        "android sdk built for",
+        "sdk_gphone",
+        "aosp atd",
+        "google atd",
+    )
+
+    /**
+     * Returns true when [gpuRenderer] identifies a software OpenGL ES renderer (e.g. SwiftShader,
+     * llvmpipe, Android Emulator OpenGL ES Translator) rather than a real hardware GPU.
+     */
+    fun isSoftwareGlesRenderer(gpuRenderer: String): Boolean {
+        val normalized = gpuRenderer.trim().lowercase(Locale.ROOT)
+        if (normalized.isEmpty()) return false
+        return SOFTWARE_GLES_RENDERER_TOKENS.any { token -> normalized.contains(token) }
+    }
+
+    /**
+     * Fallback detector for Android emulator / software-GLES builds when `GL_RENDERER` is not yet
+     * populated (e.g. cold instrumentation process before any EGL context probe succeeded).
+     */
+    internal fun isSoftwareGlesEmulatorBuild(
+        hardware: String = "",
+        product: String = "",
+        fingerprint: String = "",
+        model: String = "",
+        board: String = "",
+    ): Boolean {
+        val normHardware = hardware.trim().lowercase(Locale.ROOT)
+        if (EMULATOR_HARDWARE_OR_BOARD_TOKENS.any { normHardware.contains(it) }) return true
+
+        val normBoard = board.trim().lowercase(Locale.ROOT)
+        if (EMULATOR_HARDWARE_OR_BOARD_TOKENS.any { normBoard.contains(it) }) return true
+
+        val normProduct = product.trim().lowercase(Locale.ROOT)
+        if (EMULATOR_PRODUCT_TOKENS.any { normProduct.contains(it) }) return true
+
+        val normFingerprint = fingerprint.trim().lowercase(Locale.ROOT)
+        if (normFingerprint.startsWith("generic") ||
+            normFingerprint.startsWith("unknown") ||
+            EMULATOR_FINGERPRINT_TOKENS.any { normFingerprint.contains(it) }
+        ) {
+            return true
+        }
+
+        val normModel = model.trim().lowercase(Locale.ROOT)
+        return EMULATOR_MODEL_TOKENS.any { normModel.contains(it) }
+    }
+
+    /**
+     * Pure-Kotlin guard deciding whether Filament's built-in `View.AntiAliasing.FXAA` pass is safe
+     * to enable for [activeFilamentApi] on the detected GPU/device.
+     *
+     * Returns `false` when Filament is running on [FilamentBackendApi.OPENGL_ES] backed by
+     * SwiftShader / software GLES (or an Android emulator build when [gpuRenderer] is not yet
+     * cached), preventing Filament's OpenGL backend from aborting on `fxaa` shader compilation.
+     * Hardware GPUs (Adreno, Mali, PowerVR, Xclipse, etc.) and Vulkan return `true`.
+     */
+    fun isFilamentFxaaSupported(
+        activeFilamentApi: FilamentBackendApi,
+        gpuRenderer: String,
+        buildHardware: String = "",
+        buildProduct: String = "",
+        buildFingerprint: String = "",
+        buildModel: String = "",
+        buildBoard: String = "",
+    ): Boolean {
+        if (activeFilamentApi != FilamentBackendApi.OPENGL_ES) return true
+        val normalizedRenderer = gpuRenderer.trim()
+        if (normalizedRenderer.isNotEmpty()) {
+            return !isSoftwareGlesRenderer(normalizedRenderer)
+        }
+        return !isSoftwareGlesEmulatorBuild(
+            hardware = buildHardware,
+            product = buildProduct,
+            fingerprint = buildFingerprint,
+            model = buildModel,
+            board = buildBoard,
+        )
+    }
+
+    /**
+     * Synchronous Android check for whether Filament `View.AntiAliasing.FXAA` is safe to enable.
+     *
+     * Resolves `GL_RENDERER` from memory cache, [Prefs], or a lightweight offscreen EGL probe when
+     * [allowEglProbe] is `true`, and falls back to [Build] emulator metadata if `GL_RENDERER` is
+     * still unavailable so the guard takes effect even during a fresh process's `init`.
+     */
+    fun isFilamentFxaaSupported(
+        context: Context,
+        activeFilamentApi: FilamentBackendApi,
+        prefs: Prefs? = null,
+        allowEglProbe: Boolean = true,
+    ): Boolean {
+        if (activeFilamentApi != FilamentBackendApi.OPENGL_ES) return true
+        val resolvedPrefs = prefs ?: runCatching { Prefs(context) }.getOrNull()
+        val gpuRenderer = resolveGpuRenderer(
+            prefs = resolvedPrefs,
+            buildFingerprint = Build.FINGERPRINT.orEmpty(),
+            allowEglProbe = allowEglProbe,
+            eglProbe = gpuRendererEglProbeOverrideForTests ?: ::probeGpuRendererViaEgl,
+        )
+        return isFilamentFxaaSupported(
+            activeFilamentApi = activeFilamentApi,
+            gpuRenderer = gpuRenderer,
+            buildHardware = Build.HARDWARE.orEmpty(),
+            buildProduct = Build.PRODUCT.orEmpty(),
+            buildFingerprint = Build.FINGERPRINT.orEmpty(),
+            buildModel = Build.MODEL.orEmpty(),
+            buildBoard = Build.BOARD.orEmpty(),
+        )
+    }
 
     /** Decode Android's `ConfigurationInfo.reqGlEsVersion` packed hex value (e.g. `0x00030002` -> 3.2). */
     fun decodeGlEsVersion(reqGlEsVersion: Int): Pair<Int, Int> {
