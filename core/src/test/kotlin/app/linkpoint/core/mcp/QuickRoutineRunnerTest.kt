@@ -2,7 +2,7 @@ package app.linkpoint.core.mcp
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -62,7 +62,7 @@ class QuickRoutineRunnerTest {
     }
 
     @Test
-    fun `executes all steps in order and logs every step in mcpAuditLog with Quick Routine client name`() = runBlocking {
+    fun `executes all steps in order and logs every step in mcpAuditLog with Quick Routine client name`() = runTest {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()
         val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
@@ -91,7 +91,7 @@ class QuickRoutineRunnerTest {
     }
 
     @Test
-    fun `stops safely on step error and names failed step without running remaining steps`() = runBlocking {
+    fun `stops safely on step error and names failed step without running remaining steps`() = runTest {
         val policy = McpPolicyController()
         val bridge = RecordingBridge { toolName, _ ->
             if (toolName == "send_social_message") {
@@ -122,7 +122,7 @@ class QuickRoutineRunnerTest {
     }
 
     @Test
-    fun `blocks execution immediately when Emergency Kill Switch is already engaged`() = runBlocking {
+    fun `blocks execution immediately when Emergency Kill Switch is already engaged`() = runTest {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()
         policy.triggerKillSwitch("Test") { bridge.onKillSwitchTriggered() }
@@ -143,7 +143,7 @@ class QuickRoutineRunnerTest {
     }
 
     @Test
-    fun `halts active routine within one step boundary when Emergency Kill Switch triggers mid-run`() = runBlocking {
+    fun `halts active routine within one step boundary when Emergency Kill Switch triggers mid-run`() = runTest {
         val policy = McpPolicyController()
         lateinit var bridge: RecordingBridge
         bridge = RecordingBridge { toolName, _ ->
@@ -164,7 +164,7 @@ class QuickRoutineRunnerTest {
     }
 
     @Test
-    fun `user stop cancels remaining steps, stops avatar movement, and logs cancellation`() = runBlocking {
+    fun `user stop cancels remaining steps, stops avatar movement, and logs cancellation`() = runTest {
         val policy = McpPolicyController()
         val step1Entered = CompletableDeferred<Unit>()
         val allowStep1Finish = CompletableDeferred<Unit>()
@@ -194,7 +194,7 @@ class QuickRoutineRunnerTest {
     }
 
     @Test
-    fun `rejects WORLD_BUILD tool even if supplied in a custom routine`() = runBlocking {
+    fun `rejects WORLD_BUILD tool even if supplied in a custom routine`() = runTest {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()
         val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
@@ -218,7 +218,7 @@ class QuickRoutineRunnerTest {
     }
 
     @Test
-    fun `enforces single active routine at a time`() = runBlocking<Unit> {
+    fun `enforces single active routine at a time`() = runTest {
         val policy = McpPolicyController()
         val gate = CompletableDeferred<Unit>()
         val entered = CompletableDeferred<Unit>()
