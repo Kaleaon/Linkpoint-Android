@@ -544,6 +544,108 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("Baseline file not found", stderr_buf.getvalue())
 
+    def test_parses_opensim_workload_report_and_filters_by_suite(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(baseline_path)
+        self.assertIsNotNone(baseline)
+        for profile in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
+            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+                self.assertIn(f"{profile}::{metric}", baseline["benchmarks"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "teleport-churn.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(
+                report_path,
+                {
+                    "profile": "teleport-churn",
+                    "seed": 1337,
+                    "loginDurationMs": 2800,
+                    "streamSettleDurationMs": 6200,
+                    "primGeometryBuildMs": 240,
+                    "textureDecodeTotalMs": 4200,
+                    "meshDecodeTotalMs": 2400,
+                    "sculptDecodeTotalMs": 950,
+                    "teleportAvgDurationMs": 3900,
+                    "heapDeltaMb": 120.5,
+                },
+            )
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "OpenSim Workload Benchmark (teleport-churn)",
+                    "--results-dir", report_path,
+                    "--baseline", baseline_path,
+                    "--suite", "teleport-churn",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("`PASSED`", summary)
+            self.assertIn("`teleport-churn`", summary)
+            self.assertNotIn("`sparse-baseline`", summary)
+
+    def test_opensim_workload_soft_warn_hard_fail_and_missing_metric_fail(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            # Soft warning (+80% on loginDurationMs: 2500 -> 4500; soft=60%, hard=200%)
+            warn_path = os.path.join(tmp, "sparse-warn.json")
+            warn_summary = os.path.join(tmp, "warn.md")
+            _write_json(
+                warn_path,
+                {
+                    "profile": "sparse-baseline",
+                    "loginDurationMs": 4500,
+                    "streamSettleDurationMs": 5500,
+                    "primGeometryBuildMs": 120,
+                    "textureDecodeTotalMs": 2000,
+                    "meshDecodeTotalMs": 1500,
+                    "sculptDecodeTotalMs": 500,
+                    "teleportAvgDurationMs": 0,
+                    "heapDeltaMb": 64.0,
+                },
+            )
+            warn_out = io.StringIO()
+            with mock.patch.object(sys, "stdout", warn_out):
+                rc_warn = report_benchmarks.main([
+                    "--results-dir", warn_path,
+                    "--baseline", baseline_path,
+                    "--suite", "sparse-baseline",
+                    "--summary-file", warn_summary,
+                ])
+            self.assertEqual(rc_warn, 0)
+            self.assertIn("::warning title=sparse-baseline%3A%3AloginDurationMs::", warn_out.getvalue())
+
+            # Hard failure (+300% on loginDurationMs: 2500 -> 10000) and missing heapDeltaMb
+            fail_path = os.path.join(tmp, "sparse-fail.json")
+            fail_summary = os.path.join(tmp, "fail.md")
+            _write_json(
+                fail_path,
+                {
+                    "profile": "sparse-baseline",
+                    "loginDurationMs": 10000,
+                    "streamSettleDurationMs": 5500,
+                    "primGeometryBuildMs": 120,
+                    "textureDecodeTotalMs": 2000,
+                    "meshDecodeTotalMs": 1500,
+                    "sculptDecodeTotalMs": 500,
+                    "teleportAvgDurationMs": 0,
+                },
+            )
+            fail_out = io.StringIO()
+            with mock.patch.object(sys, "stdout", fail_out):
+                rc_fail = report_benchmarks.main([
+                    "--results-dir", fail_path,
+                    "--baseline", baseline_path,
+                    "--suite", "sparse-baseline",
+                    "--summary-file", fail_summary,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("::error title=sparse-baseline%3A%3AloginDurationMs::", fail_out.getvalue())
+            self.assertIn("::error title=sparse-baseline%3A%3AheapDeltaMb::", fail_out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
