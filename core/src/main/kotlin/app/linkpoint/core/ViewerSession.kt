@@ -212,6 +212,9 @@ private const val DEFAULT_MEAN_COLLISION_COOLDOWN_MS = 5_000L
 /** Coalescing window for high-frequency `ObjectPropertiesFamily` metadata StateFlow snapshots and owner name lookups. */
 internal const val OBJECT_METADATA_FLUSH_WINDOW_MS = 75L
 
+/** Coalescing window for high-frequency `MapBlockReply` and `MapItemReply` StateFlow snapshots. */
+internal const val MAP_STATE_FLUSH_WINDOW_MS = OBJECT_METADATA_FLUSH_WINDOW_MS
+
 /** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
 internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
 
@@ -329,6 +332,10 @@ internal class SynchronizedLruMap<K, V>(
         synchronized(lock) { map.clear() }
     }
 
+    fun firstValueOrNull(predicate: (V) -> Boolean): V? = synchronized(lock) {
+        map.values.firstOrNull(predicate)
+    }
+
     fun toMap(): Map<K, V> = synchronized(lock) { LinkedHashMap(map) }
 }
 
@@ -432,6 +439,7 @@ class ViewerSession(
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
     private val groupRosterFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
+    private val mapStateFlushWindowMs: Long = MAP_STATE_FLUSH_WINDOW_MS,
     private val settleDelay: suspend (Long) -> Unit = { delay(it) },
     private val backgroundPauseDelay: suspend (Long) -> Unit = { delay(it) },
     private val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
@@ -639,9 +647,12 @@ class ViewerSession(
         taskInventoryStatesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
         _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
         mapBlocksBacking.updateMaxEntries(defaults.mapBlocksCacheCap)
+        mapBlocksDirty.set(false)
         _mapBlocks.value = mapBlocksBacking.toMap()
         mapItemsBacking.updateMaxEntries(defaults.mapItemsCacheCap)
+        mapItemsDirty.set(false)
         _mapItems.value = mapItemsBacking.toMap()
+        cancelMapStateFlushIfIdle()
 
         synchronized(groupSessionRosterLock) {
             groupSessionRostersBacking.updateMaxEntries(defaults.groupSessionRosterGroupsCap)
@@ -1055,6 +1066,80 @@ class ViewerSession(
 
     /** User landmarks (from Inventory `Landmarks` & `Favorites`) resolved to World Map coordinates. */
     val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
+    private val resolvedLandmarksLock = Any()
+    private val landmarksNeedingRegionNameByGrid = HashMap<Pair<Int, Int>, MutableSet<UUID>>()
+    private val unresolvedLandmarksByRegionName = HashMap<String, MutableSet<UUID>>()
+    private var indexedResolvedLandmarksSnapshot: Map<UUID, ResolvedLandmark> = emptyMap()
+
+    private fun indexLandmarkForEnrichmentLocked(
+        id: UUID,
+        previous: ResolvedLandmark?,
+        next: ResolvedLandmark?,
+    ) {
+        if (previous != null) {
+            removeLandmarkFromEnrichmentIndexesLocked(id, previous)
+        }
+        if (next != null) {
+            addLandmarkToEnrichmentIndexesLocked(id, next)
+        }
+    }
+
+    private fun addLandmarkToEnrichmentIndexesLocked(id: UUID, landmark: ResolvedLandmark) {
+        if (landmark.gridX != null && landmark.gridY != null && landmark.regionName.isNullOrBlank()) {
+            val ids = landmarksNeedingRegionNameByGrid.getOrPut(landmark.gridX to landmark.gridY) { LinkedHashSet() }
+            val _ = ids.add(id)
+        } else if (landmark.status != ResolvedLandmark.Status.RESOLVED && !landmark.regionName.isNullOrBlank()) {
+            val ids = unresolvedLandmarksByRegionName.getOrPut(landmark.regionName.lowercase()) { LinkedHashSet() }
+            val _ = ids.add(id)
+        }
+    }
+
+    private fun removeLandmarkFromEnrichmentIndexesLocked(id: UUID, landmark: ResolvedLandmark) {
+        if (landmark.gridX != null && landmark.gridY != null && landmark.regionName.isNullOrBlank()) {
+            val key = landmark.gridX to landmark.gridY
+            val ids = landmarksNeedingRegionNameByGrid[key]
+            if (ids != null) {
+                val _ = ids.remove(id)
+                if (ids.isEmpty()) {
+                    val _ = landmarksNeedingRegionNameByGrid.remove(key)
+                }
+            }
+        } else if (landmark.status != ResolvedLandmark.Status.RESOLVED && !landmark.regionName.isNullOrBlank()) {
+            val key = landmark.regionName.lowercase()
+            val ids = unresolvedLandmarksByRegionName[key]
+            if (ids != null) {
+                val _ = ids.remove(id)
+                if (ids.isEmpty()) {
+                    val _ = unresolvedLandmarksByRegionName.remove(key)
+                }
+            }
+        }
+    }
+
+    private fun rebuildResolvedLandmarkEnrichmentIndexesLocked(snapshot: Map<UUID, ResolvedLandmark>) {
+        landmarksNeedingRegionNameByGrid.clear()
+        unresolvedLandmarksByRegionName.clear()
+        for ((id, landmark) in snapshot) {
+            addLandmarkToEnrichmentIndexesLocked(id, landmark)
+        }
+        indexedResolvedLandmarksSnapshot = snapshot
+    }
+
+    private fun clearResolvedLandmarksLocked() {
+        landmarksNeedingRegionNameByGrid.clear()
+        unresolvedLandmarksByRegionName.clear()
+        val empty = emptyMap<UUID, ResolvedLandmark>()
+        _resolvedLandmarks.value = empty
+        indexedResolvedLandmarksSnapshot = empty
+    }
+
+    internal fun setResolvedLandmarksForTest(landmarks: Map<UUID, ResolvedLandmark>) {
+        synchronized(resolvedLandmarksLock) {
+            val snapshot = LinkedHashMap(landmarks)
+            _resolvedLandmarks.value = snapshot
+            rebuildResolvedLandmarkEnrichmentIndexesLocked(snapshot)
+        }
+    }
 
     private val landmarkPublishLock = Any()
     private var favoriteLandmarkOrder: List<UUID> = emptyList()
@@ -1149,29 +1234,39 @@ class ViewerSession(
         for (item in allLandmarks) {
             val _ = liveById.putIfAbsent(item.id, item)
         }
-        _resolvedLandmarks.update { current ->
-            if (current.isEmpty()) return@update current
+        synchronized(resolvedLandmarksLock) {
+            val current = _resolvedLandmarks.value
+            if (current.isEmpty()) return
+            if (current !== indexedResolvedLandmarksSnapshot) {
+                rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+            }
             var changed = false
             val next = HashMap<UUID, ResolvedLandmark>(current.size)
             for ((id, entry) in current) {
                 val live = liveById[id]
                 if (live == null) {
                     changed = true
+                    removeLandmarkFromEnrichmentIndexesLocked(id, entry)
                     continue
                 }
                 val isFav = id in favIds
                 if (entry.name != live.name || entry.description != live.description || entry.isFavorite != isFav) {
                     changed = true
-                    next[id] = entry.copy(
+                    val updated = entry.copy(
                         name = live.name,
                         description = live.description,
                         isFavorite = isFav,
                     )
+                    next[id] = updated
+                    indexLandmarkForEnrichmentLocked(id, entry, updated)
                 } else {
                     next[id] = entry
                 }
             }
-            if (changed) next else current
+            if (changed) {
+                _resolvedLandmarks.value = next
+                indexedResolvedLandmarksSnapshot = next
+            }
         }
     }
     internal val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -2321,6 +2416,11 @@ class ViewerSession(
      * Includes agent locations, telehubs, infohubs, events, popular places, and classifieds.
      */
     val mapItems: StateFlow<Map<Long, Map<Int, List<MapItemInfo>>>> = _mapItems
+    private val mapBlocksDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val mapItemsDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val mapStateFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val mapStateFlushLock = Any()
+    private var mapStateFlushJob: Job? = null
     private val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
     private val mapItemLastRequestedMs = ConcurrentHashMap<Pair<Long, Int>, Long>()
     private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
@@ -2464,16 +2564,22 @@ class ViewerSession(
                 val itemsChanged = mapItemsBacking.removeWhere { handle, _ ->
                     activeRegionHandle == null || handle != activeRegionHandle
                 }
-                if (itemsChanged) {
+                if (itemsChanged || mapItemsDirty.getAndSet(false)) {
+                    mapItemsDirty.set(false)
                     _mapItems.value = mapItemsBacking.toMap()
-                    val _ = mapItemLastRequestedMs.keys.removeIf { (handle, _) ->
-                        activeRegionHandle == null || handle != activeRegionHandle
+                    if (itemsChanged) {
+                        val _ = mapItemLastRequestedMs.keys.removeIf { (handle, _) ->
+                            activeRegionHandle == null || handle != activeRegionHandle
+                        }
                     }
                 }
                 val halfBlocks = (mapBlocksBacking.capacity / 2).coerceAtLeast(1)
-                if (mapBlocksBacking.trimToSize(halfBlocks) { key, _ -> key == activeGridKey }) {
+                val blocksTrimmed = mapBlocksBacking.trimToSize(halfBlocks) { key, _ -> key == activeGridKey }
+                if (blocksTrimmed || mapBlocksDirty.getAndSet(false)) {
+                    mapBlocksDirty.set(false)
                     _mapBlocks.value = mapBlocksBacking.toMap()
                 }
+                cancelMapStateFlushIfIdle()
                 val halfTasks = (taskInventoriesBacking.capacity / 2).coerceAtLeast(1)
                 if (taskInventoriesBacking.trimToSize(halfTasks) { id, _ -> id in activeTaskIds }) {
                     _taskInventories.value = taskInventoriesBacking.toMap()
@@ -2488,14 +2594,18 @@ class ViewerSession(
             }
 
             MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
-                if (mapItemsBacking.size > 0) {
+                if (mapItemsBacking.size > 0 || mapItemsDirty.getAndSet(false)) {
                     mapItemsBacking.clear()
+                    mapItemsDirty.set(false)
                     _mapItems.value = emptyMap()
                 }
                 mapItemLastRequestedMs.clear()
-                if (mapBlocksBacking.removeWhere { key, _ -> activeGridKey == null || key != activeGridKey }) {
+                val blocksTrimmed = mapBlocksBacking.removeWhere { key, _ -> activeGridKey == null || key != activeGridKey }
+                if (blocksTrimmed || mapBlocksDirty.getAndSet(false)) {
+                    mapBlocksDirty.set(false)
                     _mapBlocks.value = mapBlocksBacking.toMap()
                 }
+                cancelMapStateFlushIfIdle()
                 val clearTasks = taskInventoriesBacking.removeWhere { id, _ -> id !in activeTaskIds }
                 if (clearTasks) {
                     _taskInventories.value = taskInventoriesBacking.toMap()
@@ -7420,7 +7530,8 @@ class ViewerSession(
                             }
                         }
                         _mapBlocksFetchedAtMs.value = clock()
-                        _mapBlocks.value = mapBlocksBacking.toMap()
+                        mapBlocksDirty.set(true)
+                        scheduleMapStateFlush()
                     }
                     enrichResolvedLandmarksFromBlocks(m.blocks)
                 }
@@ -7467,7 +7578,8 @@ class ViewerSession(
                             nextByType
                         }
                     }
-                    _mapItems.value = mapItemsBacking.toMap()
+                    mapItemsDirty.set(true)
+                    scheduleMapStateFlush()
                 }
             }
 
@@ -9048,13 +9160,21 @@ class ViewerSession(
             localZ = pz.toFloat(),
             status = ResolvedLandmark.Status.RESOLVED,
         )
-        _resolvedLandmarks.update { current ->
-            val next = HashMap(current)
-            next[txId] = resolvedEntry
-            if (favItem != null) {
-                next[favItem.id] = resolvedEntry.copy(itemId = favItem.id, assetId = favItem.assetId, isFavorite = true)
+        synchronized(resolvedLandmarksLock) {
+            val current = _resolvedLandmarks.value
+            if (current !== indexedResolvedLandmarksSnapshot) {
+                rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
             }
-            next
+            val next = HashMap(current)
+            val prevPrimary = next.put(txId, resolvedEntry)
+            indexLandmarkForEnrichmentLocked(txId, prevPrimary, resolvedEntry)
+            if (favItem != null) {
+                val favEntry = resolvedEntry.copy(itemId = favItem.id, assetId = favItem.assetId, isFavorite = true)
+                val prevFav = next.put(favItem.id, favEntry)
+                indexLandmarkForEnrichmentLocked(favItem.id, prevFav, favEntry)
+            }
+            _resolvedLandmarks.value = next
+            indexedResolvedLandmarksSnapshot = next
         }
         return txId
     }
@@ -26805,7 +26925,7 @@ class ViewerSession(
         if (cur != null && cur.gridX == gridX && cur.gridY == gridY) {
             cur.name?.takeIf { it.isNotBlank() }?.let { return it }
         }
-        _mapBlocks.value[gridX to gridY]?.name?.takeIf { it.isNotBlank() }?.let { return it }
+        mapBlocksBacking[gridX to gridY]?.name?.takeIf { it.isNotBlank() }?.let { return it }
         if (_state.value != ConnectionState.CONNECTED) return null
         if (pendingMapNameTarget != null || activeRegionSearch != null) return null
         requestMapBlocks(gridX, gridX, gridY, gridY)
@@ -27018,23 +27138,35 @@ class ViewerSession(
             }
         }
         if (favoriteFlagUpdates.isNotEmpty()) {
-            _resolvedLandmarks.update { current ->
+            synchronized(resolvedLandmarksLock) {
+                val current = _resolvedLandmarks.value
+                if (current !== indexedResolvedLandmarksSnapshot) {
+                    rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+                }
                 val next = HashMap<UUID, ResolvedLandmark>(current.size + favoriteFlagUpdates.size)
                 next.putAll(current)
-                next.putAll(favoriteFlagUpdates)
-                next
+                for ((id, updated) in favoriteFlagUpdates) {
+                    val prev = next.put(id, updated)
+                    indexLandmarkForEnrichmentLocked(id, prev, updated)
+                }
+                _resolvedLandmarks.value = next
+                indexedResolvedLandmarksSnapshot = next
             }
         }
         if (toResolve.isEmpty()) return
 
         // Seed pending entries so the UI reflects loaded landmarks immediately.
-        _resolvedLandmarks.update { current ->
-            val next = HashMap(current)
+        synchronized(resolvedLandmarksLock) {
+            val current = _resolvedLandmarks.value
+            if (current !== indexedResolvedLandmarksSnapshot) {
+                rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+            }
+            var next: HashMap<UUID, ResolvedLandmark>? = null
             for ((item, isFav) in toResolve) {
-                val assetId = resolveLandmarkAssetId(item)
-                val existing = next[item.id]
+                val existing = (next ?: current)[item.id]
                 if (existing == null) {
-                    next[item.id] = ResolvedLandmark(
+                    val assetId = resolveLandmarkAssetId(item)
+                    val pending = ResolvedLandmark(
                         itemId = item.id,
                         assetId = assetId,
                         name = item.name,
@@ -27042,9 +27174,16 @@ class ViewerSession(
                         isFavorite = isFav,
                         status = ResolvedLandmark.Status.PENDING,
                     )
+                    val target = next ?: HashMap(current).also { next = it }
+                    val prev = target.put(item.id, pending)
+                    indexLandmarkForEnrichmentLocked(item.id, prev, pending)
                 }
             }
-            next
+            val published = next
+            if (published != null) {
+                _resolvedLandmarks.value = published
+                indexedResolvedLandmarksSnapshot = published
+            }
         }
 
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
@@ -27066,21 +27205,26 @@ class ViewerSession(
                     }.awaitAll().filterNotNull()
                 }
                 if (resolved.isNotEmpty()) {
-                    _resolvedLandmarks.update { current ->
+                    synchronized(resolvedLandmarksLock) {
+                        val current = _resolvedLandmarks.value
+                        if (current !== indexedResolvedLandmarksSnapshot) {
+                            rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+                        }
                         val next = HashMap<UUID, ResolvedLandmark>(current.size + resolved.size)
                         next.putAll(current)
                         for ((id, entry) in resolved) {
-                            next[id] = entry
+                            val prev = next.put(id, entry)
+                            indexLandmarkForEnrichmentLocked(id, prev, entry)
                         }
-                        next
+                        _resolvedLandmarks.value = next
+                        indexedResolvedLandmarksSnapshot = next
                     }
-                    val existingBlocks = _mapBlocks.value
                     val requestedCoords = HashSet<Pair<Int, Int>>()
                     for ((_, entry) in resolved) {
                         val gx = entry.gridX ?: continue
                         val gy = entry.gridY ?: continue
                         val key = gx to gy
-                        if (key !in existingBlocks && requestedCoords.add(key)) {
+                        if (!mapBlocksBacking.containsKey(key) && requestedCoords.add(key)) {
                             val _ = requestMapBlocksForViewport(
                                 minX = gx,
                                 maxX = gx,
@@ -27116,7 +27260,7 @@ class ViewerSession(
             null
         }
         if (assetData != null && assetData.gridX != null && assetData.gridY != null && assetData.regionHandle != null) {
-            val block = _mapBlocks.value[assetData.gridX to assetData.gridY]
+            val block = mapBlocksBacking[assetData.gridX to assetData.gridY]
             val currentRegion = _region.value?.takeIf { it.handle == assetData.regionHandle }
             val regionName = block?.name?.takeIf { it.isNotBlank() }
                 ?: currentRegion?.name?.takeIf { it.isNotBlank() }
@@ -27140,7 +27284,7 @@ class ViewerSession(
 
         // 2. Fallback path: match region-name hint against already-loaded map blocks or current region.
         if (hint != null) {
-            val matchedBlock = _mapBlocks.value.values.firstOrNull {
+            val matchedBlock = mapBlocksBacking.firstValueOrNull {
                 MapTiles.isBlockOnline(it) && it.name.equals(hint.regionName, ignoreCase = true)
             }
             if (matchedBlock != null) {
@@ -27203,34 +27347,57 @@ class ViewerSession(
     }
 
     private fun enrichResolvedLandmarksFromBlocks(blocks: List<MapBlockInfo>) {
-        if (blocks.isEmpty() || _resolvedLandmarks.value.isEmpty()) return
-        val byGrid = blocks.associateBy { it.x to it.y }
-        val byName = blocks.filter { MapTiles.isBlockOnline(it) }.associateBy { it.name.lowercase() }
-        _resolvedLandmarks.update { current ->
-            var changed = false
-            val next = HashMap(current)
-            for ((id, lm) in current) {
-                if (lm.gridX != null && lm.gridY != null && lm.regionName.isNullOrBlank()) {
-                    val blk = byGrid[lm.gridX to lm.gridY]
-                    if (blk != null && blk.name.isNotBlank()) {
-                        next[id] = lm.copy(regionName = blk.name)
-                        changed = true
+        if (blocks.isEmpty()) return
+        synchronized(resolvedLandmarksLock) {
+            val current = _resolvedLandmarks.value
+            if (current.isEmpty()) return
+            if (current !== indexedResolvedLandmarksSnapshot) {
+                rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+            }
+            if (landmarksNeedingRegionNameByGrid.isEmpty() && unresolvedLandmarksByRegionName.isEmpty()) {
+                return
+            }
+            var updates: HashMap<UUID, ResolvedLandmark>? = null
+            for (blk in blocks) {
+                if (landmarksNeedingRegionNameByGrid.isNotEmpty() && blk.name.isNotBlank()) {
+                    val gridMatches = landmarksNeedingRegionNameByGrid[blk.x to blk.y]
+                    if (gridMatches != null) {
+                        for (id in gridMatches) {
+                            val lm = current[id] ?: continue
+                            if (lm.gridX == blk.x && lm.gridY == blk.y && lm.regionName.isNullOrBlank()) {
+                                val target = updates ?: HashMap<UUID, ResolvedLandmark>().also { updates = it }
+                                target[id] = lm.copy(regionName = blk.name)
+                            }
+                        }
                     }
-                } else if (lm.status != ResolvedLandmark.Status.RESOLVED && !lm.regionName.isNullOrBlank()) {
-                    val blk = byName[lm.regionName.lowercase()]
-                    if (blk != null) {
-                        next[id] = lm.copy(
-                            regionHandle = MapTiles.regionHandle(blk.x, blk.y),
-                            regionName = blk.name,
-                            gridX = blk.x,
-                            gridY = blk.y,
-                            status = ResolvedLandmark.Status.RESOLVED,
-                        )
-                        changed = true
+                }
+                if (unresolvedLandmarksByRegionName.isNotEmpty() && MapTiles.isBlockOnline(blk)) {
+                    val nameMatches = unresolvedLandmarksByRegionName[blk.name.lowercase()]
+                    if (nameMatches != null) {
+                        for (id in nameMatches) {
+                            val lm = current[id] ?: continue
+                            if (lm.status != ResolvedLandmark.Status.RESOLVED && !lm.regionName.isNullOrBlank()) {
+                                val target = updates ?: HashMap<UUID, ResolvedLandmark>().also { updates = it }
+                                target[id] = lm.copy(
+                                    regionHandle = MapTiles.regionHandle(blk.x, blk.y),
+                                    regionName = blk.name,
+                                    gridX = blk.x,
+                                    gridY = blk.y,
+                                    status = ResolvedLandmark.Status.RESOLVED,
+                                )
+                            }
+                        }
                     }
                 }
             }
-            if (changed) next else current
+            val affected = updates ?: return
+            val next = HashMap(current)
+            for ((id, updated) in affected) {
+                val previous = next.put(id, updated)
+                indexLandmarkForEnrichmentLocked(id, previous, updated)
+            }
+            _resolvedLandmarks.value = next
+            indexedResolvedLandmarksSnapshot = next
         }
     }
 
@@ -27284,7 +27451,67 @@ class ViewerSession(
             agents = (_nearby.value.size + 1).coerceAtMost(255),
             mapImageId = Messages.NULL_UUID,
         )
+        mapBlocksDirty.set(false)
         _mapBlocks.value = mapBlocksBacking.toMap()
+        cancelMapStateFlushIfIdle()
+    }
+
+    private fun scheduleMapStateFlush() {
+        if (!mapStateFlushScheduled.compareAndSet(false, true)) return
+        synchronized(mapStateFlushLock) {
+            if (!mapStateFlushScheduled.get()) return
+            mapStateFlushJob?.cancel()
+            mapStateFlushJob = scope.launch {
+                delay(mapStateFlushWindowMs)
+                flushPendingMapState(fromScheduledJob = true)
+            }
+        }
+    }
+
+    /**
+     * Immediately publish any coalesced World Map state (`mapBlocks`, `mapItems`).
+     * Invoked automatically on the coalescing window; also callable from deterministic unit tests.
+     */
+    fun flushPendingMapState() {
+        flushPendingMapState(fromScheduledJob = false)
+    }
+
+    private fun flushPendingMapState(fromScheduledJob: Boolean) {
+        synchronized(mapStateFlushLock) {
+            if (fromScheduledJob && !mapStateFlushScheduled.get()) return
+            mapStateFlushScheduled.set(false)
+            if (!fromScheduledJob) {
+                mapStateFlushJob?.cancel()
+            }
+            mapStateFlushJob = null
+        }
+        if (mapBlocksDirty.getAndSet(false)) {
+            _mapBlocks.value = mapBlocksBacking.toMap()
+        }
+        if (mapItemsDirty.getAndSet(false)) {
+            _mapItems.value = mapItemsBacking.toMap()
+        }
+    }
+
+    private fun cancelMapStateFlushIfIdle() {
+        if (mapBlocksDirty.get() || mapItemsDirty.get()) return
+        synchronized(mapStateFlushLock) {
+            if (!mapBlocksDirty.get() && !mapItemsDirty.get()) {
+                mapStateFlushScheduled.set(false)
+                mapStateFlushJob?.cancel()
+                mapStateFlushJob = null
+            }
+        }
+    }
+
+    private fun resetMapStateCoalescing() {
+        synchronized(mapStateFlushLock) {
+            mapStateFlushScheduled.set(false)
+            mapStateFlushJob?.cancel()
+            mapStateFlushJob = null
+        }
+        mapBlocksDirty.set(false)
+        mapItemsDirty.set(false)
     }
 
     fun saveClassified(
@@ -30692,7 +30919,7 @@ class ViewerSession(
         }
         val (gridX, gridY) = MapTiles.regionHandleToGrid(regionHandle)
         val health = MapTiles.regionHealth(
-            _mapBlocks.value[gridX to gridY],
+            mapBlocksBacking[gridX to gridY],
             _mapBlocksFetchedAtMs.value,
             clock(),
         )
@@ -31479,6 +31706,7 @@ class ViewerSession(
         _estateSettings.value = EstateSettingsState()
         clearLandStatState()
         resetAppearanceEditingDirty()
+        resetMapStateCoalescing()
         mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
         _mapBlocksFetchedAtMs.value = 0L
@@ -31495,7 +31723,9 @@ class ViewerSession(
         _mapBlocksLoading.value = false
         mapItemsBacking.clear()
         _mapItems.value = emptyMap()
-        _resolvedLandmarks.value = emptyMap()
+        synchronized(resolvedLandmarksLock) {
+            clearResolvedLandmarksLocked()
+        }
         mapBlockScheduler.clear()
         mapItemLastRequestedMs.clear()
         landmarkResolutionInFlight.clear()
