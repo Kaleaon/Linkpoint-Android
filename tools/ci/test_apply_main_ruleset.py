@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -693,6 +694,71 @@ print(json.dumps(payloads[branch]))
         res_missing = self._run_apply("--phase")
         self.assertEqual(res_missing.returncode, 2)
         self.assertIn("--phase requires an argument", res_missing.stderr)
+
+    def test_dry_run_ignores_unrelated_guardrail_failures_but_rejects_invalid_ruleset(self) -> None:
+        fixture = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copytree(REPO_ROOT / ".github/rulesets", fixture / ".github/rulesets")
+        (fixture / ".github/workflows").mkdir(parents=True, exist_ok=True)
+        for wf_name in (
+            "ci.yml",
+            "reusable-verify.yml",
+            "sensitive-path-gate.yml",
+            "opensim-live.yml",
+            "ruleset-drift-check.yml",
+            "ruleset-sync.yml",
+        ):
+            shutil.copy2(REPO_ROOT / ".github/workflows" / wf_name, fixture / ".github/workflows" / wf_name)
+
+        (fixture / "tools/ci").mkdir(parents=True, exist_ok=True)
+        for script_name in (
+            "apply_main_ruleset.sh",
+            "check_repo_guardrails.sh",
+            "prune_merged_branches.py",
+        ):
+            shutil.copy2(REPO_ROOT / "tools/ci" / script_name, fixture / "tools/ci" / script_name)
+
+        # Place failing unrelated guardrail scripts to prove --dry-run does not invoke them.
+        for unrelated in ("check_composable_size.py", "check_import_build_budget.py"):
+            stub = fixture / "tools/ci" / unrelated
+            stub.write_text(
+                "#!/usr/bin/env python3\n"
+                "import sys\n"
+                f"print('{unrelated} should not run during --dry-run', file=sys.stderr)\n"
+                "sys.exit(1)\n",
+                encoding="utf-8",
+            )
+            stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+
+        ok_result = subprocess.run(
+            [str(fixture / "tools/ci/apply_main_ruleset.sh"), "--dry-run"],
+            cwd=fixture,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            ok_result.returncode,
+            0,
+            msg=f"Expected dry-run to succeed.\nstdout:\n{ok_result.stdout}\nstderr:\n{ok_result.stderr}",
+        )
+        self.assertIn("Dry-run OK", ok_result.stdout)
+        self.assertNotIn("should not run during --dry-run", ok_result.stderr)
+
+        # Corrupting a ruleset file must still fail --dry-run.
+        main_ruleset = fixture / ".github/rulesets/main-protection.json"
+        data = json.loads(main_ruleset.read_text(encoding="utf-8"))
+        data["bypass_actors"] = [{"actor_id": 1, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
+        main_ruleset.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        fail_result = subprocess.run(
+            [str(fixture / "tools/ci/apply_main_ruleset.sh"), "--dry-run"],
+            cwd=fixture,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(fail_result.returncode, 1)
+        self.assertIn("main-protection.json: bypass_actors must be empty", fail_result.stderr)
 
 
 if __name__ == "__main__":
