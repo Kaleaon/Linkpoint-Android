@@ -1196,9 +1196,11 @@ class RlvaSharedFolderAndVisionTest {
                 }
 
                 // Populate backStack with an unseated teleport so teleportBack() has a target.
+                val handshakesBeforeInitialTp = grid.packetsReceived.count { it == Msg.RegionHandshakeReply }
                 assertTrue(session.teleportLocal(100f, 100f, 30f))
-                grid.awaitCondition(timeoutMs = 3_000L, what = "initial unseated teleport delivered") {
-                    it.packetsReceived.count { p -> p == Msg.TeleportLocationRequest } >= 1
+                grid.awaitCondition(timeoutMs = 5_000L, what = "initial unseated teleport completed") {
+                    it.packetsReceived.count { p -> p == Msg.TeleportLocationRequest } >= 1 &&
+                        it.packetsReceived.count { p -> p == Msg.RegionHandshakeReply } > handshakesBeforeInitialTp
                 }
                 assertTrue(session.teleportHistory.value.backStack.isNotEmpty())
 
@@ -1209,9 +1211,7 @@ class RlvaSharedFolderAndVisionTest {
                 try {
                     // Sit down and activate @unsit=n without blocking tploc/tplm/tplure.
                     assertTrue(session.sitOnGround())
-                    // Seated state is published from the server update, not
-                    // synchronously by sitOnGround(); await it (CI #7951
-                    // flake: immediate assert raced the publication).
+                    grid.awaitCondition(timeoutMs = 5_000L, what = "ground sit confirmed by MockGrid") { it.groundSeated }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
                         if (it) it else null
                     }
@@ -1250,9 +1250,7 @@ class RlvaSharedFolderAndVisionTest {
 
                     // Sit down again and re-enable @unsit=n to test teleportForward() and every remaining manual teleport path.
                     assertTrue(session.sitOnGround())
-                    // Seated state is published from the server update, not
-                    // synchronously by sitOnGround(); await it (CI #7951
-                    // flake: immediate assert raced the publication).
+                    grid.awaitCondition(timeoutMs = 5_000L, what = "second ground sit confirmed by MockGrid") { it.groundSeated }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
                         if (it) it else null
                     }
