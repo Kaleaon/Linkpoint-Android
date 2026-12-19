@@ -120,8 +120,8 @@ class LiveDeviceTierPropagationTest {
         assertEquals(512, host.vramBudgetMb.value)
         assertEquals(DeviceTier.CONSTRAINED, host.memoryBudgetProfile.deviceTier)
         assertTrue(
-            "Reclassified budget must shrink GPU geometry cache below 72 MiB",
-            host.memoryBudgetProfile.totalGpuGeometryCacheBytes < 72L * 1024L * 1024L,
+            "Reclassified budget must shrink GPU geometry cache below 76 MiB",
+            host.memoryBudgetProfile.totalGpuGeometryCacheBytes < 76L * 1024L * 1024L,
         )
 
         assertEquals(AssetStreamingTier.CONSTRAINED.meshMaxConcurrent, host.meshes.maxConcurrent)

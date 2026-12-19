@@ -69,6 +69,8 @@ data class MemoryBudgetProfile(
     val gpuTextureBudgetBytes: Long,
     val gpuPrimCacheBytes: Long,
     val gpuPrimCacheEntries: Int,
+    val gpuFoliageCacheBytes: Long,
+    val gpuFoliageCacheEntries: Int,
     val gpuMeshCacheBytes: Long,
     val gpuMeshCacheEntries: Int,
     val gpuRiggedMeshCacheBytes: Long,
@@ -112,9 +114,13 @@ data class MemoryBudgetProfile(
     val totalNativeStagingPoolBytes: Long
         get() = textureStagingPoolBytes + geometryScratchPoolBytes
 
-    /** Sum of GPU geometry caches (prim + mesh + rigged mesh + sculpt). */
+    /** Sum of GPU geometry caches (prim + foliage + mesh + rigged mesh + sculpt). */
     val totalGpuGeometryCacheBytes: Long
-        get() = gpuPrimCacheBytes + gpuMeshCacheBytes + gpuRiggedMeshCacheBytes + gpuSculptCacheBytes
+        get() = gpuPrimCacheBytes +
+            gpuFoliageCacheBytes +
+            gpuMeshCacheBytes +
+            gpuRiggedMeshCacheBytes +
+            gpuSculptCacheBytes
 
     companion object {
         private const val MIB: Long = 1024L * 1024L
@@ -223,6 +229,8 @@ data class MemoryBudgetProfile(
                     gpuTextureBudgetBytes = effVramMb * MIB,
                     gpuPrimCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES,
                     gpuPrimCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES,
+                    gpuFoliageCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES,
+                    gpuFoliageCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES,
                     gpuMeshCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES,
                     gpuMeshCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES,
                     gpuRiggedMeshCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES,
@@ -333,6 +341,9 @@ data class MemoryBudgetProfile(
             val gpuPrimBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+            val gpuFoliageBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(1L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES)
             val gpuMeshBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(8L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
@@ -346,6 +357,9 @@ data class MemoryBudgetProfile(
             val gpuPrimEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES * unifiedScale)
                 .toInt()
                 .coerceIn(64, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
+            val gpuFoliageEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(48, BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES)
             val gpuMeshEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES * unifiedScale)
                 .toInt()
                 .coerceIn(96, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
@@ -398,6 +412,8 @@ data class MemoryBudgetProfile(
                 gpuTextureBudgetBytes = gpuTextureBytes,
                 gpuPrimCacheBytes = gpuPrimBytes,
                 gpuPrimCacheEntries = gpuPrimEntries,
+                gpuFoliageCacheBytes = gpuFoliageBytes,
+                gpuFoliageCacheEntries = gpuFoliageEntries,
                 gpuMeshCacheBytes = gpuMeshBytes,
                 gpuMeshCacheEntries = gpuMeshEntries,
                 gpuRiggedMeshCacheBytes = gpuRiggedMeshBytes,

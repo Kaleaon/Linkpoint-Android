@@ -1526,8 +1526,8 @@ class WorldRenderer(
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val foliageCache = BoundedGpuGeometryCache<SharedGeometryKey.Foliage, GpuFace>(
-        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
-        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
+        maxEntries = memoryBudgetProfile.gpuFoliageCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuFoliageCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(
@@ -4590,6 +4590,7 @@ class WorldRenderer(
             )
             val geometryBytes =
                 primCache.totalEstimatedBytes +
+                    foliageCache.totalEstimatedBytes +
                     meshCache.totalEstimatedBytes +
                     riggedMeshCache.totalEstimatedBytes +
                     sculptCache.totalEstimatedBytes
@@ -12169,6 +12170,7 @@ class WorldRenderer(
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
         val geometryBytes = primCache.totalEstimatedBytes +
+            foliageCache.totalEstimatedBytes +
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
@@ -12365,6 +12367,7 @@ class WorldRenderer(
         resizeAndSweepGpuGeometryCaches(
             budget = budget,
             primCache = primCache,
+            foliageCache = foliageCache,
             meshCache = meshCache,
             riggedMeshCache = riggedMeshCache,
             sculptCache = sculptCache,
