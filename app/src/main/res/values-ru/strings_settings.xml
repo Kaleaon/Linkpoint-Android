@@ -1195,7 +1195,7 @@
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Токен Bearer</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">JSON клиента MCP</string>
     <string name="settings_mcp_control_center_clipboard_label_connection_block">Блок подключения MCP</string>
-    <string name="settings_mcp_control_center_clipboard_label_mcp_url">URL MCP</string>
+    <string name="settings_mcp_control_center_clipboard_label_mcp_url">Адрес MCP</string>
     <string name="settings_mcp_control_center_clipboard_label_tls_fingerprint">Отпечаток TLS SHA-256</string>
     <string name="settings_mcp_control_center_copied_notice">%1$s скопировано в буфер обмена</string>
     <string name="settings_mcp_control_center_copy_client_config">Копировать конфиг клиента</string>
