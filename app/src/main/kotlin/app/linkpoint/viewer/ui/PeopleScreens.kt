@@ -311,14 +311,14 @@ internal object RadarAccessibility {
     }
 
     private val COMPASS_DIRECTIONS = arrayOf(
-        "North",
-        "North-East",
-        "East",
-        "South-East",
-        "South",
-        "South-West",
-        "West",
-        "North-West",
+        R.string.social_radar_compass_north,
+        R.string.social_radar_compass_north_east,
+        R.string.social_radar_compass_east,
+        R.string.social_radar_compass_south_east,
+        R.string.social_radar_compass_south,
+        R.string.social_radar_compass_south_west,
+        R.string.social_radar_compass_west,
+        R.string.social_radar_compass_north_west,
     )
 
     /**
@@ -343,7 +343,7 @@ internal object RadarAccessibility {
      * 0° = North (+Y), 90° = East (+X), 180° = South (-Y), 270° = West (-X).
      * Null when the offset is non-finite: no bearing is known.
      */
-    fun compassBearing(dx: Double, dy: Double): String? {
+    fun compassBearing(dx: Double, dy: Double): Int? {
         // A non-finite offset has no bearing; atan2(NaN, ..) would
         // silently report North, inventing a direction.
         if (!dx.isFinite() || !dy.isFinite()) return null
@@ -509,7 +509,7 @@ internal object RadarAccessibility {
             if (bearing == null) {
                 UiText.StringResource(R.string.social_radar_summary_nearest, countLabel, metersLabel)
             } else {
-                UiText.StringResource(R.string.social_radar_summary_nearest_bearing, countLabel, metersLabel, bearing)
+                UiText.StringResource(R.string.social_radar_summary_nearest_bearing, countLabel, metersLabel, UiText.StringResource(bearing))
             }
         }
     }
@@ -627,7 +627,7 @@ internal object RadarAccessibility {
                     R.string.social_radar_summary_nearest_bearing_roles,
                     countLabel,
                     metersLabel,
-                    bearing,
+                    UiText.StringResource(bearing),
                     roleBreakdown,
                 )
             } else {
@@ -635,7 +635,7 @@ internal object RadarAccessibility {
                     R.string.social_radar_summary_nearest_bearing,
                     countLabel,
                     metersLabel,
-                    bearing,
+                    UiText.StringResource(bearing),
                 )
             }
         }

@@ -1097,6 +1097,14 @@
         <item quantity="other">%1$d avatares próximos</item>
     </plurals>
     <string name="social_radar_blocked_count">%1$d bloqueados</string>
+    <string name="social_radar_compass_east">Leste</string>
+    <string name="social_radar_compass_north">Norte</string>
+    <string name="social_radar_compass_north_east">Nordeste</string>
+    <string name="social_radar_compass_north_west">Noroeste</string>
+    <string name="social_radar_compass_south">Sul</string>
+    <string name="social_radar_compass_south_east">Sudeste</string>
+    <string name="social_radar_compass_south_west">Sudoeste</string>
+    <string name="social_radar_compass_west">Oeste</string>
     <string name="social_radar_empty_avatars">Radar da região: nenhum avatar próximo</string>
     <string name="social_radar_empty_objects">Radar da região: nenhum objeto próximo</string>
     <string name="social_radar_freeze_order">Ordem de parada.</string>
