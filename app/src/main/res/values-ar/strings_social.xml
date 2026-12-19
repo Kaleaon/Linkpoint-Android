@@ -644,6 +644,8 @@
     <string name="social_display_name_format_title">الاسم الرمزي</string>
     <string name="social_groups_grid_sent_no_groups">لم ترسل الشبكة مجموعاتك (بعد).</string>
     <string name="social_info_activate_gesture">تفعيل الفتحة</string>
+    <string name="social_info_active_group_title_none">لا يوجد لقب مجموعة نشط</string>
+    <string name="social_info_active_group_title_tag">وسم لقب المجموعة النشط</string>
     <string name="social_info_add_event_ics">مضافا إليه (الموضوعات)</string>
     <string name="social_info_add_layer">يضاف لاير</string>
     <string name="social_info_add_stack">مضاف )عدد(</string>
@@ -655,6 +657,7 @@
     <string name="social_info_assign_to_stand_walk_run">أُسندت للوقوف، والسير، والركض، والطيرة، والجلوس، أو غير ذلك</string>
     <string name="social_info_attach_wear_clothing_body_parts">يستعاض عن الملبس الحالي بهذا الملف</string>
     <string name="social_info_attached_badge">مرفق</string>
+    <string name="social_info_back_to_groups">العودة إلى المجموعات</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · المجلد الحالي</string>
     <string name="social_info_by_sender">بواسطة %1$s</string>
     <string name="social_info_cancel">إلغاء</string>
@@ -700,6 +703,7 @@
     <string name="social_info_folder_actions">إجراءات المجلد</string>
     <string name="social_info_folder_fallback">المجلد</string>
     <string name="social_info_folder_name">اسم الجندي</string>
+    <string name="social_info_group_action_roles">الأدوار</string>
     <string name="social_info_group_active_tag_prefix">الوسم النشط · </string>
     <string name="social_info_group_active_title_header">%1$s · اللقب النشط</string>
     <string name="social_info_group_chat_active_suffix"> · الدردشة نشطة</string>
@@ -714,7 +718,9 @@
     <string name="social_info_group_notice_fallback">إشعار المجموعة</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">إشعارات المجموعة (%1$d)</string>
+    <string name="social_info_group_notices_muted">الإشعارات مكتومة</string>
     <string name="social_info_group_notices_off">الإشعارات متوقفة</string>
+    <string name="social_info_group_notices_on">الإشعارات مفعلة</string>
     <string name="social_info_group_receives_notices">يستقبل إشعارات المجموعة</string>
     <string name="social_info_group_roles_count">أدوار المجموعة (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">اضغط على مجموعة لعرض الميثاق والإشعارات أو فتح الدردشة أو تفعيل لقبك</string>
