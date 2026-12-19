@@ -1557,7 +1557,7 @@
         <item quantity="other">تمت استعادة %1$d إعداد</item>
     </plurals>
     <string name="settings_backup_restore_too_large">ملف النسخ الاحتياطي كبير جدًا (الحد الأقصى %1$d ميجابايت).</string>
-    <string name="settings_backup_security_note">لا يتم أبدًا تصدير كلمات المرور المحفوظة أو بصمات أجهزة المصادقة متعددة العوامل أو رموز MCP أو معرفات الجهاز أو علامات شروط الخدمة أو استبدالها أو إعادة تعيينها.</string>
+    <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
     <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>

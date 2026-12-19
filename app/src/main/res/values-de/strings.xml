@@ -1365,7 +1365,7 @@
         <item quantity="other">%1$d Einstellungen wiederhergestellt</item>
     </plurals>
     <string name="settings_backup_restore_too_large">Sicherungsdatei ist zu groß (maximal %1$d MB).</string>
-    <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs und Nutzungsbedingungen-Flags werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
+    <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs, Nutzungsbedingungen-Flags und Sicherheitssteuerungen (Biometrie, Ausgabenlimits, RLVa- und Lovense-Vertrauen, MCP sowie Fehlerbericht-Upload-Endpunkte) bleiben lokal auf dem Gerät und werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
     <string name="settings_backup_select_all">Alle auswählen</string>
     <string name="settings_backup_select_none">Keine auswählen</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>

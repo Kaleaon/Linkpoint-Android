@@ -95,11 +95,12 @@ data class ResolvedPrefKey(
  *
  * Security & compliance invariant: Keystore-encrypted secrets (`pwd:*`, `mfa:*`,
  * `local_grid_access_code`, `mcp_bearer_token`, `mcp_relay_token`), device-bound identifiers
- * (`device`), TPV ToS acceptance flags (`tos_accepted_*`), crash/update bookkeeping
- * (`bug_unacknowledged_crash_id`, `bug_last_exit_ts`, `update_last_check_ms`,
- * `update_skipped_tag`), and ephemeral server caches (`mute_raw_*`, `mute_crc_*`,
- * `last_mute_crc`, `notifications_*`) are strictly excluded and never exported, overwritten,
- * or reset.
+ * (`device`), TPV ToS acceptance flags (`tos_accepted_*`), security-critical trust/auth/remote
+ * controls (RLVa, Lovense, biometric payment/unlock, Linden spend guardrails, MCP/AppFunctions,
+ * and bug auto-upload/endpoints), crash/update bookkeeping (`bug_unacknowledged_crash_id`,
+ * `bug_last_exit_ts`, `update_last_check_ms`, `update_skipped_tag`), and ephemeral server caches
+ * (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`, `notifications_*`) are strictly excluded and never
+ * exported, overwritten, or reset.
  */
 object PrefsKeyRegistry {
     /** Exact keys that must NEVER be exported, overwritten, or reset. */
@@ -108,6 +109,31 @@ object PrefsKeyRegistry {
         "local_grid_access_code",
         "mcp_bearer_token",
         "mcp_relay_token",
+        // Security-critical trust, authentication, remote-control, and diagnostic-upload controls
+        "rlva_enabled",
+        "rlva_owner_verification_mode",
+        "rlva_trusted_owners",
+        "lovense_enabled",
+        "lovense_host",
+        "lovense_http_port",
+        "lovense_https_port",
+        "lovense_use_https",
+        "lovense_intensity_cap",
+        "lovense_trusted_owners",
+        Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM,
+        Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD,
+        Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK,
+        "mcp_enabled",
+        "mcp_app_functions_enabled",
+        "mcp_lan_enabled",
+        "mcp_access_scope",
+        "mcp_public_endpoint_url",
+        "mcp_relay_url",
+        "mcp_port",
+        "mcp_tool_permissions",
+        "mcp_approval_timeout_ms",
+        "bug_auto_upload",
+        "bug_upload_endpoint",
         // Device & compliance / crash / update bookkeeping
         "device",
         Prefs.KEY_CACHED_GPU_RENDERER,
@@ -138,6 +164,9 @@ object PrefsKeyRegistry {
         "cached_favorites_",
         Prefs.KEY_OUTFIT_METADATA_PREFIX,
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
+        Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
+        Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
+        Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
     )
 
     /** Exhaustive allowlist of fixed non-secret keys in [Prefs]. */
@@ -365,16 +394,6 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("presence_auto_response_non_friends_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("presence_auto_response_muted_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("presence_auto_response_muted_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
-        add(ExactPrefKeySpec("rlva_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("rlva_owner_verification_mode", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
-        add(ExactPrefKeySpec("rlva_trusted_owners", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
-        add(ExactPrefKeySpec("lovense_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("lovense_host", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
-        add(ExactPrefKeySpec("lovense_http_port", SettingsCategory.SOCIAL_AO, PrefValueType.INT))
-        add(ExactPrefKeySpec("lovense_https_port", SettingsCategory.SOCIAL_AO, PrefValueType.INT))
-        add(ExactPrefKeySpec("lovense_use_https", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("lovense_intensity_cap", SettingsCategory.SOCIAL_AO, PrefValueType.INT))
-        add(ExactPrefKeySpec("lovense_trusted_owners", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_AUTOMATION_RULES, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
 
@@ -389,21 +408,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("developer_mode_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("performance_monitor_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("bug_auto_capture", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("bug_auto_upload", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("bug_auto_save_downloads", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("bug_upload_endpoint", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
-        add(ExactPrefKeySpec("mcp_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("mcp_app_functions_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("mcp_lan_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("mcp_access_scope", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
-        add(ExactPrefKeySpec("mcp_public_endpoint_url", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
-        add(ExactPrefKeySpec("mcp_relay_url", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
-        add(ExactPrefKeySpec("mcp_port", SettingsCategory.ADVANCED_STORAGE, PrefValueType.INT))
-        add(ExactPrefKeySpec("mcp_tool_permissions", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
-        add(ExactPrefKeySpec("mcp_approval_timeout_ms", SettingsCategory.ADVANCED_STORAGE, PrefValueType.LONG))
-        add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD, SettingsCategory.ADVANCED_STORAGE, PrefValueType.INT))
-        add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
     }
 
     /** Allowlisted dynamic prefixes for per-grid, per-account, or per-avatar preference keys. */
@@ -413,8 +418,6 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CONTACTS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
@@ -427,11 +430,6 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
         PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
-        PrefixPrefKeySpec(
-            Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
-            SettingsCategory.ADVANCED_STORAGE,
-            PrefValueType.STRING,
-        ),
     )
 
     private val exactByKey: Map<String, ExactPrefKeySpec> = EXACT_KEYS.associateBy { it.key }

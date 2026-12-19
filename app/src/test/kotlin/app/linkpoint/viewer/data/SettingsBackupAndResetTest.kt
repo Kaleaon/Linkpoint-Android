@@ -187,6 +187,33 @@ class SettingsBackupAndResetTest {
             "mute_raw_agni_123",
             "mute_crc_agni_123",
             "notifications_agni_123",
+            "rlva_enabled",
+            "rlva_owner_verification_mode",
+            "rlva_trusted_owners",
+            "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}agni",
+            "lovense_enabled",
+            "lovense_host",
+            "lovense_http_port",
+            "lovense_https_port",
+            "lovense_use_https",
+            "lovense_intensity_cap",
+            "lovense_trusted_owners",
+            "${Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}agni",
+            Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM,
+            Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD,
+            Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK,
+            "${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}agni_alice",
+            "mcp_enabled",
+            "mcp_app_functions_enabled",
+            "mcp_lan_enabled",
+            "mcp_access_scope",
+            "mcp_public_endpoint_url",
+            "mcp_relay_url",
+            "mcp_port",
+            "mcp_tool_permissions",
+            "mcp_approval_timeout_ms",
+            "bug_auto_upload",
+            "bug_upload_endpoint",
         )
         for (forbidden in forbiddenSamples) {
             assertTrue("Expected '$forbidden' to be excluded", PrefsKeyRegistry.isExcludedKey(forbidden))
@@ -297,7 +324,8 @@ class SettingsBackupAndResetTest {
         assertEquals("mycustomgrid", targetPrefs.loadCustomGrids().single().key)
         assertFalse(targetPrefs.autoReconnect)
         assertTrue(targetPrefs.loadAoProfile("agni_jane").enabled)
-        assertTrue(targetPrefs.rlvaEnabled)
+        // Security-critical RLVa toggle stays device-local and is never exported or restored
+        assertFalse(targetPrefs.rlvaEnabled)
         assertEquals(2048, targetPrefs.cacheTotalLimitMb)
         assertFalse(targetPrefs.isCacheBucketEnabled(CacheBucket.TEXTURES))
         assertTrue(targetPrefs.developerModeEnabled)
@@ -384,7 +412,8 @@ class SettingsBackupAndResetTest {
         assertEquals(defaultDrawDistance, prefs.drawDistanceMeters, 0.001f)
         assertEquals(1.0f, prefs.masterVolume, 0.001f)
         assertEquals(HudOverlayLayoutSettings.DEFAULT, prefs.hudOverlayLayoutSettings)
-        assertFalse(prefs.rlvaEnabled)
+        // Security-critical RLVa toggle is excluded and preserved across global reset
+        assertTrue(prefs.rlvaEnabled)
         assertFalse(prefs.developerModeEnabled)
 
         // All secrets, device ID, ToS flags, and crash/update bookkeeping remain untouched
@@ -699,14 +728,19 @@ class SettingsBackupAndResetTest {
 
         for (prefix in listOf(
             Prefs.KEY_CONTACTS_V2_PREFIX,
-            Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
-            Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
             Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX,
         )) {
             val resolved = PrefsKeyRegistry.resolve("$prefix$agniScope")
             assertNotNull("Expected $prefix$agniScope to resolve", resolved)
             assertEquals(SettingsCategory.SOCIAL_AO, resolved!!.category)
             assertEquals(PrefValueType.STRING, resolved.valueType)
+        }
+        for (excludedPrefix in listOf(
+            Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
+            Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
+        )) {
+            assertTrue("Expected $excludedPrefix$agniScope to be excluded", PrefsKeyRegistry.isExcludedKey("$excludedPrefix$agniScope"))
+            assertNull("Expected $excludedPrefix$agniScope to resolve to null", PrefsKeyRegistry.resolve("$excludedPrefix$agniScope"))
         }
 
         val sourceSp = BackupTestSharedPreferences()
@@ -734,6 +768,9 @@ class SettingsBackupAndResetTest {
             now = Instant.parse("2026-12-15T12:00:00Z"),
         )
         val json = SettingsBackupCodec.encode(exported)
+        val exportedSocialKeys = exported.categories[SettingsCategory.SOCIAL_AO].orEmpty().keys
+        assertFalse("RLVa trusted owners must not be exported", exportedSocialKeys.any { it.startsWith(Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX) })
+        assertFalse("Lovense trusted owners must not be exported", exportedSocialKeys.any { it.startsWith(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX) })
         val parsed = SettingsBackupCodec.decode(json)
         assertTrue("Expected valid backup parse, got $parsed", parsed is SettingsBackupParseResult.Success)
         val decoded = (parsed as SettingsBackupParseResult.Success).document
@@ -746,18 +783,18 @@ class SettingsBackupAndResetTest {
         )
 
         assertEquals(listOf(agniContact), targetPrefs.loadContacts(agniScope))
-        assertEquals(setOf(agniOwner), targetPrefs.loadRlvaTrustedOwners(agniScope))
-        assertEquals(setOf(agniOwner), targetPrefs.loadLovenseTrustedOwners(agniScope))
+        assertTrue(targetPrefs.loadRlvaTrustedOwners(agniScope).isEmpty())
+        assertTrue(targetPrefs.loadLovenseTrustedOwners(agniScope).isEmpty())
         assertEquals(setOf("im:$agniOwner"), targetPrefs.loadChatTranslationAutoThreadIds(agniScope))
         assertEquals("M", targetPrefs.loadLastSyncedMaturityRating(agniScope))
 
         assertEquals(listOf(osgridContact), targetPrefs.loadContacts(osgridScope))
-        assertEquals(setOf(osgridOwner), targetPrefs.loadRlvaTrustedOwners(osgridScope))
-        assertEquals(setOf(osgridOwner), targetPrefs.loadLovenseTrustedOwners(osgridScope))
+        assertTrue(targetPrefs.loadRlvaTrustedOwners(osgridScope).isEmpty())
+        assertTrue(targetPrefs.loadLovenseTrustedOwners(osgridScope).isEmpty())
         assertEquals(setOf("im:$osgridOwner"), targetPrefs.loadChatTranslationAutoThreadIds(osgridScope))
         assertEquals("A", targetPrefs.loadLastSyncedMaturityRating(osgridScope))
 
-        // Legacy backup files with unscoped exact keys must still decode cleanly.
+        // Legacy backup files with non-security unscoped exact keys must still decode cleanly.
         val legacyJson = """
             {
               "schemaVersion": 1,
@@ -769,8 +806,6 @@ class SettingsBackupAndResetTest {
                 },
                 "social_ao": {
                   "contacts": { "type": "string", "value": "[]" },
-                  "rlva_trusted_owners": { "type": "string", "value": "$agniOwner" },
-                  "lovense_trusted_owners": { "type": "string", "value": "$osgridOwner" },
                   "chat_translation_auto_threads": { "type": "string", "value": "im:$agniOwner" }
                 }
               }
@@ -778,6 +813,108 @@ class SettingsBackupAndResetTest {
         """.trimIndent()
         val legacyParsed = SettingsBackupCodec.decode(legacyJson)
         assertTrue("Legacy backup with unscoped keys must decode cleanly, got $legacyParsed", legacyParsed is SettingsBackupParseResult.Success)
+    }
+
+    @Test
+    fun securityCriticalControlsAreExcludedFromBackupDecodeExportAndReset() {
+        val backupJson = """
+            {
+              "schemaVersion": 1,
+              "categories": {
+                "social_ao": {
+                  "rlva_enabled": { "type": "boolean", "value": true },
+                  "rlva_owner_verification_mode": { "type": "string", "value": "ALLOW_ALL" }
+                },
+                "advanced_storage": {
+                  "biometric_payment_confirm_enabled": { "type": "boolean", "value": false },
+                  "biometric_saved_account_unlock_enabled": { "type": "boolean", "value": false },
+                  "bug_auto_upload": { "type": "boolean", "value": true },
+                  "bug_upload_endpoint": { "type": "string", "value": "https://example.invalid/bug-ingest" },
+                  "mcp_app_functions_enabled": { "type": "boolean", "value": true }
+                }
+              }
+            }
+        """.trimIndent()
+
+        assertNull(PrefsKeyRegistry.resolve("biometric_payment_confirm_enabled"))
+        assertNull(PrefsKeyRegistry.resolve("rlva_enabled"))
+        assertNull(PrefsKeyRegistry.resolve("bug_upload_endpoint"))
+        assertNull(PrefsKeyRegistry.resolve("mcp_app_functions_enabled"))
+        val decodeResult = SettingsBackupCodec.decode(backupJson)
+        assertTrue("Expected failure when decoding security-critical keys, got $decodeResult", decodeResult is SettingsBackupParseResult.Failure)
+        assertEquals(
+            SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY,
+            (decodeResult as SettingsBackupParseResult.Failure).error,
+        )
+
+        val singleKeyPayloads = listOf(
+            "social_ao" to """"rlva_trusted_owners": { "type": "string", "value": "aaaaaaaa-0000-0000-0000-000000000001" }""",
+            "social_ao" to """"${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}agni": { "type": "string", "value": "aaaaaaaa-0000-0000-0000-000000000001" }""",
+            "social_ao" to """"lovense_enabled": { "type": "boolean", "value": true }""",
+            "social_ao" to """"lovense_host": { "type": "string", "value": "192.0.2.10" }""",
+            "social_ao" to """"lovense_trusted_owners": { "type": "string", "value": "aaaaaaaa-0000-0000-0000-000000000001" }""",
+            "social_ao" to """"${Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}agni": { "type": "string", "value": "aaaaaaaa-0000-0000-0000-000000000001" }""",
+            "advanced_storage" to """"biometric_payment_threshold_linden": { "type": "int", "value": 999999 }""",
+            "advanced_storage" to """"${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}agni_alice": { "type": "string", "value": "{}" }""",
+            "advanced_storage" to """"mcp_enabled": { "type": "boolean", "value": true }""",
+            "advanced_storage" to """"mcp_lan_enabled": { "type": "boolean", "value": true }""",
+            "advanced_storage" to """"mcp_access_scope": { "type": "string", "value": "REMOTE_PUBLIC" }""",
+            "advanced_storage" to """"mcp_public_endpoint_url": { "type": "string", "value": "https://example.invalid/mcp" }""",
+            "advanced_storage" to """"mcp_relay_url": { "type": "string", "value": "https://example.invalid/relay" }""",
+            "advanced_storage" to """"mcp_tool_permissions": { "type": "string", "value": "{}" }""",
+            "advanced_storage" to """"bug_auto_upload": { "type": "boolean", "value": true }""",
+            "advanced_storage" to """"bug_upload_endpoint": { "type": "string", "value": "https://example.invalid/bug-ingest" }""",
+        )
+        for ((categoryWireKey, entryJson) in singleKeyPayloads) {
+            val payload = """
+                {
+                  "schemaVersion": 1,
+                  "categories": {
+                    "$categoryWireKey": {
+                      $entryJson
+                    }
+                  }
+                }
+            """.trimIndent()
+            val parsed = SettingsBackupCodec.decode(payload)
+            assertTrue("Expected decode failure for $entryJson, got $parsed", parsed is SettingsBackupParseResult.Failure)
+            assertEquals(
+                "Expected UNKNOWN_OR_FORBIDDEN_KEY for $entryJson",
+                SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY,
+                (parsed as SettingsBackupParseResult.Failure).error,
+            )
+        }
+
+        // Verify export omits and global reset preserves all device-local security controls
+        val sp = BackupTestSharedPreferences()
+        val securityEntries = linkedMapOf<String, Any>(
+            "rlva_enabled" to true,
+            "rlva_owner_verification_mode" to "TRUSTED_ONLY",
+            "lovense_enabled" to true,
+            "lovense_host" to "127.0.0.1",
+            Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM to true,
+            Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD to 250,
+            Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK to true,
+            "${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}agni_alice" to """{"dailyLimit":500}""",
+            "mcp_enabled" to true,
+            "mcp_app_functions_enabled" to true,
+            "mcp_lan_enabled" to false,
+            "bug_auto_upload" to false,
+            "bug_upload_endpoint" to "https://bugs.example.invalid/ingest",
+        )
+        sp.data.putAll(securityEntries)
+        val prefs = Prefs(sp)
+
+        val exportedDoc = prefs.exportSettingsBackup(appVersion = "2.5.0")
+        val exportedKeys = exportedDoc.categories.values.flatMap { it.keys }.toSet()
+        for (key in securityEntries.keys) {
+            assertFalse("Security key '$key' must never be exported", key in exportedKeys)
+        }
+
+        val _ = prefs.resetSettingsCategories(SettingsCategory.entries.toSet())
+        for ((key, value) in securityEntries) {
+            assertEquals("Security key '$key' must survive global settings reset", value, sp.data[key])
+        }
     }
 
     @Test
