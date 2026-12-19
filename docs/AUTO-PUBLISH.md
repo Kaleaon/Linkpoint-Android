@@ -47,10 +47,10 @@ Repository administrators can apply or verify all three declarative rulesets (`.
 
 ### Automated live ruleset drift check (`.github/workflows/ruleset-drift-check.yml`)
 
-`.github/workflows/ruleset-drift-check.yml` is the single consolidated ruleset drift workflow and runs on a 6-hour `schedule` (`0 */6 * * *`), on `push` to `main` touching `.github/rulesets/**`, `tools/ci/apply_main_ruleset.sh`, or `.github/workflows/ruleset-drift-check.yml`, and on manual `workflow_dispatch` with `permissions: contents: read`. It validates declarative rulesets once via `./tools/ci/apply_main_ruleset.sh --dry-run` and runs `./tools/ci/apply_main_ruleset.sh --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/{main,import-build,tests-only}`, emitting a workflow error annotation and step-summary remediation instructions if `refs/heads/main`, `import-build`, or `tests-only` has zero active rulesets or if `deletion`, `non_fast_forward`, `pull_request` (`required_approving_review_count`, `dismiss_stale_reviews_on_push`, `require_code_owner_review`, `require_last_push_approval`, and `required_review_thread_resolution`), `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`), or `merge_queue` (all seven merge-queue parameters) diverge from `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`.
+`.github/workflows/ruleset-drift-check.yml` is the single consolidated ruleset drift workflow and runs on a 6-hour `schedule` (`0 */6 * * *`), on `push` to `main` touching `.github/rulesets/**`, `tools/ci/apply_main_ruleset.sh`, or `.github/workflows/ruleset-drift-check.yml`, and on manual `workflow_dispatch` with `permissions: contents: read`. It validates declarative rulesets once via `./tools/ci/apply_main_ruleset.sh --dry-run` and runs `./tools/ci/apply_main_ruleset.sh --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/{main,import-build,tests-only}` and `GET /repos/Kaleaon/Linkpoint-Android/environments/production-release{,/deployment-branch-policies}`, emitting a workflow error annotation and step-summary remediation instructions if `refs/heads/main`, `import-build`, or `tests-only` has zero active rulesets, if `deletion`, `non_fast_forward`, `pull_request` (`required_approving_review_count`, `dismiss_stale_reviews_on_push`, `require_code_owner_review`, `require_last_push_approval`, and `required_review_thread_resolution`), `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`), or `merge_queue` (all seven merge-queue parameters) diverge from `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`, or if the `production-release` environment does not enforce a `main`-only custom deployment branch policy (`custom_branch_policies: true`, `protected_branches: false`, and a single `main` branch policy).
 
-- **`--verify-effective` (read-only, always run in CI):** Queries `/repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}` with `contents: read` (`GITHUB_TOKEN`). It validates `deletion`, `non_fast_forward`, all five `pull_request` review parameters, `required_status_checks`, and all seven `merge_queue` parameters automatically, but `/rules/branches/*` does not expose `bypass_actors`, shared branch rulesets, or `delete_branch_on_merge`.
-- **`--verify` via `RULESET_AUDIT_TOKEN` (full admin audit in CI or manual):** Provision a fine-grained personal access token scoped solely to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** and store it as the `RULESET_AUDIT_TOKEN` repository secret. When `secrets.RULESET_AUDIT_TOKEN` is configured, `.github/workflows/ruleset-drift-check.yml` runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify` using that token (never falling back to `github.token`) on every scheduled, push-to-`main`, and manual run to additionally verify non-zero active branch rulesets, `enforcement: "active"`, `target: "branch"`, `bypass_actors: []`, shared and sync branch rulesets, all `merge_queue` parameters, and `delete_branch_on_merge: true`. When `RULESET_AUDIT_TOKEN` is absent, the workflow skips `--verify` cleanly and writes a notice to `GITHUB_STEP_SUMMARY` explaining that `bypass_actors` and `delete_branch_on_merge` were not checked; administrators can also run `./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify` manually with repository administrator `gh` credentials.
+- **`--verify-effective` (read-only, always run in CI):** Queries `/repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}` and `/repos/<owner>/<repo>/environments/production-release{,/deployment-branch-policies}` with `contents: read` (`GITHUB_TOKEN`). It validates `deletion`, `non_fast_forward`, all five `pull_request` review parameters, `required_status_checks`, all seven `merge_queue` parameters, and the `production-release` `main`-only deployment branch policy automatically, but `/rules/branches/*` does not expose `bypass_actors`, shared branch rulesets, or `delete_branch_on_merge`.
+- **`--verify` via `RULESET_AUDIT_TOKEN` (full admin audit in CI or manual):** Provision a fine-grained personal access token scoped solely to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** (plus **Environments: Read-only** if the repository is private) and store it as the `RULESET_AUDIT_TOKEN` repository secret. When `secrets.RULESET_AUDIT_TOKEN` is configured, `.github/workflows/ruleset-drift-check.yml` runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify` using that token (never falling back to `github.token`) on every scheduled, push-to-`main`, and manual run to additionally verify non-zero active branch rulesets, `enforcement: "active"`, `target: "branch"`, `bypass_actors: []`, shared and sync branch rulesets, all `merge_queue` parameters, `delete_branch_on_merge: true`, and the `production-release` environment `main`-only deployment branch policy. When `RULESET_AUDIT_TOKEN` is absent, the workflow skips `--verify` cleanly and writes a notice to `GITHUB_STEP_SUMMARY` explaining that `bypass_actors` and `delete_branch_on_merge` were not checked; administrators can also run `./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify` manually with repository administrator `gh` credentials.
 
 ### Gated manual ruleset sync & two-phase rollout (`.github/workflows/ruleset-sync.yml`)
 
@@ -60,19 +60,19 @@ Live ruleset updates are never applied automatically on `push` to `main` or on a
    - Create the `ruleset-admin` environment in repository settings (**Settings → Environments → `ruleset-admin`**).
    - Restrict its **Deployment branches and tags** policy to **Selected branches** → `main` only.
    - Add `@Kaleaon` as a **Required reviewer** so every live apply requires explicit administrator approval before secrets are exposed.
-   - Add an environment-scoped secret `RULESET_ADMIN_TOKEN` containing a fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read and write** (never expose this token to pull request workflows or automatic push triggers).
-   - Add a repository secret `RULESET_AUDIT_TOKEN` containing a separate fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** so `.github/workflows/ruleset-drift-check.yml` executes full `--verify` checks instead of skipping admin verification.
+   - Add an environment-scoped secret `RULESET_ADMIN_TOKEN` containing a fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permissions **Administration: Read and write** and **Environments: Read and write** (never expose this token to pull request workflows or automatic push triggers).
+   - Add a repository secret `RULESET_AUDIT_TOKEN` containing a separate fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** (plus **Environments: Read-only** if the repository is private) so `.github/workflows/ruleset-drift-check.yml` executes full `--verify` checks instead of skipping admin verification.
 2. **Two-phase rollout procedure (safe enablement while CI stabilizes):**
    - Pull requests modifying `.github/rulesets/*.json` require `@Kaleaon` approval via `.github/CODEOWNERS` and `Sensitive Path Gate`. Never add entries to `bypass_actors` in any declarative ruleset file.
    - **Phase 1 (`phase: phase1`) — immediate direct-push & deletion protection:**
      - Open **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `phase: phase1` to preview payloads without modifying live settings.
      - Re-run with `dry_run: false` and `phase: phase1`, then approve the pending `ruleset-admin` deployment as `@Kaleaon`.
-     - This enforces `deletion`, `non_fast_forward`, and `pull_request` on `main`, `non_fast_forward` on shared branches, `deletion` on `import-build` and `tests-only`, and `delete_branch_on_merge=true`, while deferring `required_status_checks` and `merge_queue` so CI reliability fixes can still merge.
+     - This enforces `deletion`, `non_fast_forward`, and `pull_request` on `main`, `non_fast_forward` on shared branches, `deletion` on `import-build` and `tests-only`, `delete_branch_on_merge=true`, and the `production-release` environment `main`-only deployment branch policy (preserving any existing `reviewers` and `wait_timer`), while deferring `required_status_checks` and `merge_queue` so CI reliability fixes can still merge.
    - **Phase 2 (`phase: phase2`, default) — full enforcement after `Verify Gate` is green:**
      - **Guardrail:** Do not run `phase2` until `verify / Verify Gate` passes on `main`.
      - Dispatch **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `phase: phase2` to preview the full payloads, then run with `dry_run: false` and `phase: phase2` and approve the `ruleset-admin` deployment.
      - The workflow runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2` and `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2 --verify` using `RULESET_ADMIN_TOKEN` (with `GITHUB_TOKEN` unset) and prints `Ruleset Sync Applied & Verified` in the job summary.
-     - Confirm `.github/workflows/ruleset-drift-check.yml` passes both `--verify-effective` and full `--verify` on `main`, `import-build`, and `tests-only`.
+     - Confirm `.github/workflows/ruleset-drift-check.yml` passes both `--verify-effective` and full `--verify` on `main`, `import-build`, `tests-only`, and the `production-release` environment.
 3. **Local administrator fallback commands:**
    - If GitHub Actions dispatch is unavailable, a repository administrator authenticated with `gh auth login` can apply and verify locally:
      ```sh
@@ -86,7 +86,7 @@ Live ruleset updates are never applied automatically on `push` to `main` or on a
      ```
 4. **Secret rotation schedule (`RULESET_ADMIN_TOKEN` and `RULESET_AUDIT_TOKEN`):**
    - Set a **90-day expiration** when issuing both fine-grained personal access tokens and rotate them on a quarterly (every 90 days) schedule before expiry, or immediately upon maintainer offboarding or any suspected credential exposure.
-   - Keep `RULESET_ADMIN_TOKEN` (`Administration: Read and write`, scoped to the `ruleset-admin` environment) and `RULESET_AUDIT_TOKEN` (`Administration: Read-only`, repository secret) as separate tokens so scheduled drift checks never hold write privileges.
+   - Keep `RULESET_ADMIN_TOKEN` (`Administration: Read and write` and `Environments: Read and write`, scoped to the `ruleset-admin` environment) and `RULESET_AUDIT_TOKEN` (`Administration: Read-only`, plus `Environments: Read-only` if private, repository secret) as separate tokens so scheduled drift checks never hold write privileges.
    - After rotating `RULESET_AUDIT_TOKEN`, dispatch `.github/workflows/ruleset-drift-check.yml` manually to confirm `Full Admin Ruleset Verification Passed`. After rotating `RULESET_ADMIN_TOKEN`, verify with a manual `ruleset-sync.yml` run (`dry_run: false`, `phase: phase2` after approval) or local `--verify` check, then revoke the superseded token.
 
 `tools/ci/check_repo_guardrails.sh` remains completely offline so pull requests from forks and local developer runs never depend on GitHub API access, and `.github/workflows/publish.yml` does not call live ruleset APIs so transient GitHub API outages cannot block release builds.
@@ -175,8 +175,8 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
        are pre-stripped)
      and uploads them as a versioned workflow artifact
      (`release-apk-<run number>`).
-4. **`release` job (`needs: [verify, build]`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
-   - Runs in an isolated workspace **without** checking out repository code
+4. **`release` job (`needs: [verify, build]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
+   - Runs inside the `production-release` GitHub Environment (enforcing the `main`-only deployment branch policy and recording deployments for release publication) in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
      and optional native symbol archive (when present) before checking remote
@@ -276,9 +276,14 @@ is only emitted when unstripped native libraries are part of the build.)*
 
 Published releases are signed exclusively with a private release keystore held
 in the `production-release` GitHub Environment secrets — no `.keystore` or
-`.jks` file is committed to the repository. Configure the `production-release`
-GitHub Environment with a deployment branch policy allowing only `main`, and
-store the following environment secrets for `.github/workflows/publish.yml`:
+`.jks` file is committed to the repository. Both `jobs.build` and `jobs.release`
+in `.github/workflows/publish.yml` target `environment: production-release`
+(enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
+`production-release` GitHub Environment with a `main`-only custom deployment
+branch policy (synced by `tools/ci/apply_main_ruleset.sh` /
+`.github/workflows/ruleset-sync.yml` and monitored automatically by
+`.github/workflows/ruleset-drift-check.yml`), and store the following
+environment secrets for `.github/workflows/publish.yml`:
 
 - `RELEASE_KEYSTORE_BASE64`: Base64-encoded release keystore file (decoded into
   `$RUNNER_TEMP` with mode `600` before `:app:assembleRelease` and shredded in

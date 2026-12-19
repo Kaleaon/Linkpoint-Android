@@ -33,8 +33,9 @@
 #      publish.yml has no push trigger).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
+#      environment: production-release, and also binds jobs.release to
 #      environment: production-release so unreviewed branches cannot access
-#      production signing secrets.
+#      production signing secrets or publish releases.
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
@@ -1500,6 +1501,12 @@ release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : n
 if !release_job.is_a?(Hash)
   errors << "publish.yml: missing release job"
 else
+  raw_release_env = release_job["environment"]
+  release_env_name = raw_release_env.is_a?(Hash) ? raw_release_env["name"].to_s.strip : raw_release_env.to_s.strip
+  unless release_env_name == "production-release"
+    errors << "publish.yml (job release): must target environment: production-release (got #{raw_release_env.inspect})"
+  end
+
   if release_job["if"].to_s.include?("needs.build.outputs.")
     errors << "publish.yml (job release): if must not reference needs.build.outputs. (got #{release_job["if"].inspect})"
   end
@@ -1601,7 +1608,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build"]
 }
 

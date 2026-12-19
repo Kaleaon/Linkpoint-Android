@@ -90,7 +90,22 @@ with log_file.open("a", encoding="utf-8") as fh:
 
 rulesets_path = state / "live_rulesets.json"
 repo_path = state / "live_repo.json"
+env_path = state / "live_environment.json"
+branch_policies_path = state / "live_branch_policies.json"
 rulesets = json.loads(rulesets_path.read_text(encoding="utf-8")) if rulesets_path.exists() else []
+default_env = {{
+    "id": 30560334549,
+    "name": "production-release",
+    "protection_rules": [],
+    "deployment_branch_policy": {{
+        "protected_branches": False,
+        "custom_branch_policies": True,
+    }},
+}}
+default_policies = {{
+    "total_count": 1,
+    "branch_policies": [{{"id": 1, "name": "main", "type": "branch"}}],
+}}
 
 if endpoint.endswith("/rulesets") and method == "GET":
     print(json.dumps([{{"id": rs["id"], "name": rs["name"], "target": rs["target"], "enforcement": rs.get("enforcement", "active")}} for rs in rulesets]))
@@ -114,6 +129,56 @@ elif "/rulesets/" in endpoint and method == "PUT":
             break
     rulesets_path.write_text(json.dumps(rulesets), encoding="utf-8")
     print(json.dumps(rs))
+elif endpoint.endswith("/environments/production-release") and method == "GET":
+    if (state / "env_get_error.flag").exists():
+        sys.stderr.write("HTTP 404: Not Found\\n")
+        sys.exit(1)
+    live_env = json.loads(env_path.read_text(encoding="utf-8")) if env_path.exists() else default_env
+    print(json.dumps(live_env))
+elif endpoint.endswith("/environments/production-release") and method == "PUT":
+    put_payload = json.loads(Path(input_file).read_text(encoding="utf-8"))
+    (state / "last_env_put.json").write_text(json.dumps(put_payload, indent=2), encoding="utf-8")
+    protection_rules = []
+    if "wait_timer" in put_payload:
+        protection_rules.append({{"id": 100, "type": "wait_timer", "wait_timer": put_payload["wait_timer"]}})
+    if "reviewers" in put_payload:
+        rev_rule = {{
+            "id": 101,
+            "type": "required_reviewers",
+            "reviewers": [
+                {{"type": r["type"], "reviewer": {{"id": r["id"]}}}}
+                for r in put_payload["reviewers"]
+            ],
+        }}
+        if "prevent_self_review" in put_payload:
+            rev_rule["prevent_self_review"] = put_payload["prevent_self_review"]
+        protection_rules.append(rev_rule)
+    live_env = {{
+        "id": 30560334549,
+        "name": "production-release",
+        "protection_rules": protection_rules,
+        "deployment_branch_policy": put_payload.get("deployment_branch_policy"),
+    }}
+    env_path.write_text(json.dumps(live_env), encoding="utf-8")
+    print(json.dumps(live_env))
+elif endpoint.endswith("/environments/production-release/deployment-branch-policies") and method == "GET":
+    live_policies = json.loads(branch_policies_path.read_text(encoding="utf-8")) if branch_policies_path.exists() else default_policies
+    print(json.dumps(live_policies))
+elif endpoint.endswith("/environments/production-release/deployment-branch-policies") and method == "POST":
+    live_policies = json.loads(branch_policies_path.read_text(encoding="utf-8")) if branch_policies_path.exists() else {{"total_count": 0, "branch_policies": []}}
+    entries = list(live_policies.get("branch_policies", []))
+    next_id = max((int(p["id"]) for p in entries), default=10) + 1
+    new_entry = {{"id": next_id, "name": fields.get("name"), "type": fields.get("type", "branch")}}
+    entries.append(new_entry)
+    updated = {{"total_count": len(entries), "branch_policies": entries}}
+    branch_policies_path.write_text(json.dumps(updated), encoding="utf-8")
+    print(json.dumps(new_entry))
+elif "/environments/production-release/deployment-branch-policies/" in endpoint and method == "DELETE":
+    pid = int(endpoint.rsplit("/", 1)[1])
+    live_policies = json.loads(branch_policies_path.read_text(encoding="utf-8")) if branch_policies_path.exists() else {{"total_count": 0, "branch_policies": []}}
+    entries = [p for p in live_policies.get("branch_policies", []) if int(p["id"]) != pid]
+    updated = {{"total_count": len(entries), "branch_policies": entries}}
+    branch_policies_path.write_text(json.dumps(updated), encoding="utf-8")
 elif endpoint.startswith("/repos/") and endpoint.count("/") == 3 and method == "GET":
     print(repo_path.read_text(encoding="utf-8"))
 elif endpoint.startswith("/repos/") and endpoint.count("/") == 3 and method == "PATCH":
@@ -148,6 +213,9 @@ else:
         api_payload: object,
         repo: str = "Kaleaon/Linkpoint-Android",
         branch_payloads: dict[str, object] | None = None,
+        env_payload: object = None,
+        branch_policies_payload: object = None,
+        env_error: bool = False,
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         if branch_payloads is None and isinstance(api_payload, dict) and set(api_payload.keys()).intersection(
@@ -168,8 +236,34 @@ else:
             if branch_payloads is not None:
                 payloads_by_branch.update(branch_payloads)
 
+        if env_payload is None:
+            env_payload = {
+                "id": 30560334549,
+                "name": "production-release",
+                "protection_rules": [],
+                "deployment_branch_policy": {
+                    "protected_branches": False,
+                    "custom_branch_policies": True,
+                },
+            }
+        if branch_policies_payload is None:
+            branch_policies_payload = {
+                "total_count": 1,
+                "branch_policies": [{"id": 1, "name": "main", "type": "branch"}],
+            }
+
         payloads_file = tmpdir / "payloads.json"
-        payloads_file.write_text(json.dumps(payloads_by_branch), encoding="utf-8")
+        payloads_file.write_text(
+            json.dumps(
+                {
+                    "branches": payloads_by_branch,
+                    "env": env_payload,
+                    "branch_policies": branch_policies_payload,
+                    "env_error": env_error,
+                }
+            ),
+            encoding="utf-8",
+        )
         args_log = tmpdir / "gh_args.txt"
 
         fake_gh = tmpdir / "gh"
@@ -197,18 +291,27 @@ while i < len(args):
     else:
         i += 1
 
-prefix = f"/repos/{repo}/rules/branches/"
-if not endpoint.startswith(prefix):
+data = json.loads(Path({str(payloads_file)!r}).read_text(encoding="utf-8"))
+branch_prefix = f"/repos/{repo}/rules/branches/"
+env_endpoint = f"/repos/{repo}/environments/production-release"
+policies_endpoint = f"/repos/{repo}/environments/production-release/deployment-branch-policies"
+
+if endpoint.startswith(branch_prefix):
+    branch = endpoint[len(branch_prefix):]
+    if branch not in data["branches"]:
+        sys.stderr.write(f"no stub payload configured for branch {{branch}}\\n")
+        sys.exit(2)
+    print(json.dumps(data["branches"][branch]))
+elif endpoint == env_endpoint:
+    if data.get("env_error"):
+        sys.stderr.write("HTTP 404: Not Found\\n")
+        sys.exit(1)
+    print(json.dumps(data["env"]))
+elif endpoint == policies_endpoint:
+    print(json.dumps(data["branch_policies"]))
+else:
     sys.stderr.write(f"unexpected gh endpoint: {{endpoint}}\\n")
     sys.exit(2)
-
-branch = endpoint[len(prefix):]
-payloads = json.loads(Path({str(payloads_file)!r}).read_text(encoding="utf-8"))
-if branch not in payloads:
-    sys.stderr.write(f"no stub payload configured for branch {{branch}}\\n")
-    sys.exit(2)
-
-print(json.dumps(payloads[branch]))
 """,
             encoding="utf-8",
         )
@@ -674,9 +777,14 @@ print(json.dumps(payloads[branch]))
 import json, sys
 from pathlib import Path
 endpoint = [a for a in sys.argv[1:] if a.startswith("/repos/")][-1]
-branch = endpoint.rsplit("/", 1)[1]
-payloads = json.loads(Path({str(payloads_file)!r}).read_text(encoding="utf-8"))
-print(json.dumps(payloads[branch]))
+if endpoint.endswith("/environments/production-release"):
+    print(json.dumps({{"name": "production-release", "deployment_branch_policy": {{"protected_branches": False, "custom_branch_policies": True}}}}))
+elif endpoint.endswith("/environments/production-release/deployment-branch-policies"):
+    print(json.dumps({{"total_count": 1, "branch_policies": [{{"id": 1, "name": "main", "type": "branch"}}]}}))
+else:
+    branch = endpoint.rsplit("/", 1)[1]
+    payloads = json.loads(Path({str(payloads_file)!r}).read_text(encoding="utf-8"))
+    print(json.dumps(payloads[branch]))
 """,
             encoding="utf-8",
         )
@@ -759,6 +867,204 @@ print(json.dumps(payloads[branch]))
         )
         self.assertEqual(fail_result.returncode, 1)
         self.assertIn("main-protection.json: bypass_actors must be empty", fail_result.stderr)
+
+    def test_verify_effective_fails_when_production_release_env_policy_drifts(self) -> None:
+        matching_rules = _build_matching_effective_rules()
+        cases = (
+            (
+                "null_policy",
+                {"name": "production-release", "protection_rules": [], "deployment_branch_policy": None},
+                None,
+                False,
+                "deployment_branch_policy=nil",
+            ),
+            (
+                "protected_branches_true",
+                {
+                    "name": "production-release",
+                    "deployment_branch_policy": {"protected_branches": True, "custom_branch_policies": True},
+                },
+                None,
+                False,
+                "deployment_branch_policy.protected_branches=true (expected false)",
+            ),
+            (
+                "custom_branch_policies_false",
+                {
+                    "name": "production-release",
+                    "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": False},
+                },
+                None,
+                False,
+                "deployment_branch_policy.custom_branch_policies=false (expected true)",
+            ),
+            (
+                "empty_branch_policies",
+                None,
+                {"total_count": 0, "branch_policies": []},
+                False,
+                "deployment-branch-policies mismatch",
+            ),
+            (
+                "extra_branch_policy",
+                None,
+                {
+                    "total_count": 2,
+                    "branch_policies": [
+                        {"id": 1, "name": "main", "type": "branch"},
+                        {"id": 2, "name": "develop", "type": "branch"},
+                    ],
+                },
+                False,
+                "deployment-branch-policies mismatch",
+            ),
+            (
+                "wrong_policy_type_tag",
+                None,
+                {
+                    "total_count": 1,
+                    "branch_policies": [{"id": 1, "name": "main", "type": "tag"}],
+                },
+                False,
+                "deployment-branch-policies mismatch",
+            ),
+            (
+                "env_api_error",
+                None,
+                None,
+                True,
+                "failed to query GET /repos/Kaleaon/Linkpoint-Android/environments/production-release",
+            ),
+        )
+        for case_name, env_payload, policies_payload, env_error, expected_err in cases:
+            with self.subTest(case=case_name):
+                result, logged_args = self._run_verify_effective(
+                    matching_rules,
+                    env_payload=env_payload,
+                    branch_policies_payload=policies_payload,
+                    env_error=env_error,
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(expected_err, result.stderr)
+                self.assertIn("/repos/Kaleaon/Linkpoint-Android/environments/production-release", logged_args)
+
+    def test_verify_fails_when_production_release_env_policy_drifts(self) -> None:
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        bin_dir = self._make_fake_gh(state_dir)
+
+        ruleset = json.loads(RULESET_FILE.read_text(encoding="utf-8"))
+        ruleset["id"] = 42
+        shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
+        shared_ruleset["id"] = 43
+        sync_ruleset = json.loads(SYNC_RULESET_FILE.read_text(encoding="utf-8"))
+        sync_ruleset["id"] = 44
+        (state_dir / "live_rulesets.json").write_text(
+            json.dumps([ruleset, shared_ruleset, sync_ruleset]), encoding="utf-8"
+        )
+        (state_dir / "live_repo.json").write_text(json.dumps({"delete_branch_on_merge": True}), encoding="utf-8")
+
+        (state_dir / "live_environment.json").write_text(
+            json.dumps({"id": 30560334549, "name": "production-release", "protection_rules": [], "deployment_branch_policy": None}),
+            encoding="utf-8",
+        )
+        res_null = self._run_apply("--verify", bin_dir=bin_dir)
+        self.assertNotEqual(res_null.returncode, 0)
+        self.assertIn("deployment_branch_policy=nil", res_null.stderr)
+
+        (state_dir / "live_environment.json").write_text(
+            json.dumps(
+                {
+                    "id": 30560334549,
+                    "name": "production-release",
+                    "protection_rules": [],
+                    "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (state_dir / "live_branch_policies.json").write_text(
+            json.dumps(
+                {
+                    "total_count": 2,
+                    "branch_policies": [
+                        {"id": 1, "name": "main", "type": "branch"},
+                        {"id": 2, "name": "release/*", "type": "branch"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_extra = self._run_apply("--verify", bin_dir=bin_dir)
+        self.assertNotEqual(res_extra.returncode, 0)
+        self.assertIn("deployment-branch-policies mismatch", res_extra.stderr)
+
+    def test_apply_syncs_production_release_environment_and_preserves_protection_rules(self) -> None:
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_repo.json").write_text(json.dumps({"delete_branch_on_merge": False}), encoding="utf-8")
+        (state_dir / "live_environment.json").write_text(
+            json.dumps(
+                {
+                    "id": 30560334549,
+                    "name": "production-release",
+                    "protection_rules": [
+                        {"id": 100, "type": "wait_timer", "wait_timer": 15},
+                        {
+                            "id": 101,
+                            "type": "required_reviewers",
+                            "prevent_self_review": True,
+                            "reviewers": [
+                                {"type": "User", "reviewer": {"id": 12345, "login": "Kaleaon"}},
+                            ],
+                        },
+                    ],
+                    "deployment_branch_policy": None,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (state_dir / "live_branch_policies.json").write_text(
+            json.dumps(
+                {
+                    "total_count": 2,
+                    "branch_policies": [
+                        {"id": 7, "name": "develop", "type": "branch"},
+                        {"id": 8, "name": "v*", "type": "tag"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        bin_dir = self._make_fake_gh(state_dir)
+
+        result = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", bin_dir=bin_dir)
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn(
+            "Verified environment 'production-release' deployment branch policy (main-only) on Kaleaon/Linkpoint-Android.",
+            result.stdout,
+        )
+
+        put_payload = json.loads((state_dir / "last_env_put.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            put_payload,
+            {
+                "deployment_branch_policy": {
+                    "protected_branches": False,
+                    "custom_branch_policies": True,
+                },
+                "wait_timer": 15,
+                "prevent_self_review": True,
+                "reviewers": [{"type": "User", "id": 12345}],
+            },
+        )
+
+        final_policies = json.loads((state_dir / "live_branch_policies.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            [{"name": p["name"], "type": p["type"]} for p in final_policies["branch_policies"]],
+            [{"name": "main", "type": "branch"}],
+        )
+
+        verify_res = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--verify", bin_dir=bin_dir)
+        self.assertEqual(verify_res.returncode, 0, msg=f"stdout:\n{verify_res.stdout}\nstderr:\n{verify_res.stderr}")
 
 
 if __name__ == "__main__":
