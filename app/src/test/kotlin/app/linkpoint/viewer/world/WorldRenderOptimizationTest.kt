@@ -1818,7 +1818,14 @@ class WorldRenderOptimizationTest {
             "WorldRenderer must never disable view.isPostProcessingEnabled on the main View",
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
         )
-        assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
+        assertTrue(
+            "WorldRenderer must gate postProcessingSupported via RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs on OpenGL ES, initialize view.isPostProcessingEnabled = postProcessingSupported, and pass postProcessingSupported to resolveMainViewPostProcessingEnabled",
+            "activeFilamentApi != FilamentBackendApi.OPENGL_ES ||" in rendererSrc &&
+                "RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)" in rendererSrc &&
+                "view.isPostProcessingEnabled = postProcessingSupported" in rendererSrc &&
+                "WorldRenderOptimization.resolveMainViewPostProcessingEnabled(" in rendererSrc &&
+                "postProcessingSupported = postProcessingSupported" in rendererSrc,
+        )
         assertTrue(
             "resolveMainViewPostProcessingEnabled must stay true with all optional passes off so Filament encodes linear world output to sRGB",
             WorldRenderOptimization.resolveMainViewPostProcessingEnabled(

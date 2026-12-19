@@ -142,6 +142,7 @@ string:world_phototools_unit_kelvin
 string:world_quick_prefs_audio_chat
 string:world_script_debug_coords
 string:world_shared_media_badge_status
+string:world_tools_pip
 string:world_tools_rlva_count
 string:world_unit_meters_format
 string:world_world_action_uuid
@@ -571,6 +572,7 @@ string:world_shared_media_chip_label
 string:world_shared_media_live
 string:world_sound_explorer_category_avatar
 string:world_sound_media_kind_audio
+string:world_tools_pip_on
 string:world_tools_poser
 string:world_tools_poser_on
 string:world_touch_cockpit_tab_chat
