@@ -2980,6 +2980,9 @@ class ViewerHost(
         syncPowerWifiLock()
         if (!inForeground) {
             multiHudPersistence.flushPending()
+            val _ = scope.launch(Dispatchers.IO) {
+                val _ = offlineOutboxStore.flushPendingPeers()
+            }
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
@@ -6206,6 +6209,9 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineOutboxStore.flushPendingPeers()
+        }
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
         batchTeleportJob?.cancel()
