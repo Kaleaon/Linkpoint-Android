@@ -1257,6 +1257,7 @@ required_ci_tasks = %w[
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
   :app:testNativeJ2k
+  :app:testNativeVorbis
   :app:compileDebugAndroidTestKotlin
 ]
 required_ci_tasks.each do |task|

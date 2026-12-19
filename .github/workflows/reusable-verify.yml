@@ -284,7 +284,7 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v1-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
-      - name: Run design token parity check, native texcomp & J2K tests, app unit tests, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
@@ -292,6 +292,7 @@ jobs:
           :app:verifyDesignTokensParity
           :app:testNativeTexcomp
           :app:testNativeJ2k
+          :app:testNativeVorbis
           :app:testDebugUnitTest
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
