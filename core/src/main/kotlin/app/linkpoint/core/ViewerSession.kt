@@ -1605,7 +1605,11 @@ class ViewerSession(
         onLegacyAppearanceWithIndices = { isRebake, forcedRebakeIndices ->
             scheduleLegacyBake(isRebake, forcedRebakeIndices)
         },
-        onBakeState = { _appearanceSyncState.value = it },
+        onBakeState = { state ->
+            if (!hasActiveAppearanceSaveOrLegacyBake()) {
+                _appearanceSyncState.value = state
+            }
+        },
         awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
         onCancelLegacyBake = { appearanceBakeJob.getAndSet(null)?.cancel() },
     )
@@ -14548,6 +14552,10 @@ class ViewerSession(
         }
     }
 
+    private fun hasActiveAppearanceSaveOrLegacyBake(): Boolean = uiAppearanceSaveJob.get() != null ||
+        appearanceSaveJob.get() != null ||
+        appearanceBakeJob.get() != null
+
     /**
      * Execute an appearance save workflow in this session's coroutine scope so UI navigation or
      * sheet dismissal does not cancel in-flight grid uploads or bakes, while session disconnect
@@ -14573,6 +14581,7 @@ class ViewerSession(
         }
         val prev = uiAppearanceSaveJob.getAndSet(job)
         updateAppearanceSaveActive()
+        appearanceBakeCoordinator.cancelPendingBackgroundBake()
         prev?.cancel()
         val _ = job.start()
         return job
@@ -14595,6 +14604,7 @@ class ViewerSession(
             try {
                 appearanceSaveMutex.withLock {
                     currentCoroutineContext().ensureActive()
+                    appearanceBakeCoordinator.cancelPendingBackgroundBake()
                     block(markTerminalState)
                 }
             } finally {
@@ -14610,6 +14620,7 @@ class ViewerSession(
         }
         val prev = appearanceSaveJob.getAndSet(deferred)
         updateAppearanceSaveActive()
+        appearanceBakeCoordinator.cancelPendingBackgroundBake()
         prev?.cancel()
         val _ = deferred.start()
         return deferred.await()
@@ -18823,6 +18834,7 @@ class ViewerSession(
             }
             val editedShape = baseWearable.withVisualParams(visualParams)
 
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             _appearanceSyncState.value = AppearanceSyncState.Uploading(
                 if (!shouldUpdateInPlace) "Saving new Shape wearable…" else "Uploading Shape wearable…",
             )
@@ -19021,6 +19033,9 @@ class ViewerSession(
             )
             try {
                 bakeJob.join()
+                if (bakeJob.isCancelled && appearanceBakeJob.get() == null && _appearanceSyncState.value.isActive) {
+                    _appearanceSyncState.value = AppearanceSyncState.Idle
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 bakeJob.cancel()
                 throw e
@@ -19479,6 +19494,7 @@ class ViewerSession(
         val targetItemId = invItem.id
         val preparedWearable = wearable.copy(typeCode = wearableType.code)
         val payload = preparedWearable.serializeBytes()
+        appearanceBakeCoordinator.cancelPendingBackgroundBake()
         _appearanceSyncState.value = AppearanceSyncState.Uploading(
             "Uploading ${wearableType.label.lowercase()} wearable…",
         )
@@ -19566,6 +19582,7 @@ class ViewerSession(
 
         val cleanName = newName.trim().ifBlank { "${wearable.name.ifBlank { wearableType.label }} (Copy)" }.take(63)
         val cleanDesc = wearable.description.ifBlank { "Saved from Linkpoint" }.take(127)
+        appearanceBakeCoordinator.cancelPendingBackgroundBake()
         _appearanceSyncState.value = AppearanceSyncState.Uploading(
             "Saving new ${wearableType.label.lowercase()} wearable…",
         )
