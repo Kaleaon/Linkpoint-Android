@@ -579,6 +579,11 @@ class DeviceTierTest {
         val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
 
         assertEquals(DeviceTierDefaults.CONSTRAINED_BUG_REPORTS_MAX_BYTES, constrained.bugReportsMaxBytes)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES,
+            constrained.inboundShareBatchMaxBytes,
+        )
+        assertEquals(40L * 1024L * 1024L, constrained.inboundShareBatchMaxBytes)
         assertEquals(DeviceTierDefaults.CONSTRAINED_FILAMAT_CACHE_MAX_BYTES, constrained.filamatCacheMaxBytes)
         assertEquals(DeviceTierDefaults.CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES, constrained.outfitLookbookMaxBytes)
         assertEquals(
@@ -589,6 +594,11 @@ class DeviceTierTest {
 
         for (defaults in listOf(standard, highEnd)) {
             assertEquals(DeviceTierDefaults.DEFAULT_BUG_REPORTS_MAX_BYTES, defaults.bugReportsMaxBytes)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
+                defaults.inboundShareBatchMaxBytes,
+            )
+            assertEquals(100L * 1024L * 1024L, defaults.inboundShareBatchMaxBytes)
             assertEquals(DeviceTierDefaults.DEFAULT_FILAMAT_CACHE_MAX_BYTES, defaults.filamatCacheMaxBytes)
             assertEquals(DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES, defaults.outfitLookbookMaxBytes)
             assertEquals(
@@ -597,6 +607,7 @@ class DeviceTierTest {
             )
             assertEquals(DeviceTierDefaults.DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES, defaults.chatLogGlobalMaxBytes)
             assertTrue(defaults.bugReportsMaxBytes > constrained.bugReportsMaxBytes)
+            assertTrue(defaults.inboundShareBatchMaxBytes > constrained.inboundShareBatchMaxBytes)
             assertTrue(defaults.filamatCacheMaxBytes > constrained.filamatCacheMaxBytes)
             assertTrue(defaults.outfitLookbookMaxBytes > constrained.outfitLookbookMaxBytes)
             assertTrue(defaults.outfitLookbookMaxFilesPerAccount > constrained.outfitLookbookMaxFilesPerAccount)

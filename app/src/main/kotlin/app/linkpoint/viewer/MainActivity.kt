@@ -36,6 +36,7 @@ import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.handoff.HandoffPayloadCodec
@@ -48,6 +49,8 @@ import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import app.linkpoint.viewer.world.WorldPresentationController
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -601,38 +604,64 @@ class MainActivity :
                         ).show()
                     }
                     lifecycleScope.launch {
-                        val stagedBatch = withContext(Dispatchers.IO) {
-                            InboundShareStager.stageSharedUris(applicationContext, uris)
-                        }
-                        if (stagedBatch.oversizedCount > 0) {
-                            Toast.makeText(
-                                this@MainActivity,
-                                resources.getQuantityString(
-                                    R.plurals.inbound_share_batch_skipped_oversized,
-                                    stagedBatch.oversizedCount,
-                                    stagedBatch.oversizedCount,
-                                    InboundShareParser.MAX_SHARED_IMAGE_MB,
-                                ),
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                        if (stagedBatch.readyItems.isNotEmpty()) {
-                            host.handleInboundSharedImageBatch(
-                                batchDirPath = stagedBatch.batchDir.absolutePath,
-                                items = stagedBatch.readyItems.map { item ->
-                                    PendingInboundUpload.StagedImageItem(
-                                        filePath = item.file.absolutePath,
-                                        displayName = item.displayName,
-                                    )
-                                },
-                                sourceAppLabel = sourceAppLabel,
-                            )
-                        } else if (stagedBatch.oversizedCount == 0) {
-                            Toast.makeText(
-                                this@MainActivity,
-                                getString(R.string.inbound_share_error_unreadable),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                        val tierDefaults = DeviceTierDefaults.forTier(host.deviceTier)
+                        val activeUpload = host.pendingInboundUpload.value
+                        val keepFilePath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+                        val keepDirPath = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                        var stagedBatch: StagedShareImageBatchResult? = null
+                        var handedOff = false
+                        try {
+                            val batch = withContext(Dispatchers.IO) {
+                                val result = InboundShareStager.stageSharedUris(
+                                    context = applicationContext,
+                                    uris = uris,
+                                    maxTotalBatchBytes = tierDefaults.inboundShareBatchMaxBytes,
+                                    keepFilePath = keepFilePath,
+                                    keepDirPath = keepDirPath,
+                                    checkCancelled = { coroutineContext.ensureActive() },
+                                )
+                                stagedBatch = result
+                                result
+                            }
+                            ensureActive()
+                            if (batch.oversizedCount > 0) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    resources.getQuantityString(
+                                        R.plurals.inbound_share_batch_skipped_oversized,
+                                        batch.oversizedCount,
+                                        batch.oversizedCount,
+                                        InboundShareParser.MAX_SHARED_IMAGE_MB,
+                                    ),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            if (batch.readyItems.isNotEmpty()) {
+                                host.handleInboundSharedImageBatch(
+                                    batchDirPath = batch.batchDir.absolutePath,
+                                    items = batch.readyItems.map { item ->
+                                        PendingInboundUpload.StagedImageItem(
+                                            filePath = item.file.absolutePath,
+                                            displayName = item.displayName,
+                                        )
+                                    },
+                                    sourceAppLabel = sourceAppLabel,
+                                )
+                                handedOff = true
+                            } else if (batch.oversizedCount == 0) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.inbound_share_error_unreadable),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        } finally {
+                            val batchToClean = stagedBatch
+                            if (!handedOff && batchToClean != null && batchToClean.readyItems.isNotEmpty()) {
+                                withContext(NonCancellable + Dispatchers.IO) {
+                                    val _ = InboundShareStager.deleteBatchDirectory(batchToClean.batchDir.absolutePath)
+                                }
+                            }
                         }
                     }
                 }
