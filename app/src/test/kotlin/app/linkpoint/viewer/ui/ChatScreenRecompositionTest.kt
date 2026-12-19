@@ -431,23 +431,24 @@ class ChatScreenRecompositionTest {
         )
         assertTrue(
             "Messages conversation view must look up imsBySession[imSessionKey] with sid fallback to id",
-            messagesBody.contains("val imSessionKey = sid ?: id") &&
-                messagesBody.contains("imsBySession[imSessionKey].orEmpty()"),
+            listOf(
+                "val imSessionKey = sid ?: id",
+                "imsBySession[imSessionKey].orEmpty()",
+            ).all { messagesBody.contains(it) },
         )
 
         val groupsChatBody = src.substring(groupsChatStart, liveRosterStart)
-        assertFalse(
-            "GroupsChat must not collect host.session.nearby at top level",
-            groupsChatBody.contains("host.session.nearby.collectAsState()"),
+        val forbiddenCollectors = listOf(
+            "host.session.nearby.collectAsState()",
+            "host.session.friends.collectAsState()",
+            "host.contacts.collectAsState()",
         )
-        assertFalse(
-            "GroupsChat must not collect host.session.friends at top level",
-            groupsChatBody.contains("host.session.friends.collectAsState()"),
-        )
-        assertFalse(
-            "GroupsChat must not collect host.contacts at top level",
-            groupsChatBody.contains("host.contacts.collectAsState()"),
-        )
+        for (forbidden in forbiddenCollectors) {
+            assertFalse(
+                "GroupsChat must not collect $forbidden at top level",
+                groupsChatBody.contains(forbidden),
+            )
+        }
         assertFalse(
             "GroupsChat must not compute buildGroupRosterParticipants in main group session scope",
             groupsChatBody.contains("buildGroupRosterParticipants("),

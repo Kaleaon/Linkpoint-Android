@@ -401,10 +401,16 @@ class EditorDirtyGuardsTest {
         assertTrue("BodyShapeStudioSheet must revert scene preview on discard", sheetFn.contains("applyShapePreviewToScene("))
 
         // Requirement 4: Hoisted shape state in ViewerHost + AppearanceEditorTab discard undo + no DisposableEffect bug
-        assertTrue(hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
-        assertTrue(hostSrc.contains("setSessionEditingDirty = session::setAppearanceEditingDirty"))
-        assertTrue(outfitsSrc.contains("host.appearanceDraft.state.collectAsState()"))
-        assertTrue(studioSrc.contains("host.appearanceDraft.state.collectAsState()"))
+        val expectedHostWiring = listOf(
+            "val appearanceDraft = AppearanceDraftController(",
+            "setSessionEditingDirty = session::setAppearanceEditingDirty",
+        )
+        for (expected in expectedHostWiring) {
+            assertTrue("ViewerHost must wire $expected", hostSrc.contains(expected))
+        }
+        for (src in listOf(outfitsSrc, studioSrc)) {
+            assertTrue(src.contains("host.appearanceDraft.state.collectAsState()"))
+        }
         assertFalse(
             "AppearanceEditorTab must not rely on DisposableEffect to clear appearanceEditingDirty",
             outfitsSrc.contains("setAppearanceEditingDirty"),
@@ -412,7 +418,8 @@ class EditorDirtyGuardsTest {
         val discardFn = outfitsSrc.substringAfter("fun discardCurrentSlot()").substringBefore("val groupedSliders")
         assertTrue("discardCurrentSlot must delegate to discardAppearanceEditorSlot", discardFn.contains("discardAppearanceEditorSlot("))
         val discardHelper = outfitsSrc.substringAfter("private fun discardAppearanceEditorSlot(")
-        assertTrue("discardAppearanceEditorSlot must show undo snackbar", discardHelper.contains("showUndoSnackbar("))
-        assertTrue("discardAppearanceEditorSlot must restore via restoreSlotSnapshot", discardHelper.contains("restoreSlotSnapshot("))
+        for (expected in listOf("showUndoSnackbar(", "restoreSlotSnapshot(")) {
+            assertTrue("discardAppearanceEditorSlot must call $expected", discardHelper.contains(expected))
+        }
     }
 }

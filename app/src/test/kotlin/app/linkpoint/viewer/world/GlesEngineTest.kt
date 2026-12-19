@@ -1173,8 +1173,10 @@ class GlesEngineTest {
         val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(
             "GlesWorldRenderer must keep monotonic elapsedSeconds via FreezeFrameClock",
-            rendererSrc.contains("get() = freezeFrameClock.elapsedSeconds") &&
-                rendererSrc.contains("val simDt = freezeFrameClock.advance(dt, frozen)"),
+            listOf(
+                "get() = freezeFrameClock.elapsedSeconds",
+                "val simDt = freezeFrameClock.advance(dt, frozen)",
+            ).all { rendererSrc.contains(it) },
         )
         assertTrue(
             "GlesWorldRenderer must keep monotonic elapsedSeconds for flexi-prim deformation",

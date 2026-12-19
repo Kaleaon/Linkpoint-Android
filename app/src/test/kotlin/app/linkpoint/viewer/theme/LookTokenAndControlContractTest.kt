@@ -1141,34 +1141,32 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt",
         )
-        for (path in migratedFiles) {
-            val src = readAppSource(path)
+        val migratedSources = migratedFiles.associateWith { readAppSource(it) }
+        for ((path, src) in migratedSources) {
             assertTrue("$path must use ThemedCard", src.contains("ThemedCard("))
             assertTrue("$path must consume LocalLinkpointLook", src.contains("LocalLinkpointLook.current"))
             assertFalse(
                 "$path must contain zero raw bordered Surface card calls",
                 borderedSurfacePattern.containsMatchIn(src),
             )
+            if (path != migratedFiles[2]) {
+                assertFalse(
+                    "$path must contain zero raw Surface calls",
+                    rawSurfacePattern.containsMatchIn(src),
+                )
+            }
         }
-        assertFalse(
-            "StatePrimitives.kt must contain zero raw Surface calls",
-            rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[0])),
-        )
-        assertFalse(
-            "LinkpointAsyncStateView.kt must contain zero raw Surface calls",
-            rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[1])),
-        )
-        val destSrc = readAppSource(migratedFiles[2])
-        // The three severity counters share GridConsoleSeverityToggleChip,
-        // which applies look.badgeShape once for all three call sites.
+        val destSrc = migratedSources.getValue(migratedFiles[2])
+        // The four severity filter counters (all/info/warn/error) share
+        // GridConsoleSeverityToggleChip, which applies look.badgeShape once.
         assertEquals(
             "Grid Console severity chip must use look.badgeShape",
             1,
             Regex("""shape\s*=\s*look\.badgeShape""").findAll(destSrc).count(),
         )
         assertEquals(
-            "Grid Console must render three severity counters",
-            3,
+            "Grid Console must render four severity filter counters",
+            4,
             Regex("""GridConsoleSeverityToggleChip\(""").findAll(destSrc).count() - 1,
         )
     }
