@@ -18,6 +18,12 @@ on:
   schedule:
     - cron: '0 */6 * * *'
   workflow_dispatch:
+    inputs:
+      override_instrumentation_failure:
+        description: 'Manual release only: run and report instrumentation tests, but do not block this Publish if they fail'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -102,6 +108,7 @@ jobs:
     with:
       assemble_apks: false
       verify_mockgrid_oar: true
+      instrumentation_non_blocking: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
 
   build:
     name: Build Release APK
@@ -509,10 +516,15 @@ jobs:
           NATIVE_SYMBOLS_FILENAME: ${{ steps.metadata.outputs.native_symbols_filename }}
           NATIVE_SYMBOLS_SHA256_FILENAME: ${{ steps.metadata.outputs.native_symbols_sha256_filename }}
           NATIVE_SYMBOLS_SHA256: ${{ steps.metadata.outputs.native_symbols_sha256 }}
+          INSTRUMENTATION_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
         run: |
           set -euo pipefail
           {
             echo "Automatic build of \`main\` at ${COMMIT_SHA}."
+            if [ "${INSTRUMENTATION_OVERRIDE}" = "true" ]; then
+              echo ""
+              echo "**Instrumentation override:** this manual Publish ran and reported the instrumentation tests, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation gate."
+            fi
             echo ""
             echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device. Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
             echo ""

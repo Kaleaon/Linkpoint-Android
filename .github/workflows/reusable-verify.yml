@@ -11,6 +11,10 @@ on:
         description: 'Verify MockGrid OAR archive generation via :mockgrid:runOar'
         type: boolean
         default: false
+      instrumentation_non_blocking:
+        description: 'Run and report instrumentation tests without blocking on their failure (manual Publish override only)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -595,6 +599,7 @@ jobs:
 
       - name: Run Gradle Managed Device instrumentation, JNI, and macrobenchmark tests
         id: app-instrumentation-tests
+        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: >-
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
@@ -609,6 +614,10 @@ jobs:
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Warn that instrumentation failure was overridden for this manual Publish
+        if: ${{ inputs.instrumentation_non_blocking && steps.app-instrumentation-tests.outcome == 'failure' }}
+        run: echo "::warning::Instrumentation tests failed and were explicitly overridden for this manual Publish only; see the JUnit report and uploaded artifacts. Scheduled Publish runs keep the full gate."
 
       - name: Publish instrumentation JUnit test report
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
@@ -1007,6 +1016,7 @@ jobs:
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
           RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
           APP_INSTRUMENTATION_RESULT: ${{ needs.app-instrumentation.result }}
+          INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
           RUN_WEAR_TEST_LINT: ${{ needs.preflight.outputs.wear == 'true' }}
           WEAR_TEST_LINT_RESULT: ${{ needs.wear-test-and-lint.result }}
           RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
@@ -1020,7 +1030,7 @@ jobs:
           echo "app-test-and-lint: expected=${RUN_APP_TEST_LINT} result=${APP_TEST_LINT_RESULT}"
           echo "app-lint-release: expected=${RUN_APP_LINT_RELEASE} result=${APP_LINT_RELEASE_RESULT}"
           echo "app-build: expected=${RUN_APP_BUILD} result=${APP_BUILD_RESULT}"
-          echo "app-instrumentation: expected=${RUN_APP_INSTRUMENTATION} result=${APP_INSTRUMENTATION_RESULT}"
+          echo "app-instrumentation: expected=${RUN_APP_INSTRUMENTATION} result=${APP_INSTRUMENTATION_RESULT} non_blocking=${INSTRUMENTATION_NON_BLOCKING}"
           echo "wear-test-and-lint: expected=${RUN_WEAR_TEST_LINT} result=${WEAR_TEST_LINT_RESULT}"
           echo "import-build-compile: expected=${RUN_IMPORT_BUILD} result=${IMPORT_BUILD_RESULT}"
           echo "benchmarks: expected=${RUN_BENCHMARKS} result=${BENCHMARKS_RESULT}"
