@@ -2858,24 +2858,7 @@ internal fun ParcelBoundsSelectorSection(
         )
 
         if (isConnected && !canDivideOrJoin) {
-            ThemedSurface(
-                containerColor = cs.secondaryContainer,
-                contentColor = cs.onSecondaryContainer,
-                shape = MaterialTheme.shapes.small,
-                useDefaultBorder = false,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("parcel_bounds_unauthorized_notice"),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_parcel_bounds_unauthorized),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSecondaryContainer,
-                    modifier = Modifier.padding(10.dp),
-                )
-            }
+            ParcelBoundsUnauthorizedNotice()
         }
 
         // Interaction mode & zoom/reset controls (all >= 48dp touch targets)
@@ -3494,6 +3477,29 @@ internal fun ParcelBoundsSelectorSection(
             },
             onDismiss = { pendingAction = null },
             confirmTestTag = if (isSubdivide) "parcel_confirm_subdivide" else "parcel_confirm_join",
+        )
+    }
+}
+
+@Composable
+private fun ParcelBoundsUnauthorizedNotice() {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        containerColor = cs.secondaryContainer,
+        contentColor = cs.onSecondaryContainer,
+        shape = MaterialTheme.shapes.small,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("parcel_bounds_unauthorized_notice"),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_parcel_bounds_unauthorized),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSecondaryContainer,
+            modifier = Modifier.padding(10.dp),
         )
     }
 }

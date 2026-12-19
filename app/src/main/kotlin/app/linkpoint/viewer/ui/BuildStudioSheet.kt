@@ -1603,80 +1603,13 @@ fun BuildStudioSheet(
 
         // Compact Edit linked toggle and Previous/Next part stepper for multi-prim linksets
         if (liveSelectedObject != null && linksetMembers.size >= 2) {
-            val activePartIndex =
-                linksetMembers
-                    .indexOfFirst { it.localId == liveSelectedObject.localId }
-                    .coerceAtLeast(0)
-            val partBadgeText =
-                if (activePartIndex == 0) {
-                    stringResource(R.string.world_build_studio_part_root_badge, linksetMembers.size)
-                } else {
-                    stringResource(
-                        R.string.world_build_studio_part_child_badge,
-                        activePartIndex + 1,
-                        linksetMembers.size,
-                    )
-                }
-            ThemedSurface(
-                containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
-                useDefaultBorder = false,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.world_build_studio_edit_linked),
-                        checked = editLinkedEnabled,
-                        onCheckedChange = onToggleEditLinked,
-                        modifier = Modifier.testTag("build_edit_linked_toggle"),
-                    )
-                    if (editLinkedEnabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedFilledTonalIconButton(
-                                onClick = {
-                                    val prevIndex = (activePartIndex - 1 + linksetMembers.size) % linksetMembers.size
-                                    onSelectObject(linksetMembers[prevIndex])
-                                },
-                                modifier = Modifier.testTag("build_edit_linked_prev"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = stringResource(R.string.world_build_studio_prev_part),
-                                )
-                            }
-                            Text(
-                                text = partBadgeText,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp).testTag("build_edit_linked_badge"),
-                            )
-                            ThemedFilledTonalIconButton(
-                                onClick = {
-                                    val nextIndex = (activePartIndex + 1) % linksetMembers.size
-                                    onSelectObject(linksetMembers[nextIndex])
-                                },
-                                modifier = Modifier.testTag("build_edit_linked_next"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = stringResource(R.string.world_build_studio_next_part),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            BuildStudioEditLinkedBar(
+                liveSelectedObject = liveSelectedObject,
+                linksetMembers = linksetMembers,
+                editLinkedEnabled = editLinkedEnabled,
+                onToggleEditLinked = onToggleEditLinked,
+                onSelectObject = onSelectObject,
+            )
         }
 
         if (availableTabs.size > 1) {
@@ -2255,6 +2188,91 @@ private class BuildStudioTransformFields(
         ry = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.y, decimals = 1)
         rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
         errors = BuildTransformErrors()
+    }
+}
+
+@Composable
+private fun BuildStudioEditLinkedBar(
+    liveSelectedObject: SimObject,
+    linksetMembers: List<SimObject>,
+    editLinkedEnabled: Boolean,
+    onToggleEditLinked: (Boolean) -> Unit,
+    onSelectObject: (SimObject) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activePartIndex =
+        linksetMembers
+            .indexOfFirst { it.localId == liveSelectedObject.localId }
+            .coerceAtLeast(0)
+    val partBadgeText =
+        if (activePartIndex == 0) {
+            stringResource(R.string.world_build_studio_part_root_badge, linksetMembers.size)
+        } else {
+            stringResource(
+                R.string.world_build_studio_part_child_badge,
+                activePartIndex + 1,
+                linksetMembers.size,
+            )
+        }
+    ThemedSurface(
+        containerColor = cs.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_studio_edit_linked),
+                checked = editLinkedEnabled,
+                onCheckedChange = onToggleEditLinked,
+                modifier = Modifier.testTag("build_edit_linked_toggle"),
+            )
+            if (editLinkedEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            val prevIndex = (activePartIndex - 1 + linksetMembers.size) % linksetMembers.size
+                            onSelectObject(linksetMembers[prevIndex])
+                        },
+                        modifier = Modifier.testTag("build_edit_linked_prev"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.world_build_studio_prev_part),
+                        )
+                    }
+                    Text(
+                        text = partBadgeText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp).testTag("build_edit_linked_badge"),
+                    )
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            val nextIndex = (activePartIndex + 1) % linksetMembers.size
+                            onSelectObject(linksetMembers[nextIndex])
+                        },
+                        modifier = Modifier.testTag("build_edit_linked_next"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.world_build_studio_next_part),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
