@@ -180,7 +180,7 @@ fun McpControlCenterScreen(
     ) {
         val cm = context.getSystemService(ClipboardManager::class.java) ?: return
         cm.setPrimaryClip(SensitiveClipboard.newPlainText(label, text, isSensitive = isSensitive))
-        copiedNotice = "$label copied to clipboard"
+        copiedNotice = context.getString(R.string.settings_mcp_control_center_copied_notice, label)
     }
 
     ResponsiveLazyColumn(
@@ -424,7 +424,7 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = {
                                     host.setMcpPublicEndpointUrl(publicUrlInput)
-                                    copiedNotice = "Public HTTPS endpoint updated"
+                                    copiedNotice = context.getString(R.string.settings_mcp_control_center_public_https_endpoint_updated_notice)
                                 },
                                 enabled = validation is McpUrlValidation.Valid,
                                 modifier =
@@ -487,7 +487,7 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = {
                                     host.setMcpRelayUrl(relayUrlInput)
-                                    copiedNotice = "WSS Relay URL updated"
+                                    copiedNotice = context.getString(R.string.settings_mcp_control_center_wss_relay_url_updated_notice)
                                 },
                                 enabled = validation is McpUrlValidation.Valid,
                                 modifier =
@@ -564,7 +564,7 @@ fun McpControlCenterScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ThemedButton(
-                                onClick = { copyText("TLS SHA-256 Fingerprint", tlsFingerprint) },
+                                onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_tls_fingerprint), tlsFingerprint) },
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier =
                                 Modifier
@@ -623,7 +623,7 @@ fun McpControlCenterScreen(
                         )
                         ThemedFlowActionRow {
                             ThemedButton(
-                                onClick = { copyText("Relay Registration Token", relayToken, isSensitive = true) },
+                                onClick = { copyText(context.getString(R.string.settings_mcp_control_center_relay_registration_token), relayToken, isSensitive = true) },
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier =
                                 Modifier
@@ -637,7 +637,7 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = {
                                     host.rotateMcpRelayToken()
-                                    copiedNotice = "Relay registration token rotated"
+                                    copiedNotice = context.getString(R.string.settings_mcp_control_center_relay_token_rotated_notice)
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier =
@@ -685,7 +685,7 @@ fun McpControlCenterScreen(
                             Text(stringResource(R.string.qr_action_show))
                         }
                         ThemedButton(
-                            onClick = { copyText("MCP URL", primaryDisplayUrl) },
+                            onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_mcp_url), primaryDisplayUrl) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -697,7 +697,7 @@ fun McpControlCenterScreen(
                             Text(stringResource(R.string.settings_mcp_control_center_copy_url))
                         }
                         ThemedButton(
-                            onClick = { copyText("Bearer Token", token, isSensitive = true) },
+                            onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_bearer_token), token, isSensitive = true) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -709,7 +709,7 @@ fun McpControlCenterScreen(
                             Text(stringResource(R.string.settings_mcp_control_center_copy_token))
                         }
                         ThemedButton(
-                            onClick = { copyText("MCP Client JSON", buildClientConfigSnippet(), isSensitive = true) },
+                            onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_client_json), buildClientConfigSnippet(), isSensitive = true) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -758,7 +758,7 @@ fun McpControlCenterScreen(
                             summaryRows = mcpSummaryRows,
                             isSensitive = includeMcpQrSecrets,
                             copyActionLabel = stringResource(R.string.qr_copy_client_config),
-                            onCopyClick = { copyText("MCP Client JSON", buildClientConfigSnippet(), isSensitive = true) },
+                            onCopyClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_client_json), buildClientConfigSnippet(), isSensitive = true) },
                             onDismiss = {
                                 includeMcpQrSecrets = false
                                 showMcpQrSheet = false
@@ -1096,7 +1096,7 @@ fun McpControlCenterScreen(
             onConfirm = {
                 showRotateTokenConfirm = false
                 host.rotateMcpBearerToken()
-                copiedNotice = "Bearer token rotated"
+                copiedNotice = context.getString(R.string.settings_mcp_control_center_bearer_token_rotated_notice)
             },
             onDismiss = { showRotateTokenConfirm = false },
             confirmTestTag = "mcp_rotate_token_confirm",
@@ -1281,6 +1281,8 @@ private fun McpCopyConnectionBlockButton(
     serverRunning: Boolean,
     onCopy: (String, String, Boolean) -> Unit,
 ) {
+    val connectionBlockLabel =
+        stringResource(R.string.settings_mcp_control_center_clipboard_label_connection_block)
     ThemedButton(
         onClick = {
             // Internet first (Joe, Dec 18, 2026): when a relay URL is
@@ -1291,7 +1293,7 @@ private fun McpCopyConnectionBlockButton(
             val relayConfigured = relayUrlStored.isNotBlank() &&
                 !McpConnectionBlock.isPlaceholderEndpoint(relayUrlStored)
             onCopy(
-                "MCP connection block",
+                connectionBlockLabel,
                 McpConnectionBlock.build(
                     transport = if (relayConfigured) {
                         McpConnectionBlock.TRANSPORT_RELAY
