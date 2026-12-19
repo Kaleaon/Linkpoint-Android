@@ -628,6 +628,19 @@ object RenderBackendProbe {
     fun isGpuMipmapGenerationSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
+     * Resolve whether Filament's heavy `shadingModel : lit` PBR materials (`prim_lit*`,
+     * `terrain`) may be bound on this device's OpenGL ES driver. On software OpenGL ES renderers
+     * (SwiftShader/llvmpipe/Android emulator), where post-processing, HDR, IBL, shadows,
+     * refraction, SSR, SSAO, and GPU skinning are already gated off, compiling and drawing the
+     * full Cook-Torrance PBR + bentNormals + multiBounceAO + 7-sampler `prim_lit` shader on the
+     * first populated world frame permanently wedges Filament's `FEngine::loop` thread. Gating
+     * lit materials off on software OpenGL ES routes prims, avatars, and terrain to the existing
+     * lightweight unlit diffuse materials (`prim`, `prim_mask`, `prim_blend`) with sRGB output;
+     * Vulkan and real OpenGL ES GPUs keep full PBR lit shading unchanged.
+     */
+    fun isLitMaterialSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+
+    /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
      * native Filament graphics API ([FilamentBackendApi.VULKAN] vs [FilamentBackendApi.OPENGL_ES])

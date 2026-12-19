@@ -2136,6 +2136,7 @@ class Materials(
     }
 
     private var terrainInstance: MaterialInstance? = null
+    private var unlitTerrainInstance: MaterialInstance? = null
 
     /**
      * Register the shared lit terrain [MaterialInstance] so [reproject], [reamblit], [refog],
@@ -2161,6 +2162,48 @@ class Materials(
     fun unregisterTerrainInstance(mi: MaterialInstance) {
         if (terrainInstance === mi) {
             terrainInstance = null
+        }
+    }
+
+    /**
+     * Create a caller-owned unlit opaque [MaterialInstance] (`prim.mat`) for software OpenGL ES
+     * terrain chunks. Unlike [face], the returned instance is NOT inserted into [instances] and
+     * cannot be evicted or destroyed by [trimCaches] or [reclaimUnusedRetired]; the caller owns
+     * its lifetime and must unregister and destroy it in [TerrainRenderer.destroy].
+     */
+    fun createUnlitTerrainInstance(
+        colorR: Float = 0.45f,
+        colorG: Float = 0.52f,
+        colorB: Float = 0.36f,
+        colorA: Float = 1f,
+        light: Lighting = lastLighting,
+        outputLinear: Boolean = false,
+    ): MaterialInstance = prim.createInstance().also { mi ->
+        mi.setParameter("uColor", colorR, colorG, colorB, colorA)
+        mi.setParameter("uBaseColorFactor", 1f, 1f, 1f, 1f)
+        mi.setParameter("uGlow", 0f)
+        mi.setParameter("uFullbright", 0f)
+        mi.setParameter("uUseTexture", 0f)
+        mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
+        mi.setParameter("uRotation", 0f)
+        mi.setParameter("uKhrXform", 0f, 0f, 1f, 1f)
+        mi.setParameter("uKhrRotation", 0f)
+        mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
+        mi.setParameter("uTexture", white, sampler)
+        mi.setDoubleSided(false)
+        applyLight(mi, light)
+    }
+
+    /** Register a caller-owned unlit terrain [MaterialInstance] so [relight] keeps it in sync. */
+    fun registerUnlitTerrainInstance(mi: MaterialInstance) {
+        unlitTerrainInstance = mi
+        applyLight(mi, lastLighting)
+    }
+
+    /** Unregister the caller-owned unlit terrain [MaterialInstance] prior to destroying it. */
+    fun unregisterUnlitTerrainInstance(mi: MaterialInstance) {
+        if (unlitTerrainInstance === mi) {
+            unlitTerrainInstance = null
         }
     }
 
@@ -2722,6 +2765,9 @@ class Materials(
             if (!key.hud) applyLight(mi, l)
         }
         for (mi in retiredUnlitInstances) applyLight(mi, l)
+        unlitTerrainInstance?.let { mi ->
+            if (safeMaterialNativeObject(mi) != 0L) applyLight(mi, l)
+        }
     }
 
     /**
@@ -3211,6 +3257,7 @@ class Materials(
         destroyed = true
         cancelPendingWarmups()
         terrainInstance = null
+        unlitTerrainInstance = null
         TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
         projectorState.clear()
         shadowParamCapsCache.clear()

@@ -1022,6 +1022,8 @@ class WorldRenderer(
                 deviceTier = deviceTier,
                 memoryBudgetProfile = memoryBudgetProfile,
                 workload = FilamentEngineWorkload.WORLD,
+                isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES &&
+                    !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
             )
         },
         onVulkanInitFailed = { t ->
@@ -1259,6 +1261,18 @@ class WorldRenderer(
     private val gpuMipmapGenerationSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
+
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
+     * Filament's heavy `shadingModel : lit` PBR materials (`prim_lit*`, `terrain`) wedge
+     * `FEngine::loop` on the first populated world frame. Routing prims, avatars, hidden faces,
+     * and terrain chunks to the existing lightweight unlit diffuse materials (`prim`, `prim_mask`,
+     * `prim_blend`) with sRGB output avoids compiling or drawing `prim_lit`/`terrain` on
+     * SwiftShader while keeping Vulkan and real OpenGL ES GPUs 100% unchanged.
+     */
+    private val litMaterialSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isLitMaterialSupportedOnOpenGlEs(context)
 
     private val gpuTextures = GpuTextures(
         engine = engine,
@@ -1869,6 +1883,7 @@ class WorldRenderer(
         deviceTier = deviceTier,
         maxTextureDimension = effectiveTerrainMaxTextureDimension(),
         textureDestroyer = textureDestroyer,
+        useLitMaterial = litMaterialSupported,
     )
 
     private fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
@@ -3003,7 +3018,7 @@ class WorldRenderer(
         view.isPostProcessingEnabled = postProcessingSupported
         view.isScreenSpaceRefractionEnabled = postProcessingSupported
         view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
-        view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
+        view.dithering = if (postProcessingSupported && RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
         } else {
             View.Dithering.NONE
@@ -3132,7 +3147,9 @@ class WorldRenderer(
             } else {
                 attachedSurface?.holder?.surface
             }
-            applySurfaceFrameRate(activeFrameRateSurface, decision)
+            if (postProcessingSupported) {
+                applySurfaceFrameRate(activeFrameRateSurface, decision)
+            }
             performanceHintController.updateTargetFps(decision.targetFps)
             stats = stats.copy(
                 vsyncStatus = decision.statusBadge,
@@ -3496,7 +3513,7 @@ class WorldRenderer(
         val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
         val workStartNs = System.nanoTime()
         if (renderer.beginFrame(extSc, frameTimeNanos)) {
-            if (!firstFrameGate.hasCompleted) {
+            if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 firstFrameCallbackTracker.attachIfNeeded(extSc)
             }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
@@ -3534,6 +3551,9 @@ class WorldRenderer(
                 }
             } finally {
                 renderer.endFrame()
+            }
+            if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+                val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
             dispatchPostFrameVideoRecorder(
                 displayWidth = extW,
@@ -4124,15 +4144,33 @@ class WorldRenderer(
 
     @Volatile private var destroyed = false
 
+    @Volatile internal var teardownAbandoned: Boolean = false
+        private set
+
+    @Volatile internal var renderedFrameCount: Long = 0L
+        private set
+
+    @Volatile internal var skippedBeginFrameCount: Long = 0L
+        private set
+
+    @Volatile internal var consecutiveSkippedBeginFrames: Long = 0L
+        private set
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
-            // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
-            // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
-            swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            // On software OpenGL ES (SwiftShader/llvmpipe/emulator), defer SwapChain creation until
+            // surfaceChanged confirms dimensions are within SOFTWARE_GL_MAX_SURFACE_DIMENSION so
+            // holder.setFixedSize() never mutates an ANativeWindow with a live EGLSurface bound on
+            // Filament's backend thread. Real GPUs and Vulkan create the SwapChain immediately.
+            if (!shouldDeferSwapChainCreationUntilSurfaceChanged(postProcessingSupported)) {
+                // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
+                // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
+                swapChainCoordinator.onSurfaceCreated {
+                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                }
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4146,7 +4184,13 @@ class WorldRenderer(
             viewportHeight = 0
             return
         }
-        if (!postProcessingSupported && maxOf(width, height) > SOFTWARE_GL_MAX_SURFACE_DIMENSION) {
+        val cappedSize = resolveSoftwareGlFixedSurfaceSize(
+            width = width,
+            height = height,
+            postProcessingSupported = postProcessingSupported,
+            maxDimension = SOFTWARE_GL_MAX_SURFACE_DIMENSION,
+        )
+        if (cappedSize != null) {
             // Software OpenGL ES (SwiftShader/llvmpipe/emulator) rasterises
             // every pixel on the CPU at full surface resolution; with
             // post-processing and dynamic resolution gated off there, a
@@ -4154,14 +4198,15 @@ class WorldRenderer(
             // test watchdog thread stops scheduling (Publish #661 soak:
             // teleport-cycle-6, then 55 s of logcat silence). Cap the
             // surface's long edge and let the compositor upscale; the
-            // follow-up surfaceChanged carries the capped size. Vulkan and
-            // real GPUs keep the native surface.
-            val scale = SOFTWARE_GL_MAX_SURFACE_DIMENSION.toFloat() / maxOf(width, height)
-            holder.setFixedSize(
-                (width * scale).toInt().coerceAtLeast(1),
-                (height * scale).toInt().coerceAtLeast(1),
-            )
+            // follow-up surfaceChanged carries the capped size and creates
+            // the SwapChain safely. Vulkan and real GPUs keep the native surface.
+            holder.setFixedSize(cappedSize.first, cappedSize.second)
             return
+        }
+        if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
+            swapChainCoordinator.onSurfaceCreated {
+                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            }
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -4289,7 +4334,9 @@ class WorldRenderer(
         frameSwapPhaseNs = 0L
         pssSampler.requestSampleIfDue(frameTimeNanos)
         if (renderer.beginFrame(sc, frameTimeNanos)) {
-            if (!firstFrameGate.hasCompleted) {
+            renderedFrameCount++
+            consecutiveSkippedBeginFrames = 0L
+            if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 firstFrameCallbackTracker.attachIfNeeded(sc)
             }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
@@ -4510,6 +4557,9 @@ class WorldRenderer(
                 renderer.endFrame()
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
+            if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+                val _ = mainHandler.post(firstFrameCompletedRunnable)
+            }
             if (cubemapRenderedThisFrame) {
                 cubemapCapture.markFrameRendered(frameCubemapToken)
             }
@@ -4585,6 +4635,8 @@ class WorldRenderer(
             // Filament skipped this frame because the GPU/backend thread is still busy.
             // Do not enqueue more update() uploads onto the backed-up command stream,
             // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
+            skippedBeginFrameCount++
+            consecutiveSkippedBeginFrames++
             val skippedWorkNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordSkippedFrame(
                 batterySaverEnabled = batterySaverEnabled,
@@ -5006,7 +5058,7 @@ class WorldRenderer(
         }
         val waterPowerPolicy = currentPowerLoadPolicy()
         val waterPresetLevel = currentGraphicsPreset().level
-        val rippleConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
+        val rippleConfig = if (postProcessingSupported && renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
             WaterRipplePolicy.resolve(
                 deviceTier = deviceTier,
                 presetLevel = waterPresetLevel,
@@ -7875,7 +7927,7 @@ class WorldRenderer(
         }
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
-            val mi = d.faceMaterials[faceIdx] ?: materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+            val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
             b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
             b.material(primIdx, mi)
         }
@@ -7973,6 +8025,20 @@ class WorldRenderer(
         d.blendFaceIndices = result.blendFaceIndices
     }
 
+    private fun hiddenFaceMaterial(pbr: ResolvedPbr? = null): MaterialInstance = if (litMaterialSupported) {
+        materials.faceLitMasked(INVISIBLE_APPEARANCE, null, pbr, cutoff = 1.0f)
+    } else {
+        materials.face(
+            app = INVISIBLE_APPEARANCE,
+            texture = null,
+            blend = false,
+            light = lighting,
+            outputLinear = postProcessingSupported,
+            masked = true,
+            cutoff = 1.0f,
+        )
+    }
+
     private fun instanceForWithLabel(
         o: SimObject,
         f: GpuFace,
@@ -7989,6 +8055,19 @@ class WorldRenderer(
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
             val baseNeedsSrgbDecode = tex?.requiresShaderSrgbDecode == true
+            if (!litMaterialSupported) {
+                val masked = tex != null && tex.hasAlpha
+                return materials.face(
+                    app = baseApp,
+                    texture = tex?.texture,
+                    blend = false,
+                    light = lighting,
+                    outputLinear = postProcessingSupported,
+                    masked = masked,
+                    cutoff = 0.5f,
+                    baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                ) to if (masked) "prim_mask" else "prim"
+            }
             return if (tex != null && tex.hasAlpha) {
                 materials.faceLitMasked(
                     baseApp,
@@ -8048,6 +8127,7 @@ class WorldRenderer(
             glow = app.glow,
             hud = hud,
             allowLitBlend = allowLitBlend,
+            allowLit = litMaterialSupported,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -8101,7 +8181,7 @@ class WorldRenderer(
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
-                materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
+                hiddenFaceMaterial() to "hidden"
 
             WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
                 materials.faceLitMasked(
@@ -8166,7 +8246,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
-                    outputLinear = !hud,
+                    outputLinear = !hud && postProcessingSupported,
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
@@ -8184,7 +8264,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
-                    outputLinear = !hud,
+                    outputLinear = !hud && postProcessingSupported,
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
@@ -8207,7 +8287,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
-                    outputLinear = !hud,
+                    outputLinear = !hud && postProcessingSupported,
                     hud = hud,
                     pbr = effectivePbr,
                     khr = khr,
@@ -8590,7 +8670,7 @@ class WorldRenderer(
             val mi: MaterialInstance
             val shaderLabel: String
             if (staticHidden) {
-                mi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                mi = hiddenFaceMaterial()
                 shaderLabel = "hidden"
             } else {
                 val effectiveId = rawEffectiveId?.takeUnless { invisible }
@@ -9587,7 +9667,7 @@ class WorldRenderer(
             val waterSplitDirty = BooleanArray(1)
             for (i in d.faces.indices) {
                 if (!d.appliedHidden[i]) {
-                    val hiddenMi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    val hiddenMi = hiddenFaceMaterial()
                     applyRefreshedFaceMaterial(d, i, hiddenMi, "hidden_water_prim", hud, waterSplitDirty)
                     touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
@@ -9752,7 +9832,7 @@ class WorldRenderer(
 
                     hud -> materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false, hud = true)
 
-                    else -> materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    else -> hiddenFaceMaterial()
                 }
                 val nextShaderPath = when {
                     wantStaticHighlight -> "prim_blend_highlight"
@@ -9884,7 +9964,7 @@ class WorldRenderer(
             }
             if (effectiveId != null && tex == null) {
                 if (isRiggedDisplayGated && d.appliedShaderPath[i] != "hidden_avatar_reveal_gate") {
-                    val hiddenMi = materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    val hiddenMi = hiddenFaceMaterial()
                     val nextShaderPath = "hidden_avatar_reveal_gate"
                     applyRefreshedFaceMaterial(d, i, hiddenMi, nextShaderPath, hud, splitDirty)
                     d.appliedHidden[i] = true
@@ -10002,7 +10082,7 @@ class WorldRenderer(
                         allowTwoPassBlend = false,
                     )
                 } else {
-                    materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    hiddenFaceMaterial()
                 }
                 val nextShaderPath = when {
                     isRiggedDisplayGated -> "hidden_avatar_reveal_gate"
@@ -10341,7 +10421,11 @@ class WorldRenderer(
                 bindAllJellyDollFaces = {
                     val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, o.localId))
                     val jellyApp = FaceAppearance(FaceAppearance.NULL_ID, rgba, 1f, 1f, 0f)
-                    val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                    val mi = if (litMaterialSupported) {
+                        materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                    } else {
+                        materials.face(jellyApp, null, blend = false, lighting, outputLinear = postProcessingSupported)
+                    }
                     for (i in d.faces.indices) {
                         rm.setMaterialInstanceAt(inst, i, mi)
                         d.invalidateTexAnimUv(i)
@@ -10355,7 +10439,7 @@ class WorldRenderer(
                         d.appliedHidden[i] = false
                         d.appliedPreview[i] = false
                         d.pbrFp[i] = -2
-                        d.appliedShaderPath[i] = "prim_lit_jelly"
+                        d.appliedShaderPath[i] = if (litMaterialSupported) "prim_lit_jelly" else "prim_jelly"
                         d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                         d.appliedInvisibleTex[i] = false
                         d.appliedFaceAlpha[i] = 1f
@@ -10464,7 +10548,7 @@ class WorldRenderer(
                 val hidden = resolvedHidden[i]
                 if (hidden) {
                     if (!d.appliedHidden[i] || d.pbrFp[i] != -3) {
-                        rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f))
+                        rm.setMaterialInstanceAt(inst, i, hiddenFaceMaterial(AVATAR_SKIN_PBR))
                         d.appliedHidden[i] = true
                         d.pbrFp[i] = -3
                         d.appliedShaderPath[i] = "hidden"
@@ -10504,7 +10588,12 @@ class WorldRenderer(
                 if (!hidden && effectiveId != null && tex == null) {
                     d.desiredBase[i] = effectiveId
                     if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE) {
-                        val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
+                        val fallbackApp = avatarFallbackAppearance(f.faceIndex)
+                        val fallbackMi = if (litMaterialSupported) {
+                            materials.faceLit(fallbackApp, null, AVATAR_SKIN_PBR)
+                        } else {
+                            materials.face(fallbackApp, null, blend = false, lighting, outputLinear = postProcessingSupported)
+                        }
                         rm.setMaterialInstanceAt(inst, i, fallbackMi)
                         d.invalidateTexAnimUv(i)
                         touchIfUnbound(d.applied[i], null)
@@ -10512,7 +10601,7 @@ class WorldRenderer(
                         d.appliedHidden[i] = false
                         d.appliedPreview[i] = false
                         d.pbrFp[i] = 0
-                        d.appliedShaderPath[i] = "prim_lit_fallback"
+                        d.appliedShaderPath[i] = if (litMaterialSupported) "prim_lit_fallback" else "prim_fallback"
                         d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                         d.appliedInvisibleTex[i] = false
                         d.appliedFaceAlpha[i] = 1f
@@ -10530,7 +10619,7 @@ class WorldRenderer(
                 }
 
                 val (mi, shaderLabel) = if (hidden) {
-                    materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f) to "hidden"
+                    hiddenFaceMaterial(AVATAR_SKIN_PBR) to "hidden"
                 } else {
                     instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
                 }
@@ -11641,9 +11730,13 @@ class WorldRenderer(
         }
         view.renderQuality = renderQuality
 
-        view.dithering = when (resolvedDithering) {
-            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
-            FilamentDithering.NONE -> View.Dithering.NONE
+        view.dithering = if (!postProcessingSupported) {
+            View.Dithering.NONE
+        } else {
+            when (resolvedDithering) {
+                FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+                FilamentDithering.NONE -> View.Dithering.NONE
+            }
         }
         view.shadowType = when {
             !shadowsSupported -> View.ShadowType.PCF
@@ -12891,6 +12984,7 @@ class WorldRenderer(
                 engine.destroy()
             },
             onAbandonStalledBackend = { stage ->
+                teardownAbandoned = true
                 android.util.Log.e(
                     "WorldRenderer",
                     "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
@@ -12906,6 +13000,7 @@ class WorldRenderer(
      * native `Engine.destroy*` calls onto a stalled Filament command buffer.
      */
     private fun abandonStalledEngineOnDestroy() {
+        teardownAbandoned = true
         drawn.clear()
         preparedStaticCandidateCache.clear()
         readyAttachmentsVersion++
@@ -14313,4 +14408,86 @@ internal inline fun finishFilamentEngineDestroyBounded(
     }
     destroyEngineAndCoreHandles()
     return true
+}
+
+/**
+ * Pure-Kotlin policy deciding whether `surfaceCreated` should defer `Engine.createSwapChain`
+ * until `surfaceChanged` confirms dimensions are within [SOFTWARE_GL_MAX_SURFACE_DIMENSION].
+ *
+ * On software OpenGL ES renderers (`postProcessingSupported == false`), deferring creation ensures
+ * `SurfaceHolder.setFixedSize` always runs before Filament's backend thread binds an `EGLSurface`
+ * to the `ANativeWindow`. Real GPUs and Vulkan (`postProcessingSupported == true`) keep eager
+ * `SwapChain` creation in `surfaceCreated`.
+ */
+internal fun shouldDeferSwapChainCreationUntilSurfaceChanged(
+    postProcessingSupported: Boolean,
+): Boolean = !postProcessingSupported
+
+/**
+ * Computes the capped `(width, height)` for `SurfaceHolder.setFixedSize` on software OpenGL ES
+ * renderers when `maxOf(width, height) > maxDimension`, or returns `null` when the surface should
+ * keep its native dimensions (hardware GPU/Vulkan or already within [maxDimension]).
+ */
+internal fun resolveSoftwareGlFixedSurfaceSize(
+    width: Int,
+    height: Int,
+    postProcessingSupported: Boolean,
+    maxDimension: Int,
+): Pair<Int, Int>? {
+    if (postProcessingSupported || width <= 0 || height <= 0 || maxDimension <= 0) return null
+    val longEdge = maxOf(width, height)
+    if (longEdge <= maxDimension) return null
+    val scale = maxDimension.toFloat() / longEdge
+    return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
+}
+
+/**
+ * Pure-Kotlin policy deciding whether to attach Filament's native
+ * `SwapChain.setFrameCompletedCallback` (`EGLSyncKHR`/`GLSync` fence wait) for the one-shot
+ * first-frame signal. Software OpenGL ES renderers (`postProcessingSupported == false`) instead
+ * dispatch the one-shot signal on the main Handler after `renderer.endFrame()` returns.
+ */
+internal fun shouldUseNativeFirstFrameCallback(
+    postProcessingSupported: Boolean,
+): Boolean = postProcessingSupported
+
+/**
+ * Executes a blocking teardown/close [action] on a daemon thread and waits at most [timeoutMs] ms
+ * for completion, returning `true` if [action] finished within the budget or `false` if it timed
+ * out (invoking [onTimeout]). Used by instrumentation teardown to prevent an abandoned Filament
+ * SwapChain from wedging `ActivityScenario.close()` indefinitely after `PAUSED`.
+ */
+internal fun runBoundedCloseAction(
+    timeoutMs: Long,
+    threadName: String = "bounded-close",
+    action: () -> Unit,
+    onError: (Throwable) -> Unit = {},
+    onTimeout: () -> Unit = {},
+): Boolean {
+    val latch = java.util.concurrent.CountDownLatch(1)
+    val worker = Thread(
+        {
+            try {
+                action()
+            } catch (t: Throwable) {
+                onError(t)
+            } finally {
+                latch.countDown()
+            }
+        },
+        threadName,
+    ).apply {
+        isDaemon = true
+    }
+    worker.start()
+    val completed = try {
+        latch.await(timeoutMs.coerceAtLeast(1L), java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        false
+    }
+    if (!completed) {
+        onTimeout()
+    }
+    return completed
 }
