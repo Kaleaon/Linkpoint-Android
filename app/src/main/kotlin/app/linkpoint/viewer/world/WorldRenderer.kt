@@ -3060,7 +3060,11 @@ class WorldRenderer(
         val syncResult = framePacing.syncDisplayTelemetry(
             telemetry = telemetry,
             vsyncMode = vsyncMode,
-            frameRateCap = frameRateCap,
+            // Software OpenGL ES rasterises on the CPU; pacing it at the
+            // display refresh saturates the host until unrelated threads
+            // stop scheduling (Publish #661/#662 soak wedges, watchdog
+            // heartbeat silent). 24 FPS is the existing lowest user cap.
+            frameRateCap = if (postProcessingSupported) frameRateCap else FrameRateCap.FPS_24,
             batterySaverEnabled = batterySaverEnabled,
             forceSync = force,
         )
