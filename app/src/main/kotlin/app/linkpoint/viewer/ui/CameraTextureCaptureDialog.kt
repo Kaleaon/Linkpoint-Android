@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import java.util.concurrent.Executors
 
 /**
@@ -181,9 +182,13 @@ internal fun CameraTextureCaptureDialog(
             val previewBmp = capturedBitmap
             if (previewBmp != null) {
                 val imageBitmap = remember(previewBmp) { previewBmp.asImageBitmap() }
-                Surface(
+                ThemedSurface(
                     shape = MaterialTheme.shapes.medium,
+                    containerColor = cs.surface,
+                    contentColor = cs.onSurface,
                     border = BorderStroke(1.dp, cs.outlineVariant),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
