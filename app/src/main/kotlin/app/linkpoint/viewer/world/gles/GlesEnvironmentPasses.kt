@@ -2617,7 +2617,7 @@ internal class GlesHudPass(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
-    ): Boolean = passCoordinator.onTap(visibleHudIds, transformFor, x, y, viewWidth, viewHeight)
+    ): app.linkpoint.viewer.world.shared.HudTapOutcome = passCoordinator.onTap(visibleHudIds, transformFor, x, y, viewWidth, viewHeight)
 
     fun virtualNodes(
         visibleHudIds: List<Long>,

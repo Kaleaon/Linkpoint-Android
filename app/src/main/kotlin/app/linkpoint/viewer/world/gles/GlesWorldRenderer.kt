@@ -631,7 +631,10 @@ class GlesWorldRenderer(
         surfaceProvider = { attachedSurface },
         pickAt = { x, y, w, h -> hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) },
         pickHud = { hudRootId, x, y, w, h -> hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h) },
-        onTap = { x, y, w, h -> hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) == true },
+        onTap = { x, y, w, h ->
+            hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h)
+                ?: app.linkpoint.viewer.world.shared.HudTapOutcome.MISS
+        },
         activateVirtualPrim = { localId, centerX, centerY, w, h ->
             hudPass?.activateVirtualPrim(effectiveVisibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
         },

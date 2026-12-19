@@ -237,10 +237,10 @@ class SharedHudPassCoordinator(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
-    ): Boolean {
-        if (!canShowHudProvider()) return false
-        val hit = pickAt(visibleIds, transformFor, x, y, viewWidth, viewHeight) ?: return false
-        if (!canTouchHudRoot(hit.hudRootId)) return false
+    ): HudTapOutcome {
+        if (!canShowHudProvider()) return HudTapOutcome.MISS
+        val hit = pickAt(visibleIds, transformFor, x, y, viewWidth, viewHeight) ?: return HudTapOutcome.MISS
+        if (!canTouchHudRoot(hit.hudRootId)) return HudTapOutcome.CONSUMED_NO_OP
         val liveObj = scene.get(hit.pick.localId)
         if (liveObj != null) {
             if (tryDispatchHudMediaPick(
@@ -254,7 +254,7 @@ class SharedHudPassCoordinator(
                     binormal = hit.pick.binormal,
                 )
             ) {
-                return true
+                return HudTapOutcome.HANDLED
             }
             clearObjectMediaFocus()
             val fallbackRoot = if (hit.hudRootId != liveObj.localId) {
@@ -268,20 +268,28 @@ class SharedHudPassCoordinator(
                 fallbackRoot = fallbackRoot,
             )
             when (classifyHudClickAction(effectiveAction)) {
-                HudClickActionDisposition.SUPPRESS -> return false
+                HudClickActionDisposition.CONSUME_NO_OP -> return HudTapOutcome.CONSUMED_NO_OP
+
+                HudClickActionDisposition.PASS_THROUGH -> return HudTapOutcome.MISS
 
                 HudClickActionDisposition.ROUTE_CALLBACK -> {
-                    return tryDispatchHudClickAction(
-                        obj = liveObj,
-                        clickAction = effectiveAction,
-                        faceIndex = hit.pick.faceIndex,
-                        position = hit.position,
-                        localPos = hit.pick.position,
-                        uv = hit.pick.uv,
-                        st = hit.pick.st,
-                        normal = hit.pick.normal,
-                        binormal = hit.pick.binormal,
-                    )
+                    return if (
+                        tryDispatchHudClickAction(
+                            obj = liveObj,
+                            clickAction = effectiveAction,
+                            faceIndex = hit.pick.faceIndex,
+                            position = hit.position,
+                            localPos = hit.pick.position,
+                            uv = hit.pick.uv,
+                            st = hit.pick.st,
+                            normal = hit.pick.normal,
+                            binormal = hit.pick.binormal,
+                        )
+                    ) {
+                        HudTapOutcome.HANDLED
+                    } else {
+                        HudTapOutcome.MISS
+                    }
                 }
 
                 HudClickActionDisposition.TOUCH -> Unit
@@ -291,9 +299,9 @@ class SharedHudPassCoordinator(
         }
         return try {
             touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
-            true
+            HudTapOutcome.HANDLED
         } catch (_: IllegalStateException) {
-            false
+            HudTapOutcome.MISS
         }
     }
 
@@ -613,7 +621,9 @@ class SharedHudPassCoordinator(
                 }
                 clearObjectMediaFocus()
                 when (disposition) {
-                    HudClickActionDisposition.SUPPRESS -> return false
+                    HudClickActionDisposition.CONSUME_NO_OP,
+                    HudClickActionDisposition.PASS_THROUGH,
+                    -> return false
 
                     HudClickActionDisposition.ROUTE_CALLBACK -> {
                         return tryDispatchHudClickAction(
@@ -667,7 +677,9 @@ class SharedHudPassCoordinator(
         clearObjectMediaFocus()
         val defaultUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(0))
         when (disposition) {
-            HudClickActionDisposition.SUPPRESS -> return false
+            HudClickActionDisposition.CONSUME_NO_OP,
+            HudClickActionDisposition.PASS_THROUGH,
+            -> return false
 
             HudClickActionDisposition.ROUTE_CALLBACK -> {
                 return tryDispatchHudClickAction(
