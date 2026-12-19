@@ -956,20 +956,7 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val editKindLabels = mapOf(
-        BuildEditKind.TRANSFORM to stringResource(R.string.world_build_edit_kind_transform),
-        BuildEditKind.SHAPE to stringResource(R.string.world_build_edit_kind_shape),
-        BuildEditKind.TEXTURE to stringResource(R.string.world_build_edit_kind_texture),
-        BuildEditKind.FEATURES to stringResource(R.string.world_build_edit_kind_features),
-        BuildEditKind.OBJECT_FLAGS to stringResource(R.string.world_build_edit_kind_object_flags),
-        BuildEditKind.OBJECT_SALE to stringResource(R.string.world_build_edit_kind_object_sale),
-    )
-    val undoAppliedByKind = editKindLabels.mapValues { (_, label) ->
-        stringResource(R.string.world_build_undo_kind_applied, label)
-    }
-    val redoAppliedByKind = editKindLabels.mapValues { (_, label) ->
-        stringResource(R.string.world_build_redo_kind_applied, label)
-    }
+    val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
     val propsMap by session.objectProperties.collectAsState()
     val groups by session.groups.collectAsState()
     val knownNames by session.knownNames.collectAsState()
@@ -2219,6 +2206,33 @@ fun BuildStudioSheet(
             Text(stringResource(R.string.world_build_studio_move_no_copy_body, noCopyTarget.name))
         }
     }
+}
+
+private data class BuildStudioEditKindLabels(
+    val labels: Map<BuildEditKind, String>,
+    val undoApplied: Map<BuildEditKind, String>,
+    val redoApplied: Map<BuildEditKind, String>,
+)
+
+@Composable
+private fun buildStudioEditKindLabels(): BuildStudioEditKindLabels {
+    val labels = mapOf(
+        BuildEditKind.TRANSFORM to stringResource(R.string.world_build_edit_kind_transform),
+        BuildEditKind.SHAPE to stringResource(R.string.world_build_edit_kind_shape),
+        BuildEditKind.TEXTURE to stringResource(R.string.world_build_edit_kind_texture),
+        BuildEditKind.FEATURES to stringResource(R.string.world_build_edit_kind_features),
+        BuildEditKind.OBJECT_FLAGS to stringResource(R.string.world_build_edit_kind_object_flags),
+        BuildEditKind.OBJECT_SALE to stringResource(R.string.world_build_edit_kind_object_sale),
+    )
+    return BuildStudioEditKindLabels(
+        labels = labels,
+        undoApplied = labels.mapValues { (_, label) ->
+            stringResource(R.string.world_build_undo_kind_applied, label)
+        },
+        redoApplied = labels.mapValues { (_, label) ->
+            stringResource(R.string.world_build_redo_kind_applied, label)
+        },
+    )
 }
 
 private class BuildStudioTransformFields(
