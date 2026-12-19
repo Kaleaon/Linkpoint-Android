@@ -1093,8 +1093,10 @@
     <string name="social_rlva_guard_sit_max">着席 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa制限が有効</string>
+    <string name="social_script_perm_block_object_cd">オブジェクト %1$s をブロック (所有者: %2$s)</string>
     <string name="social_script_perm_deny_cd">%2$s の %1$s を拒否 (所有者: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s に %1$s を許可 (所有者: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">%2$s からの %1$s リクエストを無視 (所有者: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">アクティブRLVa 3.4 +ガード:%1$s</string>
     <string name="social_social_and_rlva_deny">デンディ</string>
     <string name="social_social_and_rlva_grant">助成金</string>

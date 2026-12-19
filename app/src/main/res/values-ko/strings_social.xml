@@ -1093,8 +1093,10 @@
     <string name="social_rlva_guard_sit_max">앉기 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 제한 활성</string>
+    <string name="social_script_perm_block_object_cd">오브젝트 %1$s 차단 (소유자: %2$s)</string>
     <string name="social_script_perm_deny_cd">%2$s의 %1$s 거부 (소유자: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s에 %1$s 허용 (소유자: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">%2$s의 %1$s 요청 무시 (소유자: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">활동적인 RLVa 3.4+ 감시: %1$s</string>
     <string name="social_social_and_rlva_deny">거부</string>
     <string name="social_social_and_rlva_grant">주요 특징</string>

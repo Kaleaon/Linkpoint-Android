@@ -1183,8 +1183,10 @@
     <string name="social_rlva_guard_sit_max">Sentar ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Tocar ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">Restrição RLVa ativa</string>
+    <string name="social_script_perm_block_object_cd">Bloquear objeto %1$s (Proprietário: %2$s)</string>
     <string name="social_script_perm_deny_cd">Negar %1$s para %2$s (Proprietário: %3$s)</string>
     <string name="social_script_perm_grant_cd">Conceder %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">Ignorar solicitação de %1$s de %2$s (Proprietário: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Ativo RLVa 3.4+ guardas %1$s</string>
     <string name="social_social_and_rlva_deny">Negar</string>
     <string name="social_social_and_rlva_grant">Conceder</string>

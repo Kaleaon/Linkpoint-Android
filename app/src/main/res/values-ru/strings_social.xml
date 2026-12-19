@@ -1228,8 +1228,10 @@
     <string name="social_rlva_guard_sit_max">Посадка ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Касание ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">Ограничение RLVa активно</string>
+    <string name="social_script_perm_block_object_cd">Заблокировать объект %1$s (владелец: %2$s)</string>
     <string name="social_script_perm_deny_cd">Запретить %1$s для %2$s (владелец: %3$s)</string>
     <string name="social_script_perm_grant_cd">Разрешить %1$s для %2$s (владелец: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">Игнорировать запрос %1$s от %2$s (владелец: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Активные защиты RLVa 3.4+: %1$s</string>
     <string name="social_social_and_rlva_deny">Отклонить</string>
     <string name="social_social_and_rlva_grant">Разрешить</string>
