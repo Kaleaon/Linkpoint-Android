@@ -22494,14 +22494,32 @@ class ViewerSession(
             updatedPrompts.clear()
             var changed = false
             val next = queue.map { existing ->
-                val enrichedSummary = summaries[existing.experienceId]
-                if (enrichedSummary != null) {
+                val fetchedSummary = summaries[existing.experienceId]
+                if (fetchedSummary != null) {
+                    // The owner-name reply can land before this enrichment is applied:
+                    // fetchUncachedExperienceSummaries requests names before calling
+                    // here, and a fast UUIDNameReply backfills the summary cache and
+                    // the (still owner-less) prompt, after which requestedNames
+                    // suppresses any re-request. Resolve a blank owner name from the
+                    // already-learned names so that ordering cannot strand the prompt
+                    // (and its notification) with a blank owner forever.
+                    val resolvedOwnerId = fetchedSummary.ownerId ?: existing.ownerId
+                    val resolvedOwnerName = fetchedSummary.ownerName.ifBlank {
+                        resolvedOwnerId?.let { names[it] }.orEmpty()
+                    }.ifBlank { existing.ownerName }
+                    val enrichedSummary = if (resolvedOwnerName.isNotBlank() &&
+                        fetchedSummary.ownerName != resolvedOwnerName
+                    ) {
+                        fetchedSummary.copy(ownerName = resolvedOwnerName)
+                    } else {
+                        fetchedSummary
+                    }
                     val updated = existing.copy(
                         summary = enrichedSummary,
                         experienceName = enrichedSummary.name.ifBlank { existing.experienceName },
                         description = enrichedSummary.description.ifBlank { existing.description },
-                        ownerId = enrichedSummary.ownerId ?: existing.ownerId,
-                        ownerName = enrichedSummary.ownerName.ifBlank { existing.ownerName },
+                        ownerId = resolvedOwnerId,
+                        ownerName = resolvedOwnerName,
                     )
                     if (updated != existing) {
                         changed = true

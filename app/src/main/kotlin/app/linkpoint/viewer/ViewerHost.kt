@@ -2794,6 +2794,7 @@ class ViewerHost(
         notificationsEnabled = { kind ->
             when (kind) {
                 QuickReplyToastKind.GROUP_IM -> notifyGroupChat.value
+
                 QuickReplyToastKind.PRIVATE_IM,
                 QuickReplyToastKind.CONFERENCE_IM,
                 -> notifyPrivateIm.value
