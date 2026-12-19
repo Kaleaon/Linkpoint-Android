@@ -164,25 +164,24 @@ class MultiTeleportPssSoakInstrumentationTest {
         val watchdog = Thread {
             while (!watchdogStop.get()) {
                 Thread.sleep(10_000L)
+                if (watchdogStop.get()) break
                 val stageAgeMs = System.currentTimeMillis() - stageSinceMs.get()
-                if (!watchdogStop.get() && stageAgeMs > 25_000L) {
-                    val dump = StringBuilder()
-                    dump.appendLine(
-                        "wedge-watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs",
+                // Heartbeat every tick (Publish #651): the #650 watchdog's
+                // single multi-KB dump never reached logcat, so heartbeat
+                // lines prove whether this process is still scheduling.
+                Log.i(
+                    LOG_TAG,
+                    "watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs",
+                )
+                if (stageAgeMs > 25_000L) {
+                    val mainThread = android.os.Looper.getMainLooper().thread
+                    Log.e(
+                        LOG_TAG,
+                        "wedge-watchdog[$backendName]: main state=${mainThread.state}",
                     )
-                    for ((thread, stack) in Thread.getAllStackTraces()) {
-                        val name = thread.name
-                        if (name == "main" || name.contains("Filament", ignoreCase = true) ||
-                            name.contains("render", ignoreCase = true) ||
-                            name.contains("Instrumentation", ignoreCase = true)
-                        ) {
-                            dump.appendLine("thread $name state=${thread.state}")
-                            for (frame in stack.take(24)) {
-                                dump.appendLine("  at $frame")
-                            }
-                        }
+                    for (frame in mainThread.stackTrace.take(24)) {
+                        Log.e(LOG_TAG, "wedge-watchdog[$backendName]:   at $frame")
                     }
-                    Log.e(LOG_TAG, dump.toString())
                 }
             }
         }
@@ -520,19 +519,21 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // Destroy the renderer while MainActivity and its SurfaceView are still alive
                     // (before ActivityScenario.close() tears down the window/surface).
                     val teardownLatch = CountDownLatch(1)
-                    val _ = runCatching {
-                        scenario.onActivity {
-                            try {
-                                surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
-                                    holder.removeCallback(callback)
-                                }
-                                destroyActiveRenderersOnMainThread()
-                            } finally {
-                                teardownLatch.countDown()
+                    // Bounded handler post, not scenario.onActivity (Publish
+                    // #651): onActivity blocks the test thread until the main
+                    // thread idles, so a wedged main thread hangs teardown
+                    // past the instrumentation timeout and the labelled
+                    // snapshot failure never reports.
+                    val teardownHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                    val _ = teardownHandler.post {
+                        try {
+                            surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
+                                holder.removeCallback(callback)
                             }
+                            destroyActiveRenderersOnMainThread()
+                        } finally {
+                            teardownLatch.countDown()
                         }
-                    }.onFailure {
-                        teardownLatch.countDown()
                     }
                     val _ = teardownLatch.await(30, TimeUnit.SECONDS)
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
