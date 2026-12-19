@@ -307,7 +307,7 @@ class GlesPbrColorSpaceTest {
                 "${id.name} ES3 must apply acesFilm in linear space before linearToSrgb on direct path",
                 es3Fs.contains("if (uToneMapEnabled > 0.5) outCol = linearToSrgb(acesFilm(outCol));"),
             )
-            val fogMixIdx = es3Fs.indexOf("vec3 outCol = mix(lit, fogTint")
+            val fogMixIdx = es3Fs.indexOf("outCol = mix(lit, fogTint")
             val toneMapIdx = es3Fs.indexOf("linearToSrgb(acesFilm(outCol))")
             assertTrue("${id.name} ES3 must mix linear fog before direct tone-map + sRGB encode", fogMixIdx in 1 until toneMapIdx)
 

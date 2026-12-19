@@ -182,7 +182,7 @@ class InventoryRefreshUiTest {
         )
         assertTrue(
             "ItemRow must include isAttached in subtitle remember keys",
-            infoSrc.contains("remember(item, inv, showLocation, relativeAge, wornWearable, isAttached)"),
+            infoSrc.contains("remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel)"),
         )
         assertTrue(
             "ItemRow must format attached items with Attached subtitle prefix",
