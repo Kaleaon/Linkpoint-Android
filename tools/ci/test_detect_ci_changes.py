@@ -403,7 +403,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
-                "import_build": False,
+                "import_build": True,
                 "opensim": False,
             },
         )
@@ -469,7 +469,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
                 "opensim": False,
             },
         )
@@ -780,6 +780,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "build.gradle.kts",
             "core/build.gradle.kts",
             "app/build.gradle.kts",
+            "app/src/main/cpp/CMakeLists.txt",
+            "app/src/main/cpp/linkpoint_texcomp.cpp",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/main/res/values/strings.xml",
+            "core/src/main/resources/message_template.msg",
             "gradle/libs.versions.toml",
             "gradlew",
             "gradle.properties",
@@ -819,12 +825,14 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         enabled_flags = detector.classify_changed_files(["tools/ci/import_build_manifest.py"])
         enabled_msg = detector.format_job_summary("import-build-compile", enabled_flags, "Detected 1 changed file(s).")
         self.assertIn("Exporting slim import-build tree", enabled_msg)
-        self.assertIn("Filament material compilation", enabled_msg)
+        self.assertIn("assembling the debug APK", enabled_msg)
+        self.assertIn("packaged Filament shader verification", enabled_msg)
 
         skipped_flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
         skipped_msg = detector.format_job_summary("import-build-compile", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("native C++, debug source, Android manifest/resource", skipped_msg)
         self.assertIn("shader source, material tooling", skipped_msg)
-        self.assertIn("skipping slim import-build compile check", skipped_msg)
+        self.assertIn("skipping slim import-build debug APK check", skipped_msg)
 
 
 class DetectFlagsGitIntegrationTest(unittest.TestCase):
@@ -2536,8 +2544,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
         self.assertIn("tools/ci/export_sync_branches.py", import_runs)
         self.assertIn("--max-import-files 999", import_runs)
-        self.assertIn(":core:compileKotlin", import_runs)
-        self.assertIn(":app:compileDebugKotlin", import_runs)
+        self.assertIn(":app:assembleDebug", import_runs)
+        self.assertIn("app/build/outputs/apk/debug/app-debug.apk", import_runs)
+        self.assertIn("zipfile.ZipFile", import_runs)
         self.assertIn("--dependency-verification=strict", import_runs)
 
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
