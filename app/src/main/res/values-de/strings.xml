@@ -25,6 +25,11 @@
     <string name="camera_snap_reset_default">Standardabweichung zurücksetzen</string>
     <string name="camera_snap_set_angle">Senkwinkel</string>
     <string name="capture_status_dismiss_cd">Aufnahmestatus schließen</string>
+    <string name="chat_clipboard_label_group_message">Gruppennachricht</string>
+    <string name="chat_composer_hint_say">In der Nähe sagen (oder /tp, /home…)</string>
+    <string name="chat_composer_hint_shout">In die Region rufen (oder /tp, /home…)</string>
+    <string name="chat_composer_hint_whisper">In der Nähe flüstern (oder /tp, /home…)</string>
+    <string name="chat_composer_send_cd">Senden</string>
     <string name="chat_group_switcher_more_cd">Weitere Gruppen (%1$d)</string>
     <string name="chat_im_switcher_more_cd">Weitere Unterhaltungen (%1$d)</string>
     <string name="chat_keyword_alert_badge">Stichwortalarm</string>
