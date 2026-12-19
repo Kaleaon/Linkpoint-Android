@@ -321,7 +321,6 @@ internal fun GraphicsSettingsPanel(
     val frameRateCap by host.frameRateCap.collectAsState()
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
-    val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
@@ -916,17 +915,6 @@ internal fun GraphicsSettingsPanel(
                     checked = keepWorldInBackground,
                     onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
                     modifier = Modifier.testTag("settings_keep_world_background_toggle"),
-                )
-                ThemedSwitchRow(
-                    title = stringResource(R.string.settings_pip_title),
-                    summary = if (pictureInPictureEnabled) {
-                        stringResource(R.string.settings_pip_summary_on)
-                    } else {
-                        stringResource(R.string.settings_pip_summary_off)
-                    },
-                    checked = pictureInPictureEnabled,
-                    onCheckedChange = { host.setPictureInPictureEnabled(it) },
-                    modifier = Modifier.testTag("settings_pip_mode_toggle"),
                 )
             }
 

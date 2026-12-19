@@ -1413,9 +1413,6 @@
     <string name="settings_backup_select_none">Tout désélectionner</string>
     <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>
     <string name="settings_graphics_max_texture_res_title">Résolution maximale des textures</string>
-    <string name="settings_pip_summary_off">Hors-jeu — laissant les fonds Linkpoint l\'application sans ouvrir une fenêtre flottante Photo-in-Picture</string>
-    <string name="settings_pip_summary_on">Active — laisser l\'onglet 3D World rétrécit le port de vision en direct dans une fenêtre flottante de 30 FPS Photo-in-Picture avec des commandes en plein écran et un silence rapide</string>
-    <string name="settings_pip_title">Mode photo dans la photo</string>
     <string name="shortcut_switch_account_long">Passer à %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Téléporter à la maison</string>
     <string name="shortcut_teleport_home_short">Téléporter à la maison</string>

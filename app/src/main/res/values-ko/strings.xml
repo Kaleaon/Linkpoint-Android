@@ -1317,9 +1317,6 @@
     <string name="settings_backup_select_none">선택 해제</string>
     <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
     <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>
-    <string name="settings_pip_summary_off">끄기 — Linkpoint를 벗어나면 화면 속 화면(PiP) 창을 열지 않고 백그라운드로 전환됩니다</string>
-    <string name="settings_pip_summary_on">활성 — 3D 월드 탭을 벗어나면 실시간 뷰포트가 빠른 음소거 및 전체 화면 컨트롤이 있는 30 FPS 화면 속 화면(PiP) 창으로 축소됩니다</string>
-    <string name="settings_pip_title">그림에서 그림 형태</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
     <string name="shortcut_teleport_home_short">홈으로 텔레포트</string>

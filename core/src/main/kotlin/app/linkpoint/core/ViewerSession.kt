@@ -4484,6 +4484,18 @@ class ViewerSession(
     private fun sendTeleportRequest(msg: Outgoing) {
         if (teleportCancelled && _teleportSession.value == null) return
         cancelPendingSit()
+        // A ground sit requested before this teleport does not carry across it: teleport
+        // arrival is standing (Firestorm/official viewer), even if the simulator has not
+        // confirmed the sit yet. Clearing the pending target here is what lets
+        // resetNavigationAndSitState distinguish that case from a ground sit requested
+        // after the teleport request, which is queued for the destination instead.
+        synchronized(sitStateLock) {
+            if (pendingSitTarget == PendingSitTarget.GROUND) {
+                pendingSitTarget = null
+                pendingSitUntilMs = 0L
+                sitOnGroundLatchUntilMs = 0L
+            }
+        }
         synchronized(autoPilotLock) {
             if (_autoPilot.value !is AutoPilotState.Idle) {
                 _autoPilot.value = AutoPilotState.Idle
@@ -4935,7 +4947,11 @@ class ViewerSession(
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
             advanceSimulatorAnimationEpoch()
-            resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
+            resetNavigationAndSitState(
+                clearFlight = clearFlight,
+                clearSeatedState = clearFlight,
+                preservePendingGroundSit = clearFlight && !isRegionCrossing && previous != null && lastTeleportRequest != null,
+            )
             keepFollowCamIds to keepPromptIds
         }
         resetObjectMetadataState(clearKnownNames = false)
@@ -7358,14 +7374,15 @@ class ViewerSession(
                 lastTeleportRequest = null
                 teleportProtocolStage = TeleportProtocolStage.IDLE
                 lastTeleportProgressMessage = ""
-                if (m.position.size >= 3) {
-                    _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
-                }
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
                 advanceSimulatorAnimationEpoch()
-                refreshSwimmingState()
+                val newPos = if (m.position.size >= 3) Vec3(m.position[0], m.position[1], m.position[2]) else null
+                refreshSwimmingState(agentZ = newPos?.z ?: _agentPosition.value?.z)
+                if (newPos != null) {
+                    _agentPosition.value = newPos
+                }
                 syncSimulatorAlwaysRun()
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
@@ -13587,7 +13604,7 @@ class ViewerSession(
             return false
         }
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-        if ((_isSeated.value || parented) && !rlva.canUnsit()) {
+        if ((_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
             return false
         }
@@ -30605,7 +30622,11 @@ class ViewerSession(
 
     private fun checkManualTeleportAllowedWhileSeated(): Boolean {
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-        if ((_isSeated.value || parented) && !rlva.canUnsit()) {
+        // pendingGroundSitAfterStand covers the arrival window where a ground sit
+        // requested during a teleport has been queued for the destination but not yet
+        // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
+        // teleports and lures exactly as it does once seated.
+        if ((_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
             return false
         }
@@ -31420,6 +31441,8 @@ class ViewerSession(
         _parcelBannedList.value = emptyList()
         _parcelObjectOwners.value = emptyList()
         requestedObjectProps.clear()
+        // Session reset is not a teleport arrival: preservePendingGroundSit defaults to false
+        // so any queued ground sit is cleared atomically under sitStateLock.
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
         synchronized(groupProfilesLock) {
@@ -31773,6 +31796,7 @@ class ViewerSession(
     private fun resetNavigationAndSitState(
         clearFlight: Boolean,
         clearSeatedState: Boolean,
+        preservePendingGroundSit: Boolean = false,
     ) {
         synchronized(autoPilotLock) {
             if (_autoPilot.value !is AutoPilotState.Idle) {
@@ -31801,7 +31825,15 @@ class ViewerSession(
         }
         synchronized(sitStateLock) {
             pendingSitRequest = null
-            pendingGroundSitAfterStand = false
+            // Only client-initiated teleport arrival handoffs (preservePendingGroundSit = true)
+            // convert a still-unconfirmed ground sit into pendingGroundSitAfterStand:
+            // sendTeleportRequest clears any pre-teleport ground sit, so a surviving GROUND
+            // target during enterSimulator was requested after the teleport started and must be
+            // queued for arrival (Publish #646). Synchronous TeleportLocal (including unsolicited
+            // server teleports) and session resets pass preservePendingGroundSit = false so a
+            // pre-existing unconfirmed ground sit is cleared rather than re-sitting after arrival.
+            pendingGroundSitAfterStand =
+                clearSeatedState && preservePendingGroundSit && pendingSitTarget == PendingSitTarget.GROUND
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
             lastUnparentedPosition = null
@@ -32360,7 +32392,11 @@ class ViewerSession(
                     pendingGroundSitAfterStand = false
                 }
             }
-            if (pendingGroundSitAfterStand && !simSeated) {
+            if (
+                pendingGroundSitAfterStand &&
+                !simSeated &&
+                regionHandoffCoordinator.inFlightDestination() == null
+            ) {
                 pendingGroundSitAfterStand = false
                 shouldStartGroundSit = true
             }

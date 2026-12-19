@@ -1210,6 +1210,9 @@ class RlvaSharedFolderAndVisionTest {
                 }
                 try {
                     // Sit down and activate @unsit=n without blocking tploc/tplm/tplure.
+                    // Even if a teleport handoff were still in flight, sitOnGround() latches seated
+                    // synchronously and the arrival reset queues the re-sit for arrival (af0bbf0511).
+                    // We also await MockGrid confirmation and session.isSeated so both sides are settled.
                     assertTrue(session.sitOnGround())
                     grid.awaitCondition(timeoutMs = 5_000L, what = "ground sit confirmed by MockGrid") { it.groundSeated }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
@@ -1250,6 +1253,7 @@ class RlvaSharedFolderAndVisionTest {
 
                     // Sit down again and re-enable @unsit=n to test teleportForward() and every remaining manual teleport path.
                     assertTrue(session.sitOnGround())
+                    // Await both MockGrid confirmation and seated state for the same arrival-reset reason as above.
                     grid.awaitCondition(timeoutMs = 5_000L, what = "second ground sit confirmed by MockGrid") { it.groundSeated }
                     val _ = session.isSeated.awaitStateValue(timeoutMs = 5_000L, what = "seated") {
                         if (it) it else null

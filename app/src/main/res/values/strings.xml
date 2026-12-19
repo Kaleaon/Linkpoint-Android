@@ -1369,9 +1369,6 @@
     <string name="settings_backup_select_none">Select None</string>
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
     <string name="settings_graphics_max_texture_res_title">Maximum Texture Resolution</string>
-    <string name="settings_pip_summary_off">Off — leaving Linkpoint backgrounds the app without opening a floating Picture-in-Picture window</string>
-    <string name="settings_pip_summary_on">Active — leaving the 3D World tab shrinks the live viewport into a floating 30 FPS Picture-in-Picture window with quick mute and full-screen controls</string>
-    <string name="settings_pip_title">Picture-in-Picture Mode</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>
     <string name="shortcut_teleport_home_short">Teleport Home</string>

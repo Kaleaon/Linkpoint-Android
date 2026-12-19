@@ -4286,4 +4286,78 @@ class WorldRenderOptimizationTest {
         assertFalse(taaUnsupportedFxaa.fxaaEnabled)
         assertTrue(taaUnsupportedFxaa.taaEnabled)
     }
+
+    @Test
+    fun `postProcessingSupported false disables post stage dynamic resolution and final-blit triggers`() {
+        // Publish #646: Filament's blitLow post-processing program aborts on
+        // software OpenGL ES renderers exactly like FXAA did in Publish #645, so
+        // the whole post stage must resolve off there: no FXAA/TAA/MSAA/SSAO/SSR,
+        // no guard band, no dynamic-resolution upscaling, and the main view must
+        // not enable post-processing even for the linear-to-sRGB encode.
+        val unsupported = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            bloomEnabled = true,
+            postProcessingSupported = false,
+        )
+        assertFalse(unsupported.fxaaEnabled)
+        assertFalse(unsupported.taaEnabled)
+        assertEquals(1, unsupported.msaaSampleCount)
+        assertFalse(unsupported.ssaoEnabled)
+        assertFalse(unsupported.ssrEnabled)
+        assertFalse(unsupported.guardBandEnabled)
+        assertFalse(unsupported.requiresPostProcessing)
+
+        val msaaUnsupported = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingSupported = false,
+        )
+        assertEquals(1, msaaUnsupported.msaaSampleCount)
+
+        assertFalse(
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = true,
+                colorGradingActive = true,
+                dofEnabled = true,
+                taaOrSsrRequired = true,
+                filamentViewRequiresPostProcessing = true,
+                linearOutputRequiresSrgbEncode = true,
+                postProcessingSupported = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = true,
+            ),
+        )
+
+        // Dynamic resolution stays off at native scale even when PiP, thermal,
+        // battery, tier-forced, and governor scaling would otherwise engage it.
+        val resolution = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = 128f,
+            maxDrawnObjects = 1000,
+            batterySaverEnabled = true,
+            pictureInPictureMode = true,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+            governorMaxScale = 0.72f,
+            governorMinScale = 0.50f,
+            deviceTier = DeviceTier.CONSTRAINED,
+            dynamicResolutionSupported = false,
+        )
+        assertFalse(resolution.enabled)
+        assertEquals(1.0f, resolution.minScale, 0.001f)
+        assertEquals(1.0f, resolution.maxScale, 0.001f)
+        assertFalse(resolution.highQualityUpscaling)
+    }
 }

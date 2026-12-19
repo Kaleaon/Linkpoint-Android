@@ -2172,13 +2172,16 @@ class WorldRenderer(
 
     /**
      * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
-     * emulator), where Filament's FXAA program fails to compile and aborts the
-     * process (Publish #645). Vulkan and real GPUs keep FXAA. Resolved once at
-     * construction: the renderer identity cannot change for this engine's life.
+     * emulator), where Filament's post-processing programs fail to compile and
+     * abort the process (FXAA in Publish #645, `blitLow` in Publish #646). The
+     * whole post-processing stage, dynamic-resolution upscaling, screen-space
+     * refraction, and the HUD's translucent final blit stay off there; Vulkan
+     * and real GPUs keep them. Resolved once at construction: the renderer
+     * identity cannot change for this engine's life.
      */
-    private val fxaaSupported: Boolean =
+    private val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isFxaaSupportedOnOpenGlEs(context)
+            RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
 
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
@@ -2380,6 +2383,7 @@ class WorldRenderer(
         sculpts = sculpts,
         host = this,
         mediaEnabledProvider = { sharedMediaEnabled },
+        translucentBlendSupported = postProcessingSupported,
     )
     private val hudControls = SharedHudControlCoordinator(
         session = session,
@@ -2712,6 +2716,7 @@ class WorldRenderer(
                 shadowType = view.shadowType
                 fogOptions = view.fogOptions
                 antiAliasing = View.AntiAliasing.NONE
+                isScreenSpaceRefractionEnabled = false
                 dithering = View.Dithering.NONE
                 dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
                     enabled = false
@@ -2900,8 +2905,9 @@ class WorldRenderer(
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
-        view.isPostProcessingEnabled = true
-        view.antiAliasing = if (fxaaSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
+        view.isPostProcessingEnabled = postProcessingSupported
+        view.isScreenSpaceRefractionEnabled = postProcessingSupported
+        view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
         } else {
@@ -2959,6 +2965,7 @@ class WorldRenderer(
             governorMinScale = currentBudget.dynamicResMinScale,
             deviceTier = deviceTier,
             gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
+            dynamicResolutionSupported = postProcessingSupported,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -11172,12 +11179,13 @@ class WorldRenderer(
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
             dynamicSkyIbl = dynamicSkyIbl,
-            postProcessingActive = true,
+            postProcessingActive = postProcessingSupported,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
-            fxaaSupported = fxaaSupported,
+            fxaaSupported = postProcessingSupported,
+            postProcessingSupported = postProcessingSupported,
         ).requiresPostProcessing
         val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
@@ -11376,6 +11384,7 @@ class WorldRenderer(
             taaOrSsrRequired = qualityRequiresPost,
             filamentViewRequiresPostProcessing = filamentViewRequiresPost,
             linearOutputRequiresSrgbEncode = true,
+            postProcessingSupported = postProcessingSupported,
         )
         if (appliedPostProcessingEnabled != targetPostProcessingEnabled) {
             view.isPostProcessingEnabled = targetPostProcessingEnabled
@@ -11448,7 +11457,7 @@ class WorldRenderer(
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
             dynamicSkyIbl = dynamicSkyIbl,
-            postProcessingActive = true,
+            postProcessingActive = postProcessingSupported,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
@@ -11459,7 +11468,8 @@ class WorldRenderer(
             presetLevel = effectiveTier,
             motionVectorsSupported = motionVectorsSupported,
             stereoActive = stereoPreviewEnabled,
-            fxaaSupported = fxaaSupported,
+            fxaaSupported = postProcessingSupported,
+            postProcessingSupported = postProcessingSupported,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,

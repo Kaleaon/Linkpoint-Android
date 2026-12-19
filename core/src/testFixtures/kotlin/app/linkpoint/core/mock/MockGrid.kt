@@ -126,6 +126,15 @@ class MockGrid(
 
     @Volatile var groundSeated: Boolean = false
 
+    /**
+     * Set by `TeleportLocationRequest`, cleared on the destination
+     * `CompleteAgentMovement`: teleport arrival is standing, so the destination
+     * presence must not inherit the origin's seated state. All mock regions share
+     * this one state, unlike real simulators where origin and destination are
+     * separate presences.
+     */
+    @Volatile private var teleportArrivalPending: Boolean = false
+
     @Volatile var holdGroundSitOnStandUp: Boolean = false
 
     /** When true, ignore incoming `SIT_ON_GROUND` flags (simulating unconfirmed ground-sit). */
@@ -650,6 +659,12 @@ class MockGrid(
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)), sender)
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
+                        if (teleportArrivalPending) {
+                            teleportArrivalPending = false
+                            groundSeated = false
+                            seatedOnLocalId = 0L
+                            pendingSitTargetId = null
+                        }
                         val regionForScenario = activeRegion
                         // Pin the whole arrival scenario to the circuit that completed
                         // movement. All mock regions share this one UDP socket, so the
@@ -702,6 +717,7 @@ class MockGrid(
                         activeRegionIndex = target.index
                         teleportHistory += target.name
                         teleportsCompleted.incrementAndGet()
+                        teleportArrivalPending = true
                         val _ = scenarioGeneration.incrementAndGet()
                         scenarioDone = false
                         scenario?.interrupt()

@@ -2185,6 +2185,8 @@
     <string name="world_tools_more_mcp_agent">MCP 代理店</string>
     <string name="world_tools_panic_stop">パニックストップ</string>
     <string name="world_tools_photo">プロフィール</string>
+    <string name="world_tools_pip">PiP</string>
+    <string name="world_tools_pip_on">PiP・オン</string>
     <string name="world_tools_poser">ポザー</string>
     <string name="world_tools_poser_on">ポザー・オン</string>
     <string name="world_tools_quick_routines">クイックルーチン</string>

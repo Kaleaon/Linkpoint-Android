@@ -548,6 +548,7 @@ class SystemDialogAndCsubTest {
             Int.MIN_VALUE,
             RadarElevationLogic.computeElevationDeltaMeters(Float.NEGATIVE_INFINITY, 22.0f),
         )
+        assertNull(RadarElevationLogic.computeCompassBearing(0f, 0f))
         assertNull(RadarElevationLogic.computeCompassBearing(Float.NaN, 10f))
         assertNull(RadarElevationLogic.computeCompassBearing(10f, Float.POSITIVE_INFINITY))
     }

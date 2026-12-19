@@ -977,12 +977,19 @@ object WorldRenderOptimization {
         motionVectorsSupported: Boolean = true,
         stereoActive: Boolean = false,
         fxaaSupported: Boolean = true,
+        postProcessingSupported: Boolean = true,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        // Publish #646: on software OpenGL ES renderers Filament's post-processing
+        // programs (FXAA, blitLow) abort the process at compile time, so treat the
+        // whole quality-post stage as throttled off there: SSAO/SSR/TAA/MSAA and
+        // the guard band all resolve off, which also closes every final-blit path
+        // (MSAA resolve, guard-band viewport mismatch, SSR/refraction history).
         val throttled = batterySaverEnabled ||
             gpuOverloaded ||
             thermalThrottling ||
-            !tierPolicy.allowHeavyPostAndAa
+            !tierPolicy.allowHeavyPostAndAa ||
+            !postProcessingSupported
         val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
         val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
         val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
@@ -1022,7 +1029,8 @@ object WorldRenderOptimization {
         // renderers (SwiftShader/emulator) compilation aborts the whole process
         // (Publish #645), so callers pass fxaaSupported = false there and the view
         // falls back to AntiAliasing.NONE instead of crashing.
-        val fxaaEnabled = fxaaSupported && antiAliasingMode == AntiAliasingMode.FXAA
+        val fxaaEnabled = fxaaSupported && postProcessingSupported &&
+            antiAliasingMode == AntiAliasingMode.FXAA
         val msaaSampleCount = when {
             throttled -> 1
             antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4
@@ -1127,12 +1135,13 @@ object WorldRenderOptimization {
         taaOrSsrRequired: Boolean,
         filamentViewRequiresPostProcessing: Boolean,
         linearOutputRequiresSrgbEncode: Boolean = true,
-    ): Boolean = bloomEnabled ||
+        postProcessingSupported: Boolean = true,
+    ): Boolean = postProcessingSupported && (bloomEnabled ||
         colorGradingActive ||
         dofEnabled ||
         taaOrSsrRequired ||
         filamentViewRequiresPostProcessing ||
-        linearOutputRequiresSrgbEncode
+        linearOutputRequiresSrgbEncode)
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
@@ -1328,7 +1337,21 @@ object WorldRenderOptimization {
         governorMinScale: Float? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
+        dynamicResolutionSupported: Boolean = true,
     ): RenderResolutionProfile {
+        // Publish #646: dynamic-resolution upscaling schedules Filament's
+        // blitLow/SGSR/FSR post-processing programs, which abort on software
+        // OpenGL ES renderers; render at native scale there instead. This gate
+        // wins over PiP, thermal, battery, tier-forced, and governor scaling.
+        if (!dynamicResolutionSupported) {
+            return RenderResolutionProfile(
+                enabled = false,
+                minScale = 1.0f,
+                maxScale = 1.0f,
+                highQualityUpscaling = false,
+                capOptionalPostFx = true,
+            )
+        }
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val tierConstrained = tierPolicy.forceDynamicResolution
         val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
