@@ -520,11 +520,12 @@ jobs:
           NATIVE_SYMBOLS_SHA256_FILENAME: ${{ steps.metadata.outputs.native_symbols_sha256_filename }}
           NATIVE_SYMBOLS_SHA256: ${{ steps.metadata.outputs.native_symbols_sha256 }}
           INSTRUMENTATION_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
+          INSTRUMENTATION_OUTCOME: ${{ needs.verify.outputs.instrumentation_outcome }}
         run: |
           set -euo pipefail
           {
             echo "Automatic build of \`main\` at ${COMMIT_SHA}."
-            if [ "${INSTRUMENTATION_OVERRIDE}" = "true" ]; then
+            if [ "${INSTRUMENTATION_OVERRIDE}" = "true" ] && [ "${INSTRUMENTATION_OUTCOME:-}" = "failure" ]; then
               echo ""
               echo "**Instrumentation override:** this manual Publish ran and reported the instrumentation tests, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation gate."
             fi
