@@ -31,6 +31,7 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
         "LICENSE",
         "app/build.gradle.kts",
         "build.gradle.kts",
+        "compose_stability.conf",
         "core/build.gradle.kts",
         "gradle.properties",
         "gradlew",

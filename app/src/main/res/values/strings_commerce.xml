@@ -415,7 +415,9 @@
     <string name="upload_grid_ready">Grid Ready · Upload active · Target: %1$s</string>
     <string name="upload_local_texture_promoted_banner">Promoting Local Texture "%1$s" — confirmed upload will replace the local preview on bound prim faces.</string>
     <string name="upload_local_texture_promoted_status">Uploaded "%1$s" and updated %2$d prim(s) with the server texture UUID.</string>
+    <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Record Sound Clip</string>
+    <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
     <string name="upload_mic_hint">44.1 kHz mono PCM · 30s maximum for Second Life / OpenSim</string>
     <string name="upload_mic_level_label">Input Level</string>
     <string name="upload_mic_permission_denied">Microphone permission is required to record a sound clip. You can still choose a .wav or .ogg file without microphone permission.</string>
@@ -436,6 +438,4 @@
     <string name="upload_record_mic">Record Mic</string>
     <string name="upload_section_details">3. Inventory Details &amp; Permissions</string>
     <string name="upload_selected_file">Selected: %1$s</string>
-    <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
-    <string name="upload_mic_countdown">-%1$.1fs</string>
 </resources>
