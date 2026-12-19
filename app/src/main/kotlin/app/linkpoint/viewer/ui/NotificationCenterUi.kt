@@ -789,7 +789,7 @@ fun LoadUrlCautionModal(
                     ThemedButton(
                         onClick = {
                             val cm = context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("Web Link", validUrl))
+                            cm?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.shell_notification_web_link_clipboard_label), validUrl))
                             linkCopied = true
                         },
                         modifier = Modifier

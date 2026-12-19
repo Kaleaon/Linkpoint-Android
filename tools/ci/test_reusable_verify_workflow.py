@@ -25,6 +25,10 @@ EXPECTED_BUILD_CACHE_SPECS = {
         "app-test",
         ["app-test-", "app-build-", "core-"],
     ),
+    "app-lint-debug": (
+        "app-lint-debug",
+        ["app-lint-debug-", "app-test-", "app-build-", "core-"],
+    ),
     "app-lint-release": (
         "app-lint-release",
         ["app-lint-release-", "app-build-", "app-test-", "core-"],
@@ -294,21 +298,20 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertGreater(build_save_idx, gradle_idx)
         self.assertGreater(config_save_idx, gradle_idx)
 
-    def test_app_test_and_lint_gates_lint_debug_on_tests_succeeding(self) -> None:
+    def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         steps = self._jobs["app-test-and-lint"]["steps"]
         by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
 
         self.assertIn("app-tests", by_id)
-        self.assertIn("app-lint-debug", by_id)
-        tests_idx, tests_step = by_id["app-tests"]
-        lint_idx, lint_step = by_id["app-lint-debug"]
-        self.assertLess(tests_idx, lint_idx, "app-tests must run before app-lint-debug")
+        self.assertNotIn("app-lint-debug", by_id)
+        _, tests_step = by_id["app-tests"]
 
         tests_run = str(tests_step.get("run") or "")
         for task in (
             ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
             ":app:testNativeJ2k",
+            ":app:testNativeVorbis",
             ":app:testDebugUnitTest",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
@@ -318,18 +321,33 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn(":app:lintDebug", tests_run)
         self.assertNotIn("--continue", tests_run)
 
-        lint_run = str(lint_step.get("run") or "")
-        self.assertIn(":app:lintDebug", lint_run)
-        self.assertIn("--dependency-verification=strict", lint_run)
-        lint_if = str(lint_step.get("if") or "")
-        self.assertEqual(lint_if, "needs.preflight.outputs.app == 'true'")
-        self.assertNotIn("always()", lint_if)
-        self.assertNotIn("failure()", lint_if)
-
         junit_steps = [s for s in steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")]
         self.assertEqual(len(junit_steps), 1)
         self.assertIn("!cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-tests.outcome != 'skipped'", str(junit_steps[0].get("if") or ""))
+
+        lint_job = self._jobs["app-lint-debug"]
+        self.assertEqual(lint_job.get("needs"), ["preflight"])
+        self.assertEqual(lint_job.get("if"), "needs.preflight.outputs.app == 'true'")
+
+        lint_steps = lint_job["steps"]
+        gradle_steps = [s for s in lint_steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
+        self.assertEqual(len(gradle_steps), 1)
+        lint_run = str(gradle_steps[0].get("run") or "")
+        self.assertIn(":app:lintDebug", lint_run)
+        self.assertIn("--dependency-verification=strict", lint_run)
+        self.assertIn("--build-cache", lint_run)
+        self.assertIn("--no-daemon", lint_run)
+        self.assertIn("--stacktrace", lint_run)
+
+        upload_steps = [
+            s for s in lint_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(upload_steps[0].get("if"), "failure() || cancelled()")
+        self.assertEqual(upload_steps[0]["with"]["name"], "app-lint-debug-reports-${{ github.run_attempt }}")
+        self.assertIn("app/build/reports/lint-results-*.*", upload_steps[0]["with"]["path"])
 
 
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:

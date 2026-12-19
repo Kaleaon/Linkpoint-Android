@@ -61,6 +61,14 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
+SPOTLESS_FULL_RE = re.compile(
+    r"^("
+    r"\.editorconfig$"
+    r"|build\.gradle(\.kts)?$"
+    r"|gradle/libs\.versions\.toml$"
+    r")"
+)
+
 CI_HELPERS_RE = re.compile(
     r"^("
     r"tools/ci/"
@@ -220,6 +228,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "ci_helpers": True,
     "spotless": True,
+    "spotless_full": True,
     "core": True,
     "mockgrid": True,
     "jvm_gradle": True,
@@ -285,7 +294,8 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
     ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
-    spotless = shared_build or any(SPOTLESS_RE.search(path) for path in non_doc_files)
+    spotless_full = any(SPOTLESS_FULL_RE.search(path) for path in non_doc_files)
+    spotless = shared_build or spotless_full or any(SPOTLESS_RE.search(path) for path in non_doc_files)
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
     app = shared_build or any(APP_TEST_AND_LINT_RE.search(path) for path in non_doc_files)
@@ -300,6 +310,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "code": True,
         "ci_helpers": ci_helpers,
         "spotless": spotless,
+        "spotless_full": spotless_full,
         "core": core,
         "mockgrid": mockgrid,
         "jvm_gradle": spotless or core or mockgrid,
@@ -559,6 +570,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app unit tests, and lint.")
         else:
             lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
+    elif job == "app-lint-debug":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and debug lint.")
+        else:
+            lines.append("Running Android SDK, Filament matc setup, and Android debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and release lint.")
@@ -817,6 +833,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=(
             "core-and-mockgrid",
             "app-test-and-lint",
+            "app-lint-debug",
             "app-lint-release",
             "app-build",
             "app-instrumentation",
