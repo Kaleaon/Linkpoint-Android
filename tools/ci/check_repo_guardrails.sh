@@ -42,7 +42,9 @@
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
 #  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
 #      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
-#      using Python's xml.etree.ElementTree.
+#      using Python's xml.etree.ElementTree, and validates AAPT2 apostrophe escaping
+#      across app/ and wear/ values*/strings*.xml catalogs via
+#      tools/ci/check_android_string_escapes.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
 #      and enforces static Kotlin production source invariants via
@@ -87,6 +89,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/merge_verification_metadata_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
     "tools/ci/check_kotlin_source_invariants.py"
@@ -280,6 +283,7 @@ print(
 fi
 
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_android_string_escapes.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
