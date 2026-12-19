@@ -194,8 +194,12 @@ class LibraryAutoCopyBeforeWearTest {
             name: String,
             description: String,
         ) -> String = { _, _, _, _, _, _ -> UUID.randomUUID().toString() },
+        private val onPurgeFolder: suspend (folderId: String) -> Boolean = { true },
+        private val onDeleteFolder: suspend (folderId: String) -> Boolean = { true },
     ) : AisOperations {
         val createdFolders = CopyOnWriteArrayList<Triple<String, String, Int>>()
+        val purgedFolders = CopyOnWriteArrayList<String>()
+        val deletedFolders = CopyOnWriteArrayList<String>()
         val copiedItems = CopyOnWriteArrayList<Triple<String, String, String>>()
         val copiedOldAgentIds = CopyOnWriteArrayList<UUID?>()
         val createdLinks = CopyOnWriteArrayList<CreatedLink>()
@@ -216,8 +220,14 @@ class LibraryAutoCopyBeforeWearTest {
             return onCreateFolder(parentId, name, folderType)
         }
         override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
-        override suspend fun deleteFolder(folderId: String): Boolean = true
-        override suspend fun purgeFolder(folderId: String): Boolean = true
+        override suspend fun deleteFolder(folderId: String): Boolean {
+            val _ = deletedFolders.add(folderId)
+            return onDeleteFolder(folderId)
+        }
+        override suspend fun purgeFolder(folderId: String): Boolean {
+            val _ = purgedFolders.add(folderId)
+            return onPurgeFolder(folderId)
+        }
         override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
         override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String {
             val _ = copiedItems.add(Triple(itemId, targetFolderId, newName))
@@ -779,10 +789,14 @@ class LibraryAutoCopyBeforeWearTest {
                 assertEquals(3, ok.itemCount)
                 assertTrue(ok.detail.orEmpty().contains("My Inventory", ignoreCase = true))
 
-                // Personal folder created under My Outfits.
+                // Personal folder created under My Outfits with FT_OUTFIT (47).
                 assertEquals(1, ais.createdFolders.size)
                 assertEquals(myOutfitsId.toString(), ais.createdFolders.single().first)
                 assertEquals("Starter Outfit", ais.createdFolders.single().second)
+                assertEquals(47, ais.createdFolders.single().third)
+                assertEquals(47, session.inventory.value.folders[createdFolderId]?.typeDefault)
+                assertTrue(ais.purgedFolders.isEmpty())
+                assertTrue(ais.deletedFolders.isEmpty())
 
                 // All three items copied into the new personal folder.
                 assertEquals(3, ais.copiedItems.size)
@@ -876,6 +890,7 @@ class LibraryAutoCopyBeforeWearTest {
         val myOutfitsId = UUID.randomUUID()
         val libRootId = UUID.randomUUID()
         val libOutfitId = UUID.randomUUID()
+        val createdFolderId = UUID.randomUUID()
 
         val existingShirtId = UUID.randomUUID()
         val existingWornShirt = WornWearable(WearableType.SHIRT, existingShirtId, UUID.randomUUID(), "Existing Shirt")
@@ -885,6 +900,7 @@ class LibraryAutoCopyBeforeWearTest {
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
+                    onCreateFolder = { _, _, _ -> createdFolderId.toString() },
                     onCopyItem = { _, _, _ -> throw IOException("Inventory copy rejected") },
                 )
                 injectRepository(session, ais)
@@ -921,9 +937,152 @@ class LibraryAutoCopyBeforeWearTest {
 
                 assertTrue("Expected Failed, got $result", result is OutfitActionResult.Failed)
                 assertTrue(received.text.contains("Inventory copy rejected"))
+                // Empty destination folder created with FT_OUTFIT (47) must be purged and removed on total copy failure.
+                assertEquals(1, ais.createdFolders.size)
+                assertEquals(47, ais.createdFolders.single().third)
+                assertEquals(listOf(createdFolderId.toString()), ais.purgedFolders)
+                assertEquals(listOf(createdFolderId.toString()), ais.deletedFolders)
+                assertEquals(null, session.inventory.value.folders[createdFolderId])
                 // Current outfit must remain intact.
                 assertEquals(listOf(existingShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
                 assertTrue(ais.createdLinks.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderResultCopyFailurePreservesOriginalFailureWhenRollbackThrows(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val libOutfitId = UUID.randomUUID()
+        val createdFolderId = UUID.randomUUID()
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
+            try {
+                val ais = RecordingAis(
+                    onCreateFolder = { _, _, _ -> createdFolderId.toString() },
+                    onCopyItem = { _, _, _ -> throw IOException("Inventory copy rejected") },
+                    onPurgeFolder = { throw IllegalStateException("Purge rejected") },
+                    onDeleteFolder = { throw IllegalStateException("Delete rejected") },
+                )
+                injectRepository(session, ais)
+                markWearablesSynced(session)
+
+                val libShirt = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = libOutfitId,
+                    name = "Starter Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.SHIRT.code,
+                    ownerId = libOwnerId,
+                )
+                setInventory(
+                    session,
+                    session.inventory.value.copy(
+                        items = mapOf(cofId to emptyList(), libOutfitId to listOf(libShirt)),
+                        loaded = setOf(rootId, cofId, clothingId, objectsId, myOutfitsId, libOutfitId),
+                    ),
+                )
+
+                val result = session.wearOutfitFolderResult(libOutfitId, replace = true)
+
+                assertTrue("Expected Failed, got $result", result is OutfitActionResult.Failed)
+                assertTrue(
+                    "Expected original copy failure message, got $result",
+                    (result as OutfitActionResult.Failed).reason.contains("Inventory copy rejected"),
+                )
+                // Both purge and delete were attempted even though purge threw.
+                assertEquals(listOf(createdFolderId.toString()), ais.purgedFolders)
+                assertEquals(listOf(createdFolderId.toString()), ais.deletedFolders)
+                assertTrue(ais.createdLinks.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderResultPartialCopySuccessKeepsDestinationFolder(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val libOutfitId = UUID.randomUUID()
+        val createdFolderId = UUID.randomUUID()
+
+        val libShirtId = UUID.randomUUID()
+        val libHatId = UUID.randomUUID()
+        val copiedShirtId = UUID.randomUUID()
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
+            try {
+                val ais = RecordingAis(
+                    onCreateFolder = { _, _, _ -> createdFolderId.toString() },
+                    onCopyItem = { itemId, _, _ ->
+                        if (itemId == libShirtId.toString()) {
+                            copiedShirtId.toString()
+                        } else {
+                            throw IOException("Attachment copy rejected")
+                        }
+                    },
+                )
+                injectRepository(session, ais)
+                markWearablesSynced(session)
+
+                val libShirt = InventoryItem(
+                    id = libShirtId,
+                    parentId = libOutfitId,
+                    name = "Starter Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.SHIRT.code,
+                    ownerId = libOwnerId,
+                )
+                val libHat = InventoryItem(
+                    id = libHatId,
+                    parentId = libOutfitId,
+                    name = "Starter Hat",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    ownerId = libOwnerId,
+                )
+                setInventory(
+                    session,
+                    session.inventory.value.copy(
+                        items = mapOf(cofId to emptyList(), libOutfitId to listOf(libShirt, libHat)),
+                        loaded = setOf(rootId, cofId, clothingId, objectsId, myOutfitsId, libOutfitId),
+                    ),
+                )
+
+                val result = session.wearOutfitFolderResult(libOutfitId, replace = true)
+
+                assertTrue("Expected Success, got $result", result is OutfitActionResult.Success)
+                assertEquals(1, ais.createdFolders.size)
+                assertEquals(47, ais.createdFolders.single().third)
+                assertTrue("Partial copy success must not purge destination folder", ais.purgedFolders.isEmpty())
+                assertTrue("Partial copy success must not delete destination folder", ais.deletedFolders.isEmpty())
+                assertEquals(47, session.inventory.value.folders[createdFolderId]?.typeDefault)
             } finally {
                 session.logout()
                 scope.cancel()
