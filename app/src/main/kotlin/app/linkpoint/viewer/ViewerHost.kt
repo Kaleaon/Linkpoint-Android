@@ -3849,6 +3849,16 @@ class ViewerHost(
     }
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
+    val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
+
+    fun updateBuildGridSettings(
+        transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings,
+    ) {
+        val next = transform(buildGridSettings.value).sanitized()
+        if (next == buildGridSettings.value) return
+        prefs.saveBuildGridSettings(next)
+        buildGridSettings.value = next
+    }
 
     /**
      * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
