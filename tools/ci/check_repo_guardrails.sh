@@ -302,6 +302,8 @@ required_rules = [
     ("app/src/main/res/values*/strings*.xml", "merge=android-strings"),
     ("gradle/verification-metadata.xml", "merge=gradle-verification-metadata"),
 ]
+if (repo_root / "wear/build.gradle.kts").is_file():
+    required_rules.append(("wear/src/main/res/values*/strings*.xml", "merge=android-strings"))
 found_rules = set()
 for raw_line in gitattributes.read_text(encoding="utf-8").splitlines():
     stripped = raw_line.strip()
