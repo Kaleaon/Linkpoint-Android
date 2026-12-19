@@ -280,12 +280,14 @@ class BuildManifestIntegrityTest {
         for (script in gradleScripts(root)) {
             val text = script.readText()
             // packaging { resources.excludes } drops META-INF licence files
-            // from the APK, and test.exclude("**/*BenchmarkTest.class") filters
-            // opt-in microbenchmarks out of default unit tests without excluding
-            // any source files from compilation.
+            // and packaging.jniLibs.excludes drops non-ARM ABIs from release APKs,
+            // and test.exclude("**/*BenchmarkTest.class") filters opt-in
+            // microbenchmarks out of default unit tests without excluding any
+            // source files from compilation.
             val withoutNonSourceExcludes =
                 text
                     .replace(Regex("""resources\.excludes[^\n]*"""), "")
+                    .replace(Regex("""jniLibs\.excludes[^\n]*"""), "")
                     .replace(Regex("""test\.exclude\([^\n]*\)"""), "")
             assertTrue(
                 "${script.name} must not exclude sources",

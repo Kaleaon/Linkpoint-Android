@@ -110,6 +110,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -1995,9 +1997,10 @@ private fun UploadStudioHeaderBalancePill(
 @Composable
 private fun LocalTexturePromotionBanner(localName: String) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.tertiaryContainer.copy(alpha = 0.25f),
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.tertiaryContainer,
+        contentColor = cs.onTertiaryContainer,
         border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -2013,13 +2016,13 @@ private fun LocalTexturePromotionBanner(localName: String) {
             Icon(
                 imageVector = Icons.Filled.Image,
                 contentDescription = null,
-                tint = cs.tertiary,
+                tint = cs.onTertiaryContainer,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = stringResource(R.string.upload_local_texture_promoted_banner, localName),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
+                color = cs.onTertiaryContainer,
             )
         }
     }

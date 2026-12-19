@@ -1378,7 +1378,9 @@ class AccessibleControlsTest {
                 app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing_roles,
                 expectedCount,
                 expectedMeters,
-                "North",
+                app.linkpoint.viewer.ui.UiText.StringResource(
+                    app.linkpoint.viewer.R.string.social_radar_compass_north,
+                ),
                 expectedRoles,
             ),
             summary,
