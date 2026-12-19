@@ -431,8 +431,8 @@ class ChatScreenRecompositionTest {
         )
         assertTrue(
             "Messages conversation view must look up imsBySession[imSessionKey] with sid fallback to id",
-            messagesBody.contains("val imSessionKey = sid ?: id") &&
-                messagesBody.contains("imsBySession[imSessionKey].orEmpty()"),
+            listOf("val imSessionKey = sid ?: id", "imsBySession[imSessionKey].orEmpty()")
+                .all { messagesBody.contains(it) },
         )
 
         val groupsChatBody = src.substring(groupsChatStart, liveRosterStart)
