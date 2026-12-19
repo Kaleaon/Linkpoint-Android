@@ -1159,10 +1159,17 @@ class LookTokenAndControlContractTest {
             rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[1])),
         )
         val destSrc = readAppSource(migratedFiles[2])
+        // The three severity counters share GridConsoleSeverityToggleChip,
+        // which applies look.badgeShape once for all three call sites.
         assertEquals(
-            "Grid Console severity counters must use look.badgeShape",
-            3,
+            "Grid Console severity chip must use look.badgeShape",
+            1,
             Regex("""shape\s*=\s*look\.badgeShape""").findAll(destSrc).count(),
+        )
+        assertEquals(
+            "Grid Console must render three severity counters",
+            3,
+            Regex("""GridConsoleSeverityToggleChip\(""").findAll(destSrc).count() - 1,
         )
     }
 

@@ -195,6 +195,7 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
                 SETTINGS_NOTIFICATIONS_PANEL_KEY,
                 SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
+                SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
             ),
             keysFor("notifications"),
         )

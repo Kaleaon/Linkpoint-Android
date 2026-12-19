@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,10 +43,10 @@ import androidx.core.content.ContextCompat
 import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -295,13 +294,13 @@ internal fun MicSoundRecorderDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = LocaleFormatters.format("%.1fs / 30.0s", elapsedSec),
+                    text = stringResource(R.string.upload_mic_elapsed, elapsedSec),
                     style = MaterialTheme.typography.titleMedium,
                     color = if (isRecording) cs.error else cs.onSurface,
                     modifier = Modifier.testTag("mic_record_elapsed"),
                 )
                 Text(
-                    text = LocaleFormatters.format("-%.1fs", remainingSec),
+                    text = stringResource(R.string.upload_mic_countdown, remainingSec),
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag("mic_record_countdown"),
@@ -314,11 +313,12 @@ internal fun MicSoundRecorderDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
-                LinearProgressIndicator(
-                    progress = { liveLevel.coerceIn(0f, 1f) },
+                ThemedLinearTrack(
+                    progress = liveLevel.coerceIn(0f, 1f),
+                    height = 10.dp,
+                    contentDescription = stringResource(R.string.upload_mic_level_label),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(10.dp)
                         .testTag("mic_record_level_meter"),
                 )
             }

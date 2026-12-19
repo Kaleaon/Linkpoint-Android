@@ -1208,6 +1208,22 @@
         <item quantity="other">%1$d أفاتار قريب</item>
     </plurals>
     <string name="social_radar_blocked_count">%1$d محظور</string>
+    <string name="social_radar_compass_east">الشرق</string>
+    <string name="social_radar_compass_east_north_east">الشرق الشمال الشرقي</string>
+    <string name="social_radar_compass_east_south_east">الشرق الجنوب الشرقي</string>
+    <string name="social_radar_compass_north">الشمال</string>
+    <string name="social_radar_compass_north_east">الشمال الشرقي</string>
+    <string name="social_radar_compass_north_north_east">الشمال الشمال الشرقي</string>
+    <string name="social_radar_compass_north_north_west">الشمال الشمال الغربي</string>
+    <string name="social_radar_compass_north_west">الشمال الغربي</string>
+    <string name="social_radar_compass_south">الجنوب</string>
+    <string name="social_radar_compass_south_east">الجنوب الشرقي</string>
+    <string name="social_radar_compass_south_south_east">الجنوب الجنوب الشرقي</string>
+    <string name="social_radar_compass_south_south_west">الجنوب الجنوب الغربي</string>
+    <string name="social_radar_compass_south_west">الجنوب الغربي</string>
+    <string name="social_radar_compass_west">الغرب</string>
+    <string name="social_radar_compass_west_north_west">الغرب الشمال الغربي</string>
+    <string name="social_radar_compass_west_south_west">الغرب الجنوب الغربي</string>
     <string name="social_radar_empty_avatars">رادار المنطقة: لا توجد أفاتارات قريبة</string>
     <string name="social_radar_empty_objects">رادار المنطقة: لا توجد كائنات قريبة</string>
     <string name="social_radar_freeze_order">نظام التجميد</string>

@@ -530,11 +530,11 @@ class SystemDialogAndCsubTest {
         assertEquals("-5m", RadarElevationLogic.formatElevationDelta(-5))
         assertEquals("LEVEL", RadarElevationLogic.formatElevationDelta(0))
 
-        assertEquals("N", RadarElevationLogic.computeCompassBearing(0f, 10f))
-        assertEquals("E", RadarElevationLogic.computeCompassBearing(10f, 0f))
-        assertEquals("S", RadarElevationLogic.computeCompassBearing(0f, -10f))
-        assertEquals("W", RadarElevationLogic.computeCompassBearing(-10f, 0f))
-        assertEquals("NE", RadarElevationLogic.computeCompassBearing(10f, 10f))
+        assertEquals(R.string.social_radar_compass_north, RadarElevationLogic.computeCompassBearing(0f, 10f))
+        assertEquals(R.string.social_radar_compass_east, RadarElevationLogic.computeCompassBearing(10f, 0f))
+        assertEquals(R.string.social_radar_compass_south, RadarElevationLogic.computeCompassBearing(0f, -10f))
+        assertEquals(R.string.social_radar_compass_west, RadarElevationLogic.computeCompassBearing(-10f, 0f))
+        assertEquals(R.string.social_radar_compass_north_east, RadarElevationLogic.computeCompassBearing(10f, 10f))
 
         // Non-finite wire values are unknown, never a crash or a
         // fabricated LEVEL/North; extreme deltas saturate.

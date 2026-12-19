@@ -251,7 +251,7 @@ internal fun CameraTextureCaptureDialog(
                         .fillMaxWidth()
                         .aspectRatio(1f)
                         .clip(MaterialTheme.shapes.medium)
-                        .background(Color.Black)
+                        .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
                 ) {
                     AndroidView(
@@ -298,7 +298,7 @@ internal fun CameraTextureCaptureDialog(
                         val squareSize = size.minDimension - inset * 2f
                         val topLeft = Offset((size.width - squareSize) / 2f, (size.height - squareSize) / 2f)
                         drawRect(
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.85f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
                             topLeft = topLeft,
                             size = Size(squareSize, squareSize),
                             style = Stroke(width = 2.dp.toPx()),
@@ -306,13 +306,13 @@ internal fun CameraTextureCaptureDialog(
                         val third = squareSize / 3f
                         for (i in 1..2) {
                             drawLine(
-                                color = Color.White.copy(alpha = 0.35f),
+                                color = Color.White.copy(alpha = 0.35f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
                                 start = Offset(topLeft.x + third * i, topLeft.y),
                                 end = Offset(topLeft.x + third * i, topLeft.y + squareSize),
                                 strokeWidth = 1.dp.toPx(),
                             )
                             drawLine(
-                                color = Color.White.copy(alpha = 0.35f),
+                                color = Color.White.copy(alpha = 0.35f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
                                 start = Offset(topLeft.x, topLeft.y + third * i),
                                 end = Offset(topLeft.x + squareSize, topLeft.y + third * i),
                                 strokeWidth = 1.dp.toPx(),

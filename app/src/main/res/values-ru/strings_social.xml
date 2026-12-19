@@ -1134,6 +1134,22 @@
         <item quantity="other">%1$d аватара рядом</item>
     </plurals>
     <string name="social_radar_blocked_count">заблокировано: %1$d</string>
+    <string name="social_radar_compass_east">восток</string>
+    <string name="social_radar_compass_east_north_east">востоко-северо-восток</string>
+    <string name="social_radar_compass_east_south_east">востоко-юго-восток</string>
+    <string name="social_radar_compass_north">север</string>
+    <string name="social_radar_compass_north_east">северо-восток</string>
+    <string name="social_radar_compass_north_north_east">северо-северо-восток</string>
+    <string name="social_radar_compass_north_north_west">северо-северо-запад</string>
+    <string name="social_radar_compass_north_west">северо-запад</string>
+    <string name="social_radar_compass_south">юг</string>
+    <string name="social_radar_compass_south_east">юго-восток</string>
+    <string name="social_radar_compass_south_south_east">юго-юго-восток</string>
+    <string name="social_radar_compass_south_south_west">юго-юго-запад</string>
+    <string name="social_radar_compass_south_west">юго-запад</string>
+    <string name="social_radar_compass_west">запад</string>
+    <string name="social_radar_compass_west_north_west">западо-северо-запад</string>
+    <string name="social_radar_compass_west_south_west">западо-юго-запад</string>
     <string name="social_radar_empty_avatars">Радар региона: рядом нет аватаров</string>
     <string name="social_radar_empty_objects">Радар региона: рядом нет объектов</string>
     <string name="social_radar_freeze_order">Зафиксировать порядок</string>

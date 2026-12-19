@@ -1023,6 +1023,22 @@
         <item quantity="other">附近 %1$d 个化身</item>
     </plurals>
     <string name="social_radar_blocked_count">已屏蔽 %1$d 人</string>
+    <string name="social_radar_compass_east">东</string>
+    <string name="social_radar_compass_east_north_east">东北东</string>
+    <string name="social_radar_compass_east_south_east">东南东</string>
+    <string name="social_radar_compass_north">北</string>
+    <string name="social_radar_compass_north_east">东北</string>
+    <string name="social_radar_compass_north_north_east">北北东</string>
+    <string name="social_radar_compass_north_north_west">北北西</string>
+    <string name="social_radar_compass_north_west">西北</string>
+    <string name="social_radar_compass_south">南</string>
+    <string name="social_radar_compass_south_east">东南</string>
+    <string name="social_radar_compass_south_south_east">南南东</string>
+    <string name="social_radar_compass_south_south_west">南南西</string>
+    <string name="social_radar_compass_south_west">西南</string>
+    <string name="social_radar_compass_west">西</string>
+    <string name="social_radar_compass_west_north_west">西北西</string>
+    <string name="social_radar_compass_west_south_west">西南西</string>
     <string name="social_radar_empty_avatars">区域雷达：附近没有化身</string>
     <string name="social_radar_empty_objects">区域雷达：附近没有物体</string>
     <string name="social_radar_freeze_order">冻结命令</string>

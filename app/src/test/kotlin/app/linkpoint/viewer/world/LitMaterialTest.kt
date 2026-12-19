@@ -1007,6 +1007,7 @@ class LitMaterialTest {
             "prim_lit_blend_2pass.mat" to "add",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "add",
+            "water_lit.mat" to "add",
         )
 
         for ((name, expectedPostBlend) in expectedPostLightingBlending) {

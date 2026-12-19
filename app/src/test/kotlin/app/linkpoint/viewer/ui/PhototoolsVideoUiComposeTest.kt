@@ -29,13 +29,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class PhototoolsVideoUiComposeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun modeSwitchTogglesBetweenPhotoAndVideoControlsAndTriggersCallbacks() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -118,7 +117,6 @@ class PhototoolsVideoUiComposeTest {
         assertEquals("Linkpoint_Ahern_20261215.mp4", sharedClip?.displayName)
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun unsupportedBackendDisablesVideoRecordingControlsAndShowsNotice() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -191,7 +189,6 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsNotEnabled()
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun instantReplayControlsToggleArmingSaveReplayAndSelectWindow() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

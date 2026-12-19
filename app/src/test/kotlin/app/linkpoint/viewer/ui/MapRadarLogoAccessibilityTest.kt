@@ -99,20 +99,20 @@ class MapRadarLogoAccessibilityTest {
 
     @Test
     fun testRadarCompassBearingsAllEightSectors() {
-        assertEquals("North", RadarAccessibility.compassBearing(dx = 0.0, dy = 20.0))
-        assertEquals("North-East", RadarAccessibility.compassBearing(dx = 15.0, dy = 15.0))
-        assertEquals("East", RadarAccessibility.compassBearing(dx = 20.0, dy = 0.0))
-        assertEquals("South-East", RadarAccessibility.compassBearing(dx = 15.0, dy = -15.0))
-        assertEquals("South", RadarAccessibility.compassBearing(dx = 0.0, dy = -20.0))
-        assertEquals("South-West", RadarAccessibility.compassBearing(dx = -15.0, dy = -15.0))
-        assertEquals("West", RadarAccessibility.compassBearing(dx = -20.0, dy = 0.0))
-        assertEquals("North-West", RadarAccessibility.compassBearing(dx = -15.0, dy = 15.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = 0.0, dy = 20.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_east, RadarAccessibility.compassBearing(dx = 15.0, dy = 15.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_east, RadarAccessibility.compassBearing(dx = 20.0, dy = 0.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_south_east, RadarAccessibility.compassBearing(dx = 15.0, dy = -15.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_south, RadarAccessibility.compassBearing(dx = 0.0, dy = -20.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_south_west, RadarAccessibility.compassBearing(dx = -15.0, dy = -15.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_west, RadarAccessibility.compassBearing(dx = -20.0, dy = 0.0))
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_west, RadarAccessibility.compassBearing(dx = -15.0, dy = 15.0))
 
         // Verify sector boundary transitions around North (337.5°..22.5°)
-        assertEquals("North", RadarAccessibility.compassBearing(dx = 3.5, dy = 10.0)) // ~19.3°
-        assertEquals("North-East", RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0)) // ~26.6°
-        assertEquals("North", RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0)) // ~340.7°
-        assertEquals("North-West", RadarAccessibility.compassBearing(dx = -5.0, dy = 10.0)) // ~333.4°
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = 3.5, dy = 10.0)) // ~19.3°
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_east, RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0)) // ~26.6°
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north, RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0)) // ~340.7°
+        assertEquals(app.linkpoint.viewer.R.string.social_radar_compass_north_west, RadarAccessibility.compassBearing(dx = -5.0, dy = 10.0)) // ~333.4°
     }
 
     @Test
@@ -163,7 +163,7 @@ class MapRadarLogoAccessibilityTest {
                 app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, Int.MAX_VALUE, Int.MAX_VALUE),
-                "East",
+                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_east),
             ),
             RadarAccessibility.summarizeRadar(huge, selfPos),
         )
@@ -175,7 +175,7 @@ class MapRadarLogoAccessibilityTest {
                 app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 10, 10),
-                "East",
+                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_east),
             ),
             RadarAccessibility.summarizeRadar(unknown, selfPos),
         )
@@ -215,7 +215,7 @@ class MapRadarLogoAccessibilityTest {
                 app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 3, 3),
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 12, 12),
-                "North-East",
+                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_north_east),
             ),
             RadarAccessibility.summarizeRadar(avatars, selfPos),
         )
@@ -229,7 +229,7 @@ class MapRadarLogoAccessibilityTest {
                 app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
                 UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 1, 1),
-                "South",
+                UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_compass_south),
             ),
             RadarAccessibility.summarizeRadar(singleAvatar, selfPos),
         )

@@ -1297,7 +1297,7 @@ private fun SnapshotPreviewMotionBadge(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(cs.primaryContainer.copy(alpha = 0.92f))
+            .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
             .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("snapshot_preview_motion_badge"),

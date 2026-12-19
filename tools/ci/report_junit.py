@@ -2,8 +2,10 @@
 """
 Parse JUnit XML test reports and publish:
 - GitHub Actions `::error` workflow annotations for every failed/errored test case
-- Markdown summary to `$GITHUB_STEP_SUMMARY` with test counts, failing test details,
-  and an optional trailing log file section.
+- Markdown summary to `$GITHUB_STEP_SUMMARY` with test counts, the slowest tests
+  by JUnit testcase `time` (so a single budget-eating test, e.g. a 60s idle
+  timeout, is visible even in a green run), failing test details, and an
+  optional trailing log file section.
 
 Uses only the Python standard library and works with `permissions: contents: read`
 (no GitHub API token scopes required).
@@ -11,12 +13,14 @@ Uses only the Python standard library and works with `permissions: contents: rea
 import argparse
 import glob
 import json
+import math
 import os
 import sys
 import xml.etree.ElementTree as ET
 
 
 MAX_TRACE_CHARS = 3000
+DEFAULT_SLOWEST_LIMIT = 10
 MAX_LOG_LINES = 80
 MAX_LOG_CHARS = 12000
 
@@ -67,10 +71,38 @@ def discover_junit_files(results_paths):
     return sorted(seen.values())
 
 
-def parse_junit_reports(results_paths):
+def _parse_testcase_time_seconds(case):
+    """JUnit testcase `time` in seconds, or None if absent/invalid.
+
+    Missing, unparsable, negative, NaN and infinite values are ignored for
+    duration reporting only; the testcase still counts toward the totals.
+    """
+    raw = case.attrib.get("time")
+    if raw is None:
+        return None
+    try:
+        seconds = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(seconds) or seconds < 0:
+        return None
+    return seconds
+
+
+def parse_junit_reports(results_paths, slowest_limit=DEFAULT_SLOWEST_LIMIT):
     xml_files = discover_junit_files(results_paths)
-    totals = {"files": len(xml_files), "tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+    totals = {
+        "files": len(xml_files),
+        "tests": 0,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "timed_tests": 0,
+        "total_time_seconds": 0.0,
+        "slowest": [],
+    }
     failures = []
+    timed = []
 
     for path in xml_files:
         try:
@@ -97,6 +129,25 @@ def parse_junit_reports(results_paths):
                 failure_el = case.find("failure")
                 error_el = case.find("error")
                 skipped_el = case.find("skipped")
+                if failure_el is not None:
+                    outcome = "failure"
+                elif error_el is not None:
+                    outcome = "error"
+                elif skipped_el is not None:
+                    outcome = "skipped"
+                else:
+                    outcome = "passed"
+                seconds = _parse_testcase_time_seconds(case)
+                if seconds is not None:
+                    totals["timed_tests"] += 1
+                    totals["total_time_seconds"] += seconds
+                    if seconds > 0:
+                        timed.append({
+                            "classname": classname,
+                            "name": name,
+                            "time_seconds": seconds,
+                            "outcome": outcome,
+                        })
 
                 if failure_el is not None:
                     totals["failures"] += 1
@@ -128,6 +179,10 @@ def parse_junit_reports(results_paths):
                     totals["skipped"] += 1
 
     totals["passed"] = max(0, totals["tests"] - totals["failures"] - totals["errors"] - totals["skipped"])
+    # Deterministic order: duration descending, then classname/name, so equal
+    # durations never reorder between runs or filesystems.
+    timed.sort(key=lambda item: (-item["time_seconds"], item["classname"], item["name"]))
+    totals["slowest"] = timed[: max(0, slowest_limit)]
     return totals, failures
 
 
@@ -280,6 +335,29 @@ def render_markdown(
             "",
         ])
 
+    slowest = totals.get("slowest") or []
+    if slowest:
+        total_time = totals.get("total_time_seconds") or 0.0
+        lines.extend([
+            "### Slowest Tests",
+            "",
+            f"Summed testcase time: {total_time:.1f} s across "
+            f"{totals.get('timed_tests', 0)} timed tests (parallel forks overlap, "
+            "so this is not job wall-clock).",
+            "",
+            "| Duration (s) | Share | Test | Outcome |",
+            "| ---: | ---: | :--- | :--- |",
+        ])
+        for item in slowest:
+            seconds = item["time_seconds"]
+            share = (seconds / total_time * 100.0) if total_time > 0 else 0.0
+            fqn = f"{item['classname']}.{item['name']}"
+            lines.append(
+                f"| {seconds:.3f} | {share:.1f}% | `{_escape_md_cell(fqn)}` "
+                f"| {item.get('outcome', 'passed')} |"
+            )
+        lines.append("")
+
     if failures:
         lines.append("### Failing Tests")
         lines.append("")
@@ -376,6 +454,12 @@ def build_arg_parser():
         help="Optional positional JUnit XML directories, files, or glob patterns.",
     )
     ap.add_argument(
+        "--slowest-tests",
+        type=int,
+        default=DEFAULT_SLOWEST_LIMIT,
+        help="Slowest tests (by JUnit testcase time) to list in the summary; 0 disables.",
+    )
+    ap.add_argument(
         "--step-outcome",
         default="",
         help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
@@ -416,7 +500,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     result_inputs = list(args.results) + list(args.paths)
-    totals, failures = parse_junit_reports(result_inputs)
+    totals, failures = parse_junit_reports(result_inputs, slowest_limit=args.slowest_tests)
     latency_reports = parse_latency_reports(args.latency_dirs)
     emit_annotations(failures)
 

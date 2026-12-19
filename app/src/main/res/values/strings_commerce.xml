@@ -436,4 +436,6 @@
     <string name="upload_record_mic">Record Mic</string>
     <string name="upload_section_details">3. Inventory Details &amp; Permissions</string>
     <string name="upload_selected_file">Selected: %1$s</string>
+    <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_countdown">-%1$.1fs</string>
 </resources>

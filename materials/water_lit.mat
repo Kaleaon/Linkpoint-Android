@@ -13,7 +13,9 @@ material {
     depthWrite : false,
     depthCulling : true,
     postLightingBlending : add,
-    specularAmbientOcclusion : simple,
+    specularAntiAliasing : true,
+    specularAmbientOcclusion : bentNormals,
+    multiBounceAmbientOcclusion : true,
     variantFilter : [ skinning, stereo, motionVectors ],
     requires : [ tangents ],
     variables : [

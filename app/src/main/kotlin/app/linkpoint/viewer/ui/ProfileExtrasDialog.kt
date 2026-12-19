@@ -168,7 +168,7 @@ private class ProfileExtrasDialogState {
 
     var notes by mutableStateOf("")
     var savedNotes by mutableStateOf("")
-    var notesLoadedOnce by mutableStateOf(false)
+    var notesHydratedOnce by mutableStateOf(false)
     var notesState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Idle)
     var notesLoadAttempt by mutableIntStateOf(0)
     var showDiscardConfirm by mutableStateOf(false)
@@ -258,7 +258,7 @@ private class ProfileExtrasDialogState {
                     s.adBaselineUseCurrentLoc,
                     s.notes,
                     s.savedNotes,
-                    s.notesLoadedOnce,
+                    s.notesHydratedOnce,
                 )
             },
             restore = { list ->
@@ -309,7 +309,7 @@ private class ProfileExtrasDialogState {
                     adBaselineUseCurrentLoc = (list.getOrNull(33) as? Boolean) ?: true
                     notes = (list.getOrNull(34) as? String).orEmpty()
                     savedNotes = (list.getOrNull(35) as? String).orEmpty()
-                    notesLoadedOnce = (list.getOrNull(36) as? Boolean) ?: false
+                    notesHydratedOnce = (list.getOrNull(36) as? Boolean) ?: false
                 }
             },
         )
@@ -433,11 +433,11 @@ fun ProfileExtrasDialog(
                 try {
                     val loadedNotes = host.session.requestAvatarNotes(id)
                     if (loadedNotes != null) {
-                        if (!notesLoadedOnce || notes == savedNotes) {
+                        if (!notesHydratedOnce || notes == savedNotes) {
                             notes = loadedNotes
                         }
                         savedNotes = loadedNotes
-                        notesLoadedOnce = true
+                        notesHydratedOnce = true
                         notesState = AsyncLoadState.Loaded(loadedNotes)
                     } else {
                         notesState = AsyncLoadState.Error(notesLoadFailedMsg)

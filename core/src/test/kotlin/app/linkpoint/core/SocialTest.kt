@@ -11,7 +11,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resumeWith
 
 /** Sending friend requests and teleport offers, and what happens when the other side answers. */
 class SocialTest {
@@ -527,6 +526,7 @@ class MuteListTest {
      * agent-update, watchdog) delegate to the real Default delay. The held duration
      * is distinctive so only the mute-xfer timeout delays are held.
      */
+    @OptIn(InternalCoroutinesApi::class)
     private class HeldDelayDispatcher(private val heldMs: Long) :
         CoroutineDispatcher(),
         Delay {
