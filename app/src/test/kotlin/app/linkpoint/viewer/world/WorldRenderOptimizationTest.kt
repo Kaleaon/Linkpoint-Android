@@ -1235,8 +1235,21 @@ class WorldRenderOptimizationTest {
             "uKhrEmissiveXform",
             "uKhrEmissiveRotation",
         )
-        val litCorePrimNames = setOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")
-        val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_mask.mat", "prim_blend.mat")
+        val litCorePrimNames = setOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+        )
+        val corePrimNames = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim.mat",
+            "prim_mask.mat",
+            "prim_blend.mat",
+        )
         for (name in corePrimNames) {
             val expanded = readExpanded(name)
             val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)

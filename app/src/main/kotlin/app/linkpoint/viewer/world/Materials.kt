@@ -1279,10 +1279,8 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_lit",
                 "prim_lit_mask",
                 "prim_lit_blend",
-                -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
-
                 "prim_lit_blend_2pass",
-                -> SKINNED_SCENE_VARIANT_MASK or ssrBit
+                -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "terrain",
                 "prim_mirror",
