@@ -658,4 +658,67 @@ class SwapChainLifecycleTest {
         assertNull(tracker.activeSwapChain)
         assertEquals(listOf("cancel", "detach:win-2", "destroy:win-2"), events)
     }
+
+    @Test
+    fun `shouldRunHeadlessBackgroundWarmup suppresses pbuffer creation while a visible surface is attached`() {
+        assertFalse(
+            "Visible attached surface awaiting surfaceCreated must not spin up a headless SwapChain",
+            shouldRunHeadlessBackgroundWarmup(
+                backgroundWarmupEnabled = true,
+                effectiveBatterySaver = false,
+                hasVisibleAttachedSurface = true,
+            ),
+        )
+        assertTrue(
+            "Background warmup should run when enabled, not in battery saver, and no visible surface is attached",
+            shouldRunHeadlessBackgroundWarmup(
+                backgroundWarmupEnabled = true,
+                effectiveBatterySaver = false,
+                hasVisibleAttachedSurface = false,
+            ),
+        )
+        assertFalse(
+            "Background warmup must stay disabled when backgroundWarmupEnabled is false",
+            shouldRunHeadlessBackgroundWarmup(
+                backgroundWarmupEnabled = false,
+                effectiveBatterySaver = false,
+                hasVisibleAttachedSurface = false,
+            ),
+        )
+        assertFalse(
+            "Background warmup must stay disabled under battery saver",
+            shouldRunHeadlessBackgroundWarmup(
+                backgroundWarmupEnabled = true,
+                effectiveBatterySaver = true,
+                hasVisibleAttachedSurface = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `hasAnySwapChain reflects active window, external, headless, and pending-destroy SwapChains`() {
+        var backendDrained = true
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = {},
+        )
+
+        assertFalse("Fresh coordinator should report no SwapChains", coordinator.hasAnySwapChain)
+
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        assertTrue("Active window SwapChain must set hasAnySwapChain", coordinator.hasAnySwapChain)
+
+        assertTrue(coordinator.onSurfaceDestroyed())
+        assertFalse("Synchronous teardown should clear hasAnySwapChain", coordinator.hasAnySwapChain)
+
+        val _ = coordinator.ensureHeadlessSwapChain { FakeSwapChain("headless-1") }
+        assertTrue("Active headless SwapChain must set hasAnySwapChain", coordinator.hasAnySwapChain)
+
+        backendDrained = false
+        assertFalse(coordinator.retireHeadlessSwapChain())
+        assertTrue("Deferred pending-destroy SwapChain must keep hasAnySwapChain true", coordinator.hasAnySwapChain)
+
+        coordinator.destroyAll()
+        assertFalse("destroyAll must clear hasAnySwapChain", coordinator.hasAnySwapChain)
+    }
 }

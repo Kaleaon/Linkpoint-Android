@@ -4095,7 +4095,13 @@ class WorldRenderer(
         val sc = swapChainCoordinator.windowSwapChain
         if (sc == null) {
             framePacing.resetPresentedTimestamp()
-            if (backgroundWarmupEnabled && !effectiveBatterySaver) {
+            val hasVisibleAttachedSurface = attachedSurface?.isVisible == true
+            if (shouldRunHeadlessBackgroundWarmup(
+                    backgroundWarmupEnabled = backgroundWarmupEnabled,
+                    effectiveBatterySaver = effectiveBatterySaver,
+                    hasVisibleAttachedSurface = hasVisibleAttachedSurface,
+                )
+            ) {
                 val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
                     runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
                 } ?: return
@@ -12594,6 +12600,7 @@ class WorldRenderer(
         val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
+        preparedStaticCandidateCache.clear()
         staticInstancePool.destroyAll()
         readyAttachmentsVersion++
         animatedDrawnIds.clear()
@@ -12699,8 +12706,15 @@ class WorldRenderer(
             res.release(engine, textureDestroyer)
         }
         textureDestroyer.flushAll()
+        val hadSwapChains = swapChainCoordinator.hasAnySwapChain
         swapChainCoordinator.destroyAll()
+        if (hadSwapChains) {
+            val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer swapchain destroy")
+        }
         Geometry.releaseScratchBuffers()
+        view.scene = null
+        view.camera = null
+        view.renderTarget = null
         engine.destroyView(view)
         engine.destroyScene(scene)
         engine.destroyRenderer(renderer)
@@ -13946,6 +13960,18 @@ internal inline fun runAggressiveOffscreenPassTeardown(
         releaseLocalProbeTargets()
     }
 }
+
+/**
+ * Returns true when `WorldRenderer.doFrame` should pump a 1x1 headless pbuffer `SwapChain` for
+ * background asset warmup. Suppresses headless `SwapChain` creation while a visible
+ * `WorldSurfaceView` is already attached and awaiting `SurfaceHolder.Callback.surfaceCreated`,
+ * preventing short-lived pbuffer/window `SwapChain` churn on software GLES drivers.
+ */
+internal fun shouldRunHeadlessBackgroundWarmup(
+    backgroundWarmupEnabled: Boolean,
+    effectiveBatterySaver: Boolean,
+    hasVisibleAttachedSurface: Boolean,
+): Boolean = backgroundWarmupEnabled && !effectiveBatterySaver && !hasVisibleAttachedSurface
 
 /** Bounded main-thread Filament flush budget during stopped memory trims (500 ms, well below 5 s ANR). */
 internal const val WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = 500_000_000L
