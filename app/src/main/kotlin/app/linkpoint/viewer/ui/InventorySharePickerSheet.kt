@@ -913,6 +913,7 @@ internal fun InventoryPickerBrowserContent(
     var loadingFolder by remember { mutableStateOf(false) }
     var folderLoadError by remember { mutableStateOf<String?>(null) }
     var refreshNonce by remember { mutableIntStateOf(0) }
+    var handledRefreshNonce by remember { mutableIntStateOf(0) }
     var asyncSearchVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
     var lastSearchQuery by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -923,7 +924,9 @@ internal fun InventoryPickerBrowserContent(
         folderLoadError = null
         if (!isConnected) return@LaunchedEffect
         val folderId = activeFolderId ?: return@LaunchedEffect
-        val shouldFetch = refreshNonce > 0 || folderId !in inv.loaded
+        val isManualRefresh = refreshNonce != handledRefreshNonce
+        handledRefreshNonce = refreshNonce
+        val shouldFetch = isManualRefresh || folderId !in inv.loaded
         if (!shouldFetch) return@LaunchedEffect
         loadingFolder = true
         try {
