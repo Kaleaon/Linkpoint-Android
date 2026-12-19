@@ -216,6 +216,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
@@ -318,7 +319,6 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
-import app.linkpoint.viewer.world.scaleCapturedPointerDelta
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.GyroViewfinderState
@@ -1860,6 +1860,13 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
+    LaunchedEffect(renderer, inputConfig.lookSensitivity, inputConfig.invertLookX, inputConfig.invertLookY) {
+        renderer.cameraRig.lookPreferences = CameraLookPreferences(
+            sensitivity = inputConfig.lookSensitivity,
+            invertX = inputConfig.invertLookX,
+            invertY = inputConfig.invertLookY,
+        )
+    }
     this.deviceTier = deviceTier
     this.privacyShield = privacyShield
     this.effectiveShowHoverText = effectiveShowHoverText
@@ -3759,16 +3766,7 @@ private fun WorldScreenState.WorldViewportSurface(
                                 }
                             }
                             sv.onCapturedPointerDelta = { dx, dy ->
-                                val cfg = host.worldInput.config.value
-                                scaleCapturedPointerDelta(
-                                    dx = dx,
-                                    dy = dy,
-                                    sensitivity = cfg.lookSensitivity,
-                                    invertLookX = cfg.invertLookX,
-                                    invertLookY = cfg.invertLookY,
-                                ) { scaledDx, scaledDy ->
-                                    renderer.cameraRig.handleTouchDrag(scaledDx, scaledDy)
-                                }
+                                renderer.cameraRig.handleTouchDrag(dx, dy)
                             }
                             sv.onCapturedPointerPrimaryAction = { pressed ->
                                 if (pressed) {
@@ -5703,8 +5701,6 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 host = host,
                 presentationState = externalPresentationState,
                 cameraRig = renderer.cameraRig,
-                lookSensitivity = inputConfig.lookSensitivity,
-                invertLookY = inputConfig.invertLookY,
                 phototoolsContent = {
                     PhototoolsDrawer(
                         host = host,
