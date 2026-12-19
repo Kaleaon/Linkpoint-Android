@@ -2027,14 +2027,16 @@ class ViewerHost(
         minFreeDiskBytesProvider = {
             maxOf(
                 caches.diskSpacePolicy().minFreeDiskBytes,
-                ChatAiModelGovernance.DEFAULT_MIN_FREE_DISK_BYTES,
+                prefs.deviceTierDefaults.minFreeDiskForModelDownloadMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
             )
         },
+        nativeMlKitAllowedProvider = { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled },
     )
     val chatIntelligenceController = ChatIntelligenceController(
         engine = MlKitChatIntelligenceEngine(
             context = app,
             governance = chatAiModelGovernance,
+            nativeMlKitAllowedProvider = { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled },
         ),
         scope = scope,
         digestEnabledProvider = { chatAiDigestEnabled.value },
@@ -2043,6 +2045,7 @@ class ViewerHost(
         optedOutThreadsProvider = { chatAiOptOutThreadIds.value },
         selfDisplayNameProvider = { session.selfName },
         governance = chatAiModelGovernance,
+        maxTrackedThreads = prefs.deviceTierDefaults.chatAiMaxTrackedThreads,
     )
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
@@ -10145,6 +10148,10 @@ class ViewerHost(
             maxLandmarks = nextDefaults.appSearchMaxLandmarks,
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
+        chatIntelligenceController.updateMaxTrackedThreads(nextDefaults.chatAiMaxTrackedThreads)
+        if (!nextDefaults.chatAiNativeMlKitEnabled) {
+            chatIntelligenceController.onNativeMlKitDisabled()
+        }
         synchronized(appSearchFriendsSyncLock) {
             lastSyncedAppSearchFriends = null
         }
