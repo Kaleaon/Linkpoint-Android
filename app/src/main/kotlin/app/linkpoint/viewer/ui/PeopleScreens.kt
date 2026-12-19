@@ -3805,7 +3805,7 @@ private fun ColumnScope.RadarObjectListSection(
                     val bearing = RadarElevationLogic.computeCompassBearing(
                         obj.worldPos.x - refPos.x,
                         obj.worldPos.y - refPos.y,
-                    )
+                    )?.let { stringResource(it) }
                     val attrLabel = when {
                         obj.isScripted -> stringResource(R.string.radar_object_scripted)
                         obj.isLight -> stringResource(R.string.radar_object_light)
@@ -4292,11 +4292,11 @@ private fun RadarAvatarCard(
         val bearing = RadarElevationLogic.computeCompassBearing(
             a.x - refPos.x,
             a.y - refPos.y,
-        )
+        )?.let { stringResource(it) }
         val roleLabel = when {
-            blocked -> "Blocked"
-            isFriend -> "Friend"
-            else -> "Resident"
+            blocked -> stringResource(R.string.social_people_radar_legend_blocked)
+            isFriend -> stringResource(R.string.social_people_radar_legend_friend)
+            else -> stringResource(R.string.social_people_radar_legend_resident)
         }
         val baseDetail = if (hideLocation || bearing == null) roleLabel else "$bearing · $roleLabel"
         val detail = if (!hideNames && resolvedSet.hasAlias && !a.name.isNullOrBlank()) {
@@ -4991,10 +4991,22 @@ private fun RadarPresenceAlertsBottomSheet(
 
 internal object RadarElevationLogic {
     private val COMPASS_POINTS = arrayOf(
-        "N", "NNE", "NE", "ENE",
-        "E", "ESE", "SE", "SSE",
-        "S", "SSW", "SW", "WSW",
-        "W", "WNW", "NW", "NNW",
+        R.string.social_radar_compass_north,
+        R.string.social_radar_compass_north_north_east,
+        R.string.social_radar_compass_north_east,
+        R.string.social_radar_compass_east_north_east,
+        R.string.social_radar_compass_east,
+        R.string.social_radar_compass_east_south_east,
+        R.string.social_radar_compass_south_east,
+        R.string.social_radar_compass_south_south_east,
+        R.string.social_radar_compass_south,
+        R.string.social_radar_compass_south_south_west,
+        R.string.social_radar_compass_south_west,
+        R.string.social_radar_compass_west_south_west,
+        R.string.social_radar_compass_west,
+        R.string.social_radar_compass_west_north_west,
+        R.string.social_radar_compass_north_west,
+        R.string.social_radar_compass_north_north_west,
     )
 
     /**
@@ -5010,10 +5022,10 @@ internal object RadarElevationLogic {
         else -> "LEVEL"
     }
 
-    fun computeCompassBearing(dx: Float, dy: Float): String? {
+    fun computeCompassBearing(dx: Float, dy: Float): Int? {
         // Non-finite offset: no bearing, never a fabricated "N".
         if (!dx.isFinite() || !dy.isFinite()) return null
-        if (dx == 0f && dy == 0f) return "N"
+        if (dx == 0f && dy == 0f) return R.string.social_radar_compass_north
         // In SL coordinates +Y is North and +X is East.
         val deg = (Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0
         val index = ((deg + 11.25) / 22.5).toInt() % COMPASS_POINTS.size
