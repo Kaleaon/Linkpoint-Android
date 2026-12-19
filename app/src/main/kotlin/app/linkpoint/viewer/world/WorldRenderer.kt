@@ -2201,6 +2201,26 @@ class WorldRenderer(
     private val effectiveGpuSkinningEnabled: Boolean
         get() = gpuSkinningEnabled && gpuSkinningSupported
 
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
+     * emulator), where Filament shadow mapping -- CSM cascades and spot maps
+     * drawn through the built-in depth material, shadow-sampling variants in
+     * every lit material, and screen-space contact shadows -- hangs the
+     * process under the translator (Publish #649: teleport-cycle-3, then no
+     * logcat for 114 s until the instrumentation run was killed). Sun/spot
+     * shadow detail resolves to 0 there, the view never enables shadowing,
+     * and no renderable casts or receives shadows, so no depth or
+     * shadow-sampling variant is ever compiled; Vulkan and real GPUs keep
+     * shadows. Resolved once at construction, like [postProcessingSupported].
+     */
+    private val shadowsSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isShadowsSupportedOnOpenGlEs(context)
+
+    /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
+    private val effectiveShadowDetail: Int
+        get() = WorldRenderOptimization.resolveEffectiveShadowDetail(shadowDetail, shadowsSupported)
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
         set(value) {
@@ -2921,7 +2941,7 @@ class WorldRenderer(
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, true)
         view.shadowType = View.ShadowType.PCF
-        view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
+        view.isShadowingEnabled = sunShadowsEnabled(effectiveShadowDetail)
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = postProcessingSupported
         view.isScreenSpaceRefractionEnabled = postProcessingSupported
@@ -5406,7 +5426,8 @@ class WorldRenderer(
             val ownerKey = c.ownerAvatar?.localId ?: 0L
             val animeshRoot = session.scene.animeshRoot(o)
             val animeshRootKey = animeshRoot?.localId ?: 0L
-            val castShadows = WorldRenderOptimization.shouldCastShadows(o, hud = false, dist, effectiveRadius, drawDist)
+            val castShadows = shadowsSupported &&
+                WorldRenderOptimization.shouldCastShadows(o, hud = false, dist, effectiveRadius, drawDist)
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
@@ -7166,7 +7187,7 @@ class WorldRenderer(
         val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || gpuOverloaded || effectiveBatterySaver) {
             0
         } else {
-            shadowDetail
+            effectiveShadowDetail
         }
         val spotShadowMapSize = resolveSpotShadowMapSize(
             deviceTier = deviceTier,
@@ -7781,7 +7802,7 @@ class WorldRenderer(
             .priority(priority)
             .culling(true)
             .castShadows(d.appliedCastShadows)
-            .receiveShadows(!hud)
+            .receiveShadows(!hud && shadowsSupported)
         if (!hud && isMirror && waterLayerMaskValues == null) {
             b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
         } else if (waterLayerMaskValues != null) {
@@ -9222,7 +9243,7 @@ class WorldRenderer(
                 .priority(splitPlan.primaryPriority)
                 .culling(true)
                 .castShadows(key.castShadows)
-                .receiveShadows(true)
+                .receiveShadows(shadowsSupported)
             splitPlan.primaryWaterLayerMaskValues?.let { layerValues ->
                 b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
             }
@@ -9248,7 +9269,7 @@ class WorldRenderer(
                     .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                     .culling(true)
                     .castShadows(false)
-                    .receiveShadows(true)
+                    .receiveShadows(shadowsSupported)
                 splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
                     bb.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
                 }
@@ -9365,7 +9386,7 @@ class WorldRenderer(
         )
         val cullingLocalHalfExtents = cullingLocalHalfExtentsFromBox(rawLocalHalfExtents, localBoundingBox)
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
-        val effectiveCastShadows = !hud && castShadows
+        val effectiveCastShadows = !hud && castShadows && shadowsSupported
         val isMirror = !hud && o.reflectionProbe?.isMirror == true
         val splitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
             shaderPaths = initialShaderPaths,
@@ -9385,7 +9406,7 @@ class WorldRenderer(
             .priority(splitPlan.primaryPriority)
             .culling(true)
             .castShadows(effectiveCastShadows)
-            .receiveShadows(!hud)
+            .receiveShadows(!hud && shadowsSupported)
         if (isMirror) {
             b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
         } else {
@@ -9413,7 +9434,7 @@ class WorldRenderer(
                 .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                 .culling(true)
                 .castShadows(effectiveCastShadows)
-                .receiveShadows(!hud)
+                .receiveShadows(!hud && shadowsSupported)
             splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
                 bb.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
             }
@@ -10951,13 +10972,13 @@ class WorldRenderer(
         val budget = currentBudget
         val gpuOverloaded = framePacing.isGpuOverloaded || budget.sunCascadeReduction > 0
         val cascades = FilamentRenderPolicy.resolveSunCascadeCount(
-            shadowDetail = shadowDetail,
+            shadowDetail = effectiveShadowDetail,
             gpuOverloaded = framePacing.isGpuOverloaded,
             batterySaver = effectiveBatterySaver,
             cascadeReduction = budget.sunCascadeReduction,
             deviceTier = deviceTier,
         )
-        val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
+        val enabled = sunShadowsEnabled(effectiveShadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
         val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
             sunShadowsActive = enabled,
@@ -10980,12 +11001,12 @@ class WorldRenderer(
         val sunInst = lm.getInstance(sunEntity)
         if (sunInst == 0) return
         val maxMapSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
-            shadowDetail = shadowDetail,
+            shadowDetail = effectiveShadowDetail,
             gpuOverloaded = gpuOverloaded,
             batterySaver = effectiveBatterySaver,
             deviceTier = deviceTier,
         )
-        val contactShadows = shadowDetail >= 2 &&
+        val contactShadows = effectiveShadowDetail >= 2 &&
             !gpuOverloaded &&
             !effectiveBatterySaver &&
             deviceTier != DeviceTier.CONSTRAINED
@@ -11528,9 +11549,10 @@ class WorldRenderer(
             FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
             FilamentDithering.NONE -> View.Dithering.NONE
         }
-        view.shadowType = when (viewQuality.shadowType) {
-            FilamentShadowType.PCF -> View.ShadowType.PCF
-            FilamentShadowType.PCSS -> View.ShadowType.PCSS
+        view.shadowType = when {
+            !shadowsSupported -> View.ShadowType.PCF
+            viewQuality.shadowType == FilamentShadowType.PCSS -> View.ShadowType.PCSS
+            else -> View.ShadowType.PCF
         }
         viewQuality.softShadowOptions?.let { soft ->
             val softOptions = View.SoftShadowOptions()

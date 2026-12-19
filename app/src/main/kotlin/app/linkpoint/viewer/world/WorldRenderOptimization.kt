@@ -2097,6 +2097,18 @@ object WorldRenderOptimization {
     }
 
     /**
+     * Effective shadow detail after the software-OpenGL-ES shadow gate
+     * (Publish #649): shadow mapping (CSM cascades, spot shadow maps, and
+     * screen-space contact shadows) is hard-off where [shadowsSupported] is
+     * false, whatever detail the user picked; supported renderers keep the
+     * picked detail verbatim.
+     */
+    fun resolveEffectiveShadowDetail(
+        shadowDetail: Int,
+        shadowsSupported: Boolean,
+    ): Int = if (shadowsSupported) shadowDetail else 0
+
+    /**
      * Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader.
      * [gpuSkinningSupported] is false on software OpenGL ES renderers, where
      * Filament's skinning variant exceeds the vertex uniform budget and aborts
