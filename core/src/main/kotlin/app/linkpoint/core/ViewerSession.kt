@@ -18841,6 +18841,9 @@ class ViewerSession(
                     item = shapeItem,
                     payload = serializedShape,
                 )
+                // Upload confirmed: any later failure (COF sync, transmit,
+                // bake) is post-upload, so persisted must already be true.
+                persisted = true
                 val updatedWearables = LinkedHashMap(_wornWearables.value)
                 val prevList = updatedWearables[WearableType.SHAPE].orEmpty()
                 if (prevList.isNotEmpty()) {
@@ -18860,6 +18863,10 @@ class ViewerSession(
                     description = "Edited in Linkpoint Body Shape Studio",
                     nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                 )
+                // Upload + create confirmed: any later failure (COF sync,
+                // transmit, bake) is post-upload, so persisted must
+                // already be true (Publish #663 core test).
+                persisted = true
                 val previousShapeId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
                 val replacedIds = previousShapeId?.takeIf { it != newItem.id }?.let { setOf(it) }.orEmpty()
                 syncWearableCofLinks(newItem, replacedIds)
