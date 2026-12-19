@@ -414,6 +414,10 @@ class MultiTeleportPssSoakInstrumentationTest {
                             localGrid = localGrid,
                             expectedRegion = targetRegion,
                         )
+                        android.util.Log.i(
+                            "PssSoakSuite",
+                            "cycle-$cycle assets texture=${localGrid?.textureRequests?.size} mesh=${localGrid?.meshRequests?.size} caps=${host.session.capabilities.value.keys} region=${host.session.region.value?.name} scene=${host.session.scene.snapshot().map { it.localId }} residency=${snapshotResidency()}",
+                        )
                         requestGcAndSettle()
                         teleportSamples += captureMemorySample(
                             label = targetName,

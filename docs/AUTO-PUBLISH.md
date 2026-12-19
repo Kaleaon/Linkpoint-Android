@@ -145,7 +145,8 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 3. **`build` job (`needs: [verify]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`, `contents: read`)** —
    - Runs only after `verify` succeeds on `refs/heads/main`, inside the `production-release` GitHub Environment (whose deployment branch policy allows only `main`) so unreviewed branches cannot access production signing secrets.
    - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`).
-   - Stamps the release APK manifest with `versionName = 2.0.<run-102>` (tag `v2.0.0.<run number>`) and
+   - Stamps the release APK manifest with `versionName = 2.((run-102)/1000).((run-102)%1000)`
+     (2.0.999 rolls to 2.1.0, never 2.0.1000; tag `v2.0.0.<run number>`) and
      `versionCode = 1000 + <run number>` (passed to Gradle via `env:` as
      `LINKPOINT_VERSION_CODE` / `LINKPOINT_VERSION_NAME` — with optional
      `-PlinkpointVersionCode` / `-PlinkpointVersionName` CLI fallback — and

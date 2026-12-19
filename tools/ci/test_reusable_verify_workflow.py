@@ -10,6 +10,7 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml"
+PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
 EXPECTED_BUILD_CACHE_SPECS = {
@@ -53,19 +54,23 @@ EXPECTED_CONFIG_CACHE_HASH = (
 )
 
 
-def _load_reusable_verify_jobs() -> dict:
+def _load_workflow(path: Path) -> dict:
     ruby_script = (
         'require "yaml"; require "json"; '
         'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
-        'puts JSON.generate(wf.fetch("jobs"))'
+        'puts JSON.generate(wf)'
     )
     proc = subprocess.run(
-        ["ruby", "-e", ruby_script, str(REUSABLE_VERIFY_YML)],
+        ["ruby", "-e", ruby_script, str(path)],
         capture_output=True,
         text=True,
         check=True,
     )
     return json.loads(proc.stdout)
+
+
+def _load_reusable_verify_jobs() -> dict:
+    return _load_workflow(REUSABLE_VERIFY_YML)["jobs"]
 
 
 class ReusableVerifyWorkflowTest(unittest.TestCase):
@@ -197,6 +202,39 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(junit_steps), 1)
         self.assertIn("!cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-tests.outcome != 'skipped'", str(junit_steps[0].get("if") or ""))
+
+
+    def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:
+        publish = _load_workflow(PUBLISH_YML)
+        # Ruby YAML 1.1 parses the bare key `on` as boolean true.
+        triggers = publish.get("on") or publish.get("true") or publish.get(True)
+        dispatch = triggers["workflow_dispatch"]
+        override = dispatch["inputs"]["override_instrumentation_failure"]
+        self.assertEqual(override["type"], "boolean")
+        self.assertIs(override["default"], False)
+        self.assertIs(override["required"], False)
+
+        verify_with = publish["jobs"]["verify"]["with"]
+        self.assertEqual(
+            verify_with["instrumentation_non_blocking"],
+            "${{ github.event_name == 'workflow_dispatch' && "
+            "inputs.override_instrumentation_failure }}",
+        )
+
+        reusable = _load_workflow(REUSABLE_VERIFY_YML)
+        reusable_triggers = reusable.get("on") or reusable.get("true") or reusable.get(True)
+        reusable_input = reusable_triggers["workflow_call"]["inputs"][
+            "instrumentation_non_blocking"
+        ]
+        self.assertEqual(reusable_input["type"], "boolean")
+        self.assertIs(reusable_input["default"], False)
+
+        steps = self._jobs["app-instrumentation"]["steps"]
+        by_id = {s.get("id"): s for s in steps if isinstance(s, dict) and s.get("id")}
+        self.assertEqual(
+            by_id["app-instrumentation-tests"].get("continue-on-error"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
 
 
 if __name__ == "__main__":

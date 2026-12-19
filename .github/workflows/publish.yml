@@ -18,6 +18,12 @@ on:
   schedule:
     - cron: '0 */6 * * *'
   workflow_dispatch:
+    inputs:
+      override_instrumentation_failure:
+        description: 'Manual release only: run and report instrumentation tests, but do not block this Publish if they fail'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -102,6 +108,7 @@ jobs:
     with:
       assemble_apks: false
       verify_mockgrid_oar: true
+      instrumentation_non_blocking: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
 
   build:
     name: Build Release APK
@@ -150,11 +157,13 @@ jobs:
           # never repeats and never goes backwards; the +1000 offset keeps
           # CI codes above the local-build default of 1.
           CODE=$((1000 + RUN_NUMBER))
-          # Display version rolled to 2.0.<run-102> from run 103 (Joe, Dec 5):
-          # run 103 stamps 2.0.1, run 104 stamps 2.0.2, ... Tags stay
+          # Display version: n = run - 102, stamped 2.(n/1000).(n%1000)
+          # (Joe, Dec 5 + Dec 19): run 103 stamps 2.0.1, n=999 stamps
+          # 2.0.999, n=1000 rolls to 2.1.0, never 2.0.1000. Tags stay
           # v2.0.0.<run> (see the release job) so the in-app updater's
           # run parser keeps working; versionCode stays 1000 + run.
-          NAME="2.0.$((RUN_NUMBER - 102))"
+          N=$((RUN_NUMBER - 102))
+          NAME="2.$((N / 1000)).$((N % 1000))"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
@@ -350,7 +359,8 @@ jobs:
         run: |
           set -euo pipefail
           VERSION_CODE=$((1000 + RUN_NUMBER))
-          VERSION_NAME="2.0.$((RUN_NUMBER - 102))"
+          N=$((RUN_NUMBER - 102))
+          VERSION_NAME="2.$((N / 1000)).$((N % 1000))"
           APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
           SHA256_FILENAME="${APK_FILENAME}.sha256"
           NATIVE_SYMBOLS_CANDIDATE="Linkpoint-${VERSION_NAME}-native-symbols.zip"
@@ -509,10 +519,15 @@ jobs:
           NATIVE_SYMBOLS_FILENAME: ${{ steps.metadata.outputs.native_symbols_filename }}
           NATIVE_SYMBOLS_SHA256_FILENAME: ${{ steps.metadata.outputs.native_symbols_sha256_filename }}
           NATIVE_SYMBOLS_SHA256: ${{ steps.metadata.outputs.native_symbols_sha256 }}
+          INSTRUMENTATION_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
         run: |
           set -euo pipefail
           {
             echo "Automatic build of \`main\` at ${COMMIT_SHA}."
+            if [ "${INSTRUMENTATION_OVERRIDE}" = "true" ]; then
+              echo ""
+              echo "**Instrumentation override:** this manual Publish ran and reported the instrumentation tests, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation gate."
+            fi
             echo ""
             echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device. Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
             echo ""
@@ -539,8 +554,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          # Tags stay v2.0.0.<run> while the display version rolls to
-          # 2.0.<run-102> (Joe, Dec 5): the in-app updater parses the run
+          # Tags stay v2.0.0.<run> while the display version rolls
+          # 2.0.999 -> 2.1.0 (Joe, Dec 5 + Dec 19): the updater parses the run
           # from the tag, and a v2.0.1-style tag would parse to run 1 and
           # never be offered to any installed device.
           RELEASE_TAG: v2.0.0.${{ github.run_number }}

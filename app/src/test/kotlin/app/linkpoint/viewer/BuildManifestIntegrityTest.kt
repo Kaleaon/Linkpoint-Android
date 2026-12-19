@@ -32,7 +32,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  *    MockGrid entry points) exist, and no debug.keystore
  *    is committed to the repo;
  *  - version/release metadata has one canonical source (cycle 452):
- *    publish.yml stamps versionName 2.0.<run-102>, versionCode
+ *    publish.yml stamps versionName 2.((run-102)/1000).((run-102)%1000)
+ *    (2.0.999 rolls to 2.1.0), versionCode
  *    1000 + <run>, tag v2.0.0.<run> without pushing README commits to
  *    main; README.md links permanently to /releases/latest; local-build
  *    defaults and the ViewerIdentity fallback agree and pin no release number;
@@ -352,7 +353,7 @@ class BuildManifestIntegrityTest {
         )
         assertTrue(
             "publish.yml versionName formula changed",
-            publish.contains("NAME=\"2.0.\$((RUN_NUMBER - 102))\""),
+            publish.contains("NAME=\"2.\$((N / 1000)).\$((N % 1000))\""),
         )
         assertTrue(
             "publish.yml release tag formula changed",

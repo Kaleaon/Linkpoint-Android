@@ -329,7 +329,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
 
         assets_dir = workdir / "release-assets"
         assets_dir.mkdir()
-        version_name = f"2.0.{run_number - 102}"
+        n = run_number - 102
+        version_name = f"2.{n // 1000}.{n % 1000}"
         apk_name = f"Linkpoint-{version_name}.apk"
         apk_bytes = b"PK\x03\x04fake-signed-release-apk-bytes"
         (assets_dir / apk_name).write_bytes(apk_bytes)
@@ -385,6 +386,21 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         proc, outputs = self._run_step("metadata", workdir, env)
         self.assertEqual(proc.returncode, 0, msg=f"metadata failed:\n{proc.stdout}\n{proc.stderr}")
         return outputs
+
+    def test_display_version_rolls_2_0_999_to_2_1_0(self) -> None:
+        # Joe, Dec 19, 2026: n = run - 102; display 2.(n/1000).(n%1000),
+        # so n=999 -> 2.0.999 and n=1000 -> 2.1.0, never 2.0.1000.
+        # Tags stay v2.0.0.<run> and versionCode stays 1000 + run.
+        for run_number, expected_name in ((1101, "2.0.999"), (1102, "2.1.0")):
+            with self.subTest(run_number=run_number):
+                workdir, _state_file, env = self._setup_workspace(
+                    run_number=run_number,
+                    initial_state={"releases": {}, "latest_tag": None, "commits": {}},
+                )
+                metadata = self._run_metadata(workdir, env)
+                self.assertEqual(metadata["version_name"], expected_name)
+                self.assertEqual(metadata["version_code"], str(1000 + run_number))
+                self.assertEqual(metadata["apk_filename"], f"Linkpoint-{expected_name}.apk")
 
     def _env_with_metadata(self, base_env: dict[str, str], metadata: dict[str, str], run_number: int) -> dict[str, str]:
         env = base_env.copy()

@@ -62,6 +62,30 @@ class UpdateInfoTest {
     }
 
     @Test
+    fun `display version roll boundary keeps installed run from versionCode`() {
+        // Joe, Dec 19, 2026: n = run - 102; 2.0.999 (n=999, run 1101,
+        // versionCode 2101) rolls to 2.1.0 (n=1000, run 1102, code 2102),
+        // never 2.0.1000. Three-part names carry no run, so the versionCode
+        // fallback must land on the real run on both sides of the roll.
+        assertEquals(1101, installedRun("2.0.999", 2101))
+        assertEquals(1102, installedRun("2.1.0", 2102))
+        assertTrue(
+            isUpdateAvailable(
+                release("v2.0.0.1102"),
+                installedRun = installedRun("2.0.999", 2101),
+                skippedTag = "",
+            ),
+        )
+        assertFalse(
+            isUpdateAvailable(
+                release("v2.0.0.1102"),
+                installedRun = installedRun("2.1.0", 2102),
+                skippedTag = "",
+            ),
+        )
+    }
+
+    @Test
     fun `dev build is run zero`() {
         // Plain local defaults: versionName "2.0.0", versionCode 1.
         assertEquals(0, installedRun("2.0.0", 1))
