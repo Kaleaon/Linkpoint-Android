@@ -15,6 +15,10 @@ on:
         description: 'Run and report instrumentation tests without blocking on their failure (manual Publish override only)'
         type: boolean
         default: false
+    outputs:
+      instrumentation_outcome:
+        description: 'Outcome of the app-instrumentation-tests step'
+        value: ${{ jobs.app-instrumentation.outputs.instrumentation_outcome }}
 
 permissions:
   contents: read
@@ -618,6 +622,8 @@ jobs:
     if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      instrumentation_outcome: ${{ steps.app-instrumentation-tests.outcome }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -704,7 +710,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload instrumentation JUnit XML and HTML failure reports
-        if: failure()
+        if: ${{ !cancelled() && (failure() || steps.app-instrumentation-tests.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-instrumentation-reports-${{ github.run_attempt }}

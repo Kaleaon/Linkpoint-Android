@@ -385,11 +385,58 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(reusable_input["type"], "boolean")
         self.assertIs(reusable_input["default"], False)
 
-        steps = self._jobs["app-instrumentation"]["steps"]
+        reusable_outputs = reusable_triggers["workflow_call"].get("outputs", {})
+        self.assertEqual(
+            reusable_outputs.get("instrumentation_outcome", {}).get("value"),
+            "${{ jobs.app-instrumentation.outputs.instrumentation_outcome }}",
+        )
+
+        instrumentation_job = self._jobs["app-instrumentation"]
+        self.assertEqual(
+            instrumentation_job.get("outputs", {}).get("instrumentation_outcome"),
+            "${{ steps.app-instrumentation-tests.outcome }}",
+        )
+
+        steps = instrumentation_job["steps"]
         by_id = {s.get("id"): s for s in steps if isinstance(s, dict) and s.get("id")}
         self.assertEqual(
             by_id["app-instrumentation-tests"].get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
+        )
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("name") == "Upload instrumentation JUnit XML and HTML failure reports"
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        upload_step = upload_steps[0]
+        self.assertEqual(
+            upload_step.get("if"),
+            "${{ !cancelled() && (failure() || steps.app-instrumentation-tests.outcome == 'failure') }}",
+        )
+        self.assertEqual(
+            upload_step.get("uses"),
+            "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+        )
+        self.assertEqual(
+            upload_step.get("with", {}).get("name"),
+            "app-instrumentation-reports-${{ github.run_attempt }}",
+        )
+        self.assertEqual(
+            upload_step.get("with", {}).get("if-no-files-found"),
+            "ignore",
+        )
+
+        release_steps = publish["jobs"]["release"]["steps"]
+        notes_steps = [
+            s for s in release_steps
+            if isinstance(s, dict) and s.get("name") == "Prepare GitHub Release notes"
+        ]
+        self.assertEqual(len(notes_steps), 1)
+        self.assertEqual(
+            notes_steps[0].get("env", {}).get("INSTRUMENTATION_OUTCOME"),
+            "${{ needs.verify.outputs.instrumentation_outcome }}",
         )
 
 
