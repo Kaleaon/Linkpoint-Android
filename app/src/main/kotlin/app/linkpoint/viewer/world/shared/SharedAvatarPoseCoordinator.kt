@@ -1304,6 +1304,8 @@ class SharedAvatarPoseCoordinator(
         animeshStates.clear()
         avatarJointOverrides.clear()
         animeshJointOverrides.clear()
+        avatarPelvisOffsets.clear()
+        animeshPelvisOffsets.clear()
         seen.clear()
         seenAnimesh.clear()
         publishSelfComplexity(null)
