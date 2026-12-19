@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
@@ -156,6 +157,9 @@ fun VisualLensSheet(
                             text = stringResource(R.string.visual_lens_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("visual_lens_empty_notice"),
                         )
                         ThemedHudChip(
                             label = stringResource(
@@ -265,7 +269,9 @@ private fun VisualLensSourceControlRow(
                 text = fallbackText,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("visual_lens_fallback_reason"),
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("visual_lens_fallback_reason"),
             )
         }
     }
@@ -525,6 +531,7 @@ private fun VisualLensTranslationFeedback(
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus()
                     .testTag("visual_lens_model_download_prompt"),
             ) {
                 Column(
@@ -546,6 +553,9 @@ private fun VisualLensTranslationFeedback(
                             text = stringResource(R.string.visual_lens_model_download_low_storage),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
+                            modifier = Modifier
+                                .linkpointAssertiveAlert()
+                                .testTag("visual_lens_model_download_low_storage"),
                         )
                     } else if (translationState.wifiOnlyEnabled && translationState.isMeteredConnection) {
                         Text(
@@ -578,7 +588,9 @@ private fun VisualLensTranslationFeedback(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("visual_lens_translation_notice"),
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("visual_lens_translation_notice"),
             )
         }
 
@@ -587,7 +599,9 @@ private fun VisualLensTranslationFeedback(
                 text = translationState.message,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
-                modifier = Modifier.testTag("visual_lens_translation_error"),
+                modifier = Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("visual_lens_translation_error"),
             )
         }
 

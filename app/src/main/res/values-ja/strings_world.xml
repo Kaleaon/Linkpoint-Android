@@ -409,10 +409,17 @@
     <string name="visual_lens_adjust_crop">範囲を調整</string>
     <string name="visual_lens_capture_failed">ビューポートをキャプチャできませんでした。</string>
     <string name="visual_lens_copied_status">クリップボードにコピーしました</string>
+    <string name="visual_lens_crop_action_expand">拡大</string>
+    <string name="visual_lens_crop_action_move_down">下へ移動</string>
+    <string name="visual_lens_crop_action_move_left">左へ移動</string>
+    <string name="visual_lens_crop_action_move_right">右へ移動</string>
+    <string name="visual_lens_crop_action_move_up">上へ移動</string>
+    <string name="visual_lens_crop_action_shrink">縮小</string>
     <string name="visual_lens_crop_cancel">キャンセル</string>
     <string name="visual_lens_crop_hint">枠内をドラッグして移動、四隅をドラッグしてサイズ変更します。</string>
     <string name="visual_lens_crop_reset">リセット</string>
     <string name="visual_lens_crop_scan">この範囲をスキャン</string>
+    <string name="visual_lens_crop_state_desc">幅 %1$d%% × 高さ %2$d%%、左 %3$d%%、上 %4$d%%</string>
     <string name="visual_lens_crop_surface_desc">ビューポート切り抜き範囲</string>
     <string name="visual_lens_crop_title">看板またはQRコードを枠に合わせる</string>
     <string name="visual_lens_empty">読み取れるテキストやQRコードが見つかりませんでした。</string>

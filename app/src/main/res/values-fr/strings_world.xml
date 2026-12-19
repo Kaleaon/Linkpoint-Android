@@ -433,10 +433,17 @@
     <string name="visual_lens_adjust_crop">Ajuster le cadrage</string>
     <string name="visual_lens_capture_failed">Impossible de capturer la vue.</string>
     <string name="visual_lens_copied_status">Copié dans le presse-papiers</string>
+    <string name="visual_lens_crop_action_expand">Agrandir</string>
+    <string name="visual_lens_crop_action_move_down">Vers le bas</string>
+    <string name="visual_lens_crop_action_move_left">Vers la gauche</string>
+    <string name="visual_lens_crop_action_move_right">Vers la droite</string>
+    <string name="visual_lens_crop_action_move_up">Vers le haut</string>
+    <string name="visual_lens_crop_action_shrink">Réduire</string>
     <string name="visual_lens_crop_cancel">Annuler</string>
     <string name="visual_lens_crop_hint">Glissez dans le cadre pour déplacer ou tirez les coins pour redimensionner.</string>
     <string name="visual_lens_crop_reset">Réinitialiser</string>
     <string name="visual_lens_crop_scan">Scanner la zone</string>
+    <string name="visual_lens_crop_state_desc">%1$d%% de large sur %2$d%% de haut, gauche %3$d%%, haut %4$d%%</string>
     <string name="visual_lens_crop_surface_desc">Zone de recadrage de la vue</string>
     <string name="visual_lens_crop_title">Cadrer un panneau ou QR code</string>
     <string name="visual_lens_empty">Aucun texte lisible ni QR code trouvé.</string>

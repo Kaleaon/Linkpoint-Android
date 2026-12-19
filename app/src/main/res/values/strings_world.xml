@@ -420,10 +420,17 @@
     <string name="visual_lens_adjust_crop">Adjust Crop</string>
     <string name="visual_lens_capture_failed">Unable to capture viewport snapshot.</string>
     <string name="visual_lens_copied_status">Copied to clipboard</string>
+    <string name="visual_lens_crop_action_expand">Expand</string>
+    <string name="visual_lens_crop_action_move_down">Move Down</string>
+    <string name="visual_lens_crop_action_move_left">Move Left</string>
+    <string name="visual_lens_crop_action_move_right">Move Right</string>
+    <string name="visual_lens_crop_action_move_up">Move Up</string>
+    <string name="visual_lens_crop_action_shrink">Shrink</string>
     <string name="visual_lens_crop_cancel">Cancel</string>
     <string name="visual_lens_crop_hint">Drag inside the frame to move or drag corners to resize.</string>
     <string name="visual_lens_crop_reset">Reset</string>
     <string name="visual_lens_crop_scan">Scan Area</string>
+    <string name="visual_lens_crop_state_desc">%1$d%% wide by %2$d%% tall, left %3$d%%, top %4$d%%</string>
     <string name="visual_lens_crop_surface_desc">Viewport snapshot crop area</string>
     <string name="visual_lens_crop_title">Frame Sign or QR Code</string>
     <string name="visual_lens_empty">No readable text or QR code found.</string>

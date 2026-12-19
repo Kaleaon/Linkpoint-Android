@@ -433,10 +433,17 @@
     <string name="visual_lens_adjust_crop">Regola ritaglio</string>
     <string name="visual_lens_capture_failed">Impossibile catturare la vista.</string>
     <string name="visual_lens_copied_status">Copiato negli appunti</string>
+    <string name="visual_lens_crop_action_expand">Espandi</string>
+    <string name="visual_lens_crop_action_move_down">Sposta giù</string>
+    <string name="visual_lens_crop_action_move_left">Sposta a sinistra</string>
+    <string name="visual_lens_crop_action_move_right">Sposta a destra</string>
+    <string name="visual_lens_crop_action_move_up">Sposta su</string>
+    <string name="visual_lens_crop_action_shrink">Riduci</string>
     <string name="visual_lens_crop_cancel">Annulla</string>
     <string name="visual_lens_crop_hint">Trascina dentro la cornice per spostare o gli angoli per ridimensionare.</string>
     <string name="visual_lens_crop_reset">Ripristina</string>
     <string name="visual_lens_crop_scan">Scansiona area</string>
+    <string name="visual_lens_crop_state_desc">%1$d%% di larghezza per %2$d%% di altezza, sinistra %3$d%%, alto %4$d%%</string>
     <string name="visual_lens_crop_surface_desc">Area di ritaglio della vista</string>
     <string name="visual_lens_crop_title">Inquadra cartello o codice QR</string>
     <string name="visual_lens_empty">Nessun testo leggibile o codice QR trovato.</string>

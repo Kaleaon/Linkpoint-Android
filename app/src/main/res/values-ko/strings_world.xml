@@ -409,10 +409,17 @@
     <string name="visual_lens_adjust_crop">영역 조정</string>
     <string name="visual_lens_capture_failed">뷰포트 스냅샷을 캡처할 수 없습니다.</string>
     <string name="visual_lens_copied_status">클립보드에 복사됨</string>
+    <string name="visual_lens_crop_action_expand">확대</string>
+    <string name="visual_lens_crop_action_move_down">아래로 이동</string>
+    <string name="visual_lens_crop_action_move_left">왼쪽으로 이동</string>
+    <string name="visual_lens_crop_action_move_right">오른쪽으로 이동</string>
+    <string name="visual_lens_crop_action_move_up">위로 이동</string>
+    <string name="visual_lens_crop_action_shrink">축소</string>
     <string name="visual_lens_crop_cancel">취소</string>
     <string name="visual_lens_crop_hint">프레임 안을 드래그해 이동하거나 모서리를 드래그해 크기를 조절하세요.</string>
     <string name="visual_lens_crop_reset">초기화</string>
     <string name="visual_lens_crop_scan">영역 스캔</string>
+    <string name="visual_lens_crop_state_desc">너비 %1$d%% × 높이 %2$d%%, 왼쪽 %3$d%%, 위쪽 %4$d%%</string>
     <string name="visual_lens_crop_surface_desc">뷰포트 스냅샷 자르기 영역</string>
     <string name="visual_lens_crop_title">표지판 또는 QR 코드 맞추기</string>
     <string name="visual_lens_empty">읽을 수 있는 텍스트나 QR 코드를 찾지 못했습니다.</string>

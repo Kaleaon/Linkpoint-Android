@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.lens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -7,15 +8,21 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -41,8 +49,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -50,8 +61,15 @@ import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+internal const val CROP_NUDGE_STEP: Float = 0.04f
+internal const val CROP_RESIZE_STEP: Float = 0.04f
 
 private enum class CropDragHandle {
     NONE,
@@ -66,8 +84,10 @@ private enum class CropDragHandle {
  * Interactive full-viewport crop overlay displayed over a captured 3D viewport snapshot.
  *
  * Allows the resident to drag inside the frame to reposition it or drag any corner to resize,
- * then trigger an on-device OCR + QR scan on the framed region.
+ * adjust the frame with single-pointer buttons, keyboard shortcuts, or TalkBack custom actions,
+ * and trigger an on-device OCR + QR scan on the framed region.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VisualLensCropOverlay(
     snapshotImage: ImageBitmap,
@@ -80,21 +100,56 @@ fun VisualLensCropOverlay(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val cropTitle = stringResource(R.string.visual_lens_crop_title)
     val cropSurfaceDesc = stringResource(R.string.visual_lens_crop_surface_desc)
+    val moveLeftLabel = stringResource(R.string.visual_lens_crop_action_move_left)
+    val moveRightLabel = stringResource(R.string.visual_lens_crop_action_move_right)
+    val moveUpLabel = stringResource(R.string.visual_lens_crop_action_move_up)
+    val moveDownLabel = stringResource(R.string.visual_lens_crop_action_move_down)
+    val expandLabel = stringResource(R.string.visual_lens_crop_action_expand)
+    val shrinkLabel = stringResource(R.string.visual_lens_crop_action_shrink)
+    val resetLabel = stringResource(R.string.visual_lens_crop_reset)
+    val scanLabel = stringResource(R.string.visual_lens_crop_scan)
+
+    val normCrop = cropRect.clamped()
+    val cropStateDesc = stringResource(
+        R.string.visual_lens_crop_state_desc,
+        (normCrop.width * 100f).roundToInt(),
+        (normCrop.height * 100f).roundToInt(),
+        (normCrop.left * 100f).roundToInt(),
+        (normCrop.top * 100f).roundToInt(),
+    )
+
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var activeHandle by remember { mutableStateOf(CropDragHandle.NONE) }
     var latestCrop by remember { mutableStateOf(cropRect) }
     latestCrop = cropRect
 
+    val updateCrop: (NormalizedCropRect) -> Unit = { updated ->
+        latestCrop = updated
+        onCropChange(updated)
+    }
+
+    BackHandler(onBack = onCancel)
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim)
+            .accessibleOverlayPane(title = cropTitle)
+            .onKeyEvent { event ->
+                if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
+                    onCancel()
+                    true
+                } else {
+                    false
+                }
+            }
             .testTag("visual_lens_crop_overlay"),
     ) {
         Image(
             bitmap = snapshotImage,
-            contentDescription = cropSurfaceDesc,
+            contentDescription = null,
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
@@ -103,35 +158,90 @@ fun VisualLensCropOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
-                .semantics { contentDescription = cropSurfaceDesc }
+                .semantics {
+                    contentDescription = cropSurfaceDesc
+                    stateDescription = cropStateDesc
+                    customActions = listOf(
+                        CustomAccessibilityAction(moveLeftLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveRightLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveUpLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(moveDownLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(expandLabel) {
+                            updateCrop(expandCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(shrinkLabel) {
+                            updateCrop(shrinkCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(resetLabel) {
+                            updateCrop(NormalizedCropRect.DEFAULT)
+                            true
+                        },
+                        CustomAccessibilityAction(scanLabel) {
+                            onConfirmScan()
+                            true
+                        },
+                    )
+                }
                 .linkpointFocusable(shape = look.cardShape)
                 .onKeyEvent { event ->
+                    if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
+                        onCancel()
+                        return@onKeyEvent true
+                    }
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    val step = 0.04f
-                    val delta = when (event.key) {
-                        Key.DirectionLeft -> -step to 0f
+                    val updated = when {
+                        event.isShiftPressed && event.key == Key.DirectionLeft ->
+                            resizeCropRect(latestCrop, deltaWidth = -CROP_RESIZE_STEP, deltaHeight = 0f)
 
-                        Key.DirectionRight -> step to 0f
+                        event.isShiftPressed && event.key == Key.DirectionRight ->
+                            resizeCropRect(latestCrop, deltaWidth = CROP_RESIZE_STEP, deltaHeight = 0f)
 
-                        Key.DirectionUp -> 0f to -step
+                        event.isShiftPressed && event.key == Key.DirectionUp ->
+                            resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = -CROP_RESIZE_STEP)
 
-                        Key.DirectionDown -> 0f to step
+                        event.isShiftPressed && event.key == Key.DirectionDown ->
+                            resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = CROP_RESIZE_STEP)
 
-                        Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                        event.key == Key.Plus || event.key == Key.Equals || event.key == Key.NumPadAdd ->
+                            expandCropRect(latestCrop)
+
+                        event.key == Key.Minus || event.key == Key.NumPadSubtract ->
+                            shrinkCropRect(latestCrop)
+
+                        event.key == Key.DirectionLeft ->
+                            nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f)
+
+                        event.key == Key.DirectionRight ->
+                            nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f)
+
+                        event.key == Key.DirectionUp ->
+                            nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP)
+
+                        event.key == Key.DirectionDown ->
+                            nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP)
+
+                        event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter -> {
                             onConfirmScan()
                             return@onKeyEvent true
                         }
 
                         else -> return@onKeyEvent false
                     }
-                    val updated = applyCropDrag(
-                        current = latestCrop,
-                        handle = CropDragHandle.MOVE,
-                        dx = delta.first,
-                        dy = delta.second,
-                    )
-                    latestCrop = updated
-                    onCropChange(updated)
+                    updateCrop(updated)
                     true
                 }
                 .pointerInput(Unit) {
@@ -160,8 +270,7 @@ fun VisualLensCropOverlay(
                                 dx = dx,
                                 dy = dy,
                             )
-                            latestCrop = updated
-                            onCropChange(updated)
+                            updateCrop(updated)
                         },
                     )
                 }
@@ -227,16 +336,23 @@ fun VisualLensCropOverlay(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ThemedSectionTitle(stringResource(R.string.visual_lens_crop_title))
+                ThemedSectionTitle(cropTitle)
                 Text(
                     text = fallbackBannerText ?: stringResource(R.string.visual_lens_crop_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
+                    modifier = if (fallbackBannerText != null) {
+                        Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("visual_lens_crop_fallback_banner")
+                    } else {
+                        Modifier.testTag("visual_lens_crop_hint")
+                    },
                 )
             }
         }
 
-        // Bottom action bar.
+        // Bottom single-pointer adjustment and action bar.
         Surface(
             shape = look.cardShape,
             color = cs.surfaceContainerHigh.copy(alpha = 0.94f),
@@ -245,44 +361,149 @@ fun VisualLensCropOverlay(
                 .padding(horizontal = 16.dp, vertical = 16.dp)
                 .fillMaxWidth(),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.visual_lens_crop_cancel),
-                    icon = Icons.Filled.Close,
-                    onClick = onCancel,
+                FlowRow(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("visual_lens_crop_cancel"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.visual_lens_crop_reset),
-                    icon = Icons.Filled.RestartAlt,
-                    onClick = { onCropChange(NormalizedCropRect.DEFAULT) },
+                        .fillMaxWidth()
+                        .testTag("visual_lens_crop_adjust_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = moveLeftLabel,
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_move_left"),
+                    )
+                    ThemedHudChip(
+                        label = moveRightLabel,
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_move_right"),
+                    )
+                    ThemedHudChip(
+                        label = moveUpLabel,
+                        icon = Icons.Filled.KeyboardArrowUp,
+                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_move_up"),
+                    )
+                    ThemedHudChip(
+                        label = moveDownLabel,
+                        icon = Icons.Filled.KeyboardArrowDown,
+                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_move_down"),
+                    )
+                    ThemedHudChip(
+                        label = shrinkLabel,
+                        icon = Icons.Filled.Remove,
+                        onClick = { updateCrop(shrinkCropRect(latestCrop)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_shrink"),
+                    )
+                    ThemedHudChip(
+                        label = expandLabel,
+                        icon = Icons.Filled.Add,
+                        onClick = { updateCrop(expandCropRect(latestCrop)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_expand"),
+                    )
+                }
+
+                FlowRow(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("visual_lens_crop_reset"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.visual_lens_crop_scan),
-                    icon = Icons.Filled.DocumentScanner,
-                    active = true,
-                    accent = cs.primary,
-                    onClick = onConfirmScan,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("visual_lens_crop_scan"),
-                )
+                        .fillMaxWidth()
+                        .testTag("visual_lens_crop_actions_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.visual_lens_crop_cancel),
+                        icon = Icons.Filled.Close,
+                        onClick = onCancel,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_cancel"),
+                    )
+                    ThemedHudChip(
+                        label = resetLabel,
+                        icon = Icons.Filled.RestartAlt,
+                        onClick = { updateCrop(NormalizedCropRect.DEFAULT) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_reset"),
+                    )
+                    ThemedHudChip(
+                        label = scanLabel,
+                        icon = Icons.Filled.DocumentScanner,
+                        active = true,
+                        accent = cs.primary,
+                        onClick = onConfirmScan,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_scan"),
+                    )
+                }
             }
         }
     }
 }
+
+internal fun nudgeCropRect(
+    current: NormalizedCropRect,
+    dx: Float,
+    dy: Float,
+): NormalizedCropRect = current.clamped().translated(dx, dy).clamped()
+
+internal fun resizeCropRect(
+    current: NormalizedCropRect,
+    deltaWidth: Float,
+    deltaHeight: Float,
+): NormalizedCropRect {
+    val norm = current.clamped()
+    val centerX = (norm.left + norm.right) / 2f
+    val centerY = (norm.top + norm.bottom) / 2f
+    val newWidth = (norm.width + deltaWidth).coerceIn(NormalizedCropRect.MIN_SPAN, 1f)
+    val newHeight = (norm.height + deltaHeight).coerceIn(NormalizedCropRect.MIN_SPAN, 1f)
+    return NormalizedCropRect.centeredAround(
+        centerX = centerX,
+        centerY = centerY,
+        boxWidth = newWidth,
+        boxHeight = newHeight,
+    )
+}
+
+internal fun expandCropRect(
+    current: NormalizedCropRect,
+    step: Float = CROP_RESIZE_STEP,
+): NormalizedCropRect = resizeCropRect(
+    current = current,
+    deltaWidth = step * 2f,
+    deltaHeight = step * 2f,
+)
+
+internal fun shrinkCropRect(
+    current: NormalizedCropRect,
+    step: Float = CROP_RESIZE_STEP,
+): NormalizedCropRect = resizeCropRect(
+    current = current,
+    deltaWidth = -step * 2f,
+    deltaHeight = -step * 2f,
+)
 
 private fun hitTestCropHandle(
     touch: Offset,
