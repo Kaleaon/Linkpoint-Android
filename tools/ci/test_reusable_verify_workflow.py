@@ -236,6 +236,61 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ inputs.instrumentation_non_blocking }}",
         )
 
+    def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
+        preflight_steps = self._jobs["preflight"]["steps"]
+        preflight_runs = "\n".join(
+            str(step.get("run") or "")
+            for step in preflight_steps
+            if isinstance(step, dict)
+        )
+        self.assertNotIn(
+            "unittest discover",
+            preflight_runs,
+            "preflight must not run serial unittest discover steps",
+        )
+
+        self.assertIn("ci-helper-tests", self._jobs)
+        helper_job = self._jobs["ci-helper-tests"]
+        self.assertEqual(helper_job.get("needs"), ["preflight"])
+        self.assertEqual(
+            helper_job.get("if"),
+            "needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
+        )
+
+        helper_steps = helper_job.get("steps", [])
+        checkout_steps = [
+            step
+            for step in helper_steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "").startswith("actions/checkout@")
+        ]
+        self.assertEqual(len(checkout_steps), 1, "ci-helper-tests must check out the repository")
+        helper_runs = "\n".join(
+            str(step.get("run") or "")
+            for step in helper_steps
+            if isinstance(step, dict)
+        )
+        self.assertIn("python3 -m unittest discover -s tools/ci", helper_runs)
+        self.assertIn("python3 -m unittest discover -s tools/opensim", helper_runs)
+
+        verify_gate = self._jobs["verify-gate"]
+        self.assertIn("ci-helper-tests", verify_gate.get("needs", []))
+        gate_step = verify_gate["steps"][0]
+        gate_env = gate_step.get("env", {})
+        self.assertEqual(
+            gate_env.get("RUN_CI_HELPER_TESTS"),
+            "${{ needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}",
+        )
+        self.assertEqual(
+            gate_env.get("CI_HELPER_TESTS_RESULT"),
+            "${{ needs.ci-helper-tests.result }}",
+        )
+        gate_run = str(gate_step.get("run") or "")
+        self.assertIn(
+            'check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}"',
+            gate_run,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
