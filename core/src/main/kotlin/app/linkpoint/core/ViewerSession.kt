@@ -24675,6 +24675,10 @@ class ViewerSession(
         requireConnected()
         val cap = _capabilities.value["ExtEnvironment"]
             ?: throw java.io.IOException("This region does not advertise ExtEnvironment")
+        // The cap URL is region-advertised: never PUT the payload (or the cap
+        // path itself) over cleartext to a remote host. Loopback OpenSim caps
+        // stay usable.
+        EndpointPolicy.requireHttpsOrLoopback(cap)
         val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
         val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
         val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = dayOffset)
