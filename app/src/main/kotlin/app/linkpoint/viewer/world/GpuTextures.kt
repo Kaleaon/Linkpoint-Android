@@ -69,6 +69,7 @@ class GpuTextures(
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     maxTextureSize: Int = ObjectMediaPlayback.MAX_TEXTURE_SIZE,
+    allowGpuMipmapGeneration: Boolean = true,
 ) {
     /** Hardware media texture ceiling (px). */
     val maxTextureSize: Int = maxTextureSize.coerceAtLeast(1)
@@ -92,9 +93,18 @@ class GpuTextures(
     /** Hardware support flags probed once at startup via `Texture.isTextureFormatSupported`. */
     val supportsSrgb8A8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_A8)
     val supportsRgb565: Boolean = probeFormatSupport(engine, Texture.InternalFormat.RGB565)
-    val supportsSrgb8A8Mipmaps: Boolean = probeFormatMipmappable(engine, Texture.InternalFormat.SRGB8_A8)
-    val supportsRgb565Mipmaps: Boolean = probeFormatMipmappable(engine, Texture.InternalFormat.RGB565)
-    val supportsRgba8Mipmaps: Boolean = probeFormatMipmappable(engine, Texture.InternalFormat.RGBA8)
+    val supportsSrgb8A8Mipmaps: Boolean = resolveGpuMipmapSupport(
+        allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        formatMipmappable = probeFormatMipmappable(engine, Texture.InternalFormat.SRGB8_A8),
+    )
+    val supportsRgb565Mipmaps: Boolean = resolveGpuMipmapSupport(
+        allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        formatMipmappable = probeFormatMipmappable(engine, Texture.InternalFormat.RGB565),
+    )
+    val supportsRgba8Mipmaps: Boolean = resolveGpuMipmapSupport(
+        allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        formatMipmappable = probeFormatMipmappable(engine, Texture.InternalFormat.RGBA8),
+    )
     private val supportsSrgbAstc4x4: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
     private val supportsSrgbEtc2Rgba8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_EAC_SRGBA8)
     private val supportsSrgbEtc2Rgb8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_SRGB8)
@@ -694,6 +704,17 @@ class GpuTextures(
          * format support, which `isTextureFormatSupported` alone does not guarantee.
          */
         internal fun probeFormatMipmappable(engine: Engine, format: Texture.InternalFormat): Boolean = runCatching { Texture.isTextureFormatMipmappable(engine, format) }.getOrDefault(false)
+
+        /**
+         * Combine the backend-level [allowGpuMipmapGeneration] policy with Filament's per-format
+         * [formatMipmappable] probe. Software OpenGL ES renderers pass `allowGpuMipmapGeneration = false`
+         * so uncompressed 2D and 2D-array textures clamp to `levels = 1` without invoking
+         * `Texture.generateMipmaps(engine)`.
+         */
+        internal fun resolveGpuMipmapSupport(
+            allowGpuMipmapGeneration: Boolean,
+            formatMipmappable: Boolean,
+        ): Boolean = allowGpuMipmapGeneration && formatMipmappable
 
         /** Resolved mip level count, immutable `Texture.Usage` mask, and GPU mipmap-generation flag. */
         internal data class UncompressedMipPlan(
