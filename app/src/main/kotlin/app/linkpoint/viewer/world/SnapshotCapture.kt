@@ -25,7 +25,6 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.util.Base64
 import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.annotation.RequiresApi
@@ -57,6 +56,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.io.encoding.Base64
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -1893,7 +1893,7 @@ object SnapshotCapture {
                 }
             }
             val thumbDataUri = if (thumbBytes.isNotEmpty()) {
-                "data:image/jpeg;base64," + Base64.encodeToString(thumbBytes, Base64.NO_WRAP)
+                "data:image/jpeg;base64," + Base64.Default.encode(thumbBytes)
             } else {
                 ""
             }
