@@ -4,12 +4,15 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
@@ -625,6 +628,23 @@ private fun LiveCaptureHintText(
     )
 }
 
+internal val LIVE_CAPTURE_ANALYSIS_TARGET_SIZE = Size(640, 480)
+
+internal fun createLiveCaptureImageAnalysis(): ImageAnalysis {
+    val resolutionSelector = ResolutionSelector.Builder()
+        .setResolutionStrategy(
+            ResolutionStrategy(
+                LIVE_CAPTURE_ANALYSIS_TARGET_SIZE,
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+            ),
+        )
+        .build()
+    return ImageAnalysis.Builder()
+        .setResolutionSelector(resolutionSelector)
+        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+        .build()
+}
+
 @Composable
 private fun LiveCameraCapturePreview(
     captureMode: PoseCaptureMode,
@@ -645,8 +665,6 @@ private fun LiveCameraCapturePreview(
         if (captureMode == PoseCaptureMode.FACE) {
             FaceCaptureBridge.createStreamLandmarker(
                 context = context,
-                onFrame = onFaceDetected,
-                onError = onCameraError,
             )
         } else {
             null
@@ -676,9 +694,7 @@ private fun LiveCameraCapturePreview(
                             val preview = Preview.Builder().build().apply {
                                 surfaceProvider = previewView.surfaceProvider
                             }
-                            val analysis = ImageAnalysis.Builder()
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .build()
+                            val analysis = createLiveCaptureImageAnalysis()
                                 .apply {
                                     setAnalyzer(analysisExecutor) { imageProxy ->
                                         when {
@@ -695,6 +711,7 @@ private fun LiveCameraCapturePreview(
                                                 FaceCaptureBridge.processImageProxy(
                                                     landmarker = faceLandmarker,
                                                     imageProxy = imageProxy,
+                                                    onFrame = onFaceDetected,
                                                     onError = onDetectionError,
                                                 )
                                             }
