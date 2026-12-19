@@ -315,6 +315,93 @@ class ClassificationTest(unittest.TestCase):
         self.assertIn("CLEAN", comment)
         self.assertIn("guarded direct merge", comment)
 
+    def test_unstable_status_pr_is_queue_eligible_and_triggers_guarded_direct_merge(self) -> None:
+        pr = make_pr(mergeable="MERGEABLE", merge_state_status="UNSTABLE", behind_by=0)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_disable_auto_merge)
+        self.assertTrue(decision.should_direct_merge)
+        self.assertEqual(decision.desired_labels, frozenset())
+        self.assertEqual(decision.failing_checks, ())
+        self.assertEqual(decision.pending_checks, ())
+
+        comment = audit.render_triage_comment(decision, pr)
+        self.assertIn("#### Merge Queue Ready", comment)
+        self.assertIn("UNSTABLE", comment)
+        self.assertIn("guarded direct merge", comment)
+
+    def test_unstable_status_pr_with_failing_optional_check_still_triggers_guarded_direct_merge(self) -> None:
+        checks = list(make_passing_checks()) + [
+            {
+                "__typename": "CheckRun",
+                "name": "advisory / Optional Lint",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:05:00Z",
+            }
+        ]
+        pr = make_pr(
+            mergeable="MERGEABLE",
+            merge_state_status="UNSTABLE",
+            behind_by=0,
+            check_contexts=tuple(checks),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertTrue(decision.should_direct_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertEqual(decision.failing_checks, ())
+        self.assertEqual(decision.pending_checks, ())
+
+    def test_unstable_status_pr_blocks_direct_merge_and_auto_merge_when_unsafe_or_pending(self) -> None:
+        failing_required = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:20:00Z",
+            }
+            if c["name"] == "verify / Verify Gate"
+            else c
+            for c in make_passing_checks()
+        )
+        pending_required = tuple(
+            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+        )
+        cases = (
+            ("failing_required_check", {"check_contexts": failing_required}),
+            ("pending_required_check", {"check_contexts": pending_required}),
+            ("unresolved_thread", {"unresolved_thread_count": 1}),
+            (
+                "blocking_review",
+                {
+                    "review_decision": "CHANGES_REQUESTED",
+                    "latest_reviews": (audit.PullRequestReview(author_login="reviewer", state="CHANGES_REQUESTED"),),
+                },
+            ),
+            ("protected_path", {"changed_files": (".github/workflows/ci.yml",)}),
+            ("draft", {"is_draft": True}),
+            ("cross_repo_fork", {"is_cross_repository": True}),
+            ("in_merge_queue", {"in_merge_queue": True}),
+            ("missing_head_oid", {"head_ref_oid": ""}),
+        )
+        for label, overrides in cases:
+            with self.subTest(case=label):
+                pr = make_pr(
+                    mergeable="MERGEABLE",
+                    merge_state_status="UNSTABLE",
+                    **overrides,
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertFalse(decision.should_direct_merge)
+                self.assertFalse(decision.should_enable_auto_merge)
+
     def test_direct_merge_blocked_when_in_merge_queue_or_draft_or_missing_head_oid(self) -> None:
         for label, overrides in (
             ("in_merge_queue", {"merge_state_status": "CLEAN", "in_merge_queue": True}),
@@ -1292,7 +1379,15 @@ class IdempotentActionsTest(unittest.TestCase):
                     )
 
         client = UnprocessableOnFirstPrClient()
-        pr1 = make_pr(number=101, node_id="PR_101", merge_state_status="BEHIND")
+        pending_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+        )
+        pr1 = make_pr(
+            number=101,
+            node_id="PR_101",
+            merge_state_status="BLOCKED",
+            check_contexts=pending_checks,
+        )
         pr2 = make_pr(number=102, node_id="PR_102", merge_state_status="BEHIND")
         stderr_buf = io.StringIO()
         with redirect_stderr(stderr_buf):
@@ -1305,9 +1400,10 @@ class IdempotentActionsTest(unittest.TestCase):
             )
 
         self.assertEqual([r["number"] for r in results], [101, 102])
-        self.assertEqual(results[0]["classification"], "queue-eligible")
+        self.assertEqual(results[0]["classification"], "waiting")
         self.assertEqual(results[0]["auto_merge_action"], "skip")
         self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertFalse(results[0]["direct_merge"])
         self.assertIsNone(results[0]["error"])
         self.assertEqual(
             results[0]["actions"],
@@ -1330,13 +1426,144 @@ class IdempotentActionsTest(unittest.TestCase):
 
         summary = audit.format_step_summary(results, dry_run=False)
         self.assertIn(
-            "| #101 | `queue-eligible` | 2 | `skip` | — | skip auto-merge (MERGE): GraphQL UNPROCESSABLE |",
+            "| #101 | `waiting` | 2 | `skip` | — | skip auto-merge (MERGE): GraphQL UNPROCESSABLE |",
             summary,
         )
         self.assertIn(
             "| #102 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |",
             summary,
         )
+
+    def test_unprocessable_auto_merge_on_queue_eligible_pr_falls_back_to_guarded_direct_merge(self) -> None:
+        class UnprocessableFallbackClient(RecordingClient):
+            def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+                self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
+                if pull_request_id == "PR_101":
+                    raise audit.GitHubGraphQLError(
+                        [
+                            {
+                                "type": "UNPROCESSABLE",
+                                "path": ["enablePullRequestAutoMerge"],
+                                "message": "Pull request is in unstable status",
+                            }
+                        ]
+                    )
+
+        client = UnprocessableFallbackClient()
+        pr1 = make_pr(
+            number=101,
+            node_id="PR_101",
+            merge_state_status="BEHIND",
+            head_ref_oid="abcdef1234567890abcdef1234567890abcdef12",
+        )
+        pr2 = make_pr(number=102, node_id="PR_102", merge_state_status="BEHIND")
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr1, pr2],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        self.assertEqual([r["number"] for r in results], [101, 102])
+        self.assertEqual(results[0]["classification"], "queue-eligible")
+        self.assertEqual(results[0]["auto_merge_action"], "direct-merge")
+        self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertTrue(results[0]["direct_merge"])
+        self.assertIsNone(results[0]["error"])
+        self.assertEqual(
+            results[0]["actions"],
+            ["direct merge (MERGE, head=abcdef123456)"],
+        )
+        self.assertEqual(results[1]["auto_merge_action"], "enable")
+        self.assertTrue(results[1]["enable_auto_merge"])
+        self.assertEqual(
+            client.calls,
+            [
+                ("enable_auto_merge", "PR_101", "MERGE"),
+                ("merge_pull_request", "PR_101", "MERGE", "abcdef1234567890abcdef1234567890abcdef12"),
+                ("enable_auto_merge", "PR_102", "MERGE"),
+            ],
+        )
+        self.assertIn("falling back to guarded direct merge", stderr_buf.getvalue())
+
+    def test_unprocessable_auto_merge_fallback_handles_expected_direct_merge_rejections(self) -> None:
+        class FallbackRejectedClient(RecordingClient):
+            def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+                self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
+                if pull_request_id == "PR_101":
+                    raise audit.GitHubGraphQLError(
+                        [
+                            {
+                                "type": "UNPROCESSABLE",
+                                "path": ["enablePullRequestAutoMerge"],
+                                "message": "Pull request is in unstable status",
+                            }
+                        ]
+                    )
+
+            def merge_pull_request(
+                self,
+                pull_request_id: str,
+                merge_method: str,
+                expected_head_oid: str,
+            ) -> None:
+                self.calls.append(
+                    ("merge_pull_request", pull_request_id, merge_method, expected_head_oid)
+                )
+                raise audit.GitHubGraphQLError(
+                    [{"type": "UNPROCESSABLE", "message": "Head branch was modified. Review and try the merge again."}]
+                )
+
+        client = FallbackRejectedClient()
+        pr1 = make_pr(number=101, node_id="PR_101", merge_state_status="BEHIND")
+        pr2 = make_pr(number=102, node_id="PR_102", merge_state_status="BEHIND")
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr1, pr2],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        self.assertEqual(results[0]["auto_merge_action"], "skip-merge")
+        self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertFalse(results[0]["direct_merge"])
+        self.assertIsNone(results[0]["error"])
+        self.assertEqual(
+            results[0]["actions"],
+            ["skip direct merge (MERGE): head SHA mismatch"],
+        )
+        self.assertEqual(results[1]["auto_merge_action"], "enable")
+        self.assertTrue(results[1]["enable_auto_merge"])
+
+    def test_unprocessable_auto_merge_on_queue_eligible_pr_without_head_oid_skips_cleanly(self) -> None:
+        class UnprocessableClient(RecordingClient):
+            def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+                self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
+                raise audit.GitHubGraphQLError(
+                    [{"type": "UNPROCESSABLE", "message": "Pull request is in unstable status"}]
+                )
+
+        client = UnprocessableClient()
+        pr = make_pr(number=101, node_id="PR_101", merge_state_status="BEHIND", head_ref_oid="")
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        self.assertEqual(results[0]["auto_merge_action"], "skip")
+        self.assertFalse(results[0]["direct_merge"])
+        self.assertEqual(client.calls, [("enable_auto_merge", "PR_101", "MERGE")])
 
     def test_non_unprocessable_graphql_error_during_auto_merge_raises(self) -> None:
         class ForbiddenClient(RecordingClient):
@@ -2640,6 +2867,48 @@ class WorkflowConfigTest(unittest.TestCase):
         )
         self.assertIn("cancel-in-progress: false", concurrency_lines)
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
+
+    def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
+        workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
+        on_block = self._extract_top_level_block(workflow_text, "on")
+        on_text = "\n".join(on_block)
+
+        # Never use pull_request_target.
+        self.assertNotIn("pull_request_target", on_text)
+
+        # Required triggers: schedule, workflow_run, pull_request_review, workflow_dispatch.
+        self.assertIn("schedule:", on_text)
+        self.assertIn("workflow_run:", on_text)
+        self.assertIn("pull_request_review:", on_text)
+        self.assertIn("workflow_dispatch:", on_text)
+
+        # workflow_run watches all three required check workflows on completion.
+        for wf_name in ("- CI", "- Sensitive Path Gate", "- OpenSim Live Tests"):
+            self.assertIn(wf_name, on_text)
+        self.assertIn("types: [completed]", on_text)
+        self.assertIn("types: [submitted]", on_text)
+
+        # Job-level guards for workflow_run and pull_request_review.
+        jobs_text = "\n".join(self._extract_top_level_block(workflow_text, "jobs"))
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", jobs_text)
+        self.assertIn("github.event.workflow_run.event == 'pull_request'", jobs_text)
+        self.assertIn("!github.event.pull_request.draft", jobs_text)
+        self.assertIn(
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            jobs_text,
+        )
+
+        # Event-triggered runs scope to single PR number when available.
+        self.assertIn("github.event.pull_request.number", jobs_text)
+        self.assertIn("github.event.workflow_run.pull_requests[0].number", jobs_text)
+        self.assertIn('--pr-number "${INPUT_PR_NUMBER}"', jobs_text)
+
+        # Top-level permissions remain read-only while job has write permissions.
+        top_perms = "\n".join(self._extract_top_level_block(workflow_text, "permissions"))
+        self.assertIn("contents: read", top_perms)
+        self.assertNotIn("write", top_perms)
+        self.assertIn("contents: write", jobs_text)
+        self.assertIn("pull-requests: write", jobs_text)
 
 
 if __name__ == "__main__":
