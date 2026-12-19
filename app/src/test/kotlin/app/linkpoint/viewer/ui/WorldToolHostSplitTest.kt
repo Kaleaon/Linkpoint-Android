@@ -359,7 +359,7 @@ class WorldToolHostSplitTest {
     fun anyOverlayOpenGatesOnlyModalSheetsAndExcludesDockedViewportPanels() {
         val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
         val anyOverlayBlock = worldSrc
-            .substringAfter("val anyOverlayOpen =")
+            .substringAfter("val anyOverlayOpen: Boolean get() =")
             .substringBefore("val viewportHoldsFocus")
 
         assertTrue(

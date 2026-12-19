@@ -241,12 +241,12 @@ class WorldMovementAndMinimapStateTest {
 
         assertTrue(
             "WorldScreen must track isLifecycleResumed from Lifecycle.State.RESUMED",
-            worldScreen.contains("var isLifecycleResumed by remember(owner)") &&
+            worldScreen.contains("var isLifecycleResumed by mutableStateOf(initialLifecycleResumed)") &&
                 worldScreen.contains("owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)"),
         )
         assertTrue(
             "WorldScreen must derive isWorldResumed from isActive && isLifecycleResumed",
-            worldScreen.contains("val isWorldResumed = isActive && isLifecycleResumed"),
+            worldScreen.contains("val isWorldResumed: Boolean get() = isActive && isLifecycleResumed"),
         )
         assertTrue(
             "syncWorldRenderState must update isLifecycleResumed and stop renderer when hidden",
@@ -276,7 +276,7 @@ class WorldMovementAndMinimapStateTest {
             assertTrue("haltWorldInputs must contain '$expected'", haltBody.contains(expected))
         }
 
-        val disposableEnd = worldScreen.indexOf("var wornHuds by remember", ownerLine)
+        val disposableEnd = worldScreen.indexOf("// Destroy Filament engine", ownerLine)
         assertTrue(disposableEnd > ownerLine)
         val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
         assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs()"))
