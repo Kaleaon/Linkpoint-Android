@@ -8,6 +8,11 @@ import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.mock.MockMultiRegionCatalog
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.LlMesh
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -21,6 +26,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
 
 /**
  * Verifies deterministic multi-region teleports against [MockGrid] and [MockMultiRegionCatalog],
@@ -58,7 +66,7 @@ class MockGridMultiRegionTeleportTest {
     fun viewerSessionTeleportsAcrossMultipleMockRegionsAndReceivesDistinctAssets() = runBlocking<Unit> {
         MockGrid(regionCount = 6).start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
             try {
                 val login = LoginClient.login(
                     http,
@@ -218,6 +226,86 @@ class MockGridMultiRegionTeleportTest {
             } finally {
                 val _ = runCatching { session.logout() }
                 scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun departingCircuitPacketAckDoesNotHijackArrivingRegionHandshakeOrDuplicateSequences() {
+        MockGrid(regionCount = 3).start().use { grid ->
+            val simAddr = InetSocketAddress("127.0.0.1", grid.udpPort)
+            val target = grid.regionCatalog.regionAt(1)
+            val seenSequences = HashSet<Int>()
+
+            fun sendMsg(socket: DatagramSocket, seq: Int, msg: app.linkpoint.core.net.Outgoing) {
+                val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+                val bytes = PacketCodec.encode(seq, flags, msg.id, msg.body)
+                socket.send(DatagramPacket(bytes, bytes.size, simAddr))
+            }
+
+            fun receiveUntil(
+                socket: DatagramSocket,
+                requiredMessageIds: Set<Int>,
+            ): Map<Int, app.linkpoint.core.net.Packet> {
+                val buf = ByteArray(2048)
+                val found = LinkedHashMap<Int, app.linkpoint.core.net.Packet>()
+                while (!found.keys.containsAll(requiredMessageIds)) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val packet = PacketCodec.decode(buf, dp.length)
+                    assertTrue(
+                        "Duplicate MockGrid UDP sequence ${packet.sequence} on messageId=${packet.messageId}",
+                        seenSequences.add(packet.sequence),
+                    )
+                    if (packet.messageId in requiredMessageIds && packet.messageId !in found) {
+                        found[packet.messageId] = packet
+                    }
+                }
+                return found
+            }
+
+            DatagramSocket().use { departing ->
+                DatagramSocket().use { arriving ->
+                    departing.soTimeout = 5_000
+                    arriving.soTimeout = 5_000
+
+                    // Connect on the departing socket (Mock Isle).
+                    sendMsg(departing, 1, Messages.useCircuitCode(grid.circuitCode, grid.session, grid.agent))
+                    sendMsg(departing, 2, Messages.completeAgentMovement(grid.agent, grid.session, grid.circuitCode))
+                    val initial = receiveUntil(departing, setOf(Msg.AgentMovementComplete, Msg.RegionHandshake))
+                    val initialHandshake = Messages.parse(Msg.RegionHandshake, initial.getValue(Msg.RegionHandshake).body) as Incoming.RegionHandshake
+                    assertEquals("Mock Isle", initialHandshake.regionName)
+
+                    // Request teleport to Mock Region 01 on the departing socket.
+                    sendMsg(
+                        departing,
+                        3,
+                        Messages.teleportLocationRequest(grid.agent, grid.session, target.regionHandle, 128f, 128f, 30f),
+                    )
+                    val tpReplies = receiveUntil(departing, setOf(Msg.TeleportStart, Msg.TeleportProgress, Msg.TeleportFinish))
+                    val tpFinish = Messages.parse(Msg.TeleportFinish, tpReplies.getValue(Msg.TeleportFinish).body) as Incoming.TeleportFinish
+                    assertEquals(target.regionHandle, tpFinish.regionHandle)
+
+                    // Arriving socket enters Mock Region 01 while departing socket flushes late PacketAcks.
+                    sendMsg(arriving, 1, Messages.useCircuitCode(grid.circuitCode, grid.session, grid.agent))
+                    sendMsg(arriving, 2, Messages.completeAgentMovement(grid.agent, grid.session, grid.circuitCode))
+                    val ackSeqs = tpReplies.values.map { it.sequence }
+                    repeat(5) { idx ->
+                        sendMsg(departing, 4 + idx, Messages.packetAck(ackSeqs))
+                    }
+
+                    val arrived = receiveUntil(arriving, setOf(Msg.AgentMovementComplete, Msg.RegionHandshake))
+                    val arrivedMove = Messages.parse(
+                        Msg.AgentMovementComplete,
+                        arrived.getValue(Msg.AgentMovementComplete).body,
+                    ) as Incoming.AgentMovementComplete
+                    val arrivedHandshake = Messages.parse(
+                        Msg.RegionHandshake,
+                        arrived.getValue(Msg.RegionHandshake).body,
+                    ) as Incoming.RegionHandshake
+                    assertEquals(target.regionHandle, arrivedMove.regionHandle)
+                    assertEquals(target.name, arrivedHandshake.regionName)
+                }
             }
         }
     }

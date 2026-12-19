@@ -61,8 +61,11 @@ class MockGrid(
     val udpPort: Int get() = udp.localPort
 
     @Volatile private var running = true
-    private var client: java.net.SocketAddress? = null
-    private var seq = 0
+
+    @Volatile private var client: java.net.SocketAddress? = null
+
+    @Volatile private var retiredClient: java.net.SocketAddress? = null
+    private val seq = java.util.concurrent.atomic.AtomicInteger(0)
     val chatReceived = java.util.concurrent.CopyOnWriteArrayList<String>()
     val chatMessagesWithChannel = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, String>>()
     val inventoryFolderRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
@@ -581,9 +584,9 @@ class MockGrid(
     /** Send a raw UDP message from the mock simulator to the connected viewer. */
     fun sendPacket(id: Int, body: ByteArray, reliable: Boolean = false) = send(Outgoing(id, body, reliable))
 
-    private fun send(m: Outgoing) {
-        val c = client ?: return
-        val b = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
+    private fun send(m: Outgoing, dest: java.net.SocketAddress? = client) {
+        val c = dest ?: return
+        val b = PacketCodec.encode(seq.incrementAndGet(), if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
         val delayMs = udpDelayMs
         if (delayMs > 0L) {
             try {
@@ -605,7 +608,7 @@ class MockGrid(
         } catch (_: java.io.IOException) { }
     }
 
-    private fun send(id: Int, body: ByteArray) = send(Outgoing(id, body, false))
+    private fun send(id: Int, body: ByteArray, dest: java.net.SocketAddress? = client) = send(Outgoing(id, body, false), dest)
 
     private fun udpLoop() {
         val buf = ByteArray(2048)
@@ -616,22 +619,35 @@ class MockGrid(
             val dp = DatagramPacket(buf, buf.size)
             try {
                 udp.receive(dp)
-                client = dp.socketAddress
+                val sender = dp.socketAddress
                 val p = PacketCodec.decode(buf, dp.length)
+                when {
+                    p.messageId == Msg.UseCircuitCode || p.messageId == Msg.CompleteAgentMovement -> {
+                        val previousClient = client
+                        if (previousClient != null && previousClient != sender) {
+                            retiredClient = previousClient
+                        }
+                        client = sender
+                    }
+
+                    client == null || (p.messageId != Msg.PacketAck && sender != retiredClient) -> {
+                        client = sender
+                    }
+                }
                 if (shouldDropInboundPacket(p.messageId)) {
                     _activityVersion.update { it + 1L }
                     continue
                 }
                 packetsReceived += p.messageId
                 onUdpPacket?.invoke(p)
-                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)), sender)
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
                         val regionForScenario = activeRegion
                         val gen = scenarioGeneration.incrementAndGet()
                         scenarioDone = false
                         scenario?.interrupt()
-                        scenario = Thread({ runScenario(regionForScenario, gen) }, "mockgrid-scenario-${regionForScenario.index}").apply {
+                        scenario = Thread({ runScenario(regionForScenario, gen, sender) }, "mockgrid-scenario-${regionForScenario.index}").apply {
                             isDaemon = true
                             start()
                         }
@@ -657,7 +673,7 @@ class MockGrid(
                                 .u8(1) // Agents
                                 .uuid(UUID(0, 0)) // MapImageID
                         }
-                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
+                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true), sender)
                     }
 
                     Msg.TeleportLocationRequest -> {
@@ -669,14 +685,17 @@ class MockGrid(
                         activeRegionIndex = target.index
                         teleportHistory += target.name
                         teleportsCompleted.incrementAndGet()
+                        val _ = scenarioGeneration.incrementAndGet()
                         scenarioDone = false
-                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true))
+                        scenario?.interrupt()
+                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
                         send(
                             Outgoing(
                                 Msg.TeleportProgress,
                                 WireWriter().uuid(agent).u32(0L).str1("Teleporting to ${target.name}").toByteArray(),
                                 true,
                             ),
+                            sender,
                         )
                         val ipBytes = java.net.InetAddress.getByName(advertisedHost).address
                         val seedUrl = "http://$advertisedHost:${http.address.port}/seed?region=${target.index}"
@@ -699,6 +718,7 @@ class MockGrid(
                                     .toByteArray(),
                                 true,
                             ),
+                            sender,
                         )
                     }
 
@@ -1197,10 +1217,10 @@ class MockGrid(
 
                     Msg.StartPingCheck -> {
                         val pingId = WireReader(p.body).u8()
-                        send(Messages.completePingCheck(pingId))
+                        send(Messages.completePingCheck(pingId), sender)
                     }
 
-                    Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
+                    Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray(), sender)
                 }
                 _activityVersion.update { it + 1L }
             } catch (_: java.net.SocketTimeoutException) {
@@ -1253,16 +1273,21 @@ class MockGrid(
     private val scenarioGeneration = java.util.concurrent.atomic.AtomicInteger()
     private val ORBITER = 20L
 
-    private fun runScenario(region: MockRegionSpec = activeRegion, generation: Int = scenarioGeneration.get()) {
+    private fun runScenario(
+        region: MockRegionSpec = activeRegion,
+        generation: Int = scenarioGeneration.get(),
+        dest: java.net.SocketAddress? = client,
+    ) {
+        if (generation != scenarioGeneration.get()) return
         val gz = height(128f, 128f)
-        send(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(session).vec3(122f, 122f, height(122f, 122f) + 1f).vec3(1f, 0f, 0f).u64(region.regionHandle).u32(0).u16(0).toByteArray())
+        send(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(session).vec3(122f, 122f, height(122f, 122f) + 1f).vec3(1f, 0f, 0f).u64(region.regionHandle).u32(0).u16(0).toByteArray(), dest)
         val w = WireWriter().u32(0).u8(13).str1(region.name).uuid(UUID(2, 2)).bool(false).f32(WATER).f32(1f).uuid(UUID(3, 3))
         repeat(4) { w.uuid(UUID(0, 0)) }
         region.terrainDetailTextures.forEach { w.uuid(it) }
         listOf(16f, 16f, 18f, 18f).forEach { w.f32(it) }
         listOf(24f, 24f, 24f, 24f).forEach { w.f32(it) }
-        send(Msg.RegionHandshake, w.toByteArray())
-        send(Msg.OnlineNotification, WireWriter().u8(1).uuid(FRIEND).toByteArray())
+        send(Msg.RegionHandshake, w.toByteArray(), dest)
+        send(Msg.OnlineNotification, WireWriter().u8(1).uuid(FRIEND).toByteArray(), dest)
         sleep(30)
         if (generation != scenarioGeneration.get()) return
 
@@ -1271,7 +1296,7 @@ class MockGrid(
         for (py in 0 until 16) for (px in 0 until 16) patches += Triple(px, py, FloatArray(256) { i -> height((px * 16 + i % 16).toFloat(), (py * 16 + i / 16).toFloat()) })
         for (chunk in patches.chunked(3)) {
             if (generation != scenarioGeneration.get()) return
-            send(Msg.LayerData, WireWriter().u8(TerrainDecoder0.LAND).bin2(TerrainEncoder.layer(chunk)).toByteArray())
+            send(Msg.LayerData, WireWriter().u8(TerrainDecoder0.LAND).bin2(TerrainEncoder.layer(chunk)).toByteArray(), dest)
             sleep(2)
         }
 
@@ -1307,19 +1332,20 @@ class MockGrid(
         ) + extraSpecs
         for ((i, s) in specs.withIndex()) {
             if (generation != scenarioGeneration.get()) return
-            if (s.localId in setOf(8L, 9L, 10L)) send(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(s)) else send(Msg.ObjectUpdate, ObjectPackets.full(s))
+            if (s.localId in setOf(8L, 9L, 10L)) send(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(s), dest) else send(Msg.ObjectUpdate, ObjectPackets.full(s), dest)
             sleep(3)
             if (i == 5) {
                 // Announce one object by id only, as a simulator does for objects the viewer may have cached.
-                send(Msg.ObjectUpdateCached, WireWriter().u64(0).u16(0).u8(1).u32(9999).u32(0).u32(0).toByteArray())
+                send(Msg.ObjectUpdateCached, WireWriter().u64(0).u16(0).u8(1).u32(9999).u32(0).u32(0).toByteArray(), dest)
             }
         }
+        if (generation != scenarioGeneration.get()) return
         // Nearby avatars as the simulator's coarse locations. As in real OpenSim, AgentData is parallel to Location and
         // includes "you" (our own slot is index 0); captured from a live OpenSim 0.9.3 packet.
-        send(Msg.CoarseLocationUpdate, WireWriter().u8(2).u8(122).u8(122).u8(7).u8(130).u8(118).u8(7).u16(0).u16(-1 and 0xFFFF).u8(2).uuid(agent).uuid(OTHER_AVATAR).toByteArray())
+        send(Msg.CoarseLocationUpdate, WireWriter().u8(2).u8(122).u8(122).u8(7).u8(130).u8(118).u8(7).u16(0).u16(-1 and 0xFFFF).u8(2).uuid(agent).uuid(OTHER_AVATAR).toByteArray(), dest)
         // A one-shot at the region centre: a chime from the speaker.
-        send(Msg.SoundTrigger, WireWriter().uuid(SOUND_TONE).uuid(agent).uuid(UUID(9, 9)).uuid(UUID(0, 0)).u64(0).vec3(128f, 128f, gz + 1f).f32(1f).toByteArray())
-        send(Msg.ChatFromSimulator, WireWriter().str1("Mock Bot").uuid(UUID(1, 1)).uuid(UUID(1, 1)).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("Welcome to ${region.name} (ground $gz m)").toByteArray())
+        send(Msg.SoundTrigger, WireWriter().uuid(SOUND_TONE).uuid(agent).uuid(UUID(9, 9)).uuid(UUID(0, 0)).u64(0).vec3(128f, 128f, gz + 1f).f32(1f).toByteArray(), dest)
+        send(Msg.ChatFromSimulator, WireWriter().str1("Mock Bot").uuid(UUID(1, 1)).uuid(UUID(1, 1)).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("Welcome to ${region.name} (ground $gz m)").toByteArray(), dest)
         if (generation == scenarioGeneration.get()) {
             scenarioDone = true
         }
