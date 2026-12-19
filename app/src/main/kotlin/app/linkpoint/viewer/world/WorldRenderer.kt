@@ -2183,6 +2183,24 @@ class WorldRenderer(
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
 
+    /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
+     * emulator), where Filament's GPU-skinning variant -- first reached through
+     * the built-in depth/shadow material, "Filament Default Material" -- exceeds
+     * the 256-vector vertex uniform budget and aborts the process
+     * (Publish #648). System avatar bodies and rigged meshes then take the
+     * existing CPU skinning path, which renders the same posed geometry with
+     * no skinning variant in any pass; Vulkan and real GPUs keep GPU skinning.
+     * Resolved once at construction, like [postProcessingSupported].
+     */
+    private val gpuSkinningSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isGpuSkinningSupportedOnOpenGlEs(context)
+
+    /** User GPU-skinning toggle, hard-gated off where the variant cannot compile. */
+    private val effectiveGpuSkinningEnabled: Boolean
+        get() = gpuSkinningEnabled && gpuSkinningSupported
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
         set(value) {
@@ -5259,7 +5277,7 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
-                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
@@ -5507,7 +5525,7 @@ class WorldRenderer(
                 forceSync = true
             } else {
                 val built: Drawn? = if (o.isAvatar) {
-                    val useGpuAvatar = gpuSkinningEnabled
+                    val useGpuAvatar = effectiveGpuSkinningEnabled
                     val faces = if (useGpuAvatar) {
                         val maxIdx = (AvatarBodyMesh.SKIN.jointNames.size - 1).coerceIn(0, 255)
                         val cacheKey = RiggedMeshCacheKey(
@@ -6219,6 +6237,7 @@ class WorldRenderer(
         }
         return WorldRenderOptimization.canUseOpaqueGpuSkinning(
             gpuSkinningEnabled = gpuSkinningEnabled,
+            gpuSkinningSupported = gpuSkinningSupported,
             materialReady = true,
             cpuSkinRequired = o.localId in cpuSkinRequiredIds,
             boneCount = boneCount,
@@ -6280,7 +6299,7 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
-                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
@@ -7517,7 +7536,7 @@ class WorldRenderer(
         meshLod = meshLod,
         ownerKey = ownerKey,
         attachmentPoint = attachmentPoint,
-        gpuSkinningEnabled = gpuSkinningEnabled,
+        gpuSkinningEnabled = effectiveGpuSkinningEnabled,
         cpuSkinRequired = o.localId in cpuSkinRequiredIds,
         pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
         animeshRootLocalId = animeshRootLocalId,
