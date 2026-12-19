@@ -12867,7 +12867,7 @@ class WorldRenderer(
         const val MAX_CREATE_PER_SYNC = 40
 
         /** Long-edge surface cap on software OpenGL ES; see surfaceChanged. */
-        const val SOFTWARE_GL_MAX_SURFACE_DIMENSION = 720
+        const val SOFTWARE_GL_MAX_SURFACE_DIMENSION = 480
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
         const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
         const val MAX_VIRTUAL_SCENE_NODES = 20
