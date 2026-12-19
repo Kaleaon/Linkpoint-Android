@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -41,6 +42,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1812,9 +1816,9 @@ class AppearanceBakeCoordinatorTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun immediateLegacySyncCancelsPendingDebouncedLegacyBake() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun immediateLegacySyncCancelsPendingDebouncedLegacyBake() = runTest {
         val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -1829,7 +1833,7 @@ class AppearanceBakeCoordinatorTest {
         }
         val coordinator = AppearanceBakeCoordinator(
             http = http,
-            scope = scope,
+            scope = this,
             cofVersionProvider = { 1 },
             refreshCof = { 1 },
             sendLegacyAppearance = {},
@@ -1843,11 +1847,19 @@ class AppearanceBakeCoordinatorTest {
             coordinator.configureRegion(updateAvatarAppearanceUrl = null, centralBakeVersion = 0)
             // Schedule a debounced non-forced legacy bake (as wearItem does)
             coordinator.enqueueCofMutationAndSync(triggerSync = true) {}
-            // Immediately dispatch a forced rebake (as RebakeAvatarTextures does) before debounce elapses
+            // Complete the COF mutation so the debounced legacy bake job is actively pending
+            runCurrent()
+            assertTrue("Debounced legacy bake must wait for debounceMs before firing", legacyCalls.isEmpty())
+
+            // Advance partway through the debounce window, then dispatch a forced rebake
+            // (as RebakeAvatarTextures does) before debounce elapses.
+            advanceTimeBy(40L)
+            runCurrent()
             coordinator.requestSync(isRebake = false, immediate = true, forcedRebakeIndices = setOf(0))
 
-            // Wait longer than debounceMs to ensure the superseded debounced job never fires
-            delay(180L)
+            // Advance well past debounceMs to ensure the superseded debounced job never fires
+            advanceTimeBy(200L)
+            runCurrent()
 
             assertEquals(
                 "Immediate legacy sync must cancel pending debounced bake so it cannot clobber forcedRebakeIndices",
@@ -1856,7 +1868,109 @@ class AppearanceBakeCoordinatorTest {
             )
         } finally {
             coordinator.onDisconnected()
-            scope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun requestLegacySyncIfNotSsaCancelsPendingDebouncedLegacyBake() = runTest {
+        val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 80L,
+            onLegacyAppearanceWithIndices = { isRebake, indices ->
+                legacyCalls += isRebake to indices
+            },
+        )
+        try {
+            coordinator.configureRegion(updateAvatarAppearanceUrl = null, centralBakeVersion = 0)
+            coordinator.enqueueCofMutationAndSync(triggerSync = true) {}
+            runCurrent()
+            assertTrue(legacyCalls.isEmpty())
+
+            advanceTimeBy(40L)
+            runCurrent()
+            coordinator.requestLegacySyncIfNotSsa(isRebake = false, forcedRebakeIndices = setOf(0))
+
+            advanceTimeBy(200L)
+            runCurrent()
+
+            assertEquals(
+                "requestLegacySyncIfNotSsa must cancel pending debounced bake",
+                listOf(false to setOf(0)),
+                legacyCalls.toList(),
+            )
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    fun immediateLegacySyncRacingWithCompletingCofMutationNeverDispatchesStaleDebouncedBakeAfterImmediateSync() = runBlocking {
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        repeat(40) { iteration ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+            val callSignal = TestSignal()
+            val coordinator = AppearanceBakeCoordinator(
+                http = http,
+                scope = scope,
+                cofVersionProvider = { 1 },
+                refreshCof = { 1 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 15L,
+                onLegacyAppearanceWithIndices = { isRebake, indices ->
+                    legacyCalls += isRebake to indices
+                    callSignal.signal()
+                },
+            )
+            try {
+                coordinator.configureRegion(updateAvatarAppearanceUrl = null, centralBakeVersion = 0)
+                coordinator.enqueueCofMutationAndSync(triggerSync = true) {}
+                coordinator.requestSync(isRebake = false, immediate = true, forcedRebakeIndices = setOf(0))
+
+                callSignal.awaitCondition(timeoutMs = 3_000L, what = "forced legacy sync on iteration $iteration") {
+                    legacyCalls.any { it == (false to setOf(0)) }
+                }
+                // Wait past debounceMs so any stale debounced bake scheduled after the immediate sync would fire.
+                delay(45L)
+
+                assertEquals(
+                    "Iteration $iteration: stale debounced legacy bake must never fire after immediate forced sync ($legacyCalls)",
+                    false to setOf(0),
+                    legacyCalls.last(),
+                )
+            } finally {
+                coordinator.onDisconnected()
+                scope.cancel()
+            }
         }
     }
 
