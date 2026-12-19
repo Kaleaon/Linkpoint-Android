@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -260,6 +262,36 @@ internal fun WorldActionAccordionSection(
         }
     }
 }
+
+/**
+ * Localized RLVa reach-block notice: a known finite limit is shown, while an
+ * unknown, non-finite, or negative limit uses the distance-free notice
+ * instead of a fabricated "max 0 m" (same contract as
+ * [SharedMediaRecovery.touchBlockedNotice]).
+ */
+internal data class RlvaReachBlockedNotice(
+    @StringRes val resId: Int,
+    val maxDistanceMeters: Float?,
+)
+
+internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice =
+    if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+        RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
+    } else {
+        RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
+    }
+
+internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice =
+    if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+        RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
+    } else {
+        RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
+    }
+
+internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String =
+    notice.maxDistanceMeters?.let { limit ->
+        getString(notice.resId, LocaleFormatters.formatMeters(limit))
+    } ?: getString(notice.resId)
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
@@ -850,7 +882,7 @@ fun WorldActionSheet(
                             stateDescription = if (touchBlockedByRlva) stringResource(R.string.world_action_sheet_blocked_by_rlva) else null,
                             onClick = {
                                 if (touchBlockedByRlva) {
-                                    statusMsg = context.getString(R.string.world_action_sheet_touch_blocked_rlva_max, LocaleFormatters.formatMeters(maxTouchDist ?: 0f))
+                                    statusMsg = context.rlvaReachBlockedMessage(rlvaTouchBlockedNotice(maxTouchDist))
                                 } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                         session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                     }
@@ -899,9 +931,9 @@ fun WorldActionSheet(
                                 onClick = {
                                     if (sitBlockedByRlva) {
                                         statusMsg = if (sitTooFarByRlva) {
-                                            ctx.getString(R.string.world_action_sheet_sit_blocked_rlva_max, LocaleFormatters.formatMeters(maxSitDist ?: 0f))
+                                            ctx.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
                                         } else {
-                                            "Sit blocked by RLVa"
+                                            ctx.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     } else {
                                         var ok = false
@@ -1993,14 +2025,14 @@ fun ObjectDetailsDialog(
             ) {
                 val detailsContext = LocalContext.current
                 val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
-                val dialogTouchBlockedMaxMsg = stringResource(
-                    R.string.world_action_sheet_touch_blocked_rlva_max,
-                    LocaleFormatters.formatMeters(maxTouchDist ?: 0f),
-                )
-                val dialogSitBlockedMaxMsg = stringResource(
-                    R.string.world_action_sheet_sit_blocked_rlva_max,
-                    LocaleFormatters.formatMeters(maxSitDist ?: 0f),
-                )
+                val dialogTouchNotice = rlvaTouchBlockedNotice(maxTouchDist)
+                val dialogTouchBlockedMaxMsg = dialogTouchNotice.maxDistanceMeters?.let { limit ->
+                    stringResource(dialogTouchNotice.resId, LocaleFormatters.formatMeters(limit))
+                } ?: stringResource(dialogTouchNotice.resId)
+                val dialogSitNotice = rlvaSitBlockedNotice(maxSitDist)
+                val dialogSitBlockedMaxMsg = dialogSitNotice.maxDistanceMeters?.let { limit ->
+                    stringResource(dialogSitNotice.resId, LocaleFormatters.formatMeters(limit))
+                } ?: stringResource(dialogSitNotice.resId)
                 ThemedButton(
                     enabled = !touchBlockedByRlva,
                     onClick = {
