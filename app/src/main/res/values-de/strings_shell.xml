@@ -1016,6 +1016,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
+    <string name="shell_request_failed">Anfrage fehlgeschlagen</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Kontomenü (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Ein externer Link verlangte eine In-World-Teleportierung in diese Region und koordinierte sie.</string>
@@ -1108,6 +1109,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regionen, von denen Sie teleportieren oder in denen Sie ankommen, erscheinen hier.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Suchregion oder coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Alle anzeigen (%1$s)</string>
+    <string name="shell_topbar_account_hub">Konto-Hub (%1$s)</string>
+    <string name="shell_topbar_notifications_count">Benachrichtigungen (%1$d)</string>
+    <string name="shell_topbar_teleport_back">Zurück teleportieren</string>
+    <string name="shell_topbar_teleport_forward">Vorwärts teleportieren</string>
     <string name="shell_undo_action">Rückgängig</string>
     <string name="shell_update_available_body">Sie sind auf v%1$s. Der neue Build wird von den GitHub-Versionen des Projekts heruntergeladen und installiert - Ihre Einstellungen bleiben erhalten.</string>
     <string name="shell_update_available_title">Update verfügbar</string>

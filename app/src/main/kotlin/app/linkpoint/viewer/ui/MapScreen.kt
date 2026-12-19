@@ -832,7 +832,7 @@ fun MapScreen(host: ViewerHost) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        searchError = e.toUserFacingError(context)
+                        searchError = e.toUserFacingError(context, fallbackResId = R.string.world_map_region_search_failed)
                         searchResults = emptyList()
                     } finally {
                         isSearching = false

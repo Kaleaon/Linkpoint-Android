@@ -1983,7 +1983,7 @@ data class OverflowMenuAction(
 fun ThemedOverflowActionMenu(
     actions: List<OverflowMenuAction>,
     modifier: Modifier = Modifier,
-    contentDescription: String = "More actions",
+    contentDescription: String = stringResource(R.string.inventory_preview_more_actions),
     icon: ImageVector = Icons.Filled.MoreVert,
     iconTint: Color = LocalContentColor.current,
     triggerTestTag: String? = null,

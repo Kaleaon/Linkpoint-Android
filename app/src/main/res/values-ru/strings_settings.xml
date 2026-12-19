@@ -1360,6 +1360,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Не удалось загрузить носимое из сети. Сохранение отключено для защиты ресурса.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Название нового носимого</string>
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
+    <string name="settings_outfits_error_add_outfit">Не удалось добавить %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">Не удалось удалить комплект «%1$s»</string>
+    <string name="settings_outfits_error_load_outfit_folders">Не удалось загрузить папки комплектов.</string>
+    <string name="settings_outfits_error_not_connected_grid">Нет подключения к гриду.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Не удалось обновить папки комплектов.</string>
+    <string name="settings_outfits_error_remove_outfit">Не удалось снять %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">Не удалось переименовать комплект</string>
+    <string name="settings_outfits_error_save_wearable">Не удалось сохранить элемент одежды</string>
+    <string name="settings_outfits_error_save_wearable_copy">Не удалось сохранить копию элемента одежды</string>
+    <string name="settings_outfits_error_shape_sync_failed">Не удалось синхронизировать форму.</string>
+    <string name="settings_outfits_error_wear_outfit">Не удалось надеть %1$s</string>
     <string name="settings_outfits_no_cof_yet">Папка текущего наряда пока недоступна.</string>
     <string name="settings_outfits_no_my_outfits_folder">Папка «Мои наряды» ещё не получена.</string>
     <string name="settings_outfits_no_saved_folders">Сохранённые папки нарядов не найдены.</string>
@@ -1372,6 +1383,9 @@
     <string name="settings_outfits_revert_shape_undo">Форма тела возвращена к исходному состоянию</string>
     <string name="settings_outfits_shape_discard_body">Ваши правки формы тела ещё не синхронизированы с сетью. Закрытие сейчас сбросит предпросмотр и отменит их.</string>
     <string name="settings_outfits_shape_discard_title">Отменить несохранённые изменения формы?</string>
+    <string name="settings_outfits_status_deleted_outfit">Комплект «%1$s» удалён</string>
+    <string name="settings_outfits_status_removed_outfit">Снято: %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">Комплект переименован в «%1$s»</string>
     <string name="settings_panel_category_appearance">Внешний вид</string>
     <string name="settings_panel_category_connectivity">Подключение</string>
     <string name="settings_panel_category_controls">Управление</string>

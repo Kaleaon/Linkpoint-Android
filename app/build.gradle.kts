@@ -723,6 +723,23 @@ tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintRe
     usesService(lintAnalysisLimiter)
 }
 
+// Serialize :app Kotlin compilations (debug / benchmark / release / unit-test /
+// androidTest variants). Publish #635 instrumentation ran compileDebugKotlin and
+// compileBenchmarkKotlin in parallel (org.gradle.parallel=true) and both died with
+// Kotlin daemon OutOfMemoryError: Java heap space at -Xmx4g, while the same
+// compileDebugKotlin alone in the unit job succeeded. One compile at a time keeps
+// the daemon heap budget in gradle.properties valid without raising it.
+abstract class KotlinCompileLimiter : BuildService<BuildServiceParameters.None>
+
+val kotlinCompileLimiter =
+    gradle.sharedServices.registerIfAbsent("appKotlinCompileLimiter", KotlinCompileLimiter::class.java) {
+        maxParallelUsages.set(1)
+    }
+
+tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
+    usesService(kotlinCompileLimiter)
+}
+
 abstract class StampReleaseManifestTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)

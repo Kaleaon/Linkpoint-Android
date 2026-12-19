@@ -283,6 +283,25 @@ internal object RadarAccessibility {
         else -> RadarMarkerKind.RESIDENT
     }
 
+    /**
+     * In chat range only for a usable wire distance: a negative or
+     * non-finite distance is unknown (see [classifyDistanceBand]'s
+     * OUT_OF_RANGE), never "within 20 m" just because -5 <= 20.
+     */
+    fun isInChatRange(distanceMeters: Float): Boolean = distanceMeters.isFinite() && distanceMeters >= 0f &&
+        distanceMeters <= SAY_RANGE_METERS
+
+    /**
+     * Rounded meters for a distance chip, or null (unknown) for a
+     * negative/non-finite wire distance: "-5m" is a fabricated
+     * measurement, while a genuine 0 still renders as 0.
+     */
+    fun displayRoundedMeters(distanceMeters: Float): Int? = if (distanceMeters.isFinite() && distanceMeters >= 0f) {
+        saturatingRoundedMeters(distanceMeters)
+    } else {
+        null
+    }
+
     fun classifyDistanceBand(distanceMeters: Float): RadarDistanceBand = when {
         !distanceMeters.isFinite() || distanceMeters < 0f -> RadarDistanceBand.OUT_OF_RANGE
         distanceMeters <= WHISPER_RANGE_METERS -> RadarDistanceBand.WHISPER
@@ -3292,10 +3311,12 @@ private fun RadarNearbyFilterHeader(
         )
 
         val inChatCount = if (isObjectMode) {
-            displayedObjects.count { it.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS }
+            displayedObjects.count { RadarAccessibility.isInChatRange(it.distanceMeters) }
         } else {
             displayedNearby.count {
-                RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y) <= RadarAccessibility.SAY_RANGE_METERS
+                RadarAccessibility.isInChatRange(
+                    RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y),
+                )
             }
         }
         val totalObjectCount = maxOf(nearbyObjects.size, displayedObjects.size)
@@ -3777,7 +3798,7 @@ private fun ColumnScope.RadarObjectListSection(
                 items(displayedObjects, key = { it.localId }) { obj ->
                     val isSelectedObj = selectedObjectLocalId == obj.localId
                     val isObjModerationOpen = moderationObjectLocalId == obj.localId
-                    val inChatRange = obj.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS
+                    val inChatRange = RadarAccessibility.isInChatRange(obj.distanceMeters)
                     val band = RadarAccessibility.classifyDistanceBand(obj.distanceMeters)
                     val bandColor = bandColorFor(band)
                     val zDelta = RadarElevationLogic.computeElevationDeltaMeters(obj.worldPos.z, refPos.z)
@@ -4254,7 +4275,7 @@ private fun RadarAvatarCard(
         val isFollowingThis = (autoPilot as? AutoPilotState.Following)?.targetId == a.id
         val distMeters = a.distance?.toFloat()
             ?: hypot((a.x - refPos.x).toDouble(), (a.y - refPos.y).toDouble()).toFloat()
-        val inChatRange = distMeters <= RadarAccessibility.SAY_RANGE_METERS
+        val inChatRange = RadarAccessibility.isInChatRange(distMeters)
         val band = RadarAccessibility.classifyDistanceBand(distMeters)
         val bandColor = bandColorFor(band)
         val markerTint = when {
@@ -5066,7 +5087,7 @@ private fun RadarDistanceChip(
         border = BorderStroke(1.dp, borderColor),
     ) {
         Text(
-            text = RadarAccessibility.saturatingRoundedMeters(distanceMeters)
+            text = RadarAccessibility.displayRoundedMeters(distanceMeters)
                 ?.let { "${it}m" } ?: "—",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = textColor,

@@ -583,10 +583,7 @@ fun PhototoolsDrawer(
                         accent = cs.primary,
                         enabled = !capturing,
                         onClick = { if (!capturing) onOpenVisualLens() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_lens_capture"),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_lens_capture"),
                     )
                 }
 

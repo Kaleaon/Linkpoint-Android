@@ -1042,6 +1042,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>
+    <string name="shell_request_failed">Échec de la requête</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu de compte (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un lien externe a demandé un téléport dans le monde vers cette région et les coordonnées. Confirmez à téléporter maintenant.</string>
@@ -1137,6 +1138,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Les régions que vous téléportez ou que vous arrivez apparaissent ici.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Région de recherche ou coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Afficher tout (%1$s)</string>
+    <string name="shell_topbar_account_hub">Espace compte (%1$s)</string>
+    <string name="shell_topbar_notifications_count">Notifications (%1$d)</string>
+    <string name="shell_topbar_teleport_back">Téléportation précédente</string>
+    <string name="shell_topbar_teleport_forward">Téléportation suivante</string>
     <string name="shell_undo_action">Annuler</string>
     <string name="shell_update_available_body">Vous êtes sur v%1$s. Les téléchargements de la nouvelle compilation à partir des versions et des installations de GitHub du projet sont conservés.</string>
     <string name="shell_update_available_title">Mise à jour disponible</string>

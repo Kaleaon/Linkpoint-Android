@@ -990,6 +990,7 @@
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
+    <string name="shell_request_failed">요청에 실패했습니다</string>
     <string name="shell_root_47_ok">47-OK ·</string>
     <string name="shell_root_account_menu">계정 메뉴 (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">외부 링크는이 지역 및 좌표에 대한 인 월드 텔레포트를 요청했습니다. 지금 텔레포트로 확인하십시오.</string>
@@ -1079,6 +1080,10 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">당신이 텔레포트에서 또는 여기에 나타날 도착.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">검색 지역 또는 coords …</string>
     <string name="shell_teleport_history_dropd_show_all">모두보기 (%1$s)</string>
+    <string name="shell_topbar_account_hub">계정 허브 (%1$s)</string>
+    <string name="shell_topbar_notifications_count">알림 (%1$d)</string>
+    <string name="shell_topbar_teleport_back">이전 위치로 텔레포트</string>
+    <string name="shell_topbar_teleport_forward">다음 위치로 텔레포트</string>
     <string name="shell_undo_action">실행 취소</string>
     <string name="shell_update_available_body">v%1$s에 있습니다. 프로젝트의 GitHub 릴리스에서 새로운 빌드 다운로드를 시작하고이 작업을 통해 설치됩니다. 설정이 유지됩니다.</string>
     <string name="shell_update_available_title">업데이트 가능</string>

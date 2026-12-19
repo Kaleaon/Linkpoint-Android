@@ -119,8 +119,7 @@ object QuickReplyToastPolicy {
     const val STALE_MESSAGE_MS = 30_000L
 
     /** Coalesce identity: kind plus conversation, never display text. */
-    fun coalesceKey(candidate: QuickReplyToastCandidate): String =
-        "${candidate.kind.name}\u0000${normalize(candidate.conversationKey)}"
+    fun coalesceKey(candidate: QuickReplyToastCandidate): String = "${candidate.kind.name}\u0000${normalize(candidate.conversationKey)}"
 
     fun decide(
         candidate: QuickReplyToastCandidate,
@@ -174,6 +173,5 @@ object QuickReplyToastPolicy {
         )
     }
 
-    private fun normalize(conversationKey: String): String =
-        conversationKey.trim().lowercase()
+    private fun normalize(conversationKey: String): String = conversationKey.trim().lowercase()
 }

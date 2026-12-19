@@ -2245,10 +2245,7 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
                 if (host.session.returnParcelObjects(16L, selectedIdsToReturn)) {
                     selectedOwnerIds = selectedOwnerIds - selectedIdsToReturn.toSet()
                     retryAction = null
-                    actionFeedback =
-                        AsyncActionFeedback.Success(
-                            ctx.getString(R.string.settings_parcel_admin_return_selected_requested),
-                        )
+                    actionFeedback = AsyncActionFeedback.Success(ctx.getString(R.string.settings_parcel_admin_return_selected_requested))
                     scope.launch {
                         delay(500L)
                         val _ = runCatching { host.session.requestParcelObjectOwners() }

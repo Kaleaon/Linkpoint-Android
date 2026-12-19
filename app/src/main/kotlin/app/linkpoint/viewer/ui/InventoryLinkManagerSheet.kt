@@ -81,6 +81,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1941,8 +1942,10 @@ private fun LinkManagerItemPickerSheet(
                     matched += item
                 }
             }
+            val nameComparator = LocaleFormatters.stringComparator()
             matched.sortWith(
-                compareBy<InventoryItem>({ it.name.lowercase() }, { it.id.toString() }),
+                compareBy(nameComparator) { item: InventoryItem -> item.name }
+                    .thenBy { it.id.toString() },
             )
             val totalMatches = matched.size
             val breadcrumbCache = HashMap<UUID, String>()
