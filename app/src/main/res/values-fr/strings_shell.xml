@@ -607,7 +607,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Fermer l’invite de rapport de plantage</string>
     <string name="shell_bug_report_downloads">Téléchargements: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Échec de l\'exportation vers Téléchargements : %1$s</string>
-    <string name="shell_bug_report_endpoint_cleared">Point de terminaison d\\'envoi effacé.</string>
+    <string name="shell_bug_report_endpoint_cleared">Point de terminaison d\'envoi effacé.</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">Endpoint doit être une URL https:// valide (ou http://localhost pour les tests locaux).</string>
     <string name="shell_bug_report_endpoint_saved">Point de terminaison de rapport de bogue enregistré.</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Saisissez l\'onglet 3D World pour initialiser Filament et remplir des paramètres de matériaux vivants.</string>
@@ -647,7 +647,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Rapport de diagnostic de maillage 3D copié dans le presse-papiers.</string>
-    <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\\'analyse des métadonnées de maillage 3D.</string>
+    <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\'analyse des métadonnées de maillage 3D.</string>
     <string name="shell_bug_report_mesh_scanned">%1$d ressource(s) 3D analysée(s) : %2$d signalée(s), %3$d saine(s).</string>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
