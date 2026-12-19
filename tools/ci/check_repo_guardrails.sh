@@ -66,6 +66,8 @@
 #  20. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
 #      with app/build.gradle.kts (no hardcoded "2g" heap, no eager availableProcessors()
 #      outside doFirst, G1GC/metaspace/soft-ref JVM flags, and linkpoint.maxTestForks support).
+#  21. Validates tools/ci/benchmark_baseline.json schema and threshold invariants via
+#      tools/ci/report_benchmarks.py --validate-baseline.
 
 set -euo pipefail
 
@@ -287,6 +289,7 @@ fi
 ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 
 python3 ./tools/ci/sort_string_catalogs.py --check
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys

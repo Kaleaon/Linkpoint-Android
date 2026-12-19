@@ -51,6 +51,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": False,
                 "opensim": True,
             },
         )
@@ -74,6 +75,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -97,6 +99,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": False,
                 "opensim": True,
             },
         )
@@ -193,6 +196,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -216,6 +220,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -239,6 +244,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -274,6 +280,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": True,
             },
         )
@@ -346,6 +353,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": False,
                 "opensim": True,
             },
         )
@@ -369,6 +377,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -392,6 +401,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -415,6 +425,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": True,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -438,6 +449,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": True,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -461,6 +473,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -484,6 +497,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -507,6 +521,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": False,
                 "import_build": True,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -630,6 +645,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -661,6 +677,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["app_build"])
                 self.assertTrue(flags["app_instrumentation"])
                 self.assertTrue(flags["import_build"])
+                self.assertTrue(flags["benchmarks"])
                 if path in (
                     "gradle/libs.versions.toml",
                     ".github/workflows/ci.yml",
@@ -752,6 +769,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "app_build": False,
                         "app_instrumentation": False,
                         "import_build": False,
+                        "benchmarks": False,
                         "opensim": False,
                     },
                 )
@@ -780,6 +798,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "app_build": False,
                         "app_instrumentation": False,
                         "import_build": False,
+                        "benchmarks": False,
                         "opensim": False,
                     },
                 )
@@ -822,9 +841,49 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "app_build": False,
                         "app_instrumentation": False,
                         "import_build": True,
+                        "benchmarks": False,
                         "opensim": False,
                     },
                 )
+
+    def test_benchmark_files_trigger_benchmarks_only_without_core_or_app_jobs(self) -> None:
+        for path in (
+            "tools/ci/benchmark_baseline.json",
+            "tools/ci/report_benchmarks.py",
+            ".github/workflows/benchmark-baseline-refresh.yml",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": True,
+                        "spotless": False,
+                        "spotless_full": False,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": False,
+                        "jvm_tests": False,
+                        "app": False,
+                        "wear": False,
+                        "filament_matc": False,
+                        "app_build": False,
+                        "app_instrumentation": False,
+                        "import_build": False,
+                        "benchmarks": True,
+                        "opensim": False,
+                    },
+                )
+
+    def test_format_job_summary_for_benchmarks(self) -> None:
+        enabled_flags = detector.classify_changed_files(["tools/ci/benchmark_baseline.json"])
+        enabled_msg = detector.format_job_summary("benchmarks", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("JVM benchmark suites", enabled_msg)
+
+        skipped_flags = detector.classify_changed_files(["tools/ci/check_pinned_actions.sh"])
+        skipped_msg = detector.format_job_summary("benchmarks", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("skipping JVM Benchmarks", skipped_msg)
 
     def test_import_build_flag_matches_gradle_config_and_skips_unrelated_paths(self) -> None:
         import_build_paths = [
