@@ -446,6 +446,5 @@ class InventoryLinkManagerTest {
         capturedResult?.let {
             assertTrue(it.cancelled)
         }
-        Unit
     }
 }
