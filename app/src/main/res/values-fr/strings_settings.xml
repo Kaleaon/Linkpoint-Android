@@ -1330,6 +1330,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Impossible de charger les vêtements portés à partir de la grille. Save est désactivé pour protéger votre actif.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nouveau nom portable</string>
     <string name="settings_outfits_discard_slot_undo">Modifications non enregistrées de %1$s ignorées</string>
+    <string name="settings_outfits_error_add_outfit">Impossible d\'ajouter %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">Impossible de supprimer la tenue « %1$s »</string>
+    <string name="settings_outfits_error_load_outfit_folders">Impossible de charger les dossiers de tenues.</string>
+    <string name="settings_outfits_error_not_connected_grid">Non connecté à une grille.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Impossible d\'actualiser les dossiers de tenues.</string>
+    <string name="settings_outfits_error_remove_outfit">Impossible de retirer %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">Impossible de renommer la tenue</string>
+    <string name="settings_outfits_error_save_wearable">Impossible d\'enregistrer le vêtement</string>
+    <string name="settings_outfits_error_save_wearable_copy">Impossible d\'enregistrer la copie du vêtement</string>
+    <string name="settings_outfits_error_shape_sync_failed">Échec de la synchronisation de la forme.</string>
+    <string name="settings_outfits_error_wear_outfit">Impossible de porter %1$s</string>
     <string name="settings_outfits_no_cof_yet">Le dossier de tenue actuelle n\'est pas encore disponible.</string>
     <string name="settings_outfits_no_my_outfits_folder">Aucun dossier Mes tenues reçu pour le moment.</string>
     <string name="settings_outfits_no_saved_folders">Aucun dossier de tenue enregistrée trouvé.</string>
@@ -1342,6 +1353,9 @@
     <string name="settings_outfits_revert_shape_undo">Silhouette rétablie à l\'état précédant la modification</string>
     <string name="settings_outfits_shape_discard_body">Vos modifications de silhouette non enregistrées n\'ont pas encore été synchronisées avec la grille. Fermer maintenant annulera votre aperçu et les supprimera.</string>
     <string name="settings_outfits_shape_discard_title">Ignorer les modifications de silhouette non enregistrées ?</string>
+    <string name="settings_outfits_status_deleted_outfit">Tenue « %1$s » supprimée</string>
+    <string name="settings_outfits_status_removed_outfit">%1$s retiré</string>
+    <string name="settings_outfits_status_renamed_outfit">Tenue renommée en « %1$s »</string>
     <string name="settings_panel_category_appearance">Apparence</string>
     <string name="settings_panel_category_connectivity">Connectivité</string>
     <string name="settings_panel_category_controls">Contrôles</string>

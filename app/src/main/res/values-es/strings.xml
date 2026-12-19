@@ -931,6 +931,7 @@
     <string name="link_manager_scope_my_outfits">Mis atuendos</string>
     <plurals name="link_manager_show_error_details">
         <item quantity="one">Mostrar detalles (%1$d)</item>
+        <item quantity="many">Mostrar detalles (%1$d)</item>
         <item quantity="other">Mostrar detalles (%1$d)</item>
     </plurals>
     <plurals name="link_manager_source_broken_summary">

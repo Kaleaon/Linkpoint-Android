@@ -1270,6 +1270,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">グリッドからウェアラブルをロードできません。 アセットを保護するために、保存は無効です。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新しく身につけられる名前</string>
     <string name="settings_outfits_discard_slot_undo">%1$sの未保存の変更を破棄しました</string>
+    <string name="settings_outfits_error_add_outfit">%1$s を追加できませんでした</string>
+    <string name="settings_outfits_error_delete_outfit">アウトフィット「%1$s」を削除できませんでした</string>
+    <string name="settings_outfits_error_load_outfit_folders">アウトフィットフォルダーを読み込めませんでした。</string>
+    <string name="settings_outfits_error_not_connected_grid">グリッドに接続されていません。</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">アウトフィットフォルダーを更新できませんでした。</string>
+    <string name="settings_outfits_error_remove_outfit">%1$s を取り外せませんでした</string>
+    <string name="settings_outfits_error_rename_outfit">アウトフィットの名前を変更できませんでした</string>
+    <string name="settings_outfits_error_save_wearable">ウェアラブルを保存できませんでした</string>
+    <string name="settings_outfits_error_save_wearable_copy">ウェアラブルのコピーを保存できませんでした</string>
+    <string name="settings_outfits_error_shape_sync_failed">シェイプの同期に失敗しました。</string>
+    <string name="settings_outfits_error_wear_outfit">%1$s を着用できませんでした</string>
     <string name="settings_outfits_no_cof_yet">現在のアウトフィットフォルダはまだ利用できません。</string>
     <string name="settings_outfits_no_my_outfits_folder">マイアウトフィットフォルダはまだ受信されていません。</string>
     <string name="settings_outfits_no_saved_folders">保存済みのアウトフィットフォルダが見つかりません。</string>
@@ -1282,6 +1293,9 @@
     <string name="settings_outfits_revert_shape_undo">ボディシェイプを編集前の状態に戻しました</string>
     <string name="settings_outfits_shape_discard_body">未保存のボディシェイプ編集はまだグリッドに同期されていません。今閉じるとプレビューが元に戻り、変更は破棄されます。</string>
     <string name="settings_outfits_shape_discard_title">未保存のシェイプ変更を破棄しますか？</string>
+    <string name="settings_outfits_status_deleted_outfit">アウトフィット「%1$s」を削除しました</string>
+    <string name="settings_outfits_status_removed_outfit">%1$s を取り外しました</string>
+    <string name="settings_outfits_status_renamed_outfit">アウトフィット名を「%1$s」に変更しました</string>
     <string name="settings_panel_category_appearance">外観</string>
     <string name="settings_panel_category_connectivity">接続</string>
     <string name="settings_panel_category_controls">操作</string>

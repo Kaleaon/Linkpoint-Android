@@ -461,6 +461,8 @@
     <string name="social_alt_switch_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
     <string name="social_alt_switch_biometric_title">فتح الحساب المحفوظ</string>
+    <string name="social_blocked_empty_all">لا يوجد أي شخص أو عنصر محظور.</string>
+    <string name="social_blocked_empty_filtered">لا توجد عناصر محظورة تطابق عامل التصفية الحالي.</string>
     <string name="social_blocked_list_empty">لا يوجد أي شخص أو عنصر محظور.</string>
     <string name="social_blocked_list_filter_empty">لا تطابق أي إدخالات محظورة الفلتر الحالي.</string>
     <string name="social_calendar_start_format_error">استخدم الصيغة 2026-11-05 19:30.</string>
@@ -637,6 +639,7 @@
     <string name="social_contact_sets_teleport_set">نقل فوري للمجموعة</string>
     <string name="social_contact_sets_title">مجموعات جهات الاتصال</string>
     <string name="social_contacts_empty_hint">احفظ الأصدقاء من تبويب الأشخاص للاحتفاظ بهم هنا.</string>
+    <string name="social_contacts_empty_message">احفظ الأصدقاء من علامة تبويب الأشخاص للاحتفاظ بهم هنا.</string>
     <string name="social_contacts_no_note_or_links">لا توجد ملاحظة أو روابط</string>
     <string name="social_contacts_open_profile_cd">فتح ملف %1$s الشخصي</string>
     <string name="social_contacts_send_im_cd">إرسال رسالة فورية إلى %1$s</string>
@@ -644,6 +647,7 @@
     <string name="social_display_name_format_display_only">الاسم فقط</string>
     <string name="social_display_name_format_legacy_only">لقب مستعملي الجراثة فقط</string>
     <string name="social_display_name_format_title">الاسم الرمزي</string>
+    <string name="social_groups_empty_message">لم ترسل الشبكة مجموعاتك بعد.</string>
     <string name="social_groups_grid_sent_no_groups">لم ترسل الشبكة مجموعاتك (بعد).</string>
     <string name="social_info_activate_gesture">تفعيل الفتحة</string>
     <string name="social_info_add_event_ics">مضافا إليه (الموضوعات)</string>
@@ -823,6 +827,7 @@
     <string name="social_info_wear_replace_desc">يستعاض عن الملحق الحالي بنقطة التقصير</string>
     <string name="social_info_wear_replace_slot">ارتداء (استبدال %1$s)</string>
     <string name="social_info_you_will_forfeit_your_group">ستخسرين دوركِ الجماعي و عنوانكِ ما لم تُعاد دعوتكِ</string>
+    <string name="social_inventory_action_failed">تعذر %1$s</string>
     <plurals name="social_inventory_bulk_failed">
         <item quantity="zero">فشلت العملية لـ %1$d عنصر.</item>
         <item quantity="one">فشلت العملية لعنصر واحد (%1$d).</item>
@@ -848,6 +853,14 @@
         <item quantity="many">%1$s %2$d عنصرًا.</item>
         <item quantity="other">%1$s %2$d عنصر.</item>
     </plurals>
+    <string name="social_inventory_clear_search_cd">مسح البحث</string>
+    <string name="social_inventory_complete_failed">تعذر إكمال %1$s</string>
+    <string name="social_inventory_empty_message">لم ترسل الشبكة أي مخزون.</string>
+    <string name="social_inventory_navigate_up_cd">للأعلى</string>
+    <string name="social_inventory_not_connected_sl">غير متصل بـ Second Life.</string>
+    <string name="social_inventory_notecard_load_failed">تعذر تحميل بطاقة الملاحظات.</string>
+    <string name="social_inventory_notecard_no_asset_id">بطاقة الملاحظات المضمنة هذه لا تحتوي على معرف أصل قابل للقراءة.</string>
+    <string name="social_inventory_rlva_locked_message">المخزون مقفل بواسطة قيد RLVa نشط (%1$s).</string>
     <string name="social_inventory_save_outfit_failed">تعذر حفظ الزي.</string>
     <string name="social_inventory_save_outfit_not_connected">غير متصل بـ Second Life. اتصل أولًا لحفظ الزي.</string>
     <plurals name="social_inventory_saved_outfit">
@@ -875,8 +888,11 @@
     <string name="social_logs_record_summary">تُحفظ بخصوصية على هذا الجهاز لكل حساب مقيم</string>
     <string name="social_logs_record_title">تسجيل الدردشة المحلية والرسائل الفورية ودردشة المجموعات</string>
     <string name="social_logs_save_text_cd">حفظ السجلات كملف نصي</string>
+    <string name="social_logs_status_export_failed">فشل التصدير: %1$s</string>
+    <string name="social_logs_status_saved_lines">تم حفظ %1$d سطر من السجل.</string>
     <string name="social_logs_sync_dm_summary">دمج الرسائل الفورية الثنائية الحديثة من Second Life في ذاكرة الجلسة دون الكتابة في السجلات المحلية</string>
     <string name="social_logs_sync_dm_title">مزامنة سجل الرسائل المباشرة من الخادم</string>
+    <string name="social_logs_unknown_error">خطأ غير معروف</string>
     <string name="social_lovense_allow_session_cd">السماح لـ %1$s في هذه الجلسة</string>
     <string name="social_lovense_deny_control_cd">رفض تحكم Lovense لـ %1$s</string>
     <string name="social_lovense_panic_stop_cd">إيقاف طارئ فوري لجميع أجهزة Lovense</string>
@@ -893,6 +909,9 @@
     <string name="social_outfits_status_saved_and_wearing">تم الحفظ والارتداء لـ \"%1$s\"</string>
     <string name="social_people_badge_blocked">محظور</string>
     <string name="social_people_badge_friend">صديق</string>
+    <string name="social_people_friends_empty_all">لم ترسل الشبكة قائمة الأصدقاء.</string>
+    <string name="social_people_friends_empty_offline">لا يوجد أصدقاء غير متصلين.</string>
+    <string name="social_people_friends_empty_online">لا يوجد أصدقاء متصلون الآن.</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
@@ -1030,8 +1049,17 @@
     <string name="social_profile_edit_display_name">\"إيديت\" \"اسمها\"</string>
     <string name="social_profile_edit_pick">تعديل المكان المميز</string>
     <string name="social_profile_error_ad_fee">أدخل رسوم إدراج L$ صالحة وغير سالبة.</string>
+    <string name="social_profile_error_delete_classified">تعذر حذف الإعلان المبوب.</string>
+    <string name="social_profile_error_delete_pick">تعذر حذف الاختيار.</string>
     <string name="social_profile_error_fl_uuid">معرّف UUID لصورة الحياة الواقعية غير صالح.</string>
+    <string name="social_profile_error_publish_classified">تعذر نشر الإعلان المبوب.</string>
+    <string name="social_profile_error_save_notes">تعذر حفظ الملاحظات.</string>
+    <string name="social_profile_error_save_pick">تعذر حفظ الاختيار.</string>
+    <string name="social_profile_error_save_profile">تعذر حفظ الملف الشخصي.</string>
+    <string name="social_profile_error_send_friend_request">تعذر إرسال طلب الصداقة.</string>
+    <string name="social_profile_error_send_tp_offer">تعذر إرسال دعوة الانتقال.</string>
     <string name="social_profile_error_sl_uuid">معرّف UUID لصورة Second Life غير صالح.</string>
+    <string name="social_profile_error_update_block_status">تعذر تحديث حالة الحظر.</string>
     <string name="social_profile_extras_about_bio_second_life_511">بشأن البيولوجي (Second Life) %1$s/511)</string>
     <string name="social_profile_extras_add_friend">أضف صديق</string>
     <string name="social_profile_extras_auto_renew_weekly">التجديد التلقائي أسبوعياً</string>
@@ -1112,6 +1140,7 @@
     <string name="social_profile_hide_pick_form">إخفاء نموذج المكان المميز</string>
     <string name="social_profile_invite_to_group">دعوة إلى مجموعة</string>
     <string name="social_profile_listed_in_search">مدرج في بحث الشبكة</string>
+    <string name="social_profile_listing_fallback_name">إعلان</string>
     <string name="social_profile_loading_listing_details">جارٍ تحميل تفاصيل الإعلان…</string>
     <string name="social_profile_loading_pick_details">جارٍ تحميل تفاصيل الموقع المختار…</string>
     <string name="social_profile_more_actions_cd">المزيد من إجراءات الملف الشخصي</string>
@@ -1123,6 +1152,7 @@
     <string name="social_profile_notes_unsaved">تغييرات غير محفوظة · مرئية لك فقط</string>
     <string name="social_profile_pick_detail_failed">تعذر تحميل تفاصيل %1$s.</string>
     <string name="social_profile_pick_details">تفاصيل المكان المميز</string>
+    <string name="social_profile_pick_fallback_name">اختيار</string>
     <string name="social_profile_pick_loading_details">جارٍ تحميل تفاصيل الاختيار…</string>
     <string name="social_profile_pick_tap_to_inspect">انقر لفحص الموقع</string>
     <string name="social_profile_portrait_advanced_uuid_hide">دليل إخفاء UUID</string>
@@ -1141,15 +1171,21 @@
     <string name="social_profile_resident_profile">الملامح المقيمة</string>
     <string name="social_profile_save_pick">حفظ المكان المميز</string>
     <string name="social_profile_share_profile">مشاركة الملف الشخصي</string>
+    <string name="social_profile_status_blocked_resident">تم حظر %1$s.</string>
     <string name="social_profile_status_clipboard_unavailable">تعذر الوصول إلى الحافظة.</string>
     <string name="social_profile_status_copied_uuid">تم نسخ معرّف UUID للمقيم إلى الحافظة.</string>
     <string name="social_profile_status_deleted_classified">تم حذف الإعلان المبوّب.</string>
     <string name="social_profile_status_deleted_pick">تم حذف الاختيار.</string>
     <string name="social_profile_status_load_item_failed">تعذر تحميل تفاصيل \"%1$s\".</string>
+    <string name="social_profile_status_published_classified">تم نشر الإعلان المبوب.</string>
     <string name="social_profile_status_saved">تم حفظ الملف الشخصي على الشبكة.</string>
     <string name="social_profile_status_saved_notes">تم حفظ الملاحظات على الشبكة.</string>
+    <string name="social_profile_status_saved_pick">تم حفظ الاختيار في الموقع الحالي.</string>
     <string name="social_profile_status_sent_friend_request">تم إرسال طلب صداقة إلى %1$s.</string>
     <string name="social_profile_status_sent_tp_offer">تم إرسال عرض الانتقال الفوري إلى %1$s.</string>
+    <string name="social_profile_status_unblocked_resident">تم إلغاء حظر %1$s.</string>
+    <string name="social_profile_status_updated_classified">تم تحديث الإعلان المبوب.</string>
+    <string name="social_profile_status_updated_pick">تم تحديث الاختيار.</string>
     <string name="social_profile_tab_about">بشأن</string>
     <string name="social_profile_tab_classifieds">المؤهلات</string>
     <string name="social_profile_tab_groups">المجموعات</string>

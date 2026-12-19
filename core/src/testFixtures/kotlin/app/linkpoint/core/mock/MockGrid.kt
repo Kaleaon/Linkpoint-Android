@@ -62,9 +62,16 @@ class MockGrid(
 
     @Volatile private var running = true
 
+    // Written by the UDP loop thread and read by scenario/test threads that send packets;
+    // without @Volatile a scenario thread can keep routing to a stale (previous-circuit)
+    // socket after the viewer has opened its destination circuit.
     @Volatile private var client: java.net.SocketAddress? = null
 
     @Volatile private var retiredClient: java.net.SocketAddress? = null
+
+    // Incremented from the UDP loop, scenario, and test threads alike. A plain Int race
+    // can hand two reliable packets the same sequence number, and the viewer's circuit
+    // then drops the second one as a duplicate (e.g. a TeleportFinish that never arrives).
     private val seq = java.util.concurrent.atomic.AtomicInteger(0)
     val chatReceived = java.util.concurrent.CopyOnWriteArrayList<String>()
     val chatMessagesWithChannel = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, String>>()
@@ -644,10 +651,20 @@ class MockGrid(
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
                         val regionForScenario = activeRegion
+                        // Pin the whole arrival scenario to the circuit that completed
+                        // movement. All mock regions share this one UDP socket, so the
+                        // last-sender `client` can flip back to the origin circuit when
+                        // its delayed PacketAck flush lands mid-scenario; routing by
+                        // last sender then delivers AgentMovementComplete to the new
+                        // circuit but RegionHandshake/terrain/objects to the old one,
+                        // stranding the viewer with the new handle and the old name.
                         val gen = scenarioGeneration.incrementAndGet()
                         scenarioDone = false
                         scenario?.interrupt()
-                        scenario = Thread({ runScenario(regionForScenario, gen, sender) }, "mockgrid-scenario-${regionForScenario.index}").apply {
+                        scenario = Thread(
+                            { runScenario(regionForScenario, gen, sender) },
+                            "mockgrid-scenario-${regionForScenario.index}",
+                        ).apply {
                             isDaemon = true
                             start()
                         }

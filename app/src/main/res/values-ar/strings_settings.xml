@@ -1420,6 +1420,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
+    <string name="settings_outfits_error_add_outfit">تعذر إضافة %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">تعذر حذف الزي "%1$s"</string>
+    <string name="settings_outfits_error_load_outfit_folders">تعذر تحميل مجلدات الأزياء.</string>
+    <string name="settings_outfits_error_not_connected_grid">غير متصل بأي شبكة.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">تعذر تحديث مجلدات الأزياء.</string>
+    <string name="settings_outfits_error_remove_outfit">تعذر إزالة %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">تعذر إعادة تسمية الزي</string>
+    <string name="settings_outfits_error_save_wearable">تعذر حفظ القطعة القابلة للارتداء</string>
+    <string name="settings_outfits_error_save_wearable_copy">تعذر حفظ نسخة من القطعة القابلة للارتداء</string>
+    <string name="settings_outfits_error_shape_sync_failed">فشلت مزامنة الشكل.</string>
+    <string name="settings_outfits_error_wear_outfit">تعذر ارتداء %1$s</string>
     <string name="settings_outfits_no_cof_yet">مجلد الزي الحالي غير متاح بعد.</string>
     <string name="settings_outfits_no_my_outfits_folder">لم يتم استلام مجلد أزيائي بعد.</string>
     <string name="settings_outfits_no_saved_folders">لم يتم العثور على مجلدات أزياء محفوظة.</string>
@@ -1432,6 +1443,9 @@
     <string name="settings_outfits_revert_shape_undo">تمت إعادة شكل الجسم إلى حالته قبل التعديل</string>
     <string name="settings_outfits_shape_discard_body">لم تتم مزامنة تعديلات شكل الجسم غير المحفوظة مع الشبكة بعد. سيؤدي الإغلاق الآن إلى التراجع عن المعاينة وتجاهلها.</string>
     <string name="settings_outfits_shape_discard_title">تجاهل تغييرات الشكل غير المحفوظة؟</string>
+    <string name="settings_outfits_status_deleted_outfit">تم حذف الزي "%1$s"</string>
+    <string name="settings_outfits_status_removed_outfit">تمت إزالة %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">تمت إعادة تسمية الزي إلى "%1$s"</string>
     <string name="settings_panel_category_appearance">المظهر</string>
     <string name="settings_panel_category_connectivity">الاتصال</string>
     <string name="settings_panel_category_controls">عناصر التحكم</string>

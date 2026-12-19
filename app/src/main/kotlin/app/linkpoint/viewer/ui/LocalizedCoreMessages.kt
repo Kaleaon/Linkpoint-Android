@@ -991,7 +991,7 @@ private fun classifyRawErrorMessageResId(
     @StringRes fallbackResId: Int,
 ): Int {
     val msg = rawMessage?.trim()?.takeIf { it.isNotEmpty() } ?: return fallbackResId
-    val lower = msg.lowercase(Locale.ROOT)
+    val lower = msg.lowercase(Locale.getDefault())
     return when {
         lower.contains("timed out") || lower.contains("timeout") ->
             R.string.core_error_timeout

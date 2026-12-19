@@ -829,8 +829,15 @@ fun ChatLogHistorySheet(
                     }
                 statusMessage =
                     result.fold(
-                        onSuccess = { exportedCount -> "Saved $exportedCount log lines." },
-                        onFailure = { "Export failed: ${it.message ?: "unknown error"}" },
+                        onSuccess = { exportedCount ->
+                            context.getString(R.string.social_logs_status_saved_lines, exportedCount)
+                        },
+                        onFailure = {
+                            context.getString(
+                                R.string.social_logs_status_export_failed,
+                                it.message ?: context.getString(R.string.social_logs_unknown_error),
+                            )
+                        },
                     )
             }
         }

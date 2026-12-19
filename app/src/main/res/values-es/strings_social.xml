@@ -404,6 +404,8 @@
     <string name="social_alt_switch_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
     <string name="social_alt_switch_biometric_title">Desbloquear cuenta guardada</string>
+    <string name="social_blocked_empty_all">No hay nadie ni nada bloqueado.</string>
+    <string name="social_blocked_empty_filtered">Ninguna entrada bloqueada coincide con el filtro actual.</string>
     <string name="social_blocked_list_empty">No hay nadie ni nada bloqueado.</string>
     <string name="social_blocked_list_filter_empty">Ninguna entrada bloqueada coincide con el filtro actual.</string>
     <string name="social_calendar_start_format_error">Usa el formato 2026-11-05 19:30.</string>
@@ -565,6 +567,7 @@
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contactos</string>
     <string name="social_contacts_empty_hint">Guarda amigos desde la pestaña Personas para mantenerlos aquí.</string>
+    <string name="social_contacts_empty_message">Guarda amigos desde la pestaña Personas para tenerlos aquí.</string>
     <string name="social_contacts_no_note_or_links">Sin nota ni enlaces</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
     <string name="social_contacts_send_im_cd">Enviar MI a %1$s</string>
@@ -572,6 +575,7 @@
     <string name="social_display_name_format_display_only">Nombre de la pantalla sólo</string>
     <string name="social_display_name_format_legacy_only">Nombre de usuario de Legacy solamente</string>
     <string name="social_display_name_format_title">Formato de nombre de pantalla</string>
+    <string name="social_groups_empty_message">El grid aún no ha enviado tus grupos.</string>
     <string name="social_groups_grid_sent_no_groups">La red (todavía) no ha enviado tus grupos.</string>
     <string name="social_info_activate_gesture">Activar Gesture</string>
     <string name="social_info_add_event_ics">Agregar evento (.ics)</string>
@@ -736,6 +740,7 @@
     <string name="social_info_wear_replace_desc">Reemplazar el apego existente en el punto predeterminado</string>
     <string name="social_info_wear_replace_slot">Vestir (Reemplazar %1$s)</string>
     <string name="social_info_you_will_forfeit_your_group">Se perderá su papel y título de grupo a menos que vuelva a ser invitado.</string>
+    <string name="social_inventory_action_failed">No se pudo %1$s</string>
     <plurals name="social_inventory_bulk_failed">
         <item quantity="one">Error en %1$d objeto.</item>
         <item quantity="many">Error en %1$d objetos.</item>
@@ -752,6 +757,14 @@
         <item quantity="many">%1$s: %2$d objetos.</item>
         <item quantity="other">%1$s: %2$d objetos.</item>
     </plurals>
+    <string name="social_inventory_clear_search_cd">Borrar búsqueda</string>
+    <string name="social_inventory_complete_failed">No se pudo completar %1$s</string>
+    <string name="social_inventory_empty_message">El grid no envió ningún inventario.</string>
+    <string name="social_inventory_navigate_up_cd">Subir</string>
+    <string name="social_inventory_not_connected_sl">No conectado a Second Life.</string>
+    <string name="social_inventory_notecard_load_failed">No se pudo cargar la nota.</string>
+    <string name="social_inventory_notecard_no_asset_id">Esta nota incrustada no tiene un ID de recurso legible.</string>
+    <string name="social_inventory_rlva_locked_message">El inventario está bloqueado por una restricción RLVa activa (%1$s).</string>
     <string name="social_inventory_save_outfit_failed">No se pudo guardar el atuendo.</string>
     <string name="social_inventory_save_outfit_not_connected">No conectado a Second Life. Conéctate primero para guardar un atuendo.</string>
     <plurals name="social_inventory_saved_outfit">
@@ -773,8 +786,11 @@
     <string name="social_logs_record_summary">Guardado de forma privada en este dispositivo por cuenta de residente</string>
     <string name="social_logs_record_title">Registrar chat local, MI y chat de grupo</string>
     <string name="social_logs_save_text_cd">Guardar registros como archivo de texto</string>
+    <string name="social_logs_status_export_failed">Error al exportar: %1$s</string>
+    <string name="social_logs_status_saved_lines">Se guardaron %1$d líneas de registro.</string>
     <string name="social_logs_sync_dm_summary">Combina los MI recientes 1 a 1 de Second Life en memoria de sesión sin escribir en registros locales</string>
     <string name="social_logs_sync_dm_title">Sincronizar historial de mensajes directos del servidor</string>
+    <string name="social_logs_unknown_error">error desconocido</string>
     <string name="social_lovense_allow_session_cd">Permitir a %1$s durante esta sesión</string>
     <string name="social_lovense_deny_control_cd">Denegar control de Lovense para %1$s</string>
     <string name="social_lovense_panic_stop_cd">Detención de emergencia inmediata de todos los dispositivos Lovense</string>
@@ -791,6 +807,9 @@
     <string name="social_outfits_status_saved_and_wearing">Guardado y vistiendo \"%1$s\"</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
+    <string name="social_people_friends_empty_all">El grid no envió la lista de amigos.</string>
+    <string name="social_people_friends_empty_offline">No hay amigos desconectados.</string>
+    <string name="social_people_friends_empty_online">No hay amigos en línea en este momento.</string>
     <string name="social_people_friends_list_empty">La red no envió ninguna lista de amigos.</string>
     <string name="social_people_friends_offline_empty">No hay amigos desconectados.</string>
     <string name="social_people_friends_online_empty">No hay amigos en línea en este momento.</string>
@@ -928,8 +947,17 @@
     <string name="social_profile_edit_display_name">Editar nombre de pantalla</string>
     <string name="social_profile_edit_pick">Editar destacado</string>
     <string name="social_profile_error_ad_fee">Introduce una tarifa de anuncio en L$ válida y no negativa.</string>
+    <string name="social_profile_error_delete_classified">No se pudo eliminar el anuncio clasificado.</string>
+    <string name="social_profile_error_delete_pick">No se pudo eliminar el destacado.</string>
     <string name="social_profile_error_fl_uuid">El UUID de la foto de First Life no es un UUID válido.</string>
+    <string name="social_profile_error_publish_classified">No se pudo publicar el anuncio clasificado.</string>
+    <string name="social_profile_error_save_notes">No se pudieron guardar las notas.</string>
+    <string name="social_profile_error_save_pick">No se pudo guardar el destacado.</string>
+    <string name="social_profile_error_save_profile">No se pudo guardar el perfil.</string>
+    <string name="social_profile_error_send_friend_request">No se pudo enviar la solicitud de amistad.</string>
+    <string name="social_profile_error_send_tp_offer">No se pudo enviar la invitación de teletransporte.</string>
     <string name="social_profile_error_sl_uuid">El UUID del retrato de Second Life no es un UUID válido.</string>
+    <string name="social_profile_error_update_block_status">No se pudo actualizar el estado de bloqueo.</string>
     <string name="social_profile_extras_about_bio_second_life_511">Acerca de Bio (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Agregar amigo</string>
     <string name="social_profile_extras_auto_renew_weekly">Renovar automáticamente cada semana</string>
@@ -1004,6 +1032,7 @@
     <string name="social_profile_hide_pick_form">Ocultar formulario de destacado</string>
     <string name="social_profile_invite_to_group">Invitar a grupo</string>
     <string name="social_profile_listed_in_search">Visible en la búsqueda de la red</string>
+    <string name="social_profile_listing_fallback_name">Anuncio</string>
     <string name="social_profile_loading_listing_details">Cargando detalles del anuncio…</string>
     <string name="social_profile_loading_pick_details">Cargando detalles del destacado…</string>
     <string name="social_profile_more_actions_cd">Más acciones de perfil</string>
@@ -1015,6 +1044,7 @@
     <string name="social_profile_notes_unsaved">Cambios sin guardar · visibles solo para ti</string>
     <string name="social_profile_pick_detail_failed">No se pudieron cargar los detalles de %1$s.</string>
     <string name="social_profile_pick_details">Detalles del destacado</string>
+    <string name="social_profile_pick_fallback_name">Destacado</string>
     <string name="social_profile_pick_loading_details">Cargando detalles del destacado…</string>
     <string name="social_profile_pick_tap_to_inspect">Toca para inspeccionar la ubicación</string>
     <string name="social_profile_portrait_advanced_uuid_hide">Ocultar manual UUID</string>
@@ -1033,15 +1063,21 @@
     <string name="social_profile_resident_profile">Perfil de residentes</string>
     <string name="social_profile_save_pick">Guardar destacado</string>
     <string name="social_profile_share_profile">Compartir perfil</string>
+    <string name="social_profile_status_blocked_resident">%1$s bloqueado.</string>
     <string name="social_profile_status_clipboard_unavailable">No se pudo acceder al portapapeles.</string>
     <string name="social_profile_status_copied_uuid">UUID del residente copiado al portapapeles.</string>
     <string name="social_profile_status_deleted_classified">Anuncio clasificado eliminado.</string>
     <string name="social_profile_status_deleted_pick">Selección eliminada.</string>
     <string name="social_profile_status_load_item_failed">No se pudieron cargar los detalles de \"%1$s\".</string>
+    <string name="social_profile_status_published_classified">Anuncio clasificado publicado.</string>
     <string name="social_profile_status_saved">Perfil guardado en la red.</string>
     <string name="social_profile_status_saved_notes">Notas guardadas en la red.</string>
+    <string name="social_profile_status_saved_pick">Destacado guardado en la ubicación actual.</string>
     <string name="social_profile_status_sent_friend_request">Solicitud de amistad enviada a %1$s.</string>
     <string name="social_profile_status_sent_tp_offer">Oferta de teletransporte enviada a %1$s.</string>
+    <string name="social_profile_status_unblocked_resident">%1$s desbloqueado.</string>
+    <string name="social_profile_status_updated_classified">Anuncio clasificado actualizado.</string>
+    <string name="social_profile_status_updated_pick">Destacado actualizado.</string>
     <string name="social_profile_tab_about">Acerca de</string>
     <string name="social_profile_tab_classifieds">Clasificado</string>
     <string name="social_profile_tab_groups">Grupos</string>

@@ -1126,10 +1126,7 @@ private fun Main(
         }
         val showPlacesDrawer by host.placesDrawerOpen.collectAsState()
         if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
-            PlacesDrawer(
-                host = host,
-                onDismiss = host::closePlacesDrawer,
-            )
+            PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
         }
         SimulatorAlertModalDialog(host)
         LoadUrlCautionModal(host)
@@ -2354,7 +2351,7 @@ internal fun HeaderActionIcons(
                 if (host != null) {
                     add(
                         OverflowMenuAction(
-                            label = if (unreadCount > 0) "Notifications ($unreadCount)" else "Notifications",
+                            label = topBarNotificationsLabel(unreadCount),
                             icon = Icons.Filled.Notifications,
                             onClick = host::openNotificationDrawer,
                             testTag = "topbar_notifications_menu_item",
@@ -2363,7 +2360,7 @@ internal fun HeaderActionIcons(
                 }
                 add(
                     OverflowMenuAction(
-                        label = "Theme & Layout",
+                        label = stringResource(R.string.shell_root_theme_and_layout),
                         icon = Icons.Filled.Palette,
                         onClick = onOpenAppearance,
                         testTag = "topbar_appearance_button",
@@ -2371,7 +2368,7 @@ internal fun HeaderActionIcons(
                 )
                 add(
                     OverflowMenuAction(
-                        label = "Account Hub ($presenceStatusLabel)",
+                        label = stringResource(R.string.shell_topbar_account_hub, presenceStatusLabel),
                         icon = Icons.Filled.AccountCircle,
                         onClick = { showAccountHub = true },
                         testTag = "topbar_account_hub_button",
@@ -2380,7 +2377,7 @@ internal fun HeaderActionIcons(
                 if (host != null && teleportHistory != null && teleportHistory.canGoBack) {
                     add(
                         OverflowMenuAction(
-                            label = "Teleport Back",
+                            label = stringResource(R.string.shell_topbar_teleport_back),
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                             onClick = { host.session.teleportBack() },
                             testTag = "topbar_overflow_tp_back",
@@ -2390,7 +2387,7 @@ internal fun HeaderActionIcons(
                 if (host != null && teleportHistory != null && teleportHistory.canGoForward) {
                     add(
                         OverflowMenuAction(
-                            label = "Teleport Forward",
+                            label = stringResource(R.string.shell_topbar_teleport_forward),
                             icon = Icons.AutoMirrored.Filled.ArrowForward,
                             onClick = { host.session.teleportForward() },
                             testTag = "topbar_overflow_tp_forward",
@@ -2464,7 +2461,7 @@ internal fun HeaderActionIcons(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Resident Header
-                val residentName = host?.activeAccountLabel() ?: "Resident"
+                val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
                 val gridLabel =
                     if (host != null) {
                         val customGrids by host.customGrids.collectAsState()
@@ -2759,6 +2756,13 @@ internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): 
     .consumeWindowInsets(scaffoldPadding)
     .imePadding()
     .fillMaxSize()
+
+@Composable
+private fun topBarNotificationsLabel(unreadCount: Int): String = if (unreadCount > 0) {
+    stringResource(R.string.shell_topbar_notifications_count, unreadCount)
+} else {
+    stringResource(R.string.shell_notification_center_notifications)
+}
 
 @Composable
 internal fun HeaderActionIcons(state: ShellChromeState) {

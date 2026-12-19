@@ -1305,6 +1305,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Could not load worn wearable from grid. Save is disabled to protect your asset.</string>
     <string name="settings_outfits_appearance_wearable_name_label">New Wearable Name</string>
     <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
+    <string name="settings_outfits_error_add_outfit">Could not add %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">Could not delete outfit "%1$s"</string>
+    <string name="settings_outfits_error_load_outfit_folders">Could not load outfit folders.</string>
+    <string name="settings_outfits_error_not_connected_grid">Not connected to a grid.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Could not refresh outfit folders.</string>
+    <string name="settings_outfits_error_remove_outfit">Could not remove %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">Could not rename outfit</string>
+    <string name="settings_outfits_error_save_wearable">Could not save wearable</string>
+    <string name="settings_outfits_error_save_wearable_copy">Could not save wearable copy</string>
+    <string name="settings_outfits_error_shape_sync_failed">Shape sync failed.</string>
+    <string name="settings_outfits_error_wear_outfit">Could not wear %1$s</string>
     <string name="settings_outfits_no_cof_yet">Current Outfit Folder not available yet.</string>
     <string name="settings_outfits_no_my_outfits_folder">No My Outfits folder received yet.</string>
     <string name="settings_outfits_no_saved_folders">No saved outfit folders found.</string>
@@ -1317,6 +1328,9 @@
     <string name="settings_outfits_revert_shape_undo">Reverted body shape to pre-edit state</string>
     <string name="settings_outfits_shape_discard_body">Your unsaved body shape edits have not been synced to the grid yet. Closing now will revert your preview and discard them.</string>
     <string name="settings_outfits_shape_discard_title">Discard unsaved shape changes?</string>
+    <string name="settings_outfits_status_deleted_outfit">Deleted outfit "%1$s"</string>
+    <string name="settings_outfits_status_removed_outfit">Removed %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">Renamed outfit to "%1$s"</string>
     <string name="settings_panel_category_appearance">Appearance</string>
     <string name="settings_panel_category_connectivity">Connectivity</string>
     <string name="settings_panel_category_controls">Controls</string>
