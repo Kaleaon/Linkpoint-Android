@@ -11150,10 +11150,15 @@ class WorldRenderer(
         )
         val enabled = sunShadowsEnabled(effectiveShadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
+        val powerPolicy = currentPowerLoadPolicy()
+        val effectiveWaterShadowPolicy = powerPolicy.copy(
+            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded,
+        )
         val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
             sunShadowsActive = enabled,
             deviceTier = deviceTier,
             batterySaver = effectiveBatterySaver,
+            powerPolicy = effectiveWaterShadowPolicy,
         )
         environmentRenderer.setWaterReceiveShadows(waterShadows)
         waterPrimRenderer.setWaterReceiveShadows(waterShadows)
