@@ -390,4 +390,52 @@ class ViewerHostAoLifecycleTest {
             }
         }
     }
+
+    @Test
+    fun staleEvaluateAoNowWhileReconnectingOrDisconnectedDoesNotRepopulateAoState() = runBlocking {
+        val host = createHost("stale_evaluate_while_disconnected")
+        val standId = UUID.randomUUID()
+        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        configureStandAo(host, standId, "Stale Eval Stand")
+        CapturingUdpSim().use { sim ->
+            val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x5555_0000L)
+            try {
+                awaitCondition(host, sim, { "initial AO start (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                    host.aoRuntime.value.playingAssetId == standId &&
+                        sim.agentAnimations.any { it == listOf(standId to true) }
+                }
+
+                // Transition to RECONNECTING and wait for invalidation.
+                sessionStateFlow(host).value = ConnectionState.RECONNECTING
+                awaitCondition(host, sim, { "RECONNECTING invalidation (playing=${aoController(host).currentPlayingAssetId()}, runtime=${host.aoRuntime.value})" }) {
+                    aoController(host).currentPlayingAssetId() == null &&
+                        host.aoRuntime.value.playingAssetId == null &&
+                        host.aoRuntime.value.playingName == null
+                }
+                val packetsAfterReconnecting = sim.agentAnimations.size
+
+                // A lagging evaluateAoNow() call during RECONNECTING must be a no-op.
+                invokeEvaluateAoNow(host)
+                assertNull(aoController(host).currentPlayingAssetId())
+                assertNull(host.aoRuntime.value.playingAssetId)
+                assertNull(host.aoRuntime.value.playingName)
+                assertEquals(packetsAfterReconnecting, sim.agentAnimations.size)
+
+                // Same guarantee when DISCONNECTED.
+                sessionStateFlow(host).value = ConnectionState.DISCONNECTED
+                awaitCondition(host, sim, { "DISCONNECTED state observed" }) {
+                    host.session.state.value == ConnectionState.DISCONNECTED
+                }
+                invokeEvaluateAoNow(host)
+                assertNull(aoController(host).currentPlayingAssetId())
+                assertNull(host.aoRuntime.value.playingAssetId)
+                assertNull(host.aoRuntime.value.playingName)
+                assertEquals(packetsAfterReconnecting, sim.agentAnimations.size)
+            } finally {
+                host.scope.cancel()
+                circuit.close()
+                circuitScope.cancel()
+            }
+        }
+    }
 }
