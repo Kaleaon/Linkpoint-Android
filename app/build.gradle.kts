@@ -410,9 +410,9 @@ android {
                 emptyList()
             }
     val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
-    val benchmarkAbis =
+    val explicitBenchmarkAbis =
         if (rawBenchmarkAbis == null) {
-            listOf("arm64-v8a", "x86_64")
+            null
         } else {
             val parsed =
                 rawBenchmarkAbis
@@ -435,6 +435,13 @@ android {
             }
             parsed
         }
+    val benchmarkAbis =
+        explicitBenchmarkAbis
+            ?: if (injectedBuildAbi == null) {
+                listOf("arm64-v8a", "x86_64")
+            } else {
+                emptyList()
+            }
 
     buildTypes {
         debug {
@@ -503,10 +510,14 @@ android {
             isShrinkResources = false
             ndk {
                 // Override release ARM-only ABIs so benchmark builds target
-                // arm64-v8a physical devices and x86_64 managed emulators.
+                // arm64-v8a physical devices and x86_64 managed emulators by
+                // default; Android Studio single-ABI deploys
+                // (android.injected.build.abi) pass through untouched.
                 abiFilters.clear()
-                //noinspection ChromeOsAbiSupport
-                abiFilters += benchmarkAbis
+                if (benchmarkAbis.isNotEmpty()) {
+                    //noinspection ChromeOsAbiSupport
+                    abiFilters += benchmarkAbis
+                }
             }
         }
     }
@@ -1466,23 +1477,81 @@ constructor(
     }
 }
 
-interface CompileOpenJpegObjectParams : org.gradle.workers.WorkParameters {
+interface CompileVorbisObjectParams : org.gradle.workers.WorkParameters {
     val cCompiler: org.gradle.api.provider.Property<String>
-    val openjpegDir: org.gradle.api.file.DirectoryProperty
+    val includeDirs: org.gradle.api.provider.ListProperty<String>
     val sourceFile: org.gradle.api.file.RegularFileProperty
     val objectFile: org.gradle.api.file.RegularFileProperty
 }
 
-abstract class CompileOpenJpegObjectWorkAction
+abstract class CompileVorbisObjectWorkAction
 @javax.inject.Inject
 constructor(
     private val execOperations: org.gradle.process.ExecOperations,
-) : org.gradle.workers.WorkAction<CompileOpenJpegObjectParams> {
+) : org.gradle.workers.WorkAction<CompileVorbisObjectParams> {
     override fun execute() {
         val cc = parameters.cCompiler.get()
-        val opjDir = parameters.openjpegDir.get().asFile
         val cFile = parameters.sourceFile.get().asFile
         val objFile = parameters.objectFile.get().asFile
+        objFile.delete()
+        val cmd = mutableListOf(cc, "-O2", "-fvisibility=hidden", "-c")
+        parameters.includeDirs.get().forEach { cmd.add("-I$it") }
+        cmd.add(cFile.absolutePath)
+        cmd.add("-o")
+        cmd.add(objFile.absolutePath)
+        val cResult =
+            try {
+                execOperations.exec {
+                    commandLine(cmd)
+                    isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw org.gradle.api.GradleException(
+                    "C compiler '$cc' was not found on PATH or could not be executed. " +
+                        "Install a host C compiler (cc) or set the CC environment variable.",
+                    e,
+                )
+            }
+        if (cResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "Failed to compile ${cFile.name} with '$cc' (exit code ${cResult.exitValue}).",
+            )
+        }
+    }
+}
+
+@org.gradle.api.tasks.CacheableTask
+abstract class CompileNativeOpenJpegHostTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val openjpegDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cCompilerExecutable: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cCompilerVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsArch: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val objectFile: org.gradle.api.file.RegularFileProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun compileOpenJpeg() {
+        val opjDir = openjpegDir.get().asFile
+        val cc = cCompilerExecutable.get()
+        val cFile = opjDir.resolve("openjp2_amalgam.c")
+        val objFile = objectFile.get().asFile
+        objFile.parentFile?.mkdirs()
         objFile.delete()
         val cResult =
             try {
@@ -1511,6 +1580,65 @@ constructor(
                 "Failed to compile OpenJPEG source '${cFile.name}' with '$cc' (exit code ${cResult.exitValue}).",
             )
         }
+    }
+}
+
+@org.gradle.api.tasks.CacheableTask
+abstract class CompileNativeVorbisHostTask
+@javax.inject.Inject
+constructor(
+    private val workerExecutor: org.gradle.workers.WorkerExecutor,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val oggDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val vorbisDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cCompilerExecutable: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cCompilerVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsArch: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val oggObjectFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val vorbisObjectFile: org.gradle.api.file.RegularFileProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun compileVorbis() {
+        val ogg = oggDir.get().asFile
+        val vorbis = vorbisDir.get().asFile
+        val cc = cCompilerExecutable.get()
+        val oggObj = oggObjectFile.get().asFile
+        val vorbisObj = vorbisObjectFile.get().asFile
+        oggObj.parentFile?.mkdirs()
+        vorbisObj.parentFile?.mkdirs()
+
+        val workQueue = workerExecutor.noIsolation()
+        workQueue.submit(CompileVorbisObjectWorkAction::class.java) {
+            cCompiler.set(cc)
+            includeDirs.set(listOf(ogg.absolutePath))
+            sourceFile.set(ogg.resolve("ogg_amalgam.c"))
+            objectFile.set(oggObj)
+        }
+        workQueue.submit(CompileVorbisObjectWorkAction::class.java) {
+            cCompiler.set(cc)
+            includeDirs.set(listOf(ogg.absolutePath, vorbis.absolutePath))
+            sourceFile.set(vorbis.resolve("vorbis_amalgam.c"))
+            objectFile.set(vorbisObj)
+        }
+        workQueue.await()
     }
 }
 
@@ -1624,7 +1752,6 @@ abstract class TestNativeJ2kTask
 @javax.inject.Inject
 constructor(
     private val execOperations: org.gradle.process.ExecOperations,
-    private val workerExecutor: org.gradle.workers.WorkerExecutor,
 ) : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
@@ -1642,15 +1769,13 @@ constructor(
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val openjpegDir: org.gradle.api.file.DirectoryProperty
 
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val openjpegObjectFile: org.gradle.api.file.RegularFileProperty
+
     @get:org.gradle.api.tasks.InputDirectory
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val corpusDir: org.gradle.api.file.DirectoryProperty
-
-    @get:org.gradle.api.tasks.Input
-    abstract val cCompilerExecutable: org.gradle.api.provider.Property<String>
-
-    @get:org.gradle.api.tasks.Input
-    abstract val cCompilerVersion: org.gradle.api.provider.Property<String>
 
     @get:org.gradle.api.tasks.Input
     abstract val cxxCompilerExecutable: org.gradle.api.provider.Property<String>
@@ -1676,35 +1801,17 @@ constructor(
         val source = sourceFile.get().asFile
         val testSource = testSourceFile.get().asFile
         val opjDir = openjpegDir.get().asFile
+        val opjObj = openjpegObjectFile.get().asFile
         val corpus = corpusDir.get().asFile
-        val cc = cCompilerExecutable.get()
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val marker = resultFile.get().asFile
         marker.delete()
-        val objDir = outDir.resolve("obj")
-        objDir.mkdirs()
+        outDir.mkdirs()
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_test.exe" else "linkpoint_j2k_test")
         binary.delete()
-
-        val openjpegSources = listOf("openjp2_amalgam.c")
-
-        val workQueue = workerExecutor.noIsolation()
-        val objectFiles = mutableListOf<String>()
-        for (cName in openjpegSources) {
-            val cFile = opjDir.resolve(cName)
-            val objFile = objDir.resolve("${cName.removeSuffix(".c")}.o")
-            objectFiles += objFile.absolutePath
-            workQueue.submit(CompileOpenJpegObjectWorkAction::class.java) {
-                cCompiler.set(cc)
-                openjpegDir.set(opjDir)
-                sourceFile.set(cFile)
-                objectFile.set(objFile)
-            }
-        }
-        workQueue.await()
 
         val linkCmd =
             mutableListOf(
@@ -1718,10 +1825,10 @@ constructor(
                 "-I${opjDir.absolutePath}",
                 source.absolutePath,
                 testSource.absolutePath,
+                opjObj.absolutePath,
+                "-o",
+                binary.absolutePath,
             )
-        linkCmd.addAll(objectFiles)
-        linkCmd.add("-o")
-        linkCmd.add(binary.absolutePath)
         if (!isWindows) {
             linkCmd.add("-lm")
         }
@@ -1759,7 +1866,7 @@ constructor(
         marker.parentFile?.mkdirs()
         marker.writeText(
             "PASSED\nos=${hostOsName.get()}\narch=${hostOsArch.get()}\n" +
-                "cc=${cCompilerVersion.get()}\ncxx=${cxxCompilerVersion.get()}\n",
+                "cxx=${cxxCompilerVersion.get()}\n",
             Charsets.UTF_8,
         )
     }
@@ -1791,11 +1898,13 @@ constructor(
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val vorbisDir: org.gradle.api.file.DirectoryProperty
 
-    @get:org.gradle.api.tasks.Input
-    abstract val cCompilerExecutable: org.gradle.api.provider.Property<String>
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val oggObjectFile: org.gradle.api.file.RegularFileProperty
 
-    @get:org.gradle.api.tasks.Input
-    abstract val cCompilerVersion: org.gradle.api.provider.Property<String>
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val vorbisObjectFile: org.gradle.api.file.RegularFileProperty
 
     @get:org.gradle.api.tasks.Input
     abstract val cxxCompilerExecutable: org.gradle.api.provider.Property<String>
@@ -1822,40 +1931,17 @@ constructor(
         val testSource = testSourceFile.get().asFile
         val ogg = oggDir.get().asFile
         val vorbis = vorbisDir.get().asFile
-        val cc = cCompilerExecutable.get()
+        val oggObj = oggObjectFile.get().asFile
+        val vorbisObj = vorbisObjectFile.get().asFile
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val marker = resultFile.get().asFile
         marker.delete()
-        val objDir = outDir.resolve("obj")
-        objDir.mkdirs()
+        outDir.mkdirs()
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_vorbis_test.exe" else "linkpoint_vorbis_test")
         binary.delete()
-
-        val oggObj = objDir.resolve("ogg_amalgam.o")
-        val vorbisObj = objDir.resolve("vorbis_amalgam.o")
-
-        fun compileC(cFile: java.io.File, objFile: java.io.File, includeDirs: List<java.io.File>) {
-            val cmd = mutableListOf(cc, "-O2", "-fvisibility=hidden", "-c")
-            includeDirs.forEach { cmd.add("-I${it.absolutePath}") }
-            cmd.add(cFile.absolutePath)
-            cmd.add("-o")
-            cmd.add(objFile.absolutePath)
-            val res = execOperations.exec {
-                commandLine(cmd)
-                isIgnoreExitValue = true
-            }
-            if (res.exitValue != 0) {
-                throw org.gradle.api.GradleException(
-                    "Failed to compile ${cFile.name} with '$cc' (exit code ${res.exitValue}).",
-                )
-            }
-        }
-
-        compileC(ogg.resolve("ogg_amalgam.c"), oggObj, listOf(ogg))
-        compileC(vorbis.resolve("vorbis_amalgam.c"), vorbisObj, listOf(ogg, vorbis))
 
         val linkCmd =
             mutableListOf(
@@ -1879,9 +1965,17 @@ constructor(
         }
 
         val compileResult =
-            execOperations.exec {
-                commandLine(linkCmd)
-                isIgnoreExitValue = true
+            try {
+                execOperations.exec {
+                    commandLine(linkCmd)
+                    isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw org.gradle.api.GradleException(
+                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
             }
         if (compileResult.exitValue != 0) {
             throw org.gradle.api.GradleException(
@@ -1903,7 +1997,7 @@ constructor(
         marker.parentFile?.mkdirs()
         marker.writeText(
             "PASSED\nos=${hostOsName.get()}\narch=${hostOsArch.get()}\n" +
-                "cc=${cCompilerVersion.get()}\ncxx=${cxxCompilerVersion.get()}\n",
+                "cxx=${cxxCompilerVersion.get()}\n",
             Charsets.UTF_8,
         )
     }
@@ -1989,8 +2083,24 @@ val testNativeTexcomp =
         null
     }
 
-val testNativeJ2k =
+val compileNativeOpenJpegHost =
     if (hasNativeJ2kTestSource) {
+        tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
+            group = "verification"
+            description = "Compiles host OpenJPEG amalgamated C object for linkpoint_j2k tests using CC or cc."
+            openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+            cCompilerExecutable.set(hostCCompilerProvider)
+            cCompilerVersion.set(hostCCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
+        }
+    } else {
+        null
+    }
+
+val testNativeJ2k =
+    if (hasNativeJ2kTestSource && compileNativeOpenJpegHost != null) {
         tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
             group = "verification"
             description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
@@ -1998,9 +2108,8 @@ val testNativeJ2k =
             sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
             testSourceFile.set(nativeJ2kTestSource)
             openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+            openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
             corpusDir.set(nativeJ2kCorpusDir)
-            cCompilerExecutable.set(hostCCompilerProvider)
-            cCompilerVersion.set(hostCCompilerVersionProvider)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
@@ -2012,8 +2121,26 @@ val testNativeJ2k =
         null
     }
 
-val testNativeVorbis =
+val compileNativeVorbisHost =
     if (hasNativeVorbisTestSource) {
+        tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
+            group = "verification"
+            description = "Compiles host libogg/libvorbisenc amalgamated C objects for linkpoint_vorbis tests using CC or cc."
+            oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+            vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+            cCompilerExecutable.set(hostCCompilerProvider)
+            cCompilerVersion.set(hostCCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
+            vorbisObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/vorbis_amalgam.o"))
+        }
+    } else {
+        null
+    }
+
+val testNativeVorbis =
+    if (hasNativeVorbisTestSource && compileNativeVorbisHost != null) {
         tasks.register<TestNativeVorbisTask>("testNativeVorbis") {
             group = "verification"
             description = "Compiles and runs host C++17 libogg/libvorbisenc tests for linkpoint_vorbis using CC/cc and CXX/c++."
@@ -2022,8 +2149,8 @@ val testNativeVorbis =
             testSourceFile.set(nativeVorbisTestSource)
             oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
             vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            cCompilerExecutable.set(hostCCompilerProvider)
-            cCompilerVersion.set(hostCCompilerVersionProvider)
+            oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
+            vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
