@@ -61,6 +61,7 @@ class HudRenderer(
     sculpts: SculptFetcher,
     private val host: WorldRenderer,
     private val mediaEnabledProvider: () -> Boolean = { host.sharedMediaEnabled },
+    private val translucentBlendSupported: Boolean = true,
 ) {
     private class HudSlot(
         val hudId: Long,
@@ -105,7 +106,17 @@ class HudRenderer(
         hudView.scene = hudScene
         hudView.camera = hudCamera
         hudView.isPostProcessingEnabled = false // HUD faces bind uOutputLinear = 0.0 for direct sRGB output without FXAA blur
-        hudView.blendMode = View.BlendMode.TRANSLUCENT // composite over the world pass; never clear it away
+        hudView.isScreenSpaceRefractionEnabled = false
+        // TRANSLUCENT composites over the world pass via Filament's final blit,
+        // whose blitLow program aborts on software OpenGL ES renderers (Publish
+        // #646). There the HUD view stays OPAQUE and draws directly into the
+        // swapchain: clear options apply once per frame, so the world pass
+        // already drawn this frame is not cleared away.
+        hudView.blendMode = if (translucentBlendSupported) {
+            View.BlendMode.TRANSLUCENT
+        } else {
+            View.BlendMode.OPAQUE
+        }
         hudCamera.lookAt(0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     }
 

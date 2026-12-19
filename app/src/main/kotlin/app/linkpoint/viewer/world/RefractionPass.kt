@@ -77,6 +77,11 @@ class RefractionPass(
         // with linear fog, sky reflections, and GGX specular before the main
         // View applies ColorGrading, tone mapping, and OETF once per frame.
         view.isPostProcessingEnabled = false
+        // Filament screen-space refraction inside this pass would schedule its
+        // final blit (blitLow), which aborts on software OpenGL ES renderers
+        // (Publish #646); the other offscreen passes disable it the same way.
+        view.isScreenSpaceRefractionEnabled = false
+        view.antiAliasing = View.AntiAliasing.NONE
         // Shadows OFF: the half-res refraction target only supplies behind-water
         // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
         // full directional CSM shadow-map passes on every frame for zero visual benefit.
