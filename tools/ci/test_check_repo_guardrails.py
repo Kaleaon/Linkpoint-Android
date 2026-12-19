@@ -1100,7 +1100,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_required_build_action_helper_or_revyl_path_is_removed(self) -> None:
         required_patterns = (
             ".github/actions/",
+            ".github/dependabot.yml",
             ".revyl/",
+            ".githooks/",
             "build.gradle.kts",
             "settings.gradle.kts",
             "gradlew",
@@ -1109,6 +1111,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "wear/build.gradle.kts",
+            "macrobenchmark/build.gradle.kts",
             "tools/opensim/",
             "tools/compile_materials.sh",
         )

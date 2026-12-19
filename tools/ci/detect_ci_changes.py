@@ -74,6 +74,7 @@ CI_HELPERS_RE = re.compile(
     r"tools/ci/"
     r"|tools/opensim/"
     r"|\.github/"
+    r"|\.githooks/"
     r")"
 )
 

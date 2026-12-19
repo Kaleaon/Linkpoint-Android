@@ -929,7 +929,9 @@ else
           .github/workflows/
           .github/actions/
           .github/rulesets/
+          .github/dependabot.yml
           .revyl/
+          .githooks/
           tools/ci/
           tools/opensim/
           tools/compile_materials.sh
@@ -943,6 +945,7 @@ else
           core/build.gradle.kts
           mockgrid/build.gradle.kts
           wear/build.gradle.kts
+          macrobenchmark/build.gradle.kts
           .github/CODEOWNERS
           .github/sensitive-paths.json
         ].each do |req_sec_path|
