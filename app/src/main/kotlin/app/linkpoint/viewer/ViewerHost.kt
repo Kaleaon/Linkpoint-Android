@@ -149,6 +149,9 @@ import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.FaceRetargetResult
+import app.linkpoint.core.scene.GriefGuardCoordinator
+import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -1013,6 +1016,9 @@ class ViewerHost(
 
     @Volatile
     private var assetBlacklistStoreRef: AssetBlacklistStore? = null
+
+    @Volatile
+    private var griefPanicShieldControllerRef: GriefPanicShieldController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
@@ -1591,6 +1597,8 @@ class ViewerHost(
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
+        quarantinedObjectAndOwnerIds = { assetBlacklistStoreRef?.state?.value?.objectAndAvatarIds ?: emptySet() },
+        muteNonHud3dSounds = { griefPanicShieldControllerRef?.state?.value?.effectiveMuteNonHud3dSounds == true },
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         isAppInForeground = { appInForeground.value },
@@ -1687,6 +1695,13 @@ class ViewerHost(
     )
 
     val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
+
+    /** Strictly in-memory one-tap Grief Panic Shield controller (never persisted to Prefs). */
+    private val griefPanicShieldController = GriefPanicShieldController().also {
+        griefPanicShieldControllerRef = it
+    }
+
+    val griefPanicShieldState: StateFlow<GriefPanicShieldState> = griefPanicShieldController.state
 
     /** Commute spoken readout coordinator with priority queueing, audio focus, and locale routing. */
     val spokenReadout = SpokenReadoutCoordinator(
@@ -2244,6 +2259,18 @@ class ViewerHost(
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
+
+    /** Unified rolling-window GriefGuard anomaly detector writing session-only temporary quarantines. */
+    val griefGuard = GriefGuardCoordinator(
+        blacklistStore = assetBlacklistStore,
+        selfAvatarIdProvider = { session.selfId },
+        regionNameProvider = { session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—" },
+        regionIdProvider = { session.region.value?.regionId },
+        nameResolver = { session.knownName(it) },
+    ).also { soundControllerRef?.setGriefGuard(it) }
+
+    /** Reactive GriefGuard incident and quarantine state observed by WorldScreen overlays and tray. */
+    val griefGuardState: StateFlow<GriefGuardState> = griefGuard.state
 
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
@@ -4157,7 +4184,8 @@ class ViewerHost(
             session.region.collect { region ->
                 val handle = region?.handle
                 if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
-                    assetBlacklistStore.clearTemporary()
+                    val _ = assetBlacklistStore.clearTemporary()
+                    griefGuard.onSessionOrRegionReset()
                 }
                 lastRegionHandle = handle
             }
@@ -4354,6 +4382,8 @@ class ViewerHost(
                             clearTemporary = true,
                             selfAvatarId = session.selfId,
                         )
+                        griefGuard.onSessionOrRegionReset()
+                        griefPanicShieldController.reset()
                         syncForegroundService()
                         flushPendingInboundActionsOnConnect()
                         val _ = flushOutboundChatQueueOnConnect()
@@ -8620,6 +8650,7 @@ class ViewerHost(
     fun removeFromAssetBlacklist(id: UUID): Boolean {
         val removed = assetBlacklistStore.remove(id)
         if (removed) {
+            griefGuard.markSessionExempt(id)
             prefs.saveAssetBlacklist(
                 activeAccountKey(),
                 assetBlacklistStore.state.value.permanentEntries,
@@ -8630,7 +8661,64 @@ class ViewerHost(
     }
 
     /** Clear all temporary session-only derenders immediately. */
-    fun clearTemporaryDerenders(): Boolean = assetBlacklistStore.clearTemporary()
+    fun clearTemporaryDerenders(): Boolean {
+        val cleared = assetBlacklistStore.clearTemporary()
+        griefGuard.onSessionOrRegionReset()
+        return cleared
+    }
+
+    /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
+    fun setGriefPanicShieldActive(active: Boolean) {
+        griefPanicShieldController.setActive(active)
+    }
+
+    /** Toggle the one-tap Grief Panic Shield and return the new active state. */
+    fun toggleGriefPanicShield(): Boolean = griefPanicShieldController.toggle()
+
+    /**
+     * Restore a GriefGuard-quarantined UUID immediately and exempt it for the remainder of this
+     * session so legitimate emitters or sound systems are not re-quarantined.
+     */
+    fun restoreGriefGuardIncident(targetId: UUID): Boolean = griefGuard.restoreIncident(targetId) { removeFromAssetBlacklist(it) }
+
+    /** Promote a staged GriefGuard temporary quarantine incident to the permanent Asset Blacklist. */
+    fun promoteGriefGuardIncidentPermanent(incident: GriefGuardIncident): Boolean {
+        val label = incident.objectName?.takeIf { it.isNotBlank() }
+            ?: incident.offenderName?.takeIf { it.isNotBlank() }
+            ?: incident.targetId.toString().take(8)
+        val added = derenderPermanent(
+            id = incident.targetId,
+            name = label,
+            type = incident.targetType,
+        )
+        if (added) {
+            griefGuard.markPromotedPermanent(incident.targetId)
+        }
+        return added
+    }
+
+    /**
+     * Launch `ReportAbuseDialog` pre-populated with offender, object, and region coordinate
+     * metadata from a staged [GriefGuardIncident]. Never submits automatically.
+     */
+    fun openAbuseReportForIncident(incident: GriefGuardIncident) {
+        openAbuseReport(
+            AbuseReportTarget(
+                abuserId = incident.offenderId,
+                abuserName = incident.offenderName,
+                objectId = incident.objectId,
+                objectName = incident.objectName,
+                position = incident.position,
+                regionName = incident.regionName.takeIf { it.isNotBlank() && it != "—" },
+                regionId = incident.regionId,
+            ),
+        )
+    }
+
+    /** Dismiss the active HUD quarantine toast/banner without restoring the quarantined source. */
+    fun dismissGriefGuardBanner() {
+        griefGuard.dismissLatestBanner()
+    }
 
     fun setStereoPreviewEnabled(on: Boolean) {
         prefs.stereoPreviewEnabled = on

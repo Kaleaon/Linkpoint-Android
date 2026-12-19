@@ -334,6 +334,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     override fun applyDeviceTier(tier: app.linkpoint.core.DeviceTier) = updateDeviceTier(tier)
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
+    fun setGriefGuard(coordinator: app.linkpoint.core.scene.GriefGuardCoordinator?) = Unit
+    fun setGriefPanicShieldActive(active: Boolean) = Unit
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
     fun selfComplexityReport(): AvatarComplexityReport?

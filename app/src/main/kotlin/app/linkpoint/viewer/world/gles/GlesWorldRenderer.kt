@@ -59,6 +59,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LegacySurfaceMaterial
@@ -894,6 +895,22 @@ class GlesWorldRenderer(
         if (assetBlacklist == snapshot) return
         assetBlacklist = snapshot
         blacklistVersion.incrementAndGet()
+        forceSync = true
+    }
+
+    @Volatile private var griefGuard: GriefGuardCoordinator? = null
+
+    @Volatile private var griefPanicShieldActive: Boolean = false
+
+    override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
+        griefGuard = coordinator
+        avatarTracker.griefGuard = coordinator
+    }
+
+    override fun setGriefPanicShieldActive(active: Boolean) {
+        if (griefPanicShieldActive == active) return
+        griefPanicShieldActive = active
+        avatarTracker.forceJellyDollNonSelf = active
         forceSync = true
     }
 
@@ -3505,6 +3522,7 @@ class GlesWorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
+        val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
         val effectiveFilter =
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
         val particleEye = activeFrameCubemapToken.pose?.eye ?: Vec3(camPos[0], camPos[1], camPos[2])
@@ -3517,7 +3535,7 @@ class GlesWorldRenderer(
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             filter = effectiveFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-            maxParticles = effectsBudget.maxParticles,
+            maxParticles = effectiveMaxParticles,
             particleStepDivisor = effectsBudget.particleStepDivisor,
             frustumCuller = frustumCuller,
             assetBlacklist = assetBlacklist,
@@ -3550,6 +3568,7 @@ class GlesWorldRenderer(
                     )
                 }
             },
+            griefGuard = griefGuard,
         )
         if (particleBatches.isNotEmpty()) {
             sharedPool.pumpAsyncStreams(textureFetcher)

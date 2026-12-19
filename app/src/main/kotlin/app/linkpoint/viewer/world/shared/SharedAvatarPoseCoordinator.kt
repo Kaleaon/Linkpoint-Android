@@ -118,7 +118,25 @@ class SharedAvatarPoseCoordinator(
         set(value) {
             if (field != value) {
                 field = value
-                complexitySettingsCounter.incrementAndGet()
+                val _ = complexitySettingsCounter.incrementAndGet()
+            }
+        }
+
+    /** Optional unified GriefGuard anomaly detector for crasher ARC & attachment-burst quarantine. */
+    @Volatile var griefGuard: GriefGuardCoordinator? = null
+        set(value) {
+            if (field !== value) {
+                field = value
+                val _ = complexitySettingsCounter.incrementAndGet()
+            }
+        }
+
+    /** Strictly in-memory Grief Panic Shield override forcing non-self avatars to JellyDoll impostors. */
+    @Volatile var forceJellyDollNonSelf: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = complexitySettingsCounter.incrementAndGet()
             }
         }
 
@@ -607,7 +625,9 @@ class SharedAvatarPoseCoordinator(
                 hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
             )
             val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-            val report = AvatarComplexity.evaluate(
+            val guard = griefGuard
+            val alreadyQuarantined = !isSelf && o.fullId != null && guard?.isAvatarQuarantined(o.fullId) == true
+            val evaluatedReport = AvatarComplexity.evaluate(
                 avatar = o,
                 bodyAttachments = attachments,
                 triangleLookup = effectiveTriangleLookup,
@@ -615,7 +635,24 @@ class SharedAvatarPoseCoordinator(
                 isSelf = isSelf,
                 override = override,
                 nameLookup = nameLookup,
+                forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
             )
+            val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
+                guard.recordAvatarComplexity(
+                    avatarId = o.fullId!!,
+                    report = evaluatedReport,
+                    avatarName = nameLookup?.invoke(o),
+                    position = pos,
+                    isSelf = false,
+                )
+            } else {
+                null
+            }
+            val report = if (quarantineIncident != null && !evaluatedReport.isJellyDoll) {
+                evaluatedReport.copy(isJellyDoll = true)
+            } else {
+                evaluatedReport
+            }
             if (isSelf) {
                 publishSelfComplexity(report)
             }
@@ -729,7 +766,9 @@ class SharedAvatarPoseCoordinator(
                 }
                 if (arcDirty) {
                     val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-                    val report = AvatarComplexity.evaluate(
+                    val guard = griefGuard
+                    val alreadyQuarantined = !isSelf && o.fullId != null && guard?.isAvatarQuarantined(o.fullId) == true
+                    val evaluatedReport = AvatarComplexity.evaluate(
                         avatar = o,
                         bodyAttachments = attachments,
                         triangleLookup = effectiveTriangleLookup,
@@ -737,7 +776,24 @@ class SharedAvatarPoseCoordinator(
                         isSelf = isSelf,
                         override = override,
                         nameLookup = nameLookup,
+                        forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
                     )
+                    val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
+                        guard.recordAvatarComplexity(
+                            avatarId = o.fullId!!,
+                            report = evaluatedReport,
+                            avatarName = nameLookup?.invoke(o),
+                            position = pos,
+                            isSelf = false,
+                        )
+                    } else {
+                        null
+                    }
+                    val report = if (quarantineIncident != null && !evaluatedReport.isJellyDoll) {
+                        evaluatedReport.copy(isJellyDoll = true)
+                    } else {
+                        evaluatedReport
+                    }
                     existing.complexity = report
                     existing.jellyDolled = report.isJellyDoll
                     existing.hasMeshAttachments = hasAnyMeshAttachment(attachments)
