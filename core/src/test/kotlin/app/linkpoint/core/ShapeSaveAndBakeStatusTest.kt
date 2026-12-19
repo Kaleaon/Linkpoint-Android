@@ -320,6 +320,7 @@ class ShapeSaveAndBakeStatusTest {
                 fakeHttp,
                 scope,
                 appearanceBakeDebounceMs = 10L,
+                udpLinkReplyTimeoutMs = 2_000L,
             )
             val observedStates = CopyOnWriteArrayList<AppearanceSyncState>()
             val collector = scope.launch {
@@ -525,7 +526,11 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = createTestViewerSession(fakeHttp, scope)
+            val session = createTestViewerSession(
+                fakeHttp,
+                scope,
+                udpLinkReplyTimeoutMs = 2_000L,
+            )
             try {
                 val login = buildLogin(sim, rootId, cofId, bodyPartsId)
                 val secureId = UUID.fromString(login.secureSessionId)
@@ -1528,7 +1533,11 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = createTestViewerSession(fakeHttp, scope)
+            val session = createTestViewerSession(
+                fakeHttp,
+                scope,
+                udpLinkReplyTimeoutMs = 2_000L,
+            )
             val secureId = UUID.randomUUID()
             var handledUploads = 0
             val txToAsset = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
@@ -1831,7 +1840,11 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = createTestViewerSession(fakeHttp, scope)
+            val session = createTestViewerSession(
+                fakeHttp,
+                scope,
+                udpLinkReplyTimeoutMs = 2_000L,
+            )
             val secureId = UUID.randomUUID()
             var handledUploads = 0
             val uploadResponder = scope.launch {
