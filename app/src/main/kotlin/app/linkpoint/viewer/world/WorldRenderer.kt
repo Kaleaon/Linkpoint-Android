@@ -993,6 +993,7 @@ class WorldRenderer(
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    detectedGpuRenderer: String = "",
     private val audioPcmTapProvider: VideoAudioPcmTapProvider? = null,
     private val multiHudState: MultiHudState = MultiHudState(
         minScale = HUD_SCALE_MIN,
@@ -1029,6 +1030,11 @@ class WorldRenderer(
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
+    private val fxaaSupportedOnActiveBackend: Boolean = RenderBackendProbe.isFilamentFxaaSupported(
+        context = context,
+        activeFilamentApi = activeFilamentApi,
+        knownGpuRenderer = detectedGpuRenderer,
+    )
     private val renderer: Renderer = engine.createRenderer()
     private val scene: Scene = engine.createScene()
     private val view: View = engine.createView()
@@ -2889,9 +2895,12 @@ class WorldRenderer(
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
+        if (!fxaaSupportedOnActiveBackend) {
+            android.util.Log.i("WorldRenderer", "Disabling Filament FXAA on software OpenGL ES renderer")
+        }
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = true
-        view.antiAliasing = View.AntiAliasing.FXAA
+        view.antiAliasing = if (fxaaSupportedOnActiveBackend) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
         } else {
@@ -11356,7 +11365,7 @@ class WorldRenderer(
 
         val filamentViewRequiresPost =
             view.dynamicResolutionOptions.enabled ||
-                antiAliasingMode != AntiAliasingMode.NONE ||
+                (antiAliasingMode != AntiAliasingMode.NONE && (antiAliasingMode != AntiAliasingMode.FXAA || fxaaSupportedOnActiveBackend)) ||
                 resolvedDithering == FilamentDithering.TEMPORAL
         val targetPostProcessingEnabled = WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
             bloomEnabled = plan.bloomEnabled && plan.postProcessingEnabled,
@@ -11504,6 +11513,7 @@ class WorldRenderer(
             profile = profile,
             powerPolicy = powerPolicy,
             deviceTier = deviceTier,
+            fxaaSupported = fxaaSupportedOnActiveBackend,
         )
         view.antiAliasing = if (resolvedAa.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
@@ -13518,6 +13528,7 @@ internal fun resolveWorldViewAntiAliasing(
     profile: WorldRenderOptimization.QualityPostOptionsProfile,
     powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    fxaaSupported: Boolean = true,
 ): ResolvedWorldViewAntiAliasing {
     val throttled = !powerPolicy.allowHighViewQuality ||
         !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
@@ -13557,7 +13568,7 @@ internal fun resolveWorldViewAntiAliasing(
     }
     val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
     return ResolvedWorldViewAntiAliasing(
-        fxaaEnabled = profile.fxaaEnabled,
+        fxaaEnabled = fxaaSupported && profile.fxaaEnabled,
         taaEnabled = taaPlan.enabled,
         taaUpscalingFactor = taaPlan.upscaling,
         taaMotionVectorsEnabled = taaMotionVectorsEnabled,

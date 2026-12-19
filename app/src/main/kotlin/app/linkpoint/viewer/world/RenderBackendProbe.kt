@@ -26,6 +26,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import java.util.Locale
 
 /**
  * Structured reason explaining why Filament automatically fell back to OpenGL ES.
@@ -194,6 +195,21 @@ object RenderBackendProbe {
      * stalls, missing extensions, or stability regressions in Auto mode.
      */
     internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS
+
+    /**
+     * Lowercase substrings identifying software OpenGL ES / emulator renderers where Filament's
+     * built-in GLSL ES 3.00 `fxaa` fragment shader fails to compile or link (for example
+     * `OpenGL ES 3.0 SwiftShader 4.0.0.1` on Android Emulator ATD).
+     */
+    internal val SOFTWARE_GLES_RENDERER_TOKENS: List<String> = listOf(
+        "swiftshader",
+        "llvmpipe",
+        "lavapipe",
+        "softpipe",
+        "android emulator",
+        "goldfish",
+        "ranchu",
+    )
 
     /** Decode Android's `ConfigurationInfo.reqGlEsVersion` packed hex value (e.g. `0x00030002` -> 3.2). */
     fun decodeGlEsVersion(reqGlEsVersion: Int): Pair<Int, Int> {
@@ -471,6 +487,82 @@ object RenderBackendProbe {
             .lowercase()
         if (haystack.isBlank()) return false
         return VULKAN_DRIVER_DENYLIST.any { token -> haystack.contains(token) }
+    }
+
+    /**
+     * Returns true when [gpuRenderer] (or, when [gpuRenderer] is blank, Android emulator hardware
+     * metadata [hardware]/[board]/[deviceModel]) identifies a software OpenGL ES renderer such as
+     * Google SwiftShader, Mesa llvmpipe/lavapipe/softpipe, or the Android Emulator GLES translator.
+     */
+    fun isSoftwareGlesRenderer(
+        gpuRenderer: String,
+        hardware: String = "",
+        board: String = "",
+        deviceModel: String = "",
+    ): Boolean {
+        val normalizedRenderer = gpuRenderer.trim().lowercase(Locale.ROOT)
+        if (normalizedRenderer.isNotEmpty()) {
+            return SOFTWARE_GLES_RENDERER_TOKENS.any { token -> normalizedRenderer.contains(token) }
+        }
+        val fallbackHaystack = listOf(hardware, board, deviceModel)
+            .joinToString(" ")
+            .lowercase(Locale.ROOT)
+        if (fallbackHaystack.isBlank()) return false
+        return SOFTWARE_GLES_RENDERER_TOKENS.any { token -> fallbackHaystack.contains(token) }
+    }
+
+    /**
+     * Returns true when Filament's built-in `fxaa` post-process shader is safe to enable on the
+     * active [FilamentBackendApi] and GPU driver.
+     *
+     * On software OpenGL ES renderers (notably Android Emulator SwiftShader 4.0.0.1), Filament's
+     * built-in GLSL ES 3.00 `fxaa` fragment shader fails to compile and triggers a fatal native
+     * `PostconditionPanic` abort. Disabling FXAA (`View.AntiAliasing.NONE`) avoids compiling the
+     * `fxaa` program while keeping the rest of Filament post-processing functional.
+     */
+    fun isFilamentFxaaSupported(
+        activeFilamentApi: FilamentBackendApi,
+        gpuRenderer: String,
+        hardware: String = "",
+        board: String = "",
+        deviceModel: String = "",
+    ): Boolean {
+        if (activeFilamentApi != FilamentBackendApi.OPENGL_ES) return true
+        return !isSoftwareGlesRenderer(
+            gpuRenderer = gpuRenderer,
+            hardware = hardware,
+            board = board,
+            deviceModel = deviceModel,
+        )
+    }
+
+    /**
+     * Android convenience wrapper around [isFilamentFxaaSupported] that reads the cached or probed
+     * EGL `GL_RENDERER` string (with `Build.HARDWARE` / `Build.BOARD` / `Build.MODEL` fallback).
+     */
+    fun isFilamentFxaaSupported(
+        context: Context,
+        activeFilamentApi: FilamentBackendApi,
+        knownGpuRenderer: String = "",
+        allowEglProbe: Boolean = true,
+    ): Boolean {
+        if (activeFilamentApi != FilamentBackendApi.OPENGL_ES) return true
+        val resolvedRenderer = knownGpuRenderer.trim().ifBlank {
+            val prefs = runCatching { Prefs(context) }.getOrNull()
+            resolveGpuRenderer(
+                prefs = prefs,
+                buildFingerprint = Build.FINGERPRINT.orEmpty(),
+                allowEglProbe = allowEglProbe,
+                eglProbe = gpuRendererEglProbeOverrideForTests ?: ::probeGpuRendererViaEgl,
+            )
+        }
+        return isFilamentFxaaSupported(
+            activeFilamentApi = activeFilamentApi,
+            gpuRenderer = resolvedRenderer,
+            hardware = Build.HARDWARE.orEmpty(),
+            board = Build.BOARD.orEmpty(),
+            deviceModel = Build.MODEL.orEmpty(),
+        )
     }
 
     /**
@@ -815,6 +907,7 @@ object RenderBackendProbe {
                 requestedFilamentApi = preFlight.activeFilamentApi,
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
+                detectedGpuRenderer = vulkanCapability.gpuRenderer,
                 audioPcmTapProvider = audioPcmTapProvider,
                 multiHudState = multiHudState,
                 onHudStateMutated = onHudStateMutated,
@@ -890,6 +983,7 @@ object RenderBackendProbe {
                     requestedFilamentApi = activeFilamentApi,
                     deviceTier = deviceTier,
                     memoryBudgetProfile = memoryBudgetProfile,
+                    detectedGpuRenderer = vulkanCapability.gpuRenderer,
                     input = input,
                 )
                 Triple(filament, filament.activeFilamentApi, filament.vulkanFallbackReason)

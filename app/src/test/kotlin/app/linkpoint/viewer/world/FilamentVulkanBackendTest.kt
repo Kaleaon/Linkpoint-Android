@@ -883,4 +883,75 @@ class FilamentVulkanBackendTest {
             PrefsKeyRegistry.EXACT_KEYS.any { it.key == "pbr_materials_enabled" },
         )
     }
+
+    @Test
+    fun `isFilamentFxaaSupported disables FXAA on software OpenGL ES renderers and emulators while preserving hardware GPUs`() {
+        val softwareRenderers = listOf(
+            "Android Emulator OpenGL ES Translator (Google SwiftShader)",
+            "Google SwiftShader",
+            "SwiftShader Device (Subzero)",
+            "llvmpipe (LLVM 15.0.7, 256 bits)",
+            "lavapipe",
+            "softpipe",
+        )
+        for (renderer in softwareRenderers) {
+            assertTrue(
+                "Expected software GLES match for $renderer",
+                RenderBackendProbe.isSoftwareGlesRenderer(gpuRenderer = renderer),
+            )
+            assertFalse(
+                "FXAA must be disabled on software OpenGL ES renderer: $renderer",
+                RenderBackendProbe.isFilamentFxaaSupported(
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    gpuRenderer = renderer,
+                ),
+            )
+            assertTrue(
+                "Vulkan backend uses precompiled SPIR-V and must not be blocked by GLES SwiftShader FXAA guard: $renderer",
+                RenderBackendProbe.isFilamentFxaaSupported(
+                    activeFilamentApi = FilamentBackendApi.VULKAN,
+                    gpuRenderer = renderer,
+                ),
+            )
+        }
+
+        // Fallback to emulator hardware/board metadata when GL_RENDERER is unavailable.
+        assertTrue(
+            RenderBackendProbe.isSoftwareGlesRenderer(
+                gpuRenderer = "",
+                hardware = "ranchu",
+                board = "goldfish_x86_64",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentFxaaSupported(
+                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                gpuRenderer = "",
+                hardware = "ranchu",
+                board = "goldfish_x86_64",
+            ),
+        )
+
+        // Real hardware mobile GPUs (including constrained GPUs) keep FXAA enabled on OpenGL ES.
+        val hardwareRenderers = listOf(
+            "Adreno (TM) 750",
+            "Adreno (TM) 610",
+            "Mali-G715",
+            "Mali-G52",
+            "PowerVR Rogue GE8320",
+        )
+        for (renderer in hardwareRenderers) {
+            assertFalse(
+                "Expected hardware GPU not to match software GLES: $renderer",
+                RenderBackendProbe.isSoftwareGlesRenderer(gpuRenderer = renderer),
+            )
+            assertTrue(
+                "FXAA must remain enabled on hardware GPU: $renderer",
+                RenderBackendProbe.isFilamentFxaaSupported(
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    gpuRenderer = renderer,
+                ),
+            )
+        }
+    }
 }

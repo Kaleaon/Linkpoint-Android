@@ -3055,6 +3055,50 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveWorldViewAntiAliasing and PlanetRendererConfig disable FXAA when backend does not support FXAA`() {
+        val fxaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertTrue(fxaaProfile.fxaaEnabled)
+
+        val supportedAa = resolveWorldViewAntiAliasing(
+            profile = fxaaProfile,
+            deviceTier = DeviceTier.CONSTRAINED,
+            fxaaSupported = true,
+        )
+        assertTrue(supportedAa.fxaaEnabled)
+
+        val unsupportedAa = resolveWorldViewAntiAliasing(
+            profile = fxaaProfile,
+            deviceTier = DeviceTier.CONSTRAINED,
+            fxaaSupported = false,
+        )
+        assertFalse(unsupportedAa.fxaaEnabled)
+        assertFalse(unsupportedAa.taaEnabled)
+        assertFalse(unsupportedAa.msaaEnabled)
+
+        assertTrue(
+            PlanetRendererConfig.resolveViewFxaaEnabled(
+                qualityPost = fxaaProfile,
+                antiAliasingEnabled = true,
+                fxaaSupported = true,
+            ),
+        )
+        assertFalse(
+            PlanetRendererConfig.resolveViewFxaaEnabled(
+                qualityPost = fxaaProfile,
+                antiAliasingEnabled = true,
+                fxaaSupported = false,
+            ),
+        )
+    }
+
+    @Test
     fun `resolveRenderResolutionProfile enforces eco cap on GAME_MODE_BATTERY and preserves thermal protection on PERFORMANCE`() {
         val standard = WorldRenderOptimization.resolveRenderResolutionProfile(
             dynamicResolutionEnabled = false,

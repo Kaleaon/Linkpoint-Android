@@ -354,6 +354,17 @@ internal object PlanetRendererConfig {
         FilamentTaaQualityPlan.DISABLED
     }
 
+    /**
+     * Resolve whether Filament FXAA should be enabled on [PlanetRenderer]'s main `View`,
+     * disabling FXAA when profile-level AA is off or when the active software GLES backend
+     * cannot compile Filament's built-in `fxaa` fragment shader.
+     */
+    fun resolveViewFxaaEnabled(
+        qualityPost: WorldRenderOptimization.QualityPostOptionsProfile,
+        antiAliasingEnabled: Boolean,
+        fxaaSupported: Boolean = true,
+    ): Boolean = fxaaSupported && antiAliasingEnabled && qualityPost.fxaaEnabled
+
     /** Resolve color grading output and temporal dithering profile consistent with [WorldRenderer]. */
     fun resolveColorGradingOutputProfile(
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
@@ -407,6 +418,7 @@ class PlanetRenderer(
     ),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
+    detectedGpuRenderer: String = "",
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
 ) : PlanetRenderSurface,
@@ -453,6 +465,11 @@ class PlanetRenderer(
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
+    private val fxaaSupportedOnActiveBackend: Boolean = RenderBackendProbe.isFilamentFxaaSupported(
+        context = context,
+        activeFilamentApi = activeFilamentApi,
+        knownGpuRenderer = detectedGpuRenderer,
+    )
     private var renderer: Renderer? = null
     private var scene: Scene? = null
     private var view: View? = null
@@ -718,7 +735,13 @@ class PlanetRenderer(
         } else {
             View.Dithering.NONE
         }
-        view.antiAliasing = if (qualityPost.fxaaEnabled && nextProfile.antiAliasingEnabled) {
+        view.antiAliasing = if (
+            PlanetRendererConfig.resolveViewFxaaEnabled(
+                qualityPost = qualityPost,
+                antiAliasingEnabled = nextProfile.antiAliasingEnabled,
+                fxaaSupported = fxaaSupportedOnActiveBackend,
+            )
+        ) {
             View.AntiAliasing.FXAA
         } else {
             View.AntiAliasing.NONE
