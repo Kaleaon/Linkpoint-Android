@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.*
+import app.linkpoint.core.terrain.Heightmap
 import java.util.UUID
 
 /** Shared ray-picking geometry, rigged-mesh detection, attachment transform, and mesh LOD radius helpers. */
@@ -16,6 +17,7 @@ class SharedWorldPickingSupport(
     sculptFaceCacheMaxEntries: Int = 64,
     private val animeshPoseProvider: (Long) -> AvatarPose? = { null },
     private val avatarPoseProvider: (Long) -> AvatarPose? = { null },
+    private val heightmapProvider: () -> Heightmap? = { null },
 ) {
     constructor(
         scene: SceneStore,
@@ -25,6 +27,7 @@ class SharedWorldPickingSupport(
         lodFactorProvider: () -> Float,
         animeshPoseProvider: (Long) -> AvatarPose? = { null },
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
+        heightmapProvider: () -> Heightmap? = { null },
     ) : this(
         scene,
         sharedPool,
@@ -35,6 +38,7 @@ class SharedWorldPickingSupport(
         peekSculpt = sculpts::peek,
         animeshPoseProvider = animeshPoseProvider,
         avatarPoseProvider = avatarPoseProvider,
+        heightmapProvider = heightmapProvider,
     )
 
     private val sculptFaceCache = object : LinkedHashMap<String, List<MeshFace>>(sculptFaceCacheMaxEntries, 0.75f, true) {
@@ -84,9 +88,11 @@ class SharedWorldPickingSupport(
         if (PCode.isFoliage(o.pcode)) {
             val detailTier = MeshLod.selectDetail(distance, meshRadius(o), lodFactorProvider())
             val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
-            val key = SharedGeometryKey.Foliage(o.pcode, species, detailTier, mirrorMask = 0)
+            val heightmap = heightmapProvider()
+            val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, heightmap)
+            val key = SharedGeometryKey.Foliage(o.pcode, species, detailTier, mirrorMask = 0, terrainKey = terrainKey)
             sharedPool.getGeometry(key)?.faces?.let { return it }
-            val built = FoliageMeshGenerator.build(o, detailTier = detailTier)
+            val built = FoliageMeshGenerator.build(o, detailTier = detailTier, heightmap = heightmap)
             if (built.isEmpty()) return null
             val _ = sharedPool.putGeometry(key, built)
             return built

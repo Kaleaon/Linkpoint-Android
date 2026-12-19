@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.terrain.Heightmap
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -61,7 +62,12 @@ object WorldPicker {
         primFaceCache.getOrPut(params) { PrimVolume.build(params).faces }
     }
 
-    private data class FoliagePickKey(val pcode: Int, val species: Int, val detailTier: Int)
+    private data class FoliagePickKey(
+        val pcode: Int,
+        val species: Int,
+        val detailTier: Int,
+        val terrainKey: Long = 0L,
+    )
 
     private val foliageFaceCacheLock = Any()
     private val foliageFaceCache = object : LinkedHashMap<FoliagePickKey, List<MeshFace>>(32, 0.75f, true) {
@@ -69,15 +75,19 @@ object WorldPicker {
     }
 
     /** Thread-safe cached CPU [MeshFace]s for a procedural system tree or grass patch. */
-    fun foliageFaces(obj: SimObject, detailTier: Int = 2): List<MeshFace> {
+    fun foliageFaces(obj: SimObject, detailTier: Int = 2, heightmap: Heightmap? = null): List<MeshFace> {
         val tier = detailTier.coerceIn(0, 3)
+        val terrainKey = FoliageMeshGenerator.terrainConformanceKey(obj, heightmap)
         val key = FoliagePickKey(
             pcode = obj.pcode,
             species = FoliageMeshGenerator.normalizedSpeciesId(obj.pcode, obj.treeSpecies),
             detailTier = tier,
+            terrainKey = terrainKey,
         )
         return synchronized(foliageFaceCacheLock) {
-            foliageFaceCache.getOrPut(key) { FoliageMeshGenerator.build(obj, detailTier = tier) }
+            foliageFaceCache.getOrPut(key) {
+                FoliageMeshGenerator.build(obj, detailTier = tier, heightmap = heightmap)
+            }
         }
     }
 

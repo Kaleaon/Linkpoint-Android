@@ -2106,6 +2106,7 @@ class WorldRenderer(
         lodFactorProvider = { lodFactor },
         animeshPoseProvider = { avatarRenderer.animeshPoseFor(it) },
         avatarPoseProvider = { avatarRenderer.poseFor(it) },
+        heightmapProvider = { session.heightmap },
     )
     private var frustumCuller: FrustumCuller? = null
     private val freezeFrameClock = FreezeFrameClock()
