@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.EnumMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Effective playback focus state for shared parcel music and parcel audio media streams. */
@@ -59,26 +60,31 @@ class AppAudioFocusCoordinator internal constructor(
     private var voiceFocusGeneration: Long = 0L
     private var voiceFocusRequestToken: Long? = null
 
-    private var ringtoneFocusOwner: Any? = null
-    private var ringtoneFocusListener: ((Int) -> Unit)? = null
-    private var ringtoneFocusActive: Boolean = false
-    private var ringtoneFocusTransientlyLost: Boolean = false
-    private var ringtoneFocusGeneration: Long = 0L
-    private var ringtoneFocusRequestToken: Long? = null
+    private enum class TransientFocusLane(
+        val notifyDisplacedSameLaneOwner: Boolean,
+    ) {
+        RINGTONE(notifyDisplacedSameLaneOwner = false),
+        TONE_PREVIEW(notifyDisplacedSameLaneOwner = true),
+        SPOKEN_READOUT(notifyDisplacedSameLaneOwner = true),
+    }
 
-    private var tonePreviewFocusOwner: Any? = null
-    private var tonePreviewFocusListener: ((Int) -> Unit)? = null
-    private var tonePreviewFocusActive: Boolean = false
-    private var tonePreviewFocusTransientlyLost: Boolean = false
-    private var tonePreviewFocusGeneration: Long = 0L
-    private var tonePreviewFocusRequestToken: Long? = null
+    private class TransientLaneState {
+        var owner: Any? = null
+        var listener: ((Int) -> Unit)? = null
+        var active: Boolean = false
+        var transientlyLost: Boolean = false
+        var generation: Long = 0L
+        var requestToken: Long? = null
+    }
 
-    private var spokenReadoutFocusOwner: Any? = null
-    private var spokenReadoutFocusListener: ((Int) -> Unit)? = null
-    private var spokenReadoutFocusActive: Boolean = false
-    private var spokenReadoutFocusTransientlyLost: Boolean = false
-    private var spokenReadoutFocusGeneration: Long = 0L
-    private var spokenReadoutFocusRequestToken: Long? = null
+    private val transientLanes: EnumMap<TransientFocusLane, TransientLaneState> =
+        EnumMap<TransientFocusLane, TransientLaneState>(TransientFocusLane::class.java).apply {
+            for (lane in TransientFocusLane.entries) {
+                this[lane] = TransientLaneState()
+            }
+        }
+
+    private fun laneStateLocked(lane: TransientFocusLane): TransientLaneState = transientLanes.getValue(lane)
 
     private var uiChimeExternalFocusHeld: Boolean = false
     private var uiChimeExternalLeaseCount: Int = 0
@@ -108,13 +114,13 @@ class AppAudioFocusCoordinator internal constructor(
         get() = synchronized(lock) { telecomVoiceHeld }
 
     val isRingtoneFocusActive: Boolean
-        get() = synchronized(lock) { ringtoneFocusActive }
+        get() = synchronized(lock) { laneStateLocked(TransientFocusLane.RINGTONE).active }
 
     val isTonePreviewFocusActive: Boolean
-        get() = synchronized(lock) { tonePreviewFocusActive }
+        get() = synchronized(lock) { laneStateLocked(TransientFocusLane.TONE_PREVIEW).active }
 
     val isSpokenReadoutFocusActive: Boolean
-        get() = synchronized(lock) { spokenReadoutFocusActive }
+        get() = synchronized(lock) { laneStateLocked(TransientFocusLane.SPOKEN_READOUT).active }
 
     val isUiChimeFocusHeld: Boolean
         get() = synchronized(lock) { uiChimeExternalFocusHeld || uiChimeCoMixLeaseCount > 0 }
@@ -128,38 +134,63 @@ class AppAudioFocusCoordinator internal constructor(
     val isMediaFocusHeld: Boolean
         get() = synchronized(lock) { mediaFocusHeld }
 
-    private data class PreemptedLane(
+    private data class PreemptedTransientLane(
+        val lane: TransientFocusLane,
         val token: Long? = null,
         val listener: ((Int) -> Unit)? = null,
     )
 
     private data class PreemptionEffects(
-        val ringtone: PreemptedLane = PreemptedLane(),
-        val tonePreview: PreemptedLane = PreemptedLane(),
-        val spokenReadout: PreemptedLane = PreemptedLane(),
+        val transientLanes: List<PreemptedTransientLane> = emptyList(),
         val uiChimeToken: Long? = null,
         val mediaToken: Long? = null,
     )
 
+    private fun requestBridgeTransientFocus(
+        lane: TransientFocusLane,
+        token: Long,
+        onFocusChange: (Int) -> Unit,
+    ): Int = when (lane) {
+        TransientFocusLane.RINGTONE -> bridge.requestRingtoneFocus(token, onFocusChange)
+        TransientFocusLane.TONE_PREVIEW -> bridge.requestTonePreviewFocus(token, onFocusChange)
+        TransientFocusLane.SPOKEN_READOUT -> bridge.requestSpokenReadoutFocus(token, onFocusChange)
+    }
+
+    private fun abandonBridgeTransientFocus(
+        lane: TransientFocusLane,
+        token: Long,
+    ) {
+        when (lane) {
+            TransientFocusLane.RINGTONE -> bridge.abandonRingtoneFocus(token)
+            TransientFocusLane.TONE_PREVIEW -> bridge.abandonTonePreviewFocus(token)
+            TransientFocusLane.SPOKEN_READOUT -> bridge.abandonSpokenReadoutFocus(token)
+        }
+    }
+
     private fun hasHigherThanMediaFocusLocked(): Boolean = voiceFocusActive ||
         telecomVoiceActive ||
-        ringtoneFocusActive ||
-        ringtoneFocusTransientlyLost ||
-        tonePreviewFocusActive ||
-        tonePreviewFocusTransientlyLost ||
-        spokenReadoutFocusActive ||
-        spokenReadoutFocusTransientlyLost
+        TransientFocusLane.entries.any { lane ->
+            val state = laneStateLocked(lane)
+            state.active || state.transientlyLost
+        }
 
     private fun higherThanMediaFocusStateLocked(): MediaFocusState = if (
         voiceFocusTransientlyLost ||
         telecomVoiceHeld ||
-        ringtoneFocusTransientlyLost ||
-        tonePreviewFocusTransientlyLost ||
-        spokenReadoutFocusTransientlyLost
+        TransientFocusLane.entries.any { lane -> laneStateLocked(lane).transientlyLost }
     ) {
         MediaFocusState.PAUSED
     } else {
         MediaFocusState.DUCKED
+    }
+
+    private fun hasHigherPriorityActiveLaneLocked(lane: TransientFocusLane): Boolean {
+        if (voiceFocusActive || telecomVoiceActive) return true
+        for (candidate in TransientFocusLane.entries) {
+            if (candidate.ordinal >= lane.ordinal) break
+            if (laneStateLocked(candidate).active) return true
+        }
+        return false
     }
 
     private fun preemptMediaAndDuckLocked(): Long? {
@@ -175,58 +206,47 @@ class AppAudioFocusCoordinator internal constructor(
         return token
     }
 
-    private fun preemptRingtoneLocked(onlyIfTransientlyLost: Boolean = false): PreemptedLane {
+    private fun preemptTransientLaneLocked(
+        lane: TransientFocusLane,
+        onlyIfTransientlyLost: Boolean = false,
+    ): PreemptedTransientLane? {
+        val state = laneStateLocked(lane)
         val shouldAbandon = if (onlyIfTransientlyLost) {
-            ringtoneFocusTransientlyLost
+            state.transientlyLost
         } else {
-            ringtoneFocusActive || ringtoneFocusTransientlyLost || ringtoneFocusOwner != null
+            state.active || state.transientlyLost || state.owner != null
         }
-        if (!shouldAbandon) return PreemptedLane()
-        val token = ringtoneFocusRequestToken
-        val listener = if (ringtoneFocusActive) ringtoneFocusListener else null
-        ringtoneFocusActive = false
-        ringtoneFocusTransientlyLost = false
-        ringtoneFocusOwner = null
-        ringtoneFocusListener = null
-        ringtoneFocusRequestToken = null
-        ringtoneFocusGeneration++
-        return PreemptedLane(token = token, listener = listener)
+        if (!shouldAbandon) return null
+        val token = state.requestToken
+        val listener = if (state.active) state.listener else null
+        state.active = false
+        state.transientlyLost = false
+        state.owner = null
+        state.listener = null
+        state.requestToken = null
+        state.generation++
+        return PreemptedTransientLane(lane = lane, token = token, listener = listener)
     }
 
-    private fun preemptTonePreviewLocked(onlyIfTransientlyLost: Boolean = false): PreemptedLane {
-        val shouldAbandon = if (onlyIfTransientlyLost) {
-            tonePreviewFocusTransientlyLost
-        } else {
-            tonePreviewFocusActive || tonePreviewFocusTransientlyLost || tonePreviewFocusOwner != null
+    private fun collectParkedTransientTokensLocked(): List<Pair<TransientFocusLane, Long>> = buildList {
+        for (lane in TransientFocusLane.entries) {
+            val state = laneStateLocked(lane)
+            if (state.transientlyLost && !state.active && state.owner == null) {
+                val token = state.requestToken
+                state.transientlyLost = false
+                state.requestToken = null
+                state.generation++
+                if (token != null) {
+                    add(lane to token)
+                }
+            }
         }
-        if (!shouldAbandon) return PreemptedLane()
-        val token = tonePreviewFocusRequestToken
-        val listener = if (tonePreviewFocusActive) tonePreviewFocusListener else null
-        tonePreviewFocusActive = false
-        tonePreviewFocusTransientlyLost = false
-        tonePreviewFocusOwner = null
-        tonePreviewFocusListener = null
-        tonePreviewFocusRequestToken = null
-        tonePreviewFocusGeneration++
-        return PreemptedLane(token = token, listener = listener)
     }
 
-    private fun preemptSpokenReadoutLocked(onlyIfTransientlyLost: Boolean = false): PreemptedLane {
-        val shouldAbandon = if (onlyIfTransientlyLost) {
-            spokenReadoutFocusTransientlyLost
-        } else {
-            spokenReadoutFocusActive || spokenReadoutFocusTransientlyLost || spokenReadoutFocusOwner != null
+    private fun abandonTransientTokens(tokens: List<Pair<TransientFocusLane, Long>>) {
+        for ((lane, token) in tokens) {
+            val _ = runCatching { abandonBridgeTransientFocus(lane, token) }
         }
-        if (!shouldAbandon) return PreemptedLane()
-        val token = spokenReadoutFocusRequestToken
-        val listener = if (spokenReadoutFocusActive) spokenReadoutFocusListener else null
-        spokenReadoutFocusActive = false
-        spokenReadoutFocusTransientlyLost = false
-        spokenReadoutFocusOwner = null
-        spokenReadoutFocusListener = null
-        spokenReadoutFocusRequestToken = null
-        spokenReadoutFocusGeneration++
-        return PreemptedLane(token = token, listener = listener)
     }
 
     private fun preemptUiChimeLocked(): Long? {
@@ -243,31 +263,26 @@ class AppAudioFocusCoordinator internal constructor(
 
     private fun preemptLowerLanesForVoiceLocked(): PreemptionEffects {
         val mediaToken = preemptMediaAndDuckLocked()
-        val ringtone = preemptRingtoneLocked()
-        val tonePreview = preemptTonePreviewLocked()
-        val spokenReadout = preemptSpokenReadoutLocked()
+        val preemptedTransientLanes = TransientFocusLane.entries.mapNotNull { lane ->
+            preemptTransientLaneLocked(lane)
+        }
         val uiChimeToken = preemptUiChimeLocked()
         return PreemptionEffects(
-            ringtone = ringtone,
-            tonePreview = tonePreview,
-            spokenReadout = spokenReadout,
+            transientLanes = preemptedTransientLanes,
             uiChimeToken = uiChimeToken,
             mediaToken = mediaToken,
         )
     }
 
     private fun dispatchPreemptionEffects(effects: PreemptionEffects) {
-        effects.ringtone.listener?.invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        effects.tonePreview.listener?.invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        effects.spokenReadout.listener?.invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        if (effects.ringtone.token != null) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(effects.ringtone.token) }
+        for (preempted in effects.transientLanes) {
+            preempted.listener?.invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         }
-        if (effects.tonePreview.token != null) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(effects.tonePreview.token) }
-        }
-        if (effects.spokenReadout.token != null) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(effects.spokenReadout.token) }
+        for (preempted in effects.transientLanes) {
+            val token = preempted.token
+            if (token != null) {
+                val _ = runCatching { abandonBridgeTransientFocus(preempted.lane, token) }
+            }
         }
         if (effects.uiChimeToken != null) {
             val _ = runCatching { bridge.abandonUiChimeFocus(effects.uiChimeToken) }
@@ -472,88 +487,7 @@ class AppAudioFocusCoordinator internal constructor(
     fun requestRingtoneFocus(
         owner: Any,
         onFocusChange: (Int) -> Unit = {},
-    ): Int {
-        val effects: PreemptionEffects
-        val previousRingtoneTokenToAbandon: Long?
-        val gen: Long
-        synchronized(lock) {
-            if (voiceFocusActive || telecomVoiceActive) {
-                return AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            }
-            val mediaToken = preemptMediaAndDuckLocked()
-            val tonePreview = preemptTonePreviewLocked()
-            val spokenReadout = preemptSpokenReadoutLocked()
-            val uiChimeToken = preemptUiChimeLocked()
-            effects = PreemptionEffects(
-                tonePreview = tonePreview,
-                spokenReadout = spokenReadout,
-                uiChimeToken = uiChimeToken,
-                mediaToken = mediaToken,
-            )
-            previousRingtoneTokenToAbandon = if (ringtoneFocusActive || ringtoneFocusTransientlyLost || ringtoneFocusOwner != null) {
-                ringtoneFocusRequestToken
-            } else {
-                null
-            }
-            ringtoneFocusActive = false
-            ringtoneFocusTransientlyLost = false
-            gen = ++ringtoneFocusGeneration
-            ringtoneFocusOwner = owner
-            ringtoneFocusListener = onFocusChange
-            ringtoneFocusRequestToken = gen
-        }
-
-        dispatchPreemptionEffects(effects)
-        if (previousRingtoneTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(previousRingtoneTokenToAbandon) }
-        }
-
-        val result = runCatching {
-            bridge.requestRingtoneFocus(gen) { change -> onRingtoneFocusChange(gen, change) }
-        }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-
-        var abandonSuperseded = false
-        var restoreMedia = false
-        val effectiveResult = synchronized(lock) {
-            if (ringtoneFocusGeneration != gen || voiceFocusActive || telecomVoiceActive) {
-                abandonSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                if (ringtoneFocusGeneration == gen && ringtoneFocusOwner === owner) {
-                    ringtoneFocusOwner = null
-                    ringtoneFocusListener = null
-                    ringtoneFocusActive = false
-                    ringtoneFocusRequestToken = null
-                }
-                AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                ringtoneFocusActive = true
-                if (mediaWanted && !mediaLostPermanently) {
-                    _mediaFocusState.value = MediaFocusState.DUCKED
-                }
-                result
-            } else {
-                ringtoneFocusActive = false
-                if (ringtoneFocusOwner === owner) {
-                    ringtoneFocusOwner = null
-                    ringtoneFocusListener = null
-                }
-                if (ringtoneFocusRequestToken == gen) {
-                    ringtoneFocusRequestToken = null
-                }
-                restoreMedia = effects.mediaToken != null && mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
-                if (!restoreMedia && mediaWanted && !mediaFocusHeld && !hasHigherThanMediaFocusLocked()) {
-                    _mediaFocusState.value = MediaFocusState.PAUSED
-                }
-                result
-            }
-        }
-        if (abandonSuperseded) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(gen) }
-        }
-        if (restoreMedia) {
-            val _ = requestMediaFocusIfIdle()
-        }
-        return effectiveResult
-    }
+    ): Int = requestTransientLaneFocus(TransientFocusLane.RINGTONE, owner, onFocusChange)
 
     /**
      * Abandon foreground ringtone focus for [owner] and restore parcel media focus when neither
@@ -571,51 +505,7 @@ class AppAudioFocusCoordinator internal constructor(
         externalLoss: Boolean = false,
         transientExternalLoss: Boolean = false,
     ) {
-        val tokenToAbandon: Long?
-        val shouldRestoreMedia: Boolean
-        synchronized(lock) {
-            if (ringtoneFocusOwner !== owner) return
-            val isTransientLoss = !externalLoss && (transientExternalLoss || ringtoneFocusTransientlyLost)
-            if (isTransientLoss && mediaWanted && !mediaLostPermanently && ringtoneFocusRequestToken != null) {
-                ringtoneFocusOwner = null
-                ringtoneFocusListener = null
-                ringtoneFocusActive = false
-                ringtoneFocusTransientlyLost = true
-                _mediaFocusState.value = MediaFocusState.PAUSED
-                tokenToAbandon = null
-                shouldRestoreMedia = false
-            } else {
-                tokenToAbandon = ringtoneFocusRequestToken
-                ringtoneFocusOwner = null
-                ringtoneFocusListener = null
-                ringtoneFocusActive = false
-                ringtoneFocusTransientlyLost = false
-                ringtoneFocusRequestToken = null
-                ringtoneFocusGeneration++
-                if (externalLoss) {
-                    if (mediaWanted) {
-                        mediaLostPermanently = true
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                    shouldRestoreMedia = false
-                } else if (isTransientLoss) {
-                    if (mediaWanted) {
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                    shouldRestoreMedia = false
-                } else {
-                    shouldRestoreMedia = mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
-                }
-            }
-        }
-
-        if (tokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(tokenToAbandon) }
-        }
-
-        if (shouldRestoreMedia) {
-            val _ = requestMediaFocusIfIdle()
-        }
+        abandonTransientLaneFocus(TransientFocusLane.RINGTONE, owner, externalLoss, transientExternalLoss)
     }
 
     /**
@@ -626,94 +516,7 @@ class AppAudioFocusCoordinator internal constructor(
     fun requestTonePreviewFocus(
         owner: Any,
         onFocusChange: (Int) -> Unit = {},
-    ): Int {
-        val effects: PreemptionEffects
-        val previousPreviewTokenToAbandon: Long?
-        val gen: Long
-        synchronized(lock) {
-            if (voiceFocusActive || telecomVoiceActive || ringtoneFocusActive) {
-                return AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            }
-            val mediaToken = preemptMediaAndDuckLocked()
-            val parkedRingtone = preemptRingtoneLocked(onlyIfTransientlyLost = true)
-            val spokenReadout = preemptSpokenReadoutLocked()
-            val uiChimeToken = preemptUiChimeLocked()
-            previousPreviewTokenToAbandon = if (tonePreviewFocusActive || tonePreviewFocusTransientlyLost || tonePreviewFocusOwner != null) {
-                tonePreviewFocusRequestToken
-            } else {
-                null
-            }
-            val preemptedPreviewListener = if (tonePreviewFocusActive && tonePreviewFocusOwner !== owner) {
-                tonePreviewFocusListener
-            } else {
-                null
-            }
-            effects = PreemptionEffects(
-                ringtone = parkedRingtone,
-                tonePreview = PreemptedLane(listener = preemptedPreviewListener),
-                spokenReadout = spokenReadout,
-                uiChimeToken = uiChimeToken,
-                mediaToken = mediaToken,
-            )
-            tonePreviewFocusActive = false
-            tonePreviewFocusTransientlyLost = false
-            gen = ++tonePreviewFocusGeneration
-            tonePreviewFocusOwner = owner
-            tonePreviewFocusListener = onFocusChange
-            tonePreviewFocusRequestToken = gen
-        }
-
-        dispatchPreemptionEffects(effects)
-        if (previousPreviewTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(previousPreviewTokenToAbandon) }
-        }
-
-        val result = runCatching {
-            bridge.requestTonePreviewFocus(gen) { change -> onTonePreviewFocusChange(gen, change) }
-        }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-
-        var abandonSuperseded = false
-        var restoreMedia = false
-        val effectiveResult = synchronized(lock) {
-            if (tonePreviewFocusGeneration != gen || voiceFocusActive || telecomVoiceActive || ringtoneFocusActive) {
-                abandonSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                if (tonePreviewFocusGeneration == gen && tonePreviewFocusOwner === owner) {
-                    tonePreviewFocusOwner = null
-                    tonePreviewFocusListener = null
-                    tonePreviewFocusActive = false
-                    tonePreviewFocusRequestToken = null
-                }
-                AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                tonePreviewFocusActive = true
-                if (mediaWanted && !mediaLostPermanently) {
-                    _mediaFocusState.value = MediaFocusState.DUCKED
-                }
-                result
-            } else {
-                tonePreviewFocusActive = false
-                if (tonePreviewFocusOwner === owner) {
-                    tonePreviewFocusOwner = null
-                    tonePreviewFocusListener = null
-                }
-                if (tonePreviewFocusRequestToken == gen) {
-                    tonePreviewFocusRequestToken = null
-                }
-                restoreMedia = effects.mediaToken != null && mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
-                if (!restoreMedia && mediaWanted && !mediaFocusHeld && !hasHigherThanMediaFocusLocked()) {
-                    _mediaFocusState.value = MediaFocusState.PAUSED
-                }
-                result
-            }
-        }
-        if (abandonSuperseded) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(gen) }
-        }
-        if (restoreMedia) {
-            val _ = requestMediaFocusIfIdle()
-        }
-        return effectiveResult
-    }
+    ): Int = requestTransientLaneFocus(TransientFocusLane.TONE_PREVIEW, owner, onFocusChange)
 
     /**
      * Abandon notification tone preview focus for [owner] and restore parcel media focus when
@@ -731,51 +534,7 @@ class AppAudioFocusCoordinator internal constructor(
         externalLoss: Boolean = false,
         transientExternalLoss: Boolean = false,
     ) {
-        val tokenToAbandon: Long?
-        val shouldRestoreMedia: Boolean
-        synchronized(lock) {
-            if (tonePreviewFocusOwner !== owner) return
-            val isTransientLoss = !externalLoss && (transientExternalLoss || tonePreviewFocusTransientlyLost)
-            if (isTransientLoss && mediaWanted && !mediaLostPermanently && tonePreviewFocusRequestToken != null) {
-                tonePreviewFocusOwner = null
-                tonePreviewFocusListener = null
-                tonePreviewFocusActive = false
-                tonePreviewFocusTransientlyLost = true
-                _mediaFocusState.value = MediaFocusState.PAUSED
-                tokenToAbandon = null
-                shouldRestoreMedia = false
-            } else {
-                tokenToAbandon = tonePreviewFocusRequestToken
-                tonePreviewFocusOwner = null
-                tonePreviewFocusListener = null
-                tonePreviewFocusActive = false
-                tonePreviewFocusTransientlyLost = false
-                tonePreviewFocusRequestToken = null
-                tonePreviewFocusGeneration++
-                if (externalLoss) {
-                    if (mediaWanted) {
-                        mediaLostPermanently = true
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                    shouldRestoreMedia = false
-                } else if (isTransientLoss) {
-                    if (mediaWanted) {
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                    shouldRestoreMedia = false
-                } else {
-                    shouldRestoreMedia = mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
-                }
-            }
-        }
-
-        if (tokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(tokenToAbandon) }
-        }
-
-        if (shouldRestoreMedia) {
-            val _ = requestMediaFocusIfIdle()
-        }
+        abandonTransientLaneFocus(TransientFocusLane.TONE_PREVIEW, owner, externalLoss, transientExternalLoss)
     }
 
     /**
@@ -788,104 +547,7 @@ class AppAudioFocusCoordinator internal constructor(
     fun requestSpokenReadoutFocus(
         owner: Any,
         onFocusChange: (Int) -> Unit = {},
-    ): Int {
-        val effects: PreemptionEffects
-        val previousReadoutTokenToAbandon: Long?
-        val gen: Long
-        synchronized(lock) {
-            if (voiceFocusActive || telecomVoiceActive || ringtoneFocusActive || tonePreviewFocusActive) {
-                return AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            }
-            val mediaToken = preemptMediaAndDuckLocked()
-            val parkedRingtone = preemptRingtoneLocked(onlyIfTransientlyLost = true)
-            val parkedTonePreview = preemptTonePreviewLocked(onlyIfTransientlyLost = true)
-            val uiChimeToken = preemptUiChimeLocked()
-            previousReadoutTokenToAbandon = if (
-                spokenReadoutFocusActive ||
-                spokenReadoutFocusTransientlyLost ||
-                spokenReadoutFocusOwner != null
-            ) {
-                spokenReadoutFocusRequestToken
-            } else {
-                null
-            }
-            val preemptedReadoutListener = if (spokenReadoutFocusActive && spokenReadoutFocusOwner !== owner) {
-                spokenReadoutFocusListener
-            } else {
-                null
-            }
-            effects = PreemptionEffects(
-                ringtone = parkedRingtone,
-                tonePreview = parkedTonePreview,
-                spokenReadout = PreemptedLane(listener = preemptedReadoutListener),
-                uiChimeToken = uiChimeToken,
-                mediaToken = mediaToken,
-            )
-            spokenReadoutFocusActive = false
-            spokenReadoutFocusTransientlyLost = false
-            gen = ++spokenReadoutFocusGeneration
-            spokenReadoutFocusOwner = owner
-            spokenReadoutFocusListener = onFocusChange
-            spokenReadoutFocusRequestToken = gen
-        }
-
-        dispatchPreemptionEffects(effects)
-        if (previousReadoutTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(previousReadoutTokenToAbandon) }
-        }
-
-        val result = runCatching {
-            bridge.requestSpokenReadoutFocus(gen) { change -> onSpokenReadoutFocusChange(gen, change) }
-        }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-
-        var abandonSuperseded = false
-        var restoreMedia = false
-        val effectiveResult = synchronized(lock) {
-            if (
-                spokenReadoutFocusGeneration != gen ||
-                voiceFocusActive ||
-                telecomVoiceActive ||
-                ringtoneFocusActive ||
-                tonePreviewFocusActive
-            ) {
-                abandonSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                if (spokenReadoutFocusGeneration == gen && spokenReadoutFocusOwner === owner) {
-                    spokenReadoutFocusOwner = null
-                    spokenReadoutFocusListener = null
-                    spokenReadoutFocusActive = false
-                    spokenReadoutFocusRequestToken = null
-                }
-                AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                spokenReadoutFocusActive = true
-                if (mediaWanted && !mediaLostPermanently) {
-                    _mediaFocusState.value = MediaFocusState.DUCKED
-                }
-                result
-            } else {
-                spokenReadoutFocusActive = false
-                if (spokenReadoutFocusOwner === owner) {
-                    spokenReadoutFocusOwner = null
-                    spokenReadoutFocusListener = null
-                }
-                if (spokenReadoutFocusRequestToken == gen) {
-                    spokenReadoutFocusRequestToken = null
-                }
-                restoreMedia = effects.mediaToken != null && mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
-                if (!restoreMedia && mediaWanted && !mediaFocusHeld && !hasHigherThanMediaFocusLocked()) {
-                    _mediaFocusState.value = MediaFocusState.PAUSED
-                }
-                result
-            }
-        }
-        if (abandonSuperseded) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(gen) }
-        }
-        if (restoreMedia) {
-            val _ = requestMediaFocusIfIdle()
-        }
-        return effectiveResult
-    }
+    ): Int = requestTransientLaneFocus(TransientFocusLane.SPOKEN_READOUT, owner, onFocusChange)
 
     /**
      * Abandon spoken readout focus for [owner] and restore parcel media focus when higher-priority
@@ -896,27 +558,151 @@ class AppAudioFocusCoordinator internal constructor(
         externalLoss: Boolean = false,
         transientExternalLoss: Boolean = false,
     ) {
+        abandonTransientLaneFocus(TransientFocusLane.SPOKEN_READOUT, owner, externalLoss, transientExternalLoss)
+    }
+
+    private fun requestTransientLaneFocus(
+        lane: TransientFocusLane,
+        owner: Any,
+        onFocusChange: (Int) -> Unit,
+    ): Int {
+        val effects: PreemptionEffects
+        val previousTokenToAbandon: Long?
+        val gen: Long
+        synchronized(lock) {
+            if (hasHigherPriorityActiveLaneLocked(lane)) {
+                return AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            }
+            val mediaToken = preemptMediaAndDuckLocked()
+            val state = laneStateLocked(lane)
+            previousTokenToAbandon = if (state.active || state.transientlyLost || state.owner != null) {
+                state.requestToken
+            } else {
+                null
+            }
+            val preemptedSameLaneListener = if (
+                lane.notifyDisplacedSameLaneOwner &&
+                state.active &&
+                state.owner !== owner
+            ) {
+                state.listener
+            } else {
+                null
+            }
+            val preemptedTransientLanes = buildList {
+                for (candidate in TransientFocusLane.entries) {
+                    when {
+                        candidate.ordinal < lane.ordinal -> {
+                            preemptTransientLaneLocked(candidate, onlyIfTransientlyLost = true)?.let(::add)
+                        }
+
+                        candidate == lane -> {
+                            if (preemptedSameLaneListener != null) {
+                                add(PreemptedTransientLane(lane = lane, listener = preemptedSameLaneListener))
+                            }
+                        }
+
+                        else -> {
+                            preemptTransientLaneLocked(candidate)?.let(::add)
+                        }
+                    }
+                }
+            }
+            val uiChimeToken = preemptUiChimeLocked()
+            effects = PreemptionEffects(
+                transientLanes = preemptedTransientLanes,
+                uiChimeToken = uiChimeToken,
+                mediaToken = mediaToken,
+            )
+            state.active = false
+            state.transientlyLost = false
+            gen = ++state.generation
+            state.owner = owner
+            state.listener = onFocusChange
+            state.requestToken = gen
+        }
+
+        dispatchPreemptionEffects(effects)
+        if (previousTokenToAbandon != null) {
+            val _ = runCatching { abandonBridgeTransientFocus(lane, previousTokenToAbandon) }
+        }
+
+        val result = runCatching {
+            requestBridgeTransientFocus(lane, gen) { change -> onTransientLaneFocusChange(lane, gen, change) }
+        }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+
+        var abandonSuperseded = false
+        var restoreMedia = false
+        val effectiveResult = synchronized(lock) {
+            val state = laneStateLocked(lane)
+            if (state.generation != gen || hasHigherPriorityActiveLaneLocked(lane)) {
+                abandonSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                if (state.generation == gen && state.owner === owner) {
+                    state.owner = null
+                    state.listener = null
+                    state.active = false
+                    state.requestToken = null
+                }
+                AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                state.active = true
+                if (mediaWanted && !mediaLostPermanently) {
+                    _mediaFocusState.value = MediaFocusState.DUCKED
+                }
+                result
+            } else {
+                state.active = false
+                if (state.owner === owner) {
+                    state.owner = null
+                    state.listener = null
+                }
+                if (state.requestToken == gen) {
+                    state.requestToken = null
+                }
+                restoreMedia = effects.mediaToken != null && mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
+                if (!restoreMedia && mediaWanted && !mediaFocusHeld && !hasHigherThanMediaFocusLocked()) {
+                    _mediaFocusState.value = MediaFocusState.PAUSED
+                }
+                result
+            }
+        }
+        if (abandonSuperseded) {
+            val _ = runCatching { abandonBridgeTransientFocus(lane, gen) }
+        }
+        if (restoreMedia) {
+            val _ = requestMediaFocusIfIdle()
+        }
+        return effectiveResult
+    }
+
+    private fun abandonTransientLaneFocus(
+        lane: TransientFocusLane,
+        owner: Any,
+        externalLoss: Boolean,
+        transientExternalLoss: Boolean,
+    ) {
         val tokenToAbandon: Long?
         val shouldRestoreMedia: Boolean
         synchronized(lock) {
-            if (spokenReadoutFocusOwner !== owner) return
-            val isTransientLoss = !externalLoss && (transientExternalLoss || spokenReadoutFocusTransientlyLost)
-            if (isTransientLoss && mediaWanted && !mediaLostPermanently && spokenReadoutFocusRequestToken != null) {
-                spokenReadoutFocusOwner = null
-                spokenReadoutFocusListener = null
-                spokenReadoutFocusActive = false
-                spokenReadoutFocusTransientlyLost = true
+            val state = laneStateLocked(lane)
+            if (state.owner !== owner) return
+            val isTransientLoss = !externalLoss && (transientExternalLoss || state.transientlyLost)
+            if (isTransientLoss && mediaWanted && !mediaLostPermanently && state.requestToken != null) {
+                state.owner = null
+                state.listener = null
+                state.active = false
+                state.transientlyLost = true
                 _mediaFocusState.value = MediaFocusState.PAUSED
                 tokenToAbandon = null
                 shouldRestoreMedia = false
             } else {
-                tokenToAbandon = spokenReadoutFocusRequestToken
-                spokenReadoutFocusOwner = null
-                spokenReadoutFocusListener = null
-                spokenReadoutFocusActive = false
-                spokenReadoutFocusTransientlyLost = false
-                spokenReadoutFocusRequestToken = null
-                spokenReadoutFocusGeneration++
+                tokenToAbandon = state.requestToken
+                state.owner = null
+                state.listener = null
+                state.active = false
+                state.transientlyLost = false
+                state.requestToken = null
+                state.generation++
                 if (externalLoss) {
                     if (mediaWanted) {
                         mediaLostPermanently = true
@@ -935,7 +721,7 @@ class AppAudioFocusCoordinator internal constructor(
         }
 
         if (tokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(tokenToAbandon) }
+            val _ = runCatching { abandonBridgeTransientFocus(lane, tokenToAbandon) }
         }
 
         if (shouldRestoreMedia) {
@@ -1064,9 +850,7 @@ class AppAudioFocusCoordinator internal constructor(
      */
     fun setMediaPlaybackWanted(wanted: Boolean): MediaFocusState {
         val mediaTokenToAbandon: Long?
-        val parkedRingtoneTokenToAbandon: Long?
-        val parkedTonePreviewTokenToAbandon: Long?
-        val parkedSpokenReadoutTokenToAbandon: Long?
+        val parkedTokensToAbandon: List<Pair<TransientFocusLane, Long>>
         val needRequest: Boolean
         val currentState: MediaFocusState
         synchronized(lock) {
@@ -1080,37 +864,7 @@ class AppAudioFocusCoordinator internal constructor(
                     mediaFocusRequestToken = null
                     mediaFocusGeneration++
                 }
-                parkedRingtoneTokenToAbandon = if (ringtoneFocusTransientlyLost && !ringtoneFocusActive && ringtoneFocusOwner == null) {
-                    val token = ringtoneFocusRequestToken
-                    ringtoneFocusTransientlyLost = false
-                    ringtoneFocusRequestToken = null
-                    ringtoneFocusGeneration++
-                    token
-                } else {
-                    null
-                }
-                parkedTonePreviewTokenToAbandon = if (tonePreviewFocusTransientlyLost && !tonePreviewFocusActive && tonePreviewFocusOwner == null) {
-                    val token = tonePreviewFocusRequestToken
-                    tonePreviewFocusTransientlyLost = false
-                    tonePreviewFocusRequestToken = null
-                    tonePreviewFocusGeneration++
-                    token
-                } else {
-                    null
-                }
-                parkedSpokenReadoutTokenToAbandon = if (
-                    spokenReadoutFocusTransientlyLost &&
-                    !spokenReadoutFocusActive &&
-                    spokenReadoutFocusOwner == null
-                ) {
-                    val token = spokenReadoutFocusRequestToken
-                    spokenReadoutFocusTransientlyLost = false
-                    spokenReadoutFocusRequestToken = null
-                    spokenReadoutFocusGeneration++
-                    token
-                } else {
-                    null
-                }
+                parkedTokensToAbandon = collectParkedTransientTokensLocked()
                 _mediaFocusState.value = MediaFocusState.GAINED
                 needRequest = false
                 currentState = MediaFocusState.GAINED
@@ -1119,49 +873,33 @@ class AppAudioFocusCoordinator internal constructor(
                 // remained configured on; do not steal focus back or un-pause until the user
                 // explicitly restarts/reconnects playback.
                 mediaTokenToAbandon = null
-                parkedRingtoneTokenToAbandon = null
-                parkedTonePreviewTokenToAbandon = null
-                parkedSpokenReadoutTokenToAbandon = null
+                parkedTokensToAbandon = emptyList()
                 needRequest = false
                 _mediaFocusState.value = MediaFocusState.PAUSED
                 currentState = MediaFocusState.PAUSED
             } else if (hasHigherThanMediaFocusLocked()) {
                 mediaLostPermanently = false
                 mediaTokenToAbandon = null
-                parkedRingtoneTokenToAbandon = null
-                parkedTonePreviewTokenToAbandon = null
-                parkedSpokenReadoutTokenToAbandon = null
+                parkedTokensToAbandon = emptyList()
                 needRequest = false
                 val state = higherThanMediaFocusStateLocked()
                 _mediaFocusState.value = state
                 currentState = state
             } else if (mediaFocusHeld) {
                 mediaTokenToAbandon = null
-                parkedRingtoneTokenToAbandon = null
-                parkedTonePreviewTokenToAbandon = null
-                parkedSpokenReadoutTokenToAbandon = null
+                parkedTokensToAbandon = emptyList()
                 needRequest = false
                 currentState = _mediaFocusState.value
             } else {
                 mediaLostPermanently = false
                 mediaTokenToAbandon = null
-                parkedRingtoneTokenToAbandon = null
-                parkedTonePreviewTokenToAbandon = null
-                parkedSpokenReadoutTokenToAbandon = null
+                parkedTokensToAbandon = emptyList()
                 needRequest = true
                 currentState = _mediaFocusState.value
             }
         }
 
-        if (parkedRingtoneTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(parkedRingtoneTokenToAbandon) }
-        }
-        if (parkedTonePreviewTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(parkedTonePreviewTokenToAbandon) }
-        }
-        if (parkedSpokenReadoutTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(parkedSpokenReadoutTokenToAbandon) }
-        }
+        abandonTransientTokens(parkedTokensToAbandon)
         if (mediaTokenToAbandon != null) {
             val _ = runCatching { bridge.abandonMediaFocus(mediaTokenToAbandon) }
         }
@@ -1179,9 +917,7 @@ class AppAudioFocusCoordinator internal constructor(
      */
     fun onMediaAudioBecomingNoisy() {
         val mediaTokenToAbandon: Long?
-        val parkedRingtoneTokenToAbandon: Long?
-        val parkedTonePreviewTokenToAbandon: Long?
-        val parkedSpokenReadoutTokenToAbandon: Long?
+        val parkedTokensToAbandon: List<Pair<TransientFocusLane, Long>>
         synchronized(lock) {
             if (!mediaWanted) return
             mediaLostPermanently = true
@@ -1189,48 +925,10 @@ class AppAudioFocusCoordinator internal constructor(
             mediaFocusHeld = false
             mediaFocusRequestToken = null
             mediaFocusGeneration++
-            parkedRingtoneTokenToAbandon = if (ringtoneFocusTransientlyLost && !ringtoneFocusActive && ringtoneFocusOwner == null) {
-                val token = ringtoneFocusRequestToken
-                ringtoneFocusTransientlyLost = false
-                ringtoneFocusRequestToken = null
-                ringtoneFocusGeneration++
-                token
-            } else {
-                null
-            }
-            parkedTonePreviewTokenToAbandon = if (tonePreviewFocusTransientlyLost && !tonePreviewFocusActive && tonePreviewFocusOwner == null) {
-                val token = tonePreviewFocusRequestToken
-                tonePreviewFocusTransientlyLost = false
-                tonePreviewFocusRequestToken = null
-                tonePreviewFocusGeneration++
-                token
-            } else {
-                null
-            }
-            parkedSpokenReadoutTokenToAbandon = if (
-                spokenReadoutFocusTransientlyLost &&
-                !spokenReadoutFocusActive &&
-                spokenReadoutFocusOwner == null
-            ) {
-                val token = spokenReadoutFocusRequestToken
-                spokenReadoutFocusTransientlyLost = false
-                spokenReadoutFocusRequestToken = null
-                spokenReadoutFocusGeneration++
-                token
-            } else {
-                null
-            }
+            parkedTokensToAbandon = collectParkedTransientTokensLocked()
             _mediaFocusState.value = MediaFocusState.PAUSED
         }
-        if (parkedRingtoneTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(parkedRingtoneTokenToAbandon) }
-        }
-        if (parkedTonePreviewTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(parkedTonePreviewTokenToAbandon) }
-        }
-        if (parkedSpokenReadoutTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(parkedSpokenReadoutTokenToAbandon) }
-        }
+        abandonTransientTokens(parkedTokensToAbandon)
         if (mediaTokenToAbandon != null) {
             val _ = runCatching { bridge.abandonMediaFocus(mediaTokenToAbandon) }
         }
@@ -1268,31 +966,24 @@ class AppAudioFocusCoordinator internal constructor(
     /** Abandon all held voice, ringtone, tone preview, UI chime, and media audio focus requests cleanly. Idempotent. */
     fun release() {
         val voiceTokenToAbandon: Long?
-        val ringtoneTokenToAbandon: Long?
-        val tonePreviewTokenToAbandon: Long?
-        val spokenReadoutTokenToAbandon: Long?
+        val transientTokensToAbandon: List<Pair<TransientFocusLane, Long>>
         val uiChimeTokenToAbandon: Long?
         val mediaTokenToAbandon: Long?
         synchronized(lock) {
             voiceTokenToAbandon = if (voiceFocusActive || voiceFocusOwner != null) voiceFocusRequestToken else null
-            ringtoneTokenToAbandon = if (ringtoneFocusActive || ringtoneFocusTransientlyLost || ringtoneFocusOwner != null) {
-                ringtoneFocusRequestToken
-            } else {
-                null
-            }
-            tonePreviewTokenToAbandon = if (tonePreviewFocusActive || tonePreviewFocusTransientlyLost || tonePreviewFocusOwner != null) {
-                tonePreviewFocusRequestToken
-            } else {
-                null
-            }
-            spokenReadoutTokenToAbandon = if (
-                spokenReadoutFocusActive ||
-                spokenReadoutFocusTransientlyLost ||
-                spokenReadoutFocusOwner != null
-            ) {
-                spokenReadoutFocusRequestToken
-            } else {
-                null
+            transientTokensToAbandon = buildList {
+                for (lane in TransientFocusLane.entries) {
+                    val state = laneStateLocked(lane)
+                    if (state.active || state.transientlyLost || state.owner != null) {
+                        state.requestToken?.let { token -> add(lane to token) }
+                    }
+                    state.owner = null
+                    state.listener = null
+                    state.active = false
+                    state.transientlyLost = false
+                    state.requestToken = null
+                    state.generation++
+                }
             }
             uiChimeTokenToAbandon = if (uiChimeExternalFocusHeld) uiChimeFocusRequestToken else null
             mediaTokenToAbandon = if (mediaFocusHeld) mediaFocusRequestToken else null
@@ -1304,24 +995,6 @@ class AppAudioFocusCoordinator internal constructor(
             voiceFocusTransientlyLost = false
             voiceFocusRequestToken = null
             voiceFocusGeneration++
-            ringtoneFocusOwner = null
-            ringtoneFocusListener = null
-            ringtoneFocusActive = false
-            ringtoneFocusTransientlyLost = false
-            ringtoneFocusRequestToken = null
-            ringtoneFocusGeneration++
-            tonePreviewFocusOwner = null
-            tonePreviewFocusListener = null
-            tonePreviewFocusActive = false
-            tonePreviewFocusTransientlyLost = false
-            tonePreviewFocusRequestToken = null
-            tonePreviewFocusGeneration++
-            spokenReadoutFocusOwner = null
-            spokenReadoutFocusListener = null
-            spokenReadoutFocusActive = false
-            spokenReadoutFocusTransientlyLost = false
-            spokenReadoutFocusRequestToken = null
-            spokenReadoutFocusGeneration++
             uiChimeExternalFocusHeld = false
             uiChimeExternalLeaseCount = 0
             uiChimeCoMixLeaseCount = 0
@@ -1337,15 +1010,7 @@ class AppAudioFocusCoordinator internal constructor(
         if (voiceTokenToAbandon != null) {
             val _ = runCatching { bridge.abandonVoiceFocus(voiceTokenToAbandon) }
         }
-        if (ringtoneTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(ringtoneTokenToAbandon) }
-        }
-        if (tonePreviewTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(tonePreviewTokenToAbandon) }
-        }
-        if (spokenReadoutTokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(spokenReadoutTokenToAbandon) }
-        }
+        abandonTransientTokens(transientTokensToAbandon)
         if (uiChimeTokenToAbandon != null) {
             val _ = runCatching { bridge.abandonUiChimeFocus(uiChimeTokenToAbandon) }
         }
@@ -1452,175 +1117,58 @@ class AppAudioFocusCoordinator internal constructor(
         listener?.invoke(focusChange)
     }
 
-    private fun onRingtoneFocusChange(
+    private fun onTransientLaneFocusChange(
+        lane: TransientFocusLane,
         gen: Long,
         focusChange: Int,
     ) {
         var tokenToAbandon: Long? = null
         var shouldRestoreMedia = false
         val listener = synchronized(lock) {
-            if (gen != ringtoneFocusGeneration || (!ringtoneFocusActive && !ringtoneFocusTransientlyLost)) return
-            val isParked = !ringtoneFocusActive && ringtoneFocusTransientlyLost && ringtoneFocusOwner == null
+            val state = laneStateLocked(lane)
+            if (gen != state.generation || (!state.active && !state.transientlyLost)) return
+            val isParked = !state.active && state.transientlyLost && state.owner == null
             when (focusChange) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
-                    ringtoneFocusActive = false
-                    ringtoneFocusTransientlyLost = false
+                    state.active = false
+                    state.transientlyLost = false
                     if (mediaWanted) {
                         mediaLostPermanently = true
                         _mediaFocusState.value = MediaFocusState.PAUSED
                     }
                     if (isParked) {
-                        tokenToAbandon = ringtoneFocusRequestToken
-                        ringtoneFocusListener = null
-                        ringtoneFocusRequestToken = null
-                        ringtoneFocusGeneration++
+                        tokenToAbandon = state.requestToken
+                        state.listener = null
+                        state.requestToken = null
+                        state.generation++
                     }
                 }
 
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    ringtoneFocusActive = false
-                    ringtoneFocusTransientlyLost = true
+                    state.active = false
+                    state.transientlyLost = true
                     if (mediaWanted) {
                         _mediaFocusState.value = MediaFocusState.PAUSED
                     }
                 }
 
                 AudioManager.AUDIOFOCUS_GAIN -> {
-                    if (ringtoneFocusTransientlyLost) {
-                        ringtoneFocusTransientlyLost = false
+                    if (state.transientlyLost) {
+                        state.transientlyLost = false
                         if (isParked) {
-                            tokenToAbandon = ringtoneFocusRequestToken
-                            ringtoneFocusListener = null
-                            ringtoneFocusRequestToken = null
-                            ringtoneFocusGeneration++
+                            tokenToAbandon = state.requestToken
+                            state.listener = null
+                            state.requestToken = null
+                            state.generation++
                             shouldRestoreMedia = mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
                         }
                     }
                 }
             }
-            ringtoneFocusListener
+            state.listener
         }
         if (tokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonRingtoneFocus(tokenToAbandon) }
-        }
-        if (shouldRestoreMedia) {
-            val _ = requestMediaFocusIfIdle()
-        }
-        listener?.invoke(focusChange)
-    }
-
-    private fun onTonePreviewFocusChange(
-        gen: Long,
-        focusChange: Int,
-    ) {
-        var tokenToAbandon: Long? = null
-        var shouldRestoreMedia = false
-        val listener = synchronized(lock) {
-            if (gen != tonePreviewFocusGeneration || (!tonePreviewFocusActive && !tonePreviewFocusTransientlyLost)) return
-            val isParked = !tonePreviewFocusActive && tonePreviewFocusTransientlyLost && tonePreviewFocusOwner == null
-            when (focusChange) {
-                AudioManager.AUDIOFOCUS_LOSS -> {
-                    tonePreviewFocusActive = false
-                    tonePreviewFocusTransientlyLost = false
-                    if (mediaWanted) {
-                        mediaLostPermanently = true
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                    if (isParked) {
-                        tokenToAbandon = tonePreviewFocusRequestToken
-                        tonePreviewFocusListener = null
-                        tonePreviewFocusRequestToken = null
-                        tonePreviewFocusGeneration++
-                    }
-                }
-
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    tonePreviewFocusActive = false
-                    tonePreviewFocusTransientlyLost = true
-                    if (mediaWanted) {
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                }
-
-                AudioManager.AUDIOFOCUS_GAIN -> {
-                    if (tonePreviewFocusTransientlyLost) {
-                        tonePreviewFocusTransientlyLost = false
-                        if (isParked) {
-                            tokenToAbandon = tonePreviewFocusRequestToken
-                            tonePreviewFocusListener = null
-                            tonePreviewFocusRequestToken = null
-                            tonePreviewFocusGeneration++
-                            shouldRestoreMedia = mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
-                        }
-                    }
-                }
-            }
-            tonePreviewFocusListener
-        }
-        if (tokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonTonePreviewFocus(tokenToAbandon) }
-        }
-        if (shouldRestoreMedia) {
-            val _ = requestMediaFocusIfIdle()
-        }
-        listener?.invoke(focusChange)
-    }
-
-    private fun onSpokenReadoutFocusChange(
-        gen: Long,
-        focusChange: Int,
-    ) {
-        var tokenToAbandon: Long? = null
-        var shouldRestoreMedia = false
-        val listener = synchronized(lock) {
-            if (
-                gen != spokenReadoutFocusGeneration ||
-                (!spokenReadoutFocusActive && !spokenReadoutFocusTransientlyLost)
-            ) {
-                return
-            }
-            val isParked = !spokenReadoutFocusActive && spokenReadoutFocusTransientlyLost && spokenReadoutFocusOwner == null
-            when (focusChange) {
-                AudioManager.AUDIOFOCUS_LOSS -> {
-                    spokenReadoutFocusActive = false
-                    spokenReadoutFocusTransientlyLost = false
-                    if (mediaWanted) {
-                        mediaLostPermanently = true
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                    if (isParked) {
-                        tokenToAbandon = spokenReadoutFocusRequestToken
-                        spokenReadoutFocusListener = null
-                        spokenReadoutFocusRequestToken = null
-                        spokenReadoutFocusGeneration++
-                    }
-                }
-
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    spokenReadoutFocusActive = false
-                    spokenReadoutFocusTransientlyLost = true
-                    if (mediaWanted) {
-                        _mediaFocusState.value = MediaFocusState.PAUSED
-                    }
-                }
-
-                AudioManager.AUDIOFOCUS_GAIN -> {
-                    if (spokenReadoutFocusTransientlyLost) {
-                        spokenReadoutFocusTransientlyLost = false
-                        if (isParked) {
-                            tokenToAbandon = spokenReadoutFocusRequestToken
-                            spokenReadoutFocusListener = null
-                            spokenReadoutFocusRequestToken = null
-                            spokenReadoutFocusGeneration++
-                            shouldRestoreMedia = mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
-                        }
-                    }
-                }
-            }
-            spokenReadoutFocusListener
-        }
-        if (tokenToAbandon != null) {
-            val _ = runCatching { bridge.abandonSpokenReadoutFocus(tokenToAbandon) }
+            val _ = runCatching { abandonBridgeTransientFocus(lane, tokenToAbandon) }
         }
         if (shouldRestoreMedia) {
             val _ = requestMediaFocusIfIdle()
