@@ -8,7 +8,3 @@
 # remove the corresponding entry so debt only shrinks.
 #
 # Format: <repo-relative-path> <max_violations>
-core/src/test/kotlin/app/linkpoint/core/CacheOverviewOffLockTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/InventoryLiveMergeTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesFamilyCoalescingTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/SocialTest.kt 2
