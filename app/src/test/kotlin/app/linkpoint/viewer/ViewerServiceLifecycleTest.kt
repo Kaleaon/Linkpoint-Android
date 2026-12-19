@@ -10,6 +10,8 @@ import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2153,6 +2155,121 @@ class ViewerServiceLifecycleTest {
         assertEquals(1, service.spokenReadoutToggleMuteCount)
         assertTrue(service.lastSpokenReadoutMuted)
         assertEquals(1, service.inPlaceNotifications.size)
+    }
+
+    @Test
+    fun `background pause and stream reconnect retain MEDIA_PLAYBACK via mediaContinuityActive while stop or mute demotes`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(
+                ViewerService.EXTRA_STATUS to "Connected",
+                ViewerService.EXTRA_NOW_PLAYING to "SomaFM Groove Salad",
+            ),
+        )
+        val _ = service.onStartCommand(startIntent, 0, 90)
+        val expectedWithMedia = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        assertEquals(expectedWithMedia, service.currentFgsType)
+
+        // Transient background pause (e.g., audio focus loss or lock-screen pause):
+        // isAnyStreamActive is false, but mediaContinuityActive remains true.
+        val pausedState = ParcelAudioState(
+            music = StreamStatus.PAUSED,
+            mediaContinuityActive = true,
+        )
+        assertFalse(pausedState.isAnyStreamActive)
+        val mediaActiveDuringPause = resolveForegroundServiceMediaActive(
+            mediaActive = pausedState.isAnyStreamActive,
+            mediaContinuityActive = pausedState.mediaContinuityActive,
+        )
+        assertTrue(mediaActiveDuringPause)
+
+        service.updateVoiceAndMediaInInstance(
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = mediaActiveDuringPause,
+            nowPlaying = "SomaFM Groove Salad",
+            foregroundEligible = false,
+        )
+        assertEquals(
+            "Transient background pause must retain FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
+            expectedWithMedia,
+            service.currentFgsType,
+        )
+        assertEquals(listOf(expectedWithMedia), service.startedForegroundTypes)
+
+        // Background stream reconnect / transient ERROR while ConnectionState.RECONNECTING:
+        // continuity remains active, so MEDIA_PLAYBACK is still retained.
+        val reconnectingErrorState = ParcelAudioState(
+            music = StreamStatus.ERROR,
+            mediaContinuityActive = true,
+        )
+        assertFalse(reconnectingErrorState.isAnyStreamActive)
+        val mediaActiveDuringReconnect = resolveForegroundServiceMediaActive(
+            mediaActive = reconnectingErrorState.isAnyStreamActive,
+            mediaContinuityActive = reconnectingErrorState.mediaContinuityActive,
+        )
+        assertTrue(mediaActiveDuringReconnect)
+
+        val reconnectSynced = reconcileForegroundServiceOnForegroundReturn(
+            connectionState = ConnectionState.RECONNECTING,
+            serviceRunning = ViewerService.isRunning,
+            onStartService = null,
+            onSync = { statusText ->
+                assertTrue(
+                    ViewerService.syncMediaAndVoice(
+                        context = service,
+                        statusText = statusText,
+                        voiceActive = false,
+                        mediaActive = mediaActiveDuringReconnect,
+                        nowPlaying = "SomaFM Groove Salad",
+                        foregroundEligible = false,
+                    ),
+                )
+            },
+        )
+        assertTrue(reconnectSynced)
+        assertEquals(
+            "RECONNECTING handover must retain FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
+            expectedWithMedia,
+            service.currentFgsType,
+        )
+        assertEquals(listOf(expectedWithMedia), service.startedForegroundTypes)
+
+        // Explicit stop, master mute, metered pause, or full disconnect clears mediaContinuityActive
+        // and demotes FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK promptly while backgrounded.
+        val stoppedOrMutedState = ParcelAudioState(
+            music = StreamStatus.IDLE,
+            mediaContinuityActive = false,
+        )
+        val mediaActiveAfterStop = resolveForegroundServiceMediaActive(
+            mediaActive = stoppedOrMutedState.isAnyStreamActive,
+            mediaContinuityActive = stoppedOrMutedState.mediaContinuityActive,
+        )
+        assertFalse(mediaActiveAfterStop)
+
+        service.updateVoiceAndMediaInInstance(
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = mediaActiveAfterStop,
+            nowPlaying = null,
+            foregroundEligible = false,
+        )
+        assertEquals(
+            "Explicit stop/mute must demote FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK to remoteMessaging",
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+            service.currentFgsType,
+        )
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        assertEquals(
+            listOf(expectedWithMedia, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING),
+            service.startedForegroundTypes,
+        )
     }
 
     private fun resolveAppFile(relativePath: String): File {
