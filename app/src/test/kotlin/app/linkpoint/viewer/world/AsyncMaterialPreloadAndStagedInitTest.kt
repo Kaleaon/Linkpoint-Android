@@ -681,6 +681,79 @@ class AsyncMaterialPreloadAndStagedInitTest {
     }
 
     @Test
+    fun `variantMaskFor strips shadow and skinning bits when backend gates them off`() {
+        val shadowAndVsmBits = Material.UserVariantFilterBit.SHADOW_RECEIVER or Material.UserVariantFilterBit.VSM
+        val skinningBit = Material.UserVariantFilterBit.SKINNING
+
+        for (litSkinnedName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass")) {
+            val noShadows = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = litSkinnedName,
+                ssrEnabled = true,
+                vsmEnabled = true,
+                allowShadows = false,
+                allowSkinning = true,
+            )
+            assertEquals("$litSkinnedName must strip SHADOW_RECEIVER and VSM when allowShadows=false", 0, noShadows and shadowAndVsmBits)
+            assertTrue("$litSkinnedName must preserve SKINNING when allowSkinning=true", (noShadows and skinningBit) != 0)
+            assertTrue("$litSkinnedName must preserve SSR when ssrEnabled=true", (noShadows and Material.UserVariantFilterBit.SSR) != 0)
+
+            val noSkinning = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = litSkinnedName,
+                ssrEnabled = false,
+                vsmEnabled = true,
+                allowShadows = true,
+                allowSkinning = false,
+            )
+            assertEquals("$litSkinnedName must strip SKINNING when allowSkinning=false", 0, noSkinning and skinningBit)
+            assertTrue("$litSkinnedName must preserve SHADOW_RECEIVER when allowShadows=true", (noSkinning and Material.UserVariantFilterBit.SHADOW_RECEIVER) != 0)
+
+            val neither = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = litSkinnedName,
+                ssrEnabled = false,
+                vsmEnabled = true,
+                allowShadows = false,
+                allowSkinning = false,
+            )
+            assertEquals("$litSkinnedName must strip shadow/VSM/skinning when both disallowed", 0, neither and (shadowAndVsmBits or skinningBit))
+            assertEquals(
+                "$litSkinnedName with no shadows/skinning/SSR must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING | FOG",
+                Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
+                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
+                    Material.UserVariantFilterBit.FOG,
+                neither,
+            )
+        }
+
+        for (litStaticName in listOf("terrain", "prim_mirror", "water_lit")) {
+            val noShadows = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = litStaticName,
+                ssrEnabled = false,
+                vsmEnabled = true,
+                allowShadows = false,
+                allowSkinning = false,
+            )
+            assertEquals("$litStaticName must strip SHADOW_RECEIVER and VSM when allowShadows=false", 0, noShadows and shadowAndVsmBits)
+            assertEquals(
+                "$litStaticName must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING | FOG",
+                Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
+                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
+                    Material.UserVariantFilterBit.FOG,
+                noShadows,
+            )
+        }
+
+        for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")) {
+            val noSkinning = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = unlitSkinnedName,
+                allowShadows = false,
+                allowSkinning = false,
+            )
+            assertEquals("$unlitSkinnedName must strip SKINNING when allowSkinning=false", 0, noSkinning and skinningBit)
+            assertEquals("$unlitSkinnedName must keep FOG only when allowSkinning=false", Material.UserVariantFilterBit.FOG, noSkinning)
+        }
+    }
+
+    @Test
     fun `warmup coordinator tracks completions and suppresses pending or late callbacks after disposal`() {
         val coordinator = MaterialVariantWarmupCoordinator()
         val pendingCallbacks = mutableListOf<Runnable>()
