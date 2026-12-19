@@ -1293,11 +1293,12 @@ private fun SnapshotPreviewMotionBadge(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val badgeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     val shape = LocalLinkpointLook.current.segShape
     Box(
         modifier = modifier
             .clip(shape)
-            .background(cs.primaryContainer.copy(alpha = 0.92f))
+            .background(badgeColors.container)
             .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("snapshot_preview_motion_badge"),
@@ -1313,7 +1314,7 @@ private fun SnapshotPreviewMotionBadge(
             ),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = cs.onPrimaryContainer,
+            color = badgeColors.content,
         )
     }
 }
