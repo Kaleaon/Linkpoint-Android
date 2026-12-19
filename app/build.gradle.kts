@@ -618,13 +618,15 @@ android {
     }
 
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
-    // alongside the Gradle (-Xmx3584m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
-    // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
-    // alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
-    // worker fork on memory-constrained hosts (evaluated at execution time so
-    // host CPU/RAM values are not baked into the configuration cache), cap larger
-    // hosts at defaultCap (2), and allow explicit override via
-    // -Plinkpoint.appTestMaxParallelForks=<N> or -Plinkpoint.maxTestForks=<N>.
+    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons (verified
+    // 5.31 GiB testDebugUnitTest peak RSS / 5.42 GiB overall peak RSS vs 7.20 GiB
+    // budget, 0 MiB swap). On <= 10 GiB containers, two parallel -Xmx2g
+    // Robolectric workers exceeded 5.4 GiB RSS alone (6.81 GiB container cgroup
+    // peak with swap thrashing). Default to 1 worker fork on memory-constrained
+    // hosts (evaluated at execution time so host CPU/RAM values are not baked
+    // into the configuration cache), cap larger hosts at defaultCap (2), and
+    // allow explicit override via -Plinkpoint.appTestMaxParallelForks=<N> or
+    // -Plinkpoint.maxTestForks=<N>.
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks = resolveConfiguredMaxTestForks("linkpoint.appTestMaxParallelForks")
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes()
@@ -726,9 +728,10 @@ if (isImportBuild) {
 abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
 
 val lintAnalysisLimiter =
-    gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
-        maxParallelUsages.set(1)
-    }
+    gradle.sharedServices.registrations.findByName("appLintAnalysisLimiter")?.service
+        ?: gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
+            maxParallelUsages.set(1)
+        }
 
 tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
     usesService(lintAnalysisLimiter)

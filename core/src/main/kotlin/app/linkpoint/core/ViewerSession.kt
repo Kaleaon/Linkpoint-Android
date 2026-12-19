@@ -1739,6 +1739,8 @@ class ViewerSession(
     val meanCollisions: StateFlow<List<MeanCollisionEvent>> = _meanCollisions
     private val meanCollisionCooldowns = java.util.concurrent.ConcurrentHashMap<Pair<UUID, Int>, Long>()
 
+    private val notificationsLock = Any()
+
     @Volatile
     private var notificationsAgentId: UUID? = null
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
@@ -1749,10 +1751,29 @@ class ViewerSession(
 
     /** Live event stream of newly arrived simulator alerts and scripted web links (never replayed from stored history). */
     val liveNotifications: SharedFlow<NotificationRecord> = _liveNotifications.asSharedFlow()
-    private val _unreadNotificationCount = MutableStateFlow(0)
 
-    /** Count of unread notifications in [notifications]. */
-    val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount
+    /** Count of unread notifications in [notifications], always atomically consistent with [notifications]. */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    val unreadNotificationCount: StateFlow<Int> = object : StateFlow<Int> {
+        override val value: Int
+            get() = _notifications.value.count { it.status == NotificationStatus.UNREAD }
+
+        override val replayCache: List<Int>
+            get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<Int>): Nothing {
+            var initialized = false
+            var last = 0
+            _notifications.collect { list ->
+                val count = list.count { it.status == NotificationStatus.UNREAD }
+                if (!initialized || count != last) {
+                    initialized = true
+                    last = count
+                    collector.emit(count)
+                }
+            }
+        }
+    }
 
     @Volatile
     private var manualDoNotDisturb: Boolean = false
@@ -7349,14 +7370,15 @@ class ViewerSession(
                 lastTeleportRequest = null
                 teleportProtocolStage = TeleportProtocolStage.IDLE
                 lastTeleportProgressMessage = ""
-                if (m.position.size >= 3) {
-                    _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
-                }
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
                 advanceSimulatorAnimationEpoch()
-                refreshSwimmingState()
+                val newPos = if (m.position.size >= 3) Vec3(m.position[0], m.position[1], m.position[2]) else null
+                refreshSwimmingState(agentZ = newPos?.z ?: _agentPosition.value?.z)
+                if (newPos != null) {
+                    _agentPosition.value = newPos
+                }
                 syncSimulatorAlwaysRun()
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
@@ -23570,66 +23592,73 @@ class ViewerSession(
     }
 
     private fun mutateNotifications(transform: (List<NotificationRecord>) -> List<NotificationRecord>) {
-        val updated = _notifications.updateAndGet { current ->
-            transform(current).take(NotificationCodec.MAX_HISTORY)
+        synchronized(notificationsLock) {
+            val _ = _notifications.updateAndGet { current ->
+                transform(current).take(NotificationCodec.MAX_HISTORY)
+            }
+            persistNotificationsLocked()
         }
-        _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
-        persistNotifications()
     }
 
     private fun restoreNotificationsForAgent(id: UUID) {
-        notificationsAgentId = id
-        val stored = notificationStore.load(id)
-        if (stored == null) {
-            _notifications.value = emptyList()
-            _unreadNotificationCount.value = 0
-            manualDoNotDisturb = false
-            syncEffectiveDoNotDisturb()
-            return
-        }
-        var changed = false
-        val normalized = stored.items.take(NotificationCodec.MAX_HISTORY).map { item ->
-            if (item.sessionBound && item.isActive) {
-                changed = true
-                item.copy(
-                    status = NotificationStatus.EXPIRED,
-                    resolutionSummary = item.resolutionSummary ?: "Expired (previous session)",
-                )
-            } else {
-                item
+        synchronized(notificationsLock) {
+            notificationsAgentId = id
+            val stored = notificationStore.load(id)
+            if (stored == null) {
+                _notifications.value = emptyList()
+                manualDoNotDisturb = false
+                syncEffectiveDoNotDisturb()
+                return
             }
-        }
-        manualDoNotDisturb = stored.doNotDisturb
-        syncEffectiveDoNotDisturb()
-        _notifications.value = normalized
-        _unreadNotificationCount.value = normalized.count { it.status == NotificationStatus.UNREAD }
-        if (changed) persistNotifications()
-    }
-
-    private fun expireSessionBoundNotifications() {
-        if (notificationsAgentId == null) return
-        val updated = _notifications.updateAndGet { list ->
-            list.map { item ->
+            var changed = false
+            val normalized = stored.items.take(NotificationCodec.MAX_HISTORY).map { item ->
                 if (item.sessionBound && item.isActive) {
+                    changed = true
                     item.copy(
                         status = NotificationStatus.EXPIRED,
-                        resolutionSummary = item.resolutionSummary ?: "Expired (logged out)",
+                        resolutionSummary = item.resolutionSummary ?: "Expired (previous session)",
                     )
                 } else {
                     item
                 }
             }
+            manualDoNotDisturb = stored.doNotDisturb
+            syncEffectiveDoNotDisturb()
+            _notifications.value = normalized
+            if (changed) persistNotificationsLocked()
         }
-        _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
-        persistNotifications()
-        notificationsAgentId = null
-        _notifications.value = emptyList()
-        _unreadNotificationCount.value = 0
-        manualDoNotDisturb = false
-        _doNotDisturb.value = false
+    }
+
+    private fun expireSessionBoundNotifications() {
+        synchronized(notificationsLock) {
+            if (notificationsAgentId == null) return
+            val _ = _notifications.updateAndGet { list ->
+                list.map { item ->
+                    if (item.sessionBound && item.isActive) {
+                        item.copy(
+                            status = NotificationStatus.EXPIRED,
+                            resolutionSummary = item.resolutionSummary ?: "Expired (logged out)",
+                        )
+                    } else {
+                        item
+                    }
+                }
+            }
+            persistNotificationsLocked()
+            notificationsAgentId = null
+            _notifications.value = emptyList()
+            manualDoNotDisturb = false
+            _doNotDisturb.value = false
+        }
     }
 
     private fun persistNotifications() {
+        synchronized(notificationsLock) {
+            persistNotificationsLocked()
+        }
+    }
+
+    private fun persistNotificationsLocked() {
         val targetId = notificationsAgentId ?: return
         notificationStore.save(
             targetId,

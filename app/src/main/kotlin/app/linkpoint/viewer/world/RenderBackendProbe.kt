@@ -597,6 +597,14 @@ object RenderBackendProbe {
     fun isShadowsSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
+     * Resolve whether Filament static hardware instancing (`RenderableManager.Builder.instances`)
+     * may be enabled on this device's OpenGL ES driver. Software OpenGL ES 3.0 renderers with a
+     * 256 vertex uniform vector cap stay on individual renderables to avoid `CONFIG_MAX_INSTANCES`
+     * uniform-array link failures.
+     */
+    fun isStaticInstancingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+
+    /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
      * native Filament graphics API ([FilamentBackendApi.VULKAN] vs [FilamentBackendApi.OPENGL_ES])

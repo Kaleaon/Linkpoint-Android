@@ -263,7 +263,9 @@ internal object StaticInstancingPolicy {
         hasAttachRoot: Boolean,
         isWaterHidden: Boolean,
         isAnimesh: Boolean = o.isAnimesh,
+        staticInstancingSupported: Boolean = true,
     ): Boolean {
+        if (!staticInstancingSupported) return false
         if (o.isAvatar || (o.pcode != PCode.PRIM && !PCode.isFoliage(o.pcode))) return false
         if (hasOwnerAvatar || hasAttachRoot) return false
         if (o.flexible != null || isAnimesh) return false
@@ -2210,6 +2212,14 @@ class WorldRenderer(
     private val gpuSkinningSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isGpuSkinningSupportedOnOpenGlEs(context)
+
+    /**
+     * False only on software OpenGL ES renderers, where `CONFIG_MAX_INSTANCES` uniform arrays can
+     * exceed the 256 vertex uniform vector cap; static prims render individually instead.
+     */
+    private val staticInstancingSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isStaticInstancingSupportedOnOpenGlEs(context)
 
     /** User GPU-skinning toggle, hard-gated off where the variant cannot compile. */
     private val effectiveGpuSkinningEnabled: Boolean
@@ -5462,6 +5472,7 @@ class WorldRenderer(
                     hasAttachRoot = c.attachRoot != null,
                     isWaterHidden = o.localId in waterHiddenLocalIds,
                     isAnimesh = animeshRoot != null,
+                    staticInstancingSupported = staticInstancingSupported,
                 )
             ) {
                 visibleStaticCandidateIds += o.localId
