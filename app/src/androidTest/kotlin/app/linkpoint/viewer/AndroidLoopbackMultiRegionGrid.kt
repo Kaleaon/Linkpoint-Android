@@ -550,7 +550,6 @@ internal class AndroidLoopbackMultiRegionGrid(
             width = w,
             height = h,
             components = 4,
-            target,
         )
     }
 
