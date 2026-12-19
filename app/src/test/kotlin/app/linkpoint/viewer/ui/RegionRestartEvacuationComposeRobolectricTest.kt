@@ -75,6 +75,7 @@ class RegionRestartEvacuationComposeRobolectricTest {
             favorites = listOf(favItem),
             allLandmarks = listOf(favItem, otherItem),
             inventory = InventoryState(),
+            fallbackName = "Landmark",
         )
         assertEquals(2, landmarks.size)
         assertTrue(landmarks[0].isFavorite)
