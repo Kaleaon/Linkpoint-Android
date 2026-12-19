@@ -1812,21 +1812,62 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `WorldRenderer keeps main View post-processing enabled with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
+    fun `WorldRenderer gates main View post-processing on software GL with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
         val rendererSrc = readWorldSource("WorldRenderer.kt")
+        // Publish #646 (403ffa68) gated the whole Filament post-processing
+        // stage off on software OpenGL ES renderers, whose post-processing
+        // programs abort the process; Publish #648's unit job failed this
+        // test's old unconditional `= true` scrape. Pin the gate in both
+        // directions instead: never hard-coded on (software GL would abort)
+        // and never hard-coded off (real GPUs/Vulkan keep post-processing
+        // and the linear-to-sRGB encode).
         assertFalse(
-            "WorldRenderer must never disable view.isPostProcessingEnabled on the main View",
+            "WorldRenderer must never hard-disable view.isPostProcessingEnabled on the main View",
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
         )
-        assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
+        assertFalse(
+            "WorldRenderer must never hard-enable view.isPostProcessingEnabled on the main View, bypassing the software-GL gate",
+            rendererSrc.contains("view.isPostProcessingEnabled = true"),
+        )
         assertTrue(
-            "resolveMainViewPostProcessingEnabled must stay true with all optional passes off so Filament encodes linear world output to sRGB",
+            "WorldRenderer must resolve postProcessingSupported from the software-GL probe, with Vulkan always supported",
+            "activeFilamentApi != FilamentBackendApi.OPENGL_ES" in rendererSrc &&
+                "RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)" in rendererSrc,
+        )
+        assertTrue(
+            "WorldRenderer must initialize view.isPostProcessingEnabled = postProcessingSupported",
+            rendererSrc.contains("view.isPostProcessingEnabled = postProcessingSupported"),
+        )
+        assertTrue(
+            "WorldRenderer must gate view.isScreenSpaceRefractionEnabled on postProcessingSupported with the post stage",
+            rendererSrc.contains("view.isScreenSpaceRefractionEnabled = postProcessingSupported"),
+        )
+        assertTrue(
+            "WorldRenderer sync must thread postProcessingSupported into resolveMainViewPostProcessingEnabled and apply its result to the main View",
+            "postProcessingSupported = postProcessingSupported," in rendererSrc &&
+                "view.isPostProcessingEnabled = targetPostProcessingEnabled" in rendererSrc,
+        )
+        assertTrue(
+            "resolveMainViewPostProcessingEnabled must stay true on a supported renderer with all optional passes off so Filament encodes linear world output to sRGB",
             WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
                 bloomEnabled = false,
                 colorGradingActive = false,
                 dofEnabled = false,
                 taaOrSsrRequired = false,
                 filamentViewRequiresPostProcessing = false,
+                postProcessingSupported = true,
+            ),
+        )
+        assertFalse(
+            "resolveMainViewPostProcessingEnabled must stay false on software GL even with every optional pass requesting post-processing",
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = true,
+                colorGradingActive = true,
+                dofEnabled = true,
+                taaOrSsrRequired = true,
+                filamentViewRequiresPostProcessing = true,
+                linearOutputRequiresSrgbEncode = true,
+                postProcessingSupported = false,
             ),
         )
         assertFalse(

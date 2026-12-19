@@ -1136,12 +1136,14 @@ object WorldRenderOptimization {
         filamentViewRequiresPostProcessing: Boolean,
         linearOutputRequiresSrgbEncode: Boolean = true,
         postProcessingSupported: Boolean = true,
-    ): Boolean = postProcessingSupported && (bloomEnabled ||
-        colorGradingActive ||
-        dofEnabled ||
-        taaOrSsrRequired ||
-        filamentViewRequiresPostProcessing ||
-        linearOutputRequiresSrgbEncode)
+    ): Boolean = postProcessingSupported && (
+        bloomEnabled ||
+            colorGradingActive ||
+            dofEnabled ||
+            taaOrSsrRequired ||
+            filamentViewRequiresPostProcessing ||
+            linearOutputRequiresSrgbEncode
+        )
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 

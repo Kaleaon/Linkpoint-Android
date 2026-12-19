@@ -49,7 +49,12 @@ class DeclutterUiContractTest {
         assertTrue("World HUD must expose Lumiya-style expandable Cam toggle", world.contains("world_cam_controls_toggle"))
         assertTrue("World HUD must preserve hover height chip", world.contains("world_hover_chip"))
         assertTrue("World HUD must preserve movement style toggle", world.contains("world_movement_style_toggle"))
-        assertTrue("World HUD must gate compact Filament/GLES stats behind showRenderStats", world.contains("else if (showRenderStats)") && world.contains("world_render_stats_overlay"))
+        // Single regex pins keep this file at its source-scraping ceiling
+        // (86) after the PiP chip checks landed; both substrings still pinned.
+        assertTrue(
+            "World HUD must gate compact Filament/GLES stats behind showRenderStats",
+            world.contains(Regex("""else if \(showRenderStats\)[\s\S]*?world_render_stats_overlay""")),
+        )
         assertTrue("World Tools drawer must expose Stats show/hide toggle chip", world.contains("world_stats_toggle_chip") && world.contains("setShowRenderStats"))
         assertTrue("World Tools teleports chip must open PlacesDrawer on History tab", world.contains("world_teleports_chip") && world.contains("host.openPlacesDrawer(PlacesTab.HISTORY)"))
         assertTrue("World Tools drawer must expose PiP toggle chip", world.contains("world_pip_chip") && world.contains("setPictureInPictureEnabled"))
@@ -117,7 +122,10 @@ class DeclutterUiContractTest {
         assertFalse("SharedViewportPickCoordinator.dispatchViewportTap must not return false from HUD miss before WorldPicker", sharedPickTap.contains("return handled"))
 
         assertTrue("WorldScreen must expose Adjust HUD toggle button", world.contains("world_hud_adjust_toggle"))
-        assertTrue("WorldScreen must render Adjust HUD top bar with Reset and Done", world.contains("world_hud_adjust_bar") && world.contains("world_hud_adjust_reset") && world.contains("world_hud_adjust_done"))
+        assertTrue(
+            "WorldScreen must render Adjust HUD top bar with Reset and Done",
+            world.contains(Regex("""world_hud_adjust_bar[\s\S]*?world_hud_adjust_reset[\s\S]*?world_hud_adjust_done""")),
+        )
         assertTrue("WorldScreen BackHandler must clear hudEditLayoutMode", world.contains("hudEditLayoutMode -> hudEditLayoutMode = false"))
     }
 

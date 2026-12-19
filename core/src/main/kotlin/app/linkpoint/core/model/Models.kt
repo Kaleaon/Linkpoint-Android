@@ -2899,20 +2899,22 @@ data class GroupInfo(
  * on group-owned parcels.
  */
 object ParcelGroupPowers {
-    const val LAND_CHANGE_IDENTITY = 1L shl 15
-    const val LAND_SET_LANDING_POINT = 1L shl 16
-    const val LAND_CHANGE_MEDIA = 1L shl 17
-    const val LAND_EDIT = 1L shl 18
-    const val LAND_OPTIONS = 1L shl 19
-    const val LAND_ALLOW_EDIT_LAND = 1L shl 20
-    const val LAND_ALLOW_FLY = 1L shl 21
-    const val LAND_ALLOW_CREATE = 1L shl 22
-    const val LAND_ALLOW_LANDMARK = 1L shl 23
-    const val LAND_ALLOW_SET_HOME = 1L shl 25
-    const val LAND_MANAGE_ALLOWED = 1L shl 26
-    const val LAND_MANAGE_BANNED = 1L shl 27
-    const val LAND_MANAGE_PASSES = 1L shl 28
-    const val LAND_ADMIN = 1L shl 29
+    // Bit positions are official roles_constants.h GP_LAND_* values
+    // (secondlife/viewer); the land block is not sequential from 15.
+    const val LAND_CHANGE_IDENTITY = 1L shl 18
+    const val LAND_SET_LANDING_POINT = 1L shl 19
+    const val LAND_CHANGE_MEDIA = 1L shl 20
+    const val LAND_EDIT = 1L shl 21
+    const val LAND_OPTIONS = 1L shl 22
+    const val LAND_ALLOW_EDIT_LAND = 1L shl 23
+    const val LAND_ALLOW_FLY = 1L shl 24
+    const val LAND_ALLOW_CREATE = 1L shl 25
+    const val LAND_ALLOW_LANDMARK = 1L shl 26
+    const val LAND_ALLOW_SET_HOME = 1L shl 28
+    const val LAND_MANAGE_ALLOWED = 1L shl 29
+    const val LAND_MANAGE_BANNED = 1L shl 30
+    const val LAND_MANAGE_PASSES = 1L shl 31
+    const val LAND_ADMIN = 1L shl 32
     const val LAND_RETURN_GROUP_SET = 1L shl 33
     const val LAND_RETURN_NON_GROUP = 1L shl 34
     const val SESSION_MODERATOR = 1L shl 37

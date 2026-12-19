@@ -4947,11 +4947,7 @@ class ViewerSession(
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
             advanceSimulatorAnimationEpoch()
-            resetNavigationAndSitState(
-                clearFlight = clearFlight,
-                clearSeatedState = clearFlight,
-                preservePendingGroundSit = clearFlight && !isRegionCrossing && previous != null && lastTeleportRequest != null,
-            )
+            resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
         }
         resetObjectMetadataState(clearKnownNames = false)
@@ -13558,9 +13554,14 @@ class ViewerSession(
         return true
     }
 
-    private fun beginGroundSitLatch() {
+    private fun beginGroundSitLatch(queuedForArrival: Boolean = false) {
         synchronized(sitStateLock) {
             pendingGroundSitAfterStand = false
+            // Only a ground sit asked for while a teleport/handoff is already in flight
+            // is a request to sit at the destination. The queued re-sit latch itself is
+            // not a new request, so it must not re-arm this for a later arrival reset.
+            groundSitRequestedDuringTeleport =
+                !queuedForArrival && teleportOrHandoffInFlight()
             cancelPendingSit(stopWalkToSitAutoPilot = true)
             _sitCamera.value = null
             val now = monotonicClock()
@@ -31441,9 +31442,10 @@ class ViewerSession(
         _parcelBannedList.value = emptyList()
         _parcelObjectOwners.value = emptyList()
         requestedObjectProps.clear()
-        // Session reset is not a teleport arrival: preservePendingGroundSit defaults to false
-        // so any queued ground sit is cleared atomically under sitStateLock.
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
+        // Session reset is not a teleport arrival: a queued ground sit must not
+        // survive into the next session.
+        pendingGroundSitAfterStand = false
         _activeGroupId.value = null
         synchronized(groupProfilesLock) {
             groupProfilesBacking.clear()
@@ -31596,6 +31598,20 @@ class ViewerSession(
         private set
 
     @Volatile private var pendingGroundSitAfterStand = false
+
+    /**
+     * True only while the still-unconfirmed pending ground sit was requested after a
+     * teleport/handoff was already in flight. Arrival resets queue the destination
+     * re-sit only for that case: a sit requested before the teleport (including one
+     * the simulator has not confirmed yet) does not carry across it, and arrivals
+     * that bypass sendTeleportRequest (TeleportLocal, scripted teleports) must not
+     * resurrect it at the destination.
+     */
+    @Volatile private var groundSitRequestedDuringTeleport = false
+
+    private fun teleportOrHandoffInFlight(): Boolean = teleportProtocolStage != TeleportProtocolStage.IDLE ||
+        _teleportSession.value != null ||
+        regionHandoffCoordinator.inFlightDestination() != null
 
     private var wasObjectSeated = false
     private var lastUnparentedRegionHandle = 0L
@@ -31796,7 +31812,6 @@ class ViewerSession(
     private fun resetNavigationAndSitState(
         clearFlight: Boolean,
         clearSeatedState: Boolean,
-        preservePendingGroundSit: Boolean = false,
     ) {
         synchronized(autoPilotLock) {
             if (_autoPilot.value !is AutoPilotState.Idle) {
@@ -31825,15 +31840,20 @@ class ViewerSession(
         }
         synchronized(sitStateLock) {
             pendingSitRequest = null
-            // Only client-initiated teleport arrival handoffs (preservePendingGroundSit = true)
-            // convert a still-unconfirmed ground sit into pendingGroundSitAfterStand:
-            // sendTeleportRequest clears any pre-teleport ground sit, so a surviving GROUND
-            // target during enterSimulator was requested after the teleport started and must be
-            // queued for arrival (Publish #646). Synchronous TeleportLocal (including unsolicited
-            // server teleports) and session resets pass preservePendingGroundSit = false so a
-            // pre-existing unconfirmed ground sit is cleared rather than re-sitting after arrival.
+            // Queue the destination re-sit only for a still-unconfirmed ground sit
+            // that was requested while this teleport/handoff was already in flight:
+            // the user asked to sit at the destination, so do not silently drop it
+            // when the handoff clears seated state (Publish #646 core flake). A
+            // pending GROUND target alone does not prove that: sendTeleportRequest
+            // clears pre-teleport sits, but TeleportLocal and scripted-teleport
+            // arrivals bypass it, so an unconfirmed pre-teleport ground sit would
+            // otherwise be resurrected at the destination and race the next
+            // sitOnGround()/haltMovement() there (Publish #648 core failure).
             pendingGroundSitAfterStand =
-                clearSeatedState && preservePendingGroundSit && pendingSitTarget == PendingSitTarget.GROUND
+                clearSeatedState &&
+                pendingSitTarget == PendingSitTarget.GROUND &&
+                groundSitRequestedDuringTeleport
+            groundSitRequestedDuringTeleport = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
             lastUnparentedPosition = null
@@ -32406,7 +32426,7 @@ class ViewerSession(
             dispatchRlvaEffects(listOf(standTpEffect))
         } else if (shouldStartGroundSit) {
             if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
-                beginGroundSitLatch()
+                beginGroundSitLatch(queuedForArrival = true)
             }
         }
         if (_isSeated.value) {
