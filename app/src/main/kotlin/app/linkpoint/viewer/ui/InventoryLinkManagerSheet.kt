@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1898,10 +1899,12 @@ private fun StickySheetFooter(
 @Composable
 private fun EmptyStateNote(text: String) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
+        containerColor = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(

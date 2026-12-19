@@ -133,6 +133,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -598,12 +599,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        LaunchedEffect(activeTab, residentQuery) {
-            if (activeTab == ParcelAdminTab.ACCESS) {
+        LaunchedEffect(activeTab, residentQuery, isConnected) {
+            if (activeTab == ParcelAdminTab.ACCESS && isConnected) {
                 val trimmed = residentQuery.trim()
                 if (trimmed.length >= 2) {
                     delay(250)
-                    host.session.searchPeople(trimmed)
+                    // Local friend/nearby suggestions still render while disconnected;
+                    // the directory search requires a live circuit and must not crash
+                    // the screen if the connection drops during the debounce.
+                    val _ = runCatching { host.session.searchPeople(trimmed) }
                 }
             }
         }
@@ -687,9 +691,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
 
                 if (!canManage) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ThemedSurface(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         shape = MaterialTheme.shapes.small,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth().testTag("parcel_readonly_banner"),
                     ) {
                         Text(
@@ -2850,9 +2858,13 @@ internal fun ParcelBoundsSelectorSection(
         )
 
         if (isConnected && !canDivideOrJoin) {
-            Surface(
-                color = cs.secondaryContainer,
+            ThemedSurface(
+                containerColor = cs.secondaryContainer,
+                contentColor = cs.onSecondaryContainer,
                 shape = MaterialTheme.shapes.small,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("parcel_bounds_unauthorized_notice"),

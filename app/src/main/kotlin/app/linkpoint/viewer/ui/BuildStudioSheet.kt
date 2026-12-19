@@ -1617,9 +1617,12 @@ fun BuildStudioSheet(
                         linksetMembers.size,
                     )
                 }
-            Surface(
-                color = cs.surfaceContainerLow,
+            ThemedSurface(
+                containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
             ) {
                 Column(
