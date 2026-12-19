@@ -636,14 +636,20 @@
         <item quantity="other">%1$d Objekte nehmen?</item>
     </plurals>
     <string name="world_area_search_empty_selection">Noch kein Objekt ausgewählt. Wähle ein Objekt aus „In der Nähe“ oder prüfe das nächste Objekt.</string>
+    <string name="world_area_search_filter_click_action_any">Beliebig</string>
     <string name="world_area_search_filter_creator_placeholder">Erstellername oder UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Enthält Beschreibungstext…</string>
+    <string name="world_area_search_filter_distance_header">Entfernung (m)</string>
+    <string name="world_area_search_filter_exclude_header">Ausschließen</string>
     <string name="world_area_search_filter_group_placeholder">Gruppenname oder UUID…</string>
+    <string name="world_area_search_filter_max_distance">Höchstens (m)</string>
+    <string name="world_area_search_filter_min_distance">Mindestens (m)</string>
     <string name="world_area_search_filter_my_objects">Meine Objekte</string>
+    <string name="world_area_search_filter_object_flags_header">Objekt-Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Eigentümername oder UUID…</string>
     <string name="world_area_search_filter_permissions_header">Berechtigungen</string>
     <string name="world_area_search_filter_reset">Filter zurücksetzen</string>
-    <string name="world_area_search_filters_subtitle">Nach Metadaten, Berechtigungen und Verkaufspreis filtern</string>
+    <string name="world_area_search_filters_subtitle">Nach Flags, Klickaktion, Entfernung, Metadaten und Verkauf filtern</string>
     <string name="world_area_search_filters_title">Bereichssuche-Filter</string>
     <string name="world_area_search_freeze_order">Einfrieren-Order</string>
     <string name="world_area_search_hover_text">Schwebetext</string>

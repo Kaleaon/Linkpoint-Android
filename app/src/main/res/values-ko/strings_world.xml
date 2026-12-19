@@ -609,14 +609,20 @@
         <item quantity="other">오브젝트 %1$d개를 가져올까요?</item>
     </plurals>
     <string name="world_area_search_empty_selection">아직 선택된 오브젝트가 없습니다. 주변 목록에서 선택하거나 가장 가까운 오브젝트를 검사하세요.</string>
+    <string name="world_area_search_filter_click_action_any">모두</string>
     <string name="world_area_search_filter_creator_placeholder">제작자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">설명 텍스트 포함…</string>
+    <string name="world_area_search_filter_distance_header">거리 (m)</string>
+    <string name="world_area_search_filter_exclude_header">제외</string>
     <string name="world_area_search_filter_group_placeholder">그룹 이름 또는 UUID…</string>
+    <string name="world_area_search_filter_max_distance">최대 (m)</string>
+    <string name="world_area_search_filter_min_distance">최소 (m)</string>
     <string name="world_area_search_filter_my_objects">내 오브젝트</string>
+    <string name="world_area_search_filter_object_flags_header">오브젝트 플래그</string>
     <string name="world_area_search_filter_owner_placeholder">소유자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_permissions_header">권한</string>
     <string name="world_area_search_filter_reset">필터 초기화</string>
-    <string name="world_area_search_filters_subtitle">메타데이터, 권한 및 판매 가격으로 필터링</string>
+    <string name="world_area_search_filters_subtitle">플래그, 클릭 동작, 거리, 메타데이터 및 판매로 필터링</string>
     <string name="world_area_search_filters_title">영역 검색 필터</string>
     <string name="world_area_search_freeze_order">Freeze 순서</string>
     <string name="world_area_search_hover_text">Hover 텍스트</string>

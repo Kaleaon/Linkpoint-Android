@@ -44,8 +44,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +89,7 @@ import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
@@ -106,6 +111,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -196,6 +202,47 @@ data class AreaSearchActionCallbacks(
 
 /** Parses an optional non-negative L$ sale price string; blank or invalid text returns `null`. */
 internal fun parseOptionalSalePrice(input: String): Int? = input.trim().toIntOrNull()?.takeIf { it >= 0 }
+
+/** Parses an optional non-negative finite distance in meters; blank, negative, or invalid text returns `null`. */
+internal fun parseOptionalDistanceMeters(input: String): Float? = input.trim().toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+
+private data class AreaSearchClickActionOption(
+    val value: Int?,
+    @StringRes val labelRes: Int,
+    val testTag: String,
+)
+
+private val AREA_SEARCH_CLICK_ACTION_OPTIONS = listOf(
+    AreaSearchClickActionOption(null, R.string.world_area_search_filter_click_action_any, "area_filter_click_action_any"),
+    AreaSearchClickActionOption(ClickAction.TOUCH, R.string.world_build_studio_click_action_touch, "area_filter_click_action_touch"),
+    AreaSearchClickActionOption(ClickAction.SIT, R.string.world_build_studio_click_action_sit, "area_filter_click_action_sit"),
+    AreaSearchClickActionOption(ClickAction.BUY, R.string.world_build_studio_click_action_buy, "area_filter_click_action_buy"),
+    AreaSearchClickActionOption(ClickAction.PAY, R.string.world_build_studio_click_action_pay, "area_filter_click_action_pay"),
+    AreaSearchClickActionOption(ClickAction.OPEN, R.string.world_build_studio_click_action_open, "area_filter_click_action_open"),
+    AreaSearchClickActionOption(ClickAction.PLAY, R.string.world_build_studio_click_action_play_media, "area_filter_click_action_play_media"),
+    AreaSearchClickActionOption(
+        ClickAction.OPEN_MEDIA,
+        R.string.world_build_studio_click_action_open_media,
+        "area_filter_click_action_open_media",
+    ),
+    AreaSearchClickActionOption(ClickAction.ZOOM, R.string.world_build_studio_click_action_zoom, "area_filter_click_action_zoom"),
+    AreaSearchClickActionOption(ClickAction.DISABLED, R.string.world_build_studio_click_action_none, "area_filter_click_action_none"),
+    AreaSearchClickActionOption(ClickAction.IGNORE, R.string.world_build_studio_click_action_ignore, "area_filter_click_action_ignore"),
+)
+
+private fun sanitizeDistanceInput(input: String): String {
+    var seenDot = false
+    return buildString(input.length) {
+        for (ch in input) {
+            if (ch.isDigit()) {
+                append(ch)
+            } else if (ch == '.' && !seenDot) {
+                seenDot = true
+                append(ch)
+            }
+        }
+    }
+}
 
 /** Resolves a Second Life `LLSaleInfo::EForSale` code to a localized string resource for badges and dialogs. */
 @StringRes
@@ -473,19 +520,9 @@ fun AreaSearchPanel(
     var onlyScripted by rememberSaveable { mutableStateOf(false) }
     var onlyHoverText by rememberSaveable { mutableStateOf(false) }
     var onlyLights by rememberSaveable { mutableStateOf(false) }
-    var onlyAttachments by rememberSaveable { mutableStateOf(false) }
-    var sortByDistance by rememberSaveable { mutableStateOf(true) }
-    var onlyMine by rememberSaveable { mutableStateOf(false) }
-    var descriptionQuery by rememberSaveable { mutableStateOf("") }
-    var ownerQuery by rememberSaveable { mutableStateOf("") }
-    var creatorQuery by rememberSaveable { mutableStateOf("") }
-    var groupQuery by rememberSaveable { mutableStateOf("") }
-    var requireCopy by rememberSaveable { mutableStateOf(false) }
-    var requireModify by rememberSaveable { mutableStateOf(false) }
-    var requireTransfer by rememberSaveable { mutableStateOf(false) }
-    var onlyForSale by rememberSaveable { mutableStateOf(false) }
-    var minSalePriceText by rememberSaveable { mutableStateOf("") }
-    var maxSalePriceText by rememberSaveable { mutableStateOf("") }
+    var filterDraft by rememberSaveable(stateSaver = AreaSearchFilterDraft.Saver) {
+        mutableStateOf(AreaSearchFilterDraft())
+    }
     var showFilterSheet by remember { mutableStateOf(false) }
 
     var selectMode by rememberSaveable { mutableStateOf(false) }
@@ -516,8 +553,8 @@ fun AreaSearchPanel(
     }
 
     // Hydrate full ObjectProperties (which includes creatorId) in bounded batches when creatorQuery is active.
-    LaunchedEffect(creatorQuery, onlyAttachments, structuralRevision, isConnected) {
-        if (creatorQuery.isBlank() || !isConnected) {
+    LaunchedEffect(filterDraft.creatorQuery, filterDraft.onlyAttachments, structuralRevision, isConnected) {
+        if (filterDraft.creatorQuery.isBlank() || !isConnected) {
             hydratingCreatorCount = 0
             return@LaunchedEffect
         }
@@ -526,7 +563,7 @@ fun AreaSearchPanel(
             collectCreatorHydrationCandidates(
                 scene = session.scene,
                 referencePos = refPos,
-                onlyAttachments = onlyAttachments,
+                onlyAttachments = filterDraft.onlyAttachments,
                 inspectLookup = { localId, fullId ->
                     resolvedActions.inspectLookupOverride?.invoke(localId, fullId)
                         ?: session.objectPropertiesFor(localId, fullId)
@@ -560,8 +597,8 @@ fun AreaSearchPanel(
     }
 
     // Request missing group names when filtering by group so group UUIDs resolve to names.
-    LaunchedEffect(groupQuery, objectPropertiesMap, isConnected) {
-        if (groupQuery.isNotBlank() && isConnected) {
+    LaunchedEffect(filterDraft.groupQuery, objectPropertiesMap, isConnected) {
+        if (filterDraft.groupQuery.isNotBlank() && isConnected) {
             val missingGroupIds = objectPropertiesMap.values
                 .mapNotNull { it.groupId }
                 .filter { it != Messages.NULL_UUID && session.knownGroupName(it) == null }
@@ -577,6 +614,9 @@ fun AreaSearchPanel(
     val debouncedKnownGroupNames by rememberDebouncedValue(knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
     val debouncedObjectProperties by rememberDebouncedValue(objectPropertiesMap, AREA_SEARCH_DEBOUNCE_MS)
 
+    val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
+    val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
+
     val activeQuery = remember(
         debouncedQueryText,
         includeObjects,
@@ -584,20 +624,10 @@ fun AreaSearchPanel(
         onlyScripted,
         onlyHoverText,
         onlyLights,
-        onlyAttachments,
         selectedRange,
-        sortByDistance,
-        descriptionQuery,
-        ownerQuery,
-        creatorQuery,
-        groupQuery,
-        onlyMine,
-        requireCopy,
-        requireModify,
-        requireTransfer,
-        onlyForSale,
-        minSalePriceText,
-        maxSalePriceText,
+        filterDraft,
+        customMinDistanceMeters,
+        customMaxDistanceMeters,
     ) {
         AreaSearchQuery(
             text = debouncedQueryText,
@@ -606,23 +636,33 @@ fun AreaSearchPanel(
             onlyScripted = onlyScripted,
             onlyWithHoverText = onlyHoverText,
             onlyLights = onlyLights,
-            onlyAttachments = onlyAttachments,
-            maxDistanceMeters = selectedRange.maxDistanceMeters,
-            sortByDistance = sortByDistance,
-            descriptionQuery = descriptionQuery,
-            ownerQuery = ownerQuery,
-            creatorQuery = creatorQuery,
-            groupQuery = groupQuery,
-            onlyMine = onlyMine,
-            requireCopy = requireCopy,
-            requireModify = requireModify,
-            requireTransfer = requireTransfer,
-            onlyForSale = onlyForSale,
-            minSalePrice = parseOptionalSalePrice(minSalePriceText),
-            maxSalePrice = parseOptionalSalePrice(maxSalePriceText),
+            onlyAttachments = filterDraft.onlyAttachments,
+            onlyPhysical = filterDraft.onlyPhysical,
+            onlyTemporary = filterDraft.onlyTemporary,
+            onlyPhantom = filterDraft.onlyPhantom,
+            onlyLocked = filterDraft.onlyLocked,
+            clickActionFilter = filterDraft.clickActionFilter,
+            minDistanceMeters = customMinDistanceMeters ?: 0f,
+            maxDistanceMeters = customMaxDistanceMeters ?: selectedRange.maxDistanceMeters,
+            excludePhysical = filterDraft.excludePhysical,
+            excludeTemporary = filterDraft.excludeTemporary,
+            excludeAttachments = filterDraft.excludeAttachments,
+            sortByDistance = filterDraft.sortByDistance,
+            descriptionQuery = filterDraft.descriptionQuery,
+            ownerQuery = filterDraft.ownerQuery,
+            creatorQuery = filterDraft.creatorQuery,
+            groupQuery = filterDraft.groupQuery,
+            onlyMine = filterDraft.onlyMine,
+            requireCopy = filterDraft.requireCopy,
+            requireModify = filterDraft.requireModify,
+            requireTransfer = filterDraft.requireTransfer,
+            onlyForSale = filterDraft.onlyForSale,
+            minSalePrice = parseOptionalSalePrice(filterDraft.minSalePriceText),
+            maxSalePrice = parseOptionalSalePrice(filterDraft.maxSalePriceText),
         )
     }
-    val activeFilterCount = activeQuery.activeStructuredFilterCount()
+    val activeFilterCount = activeQuery.activeStructuredFilterCount() -
+        if (customMaxDistanceMeters == null && selectedRange.maxDistanceMeters.isFinite()) 1 else 0
 
     val results by produceState<List<AreaSearchItem>>(
         initialValue = emptyList(),
@@ -687,7 +727,8 @@ fun AreaSearchPanel(
         resolveSeatedObjectLocalId(session.scene, session.selfId, isSeated)
     }
 
-    val matchSummary = selectedRange.capMeters?.let { cap ->
+    val effectiveCapMeters = customMaxDistanceMeters?.roundToInt() ?: selectedRange.capMeters
+    val matchSummary = effectiveCapMeters?.let { cap ->
         stringResource(R.string.world_area_search_matches_within, displayedResults.size, cap)
     } ?: stringResource(R.string.world_area_search_matches_in_region, displayedResults.size)
 
@@ -1374,49 +1415,13 @@ fun AreaSearchPanel(
     if (showFilterSheet) {
         AreaSearchFilterSheet(
             host = host,
-            initialOnlyMine = onlyMine,
-            initialOnlyAttachments = onlyAttachments,
-            initialSortByDistance = sortByDistance,
-            initialDescriptionQuery = descriptionQuery,
-            initialOwnerQuery = ownerQuery,
-            initialCreatorQuery = creatorQuery,
-            initialGroupQuery = groupQuery,
-            initialRequireCopy = requireCopy,
-            initialRequireModify = requireModify,
-            initialRequireTransfer = requireTransfer,
-            initialOnlyForSale = onlyForSale,
-            initialMinSalePriceText = minSalePriceText,
-            initialMaxSalePriceText = maxSalePriceText,
+            initialDraft = filterDraft,
             onApply = { next ->
-                onlyMine = next.onlyMine
-                onlyAttachments = next.onlyAttachments
-                sortByDistance = next.sortByDistance
-                descriptionQuery = next.descriptionQuery
-                ownerQuery = next.ownerQuery
-                creatorQuery = next.creatorQuery
-                groupQuery = next.groupQuery
-                requireCopy = next.requireCopy
-                requireModify = next.requireModify
-                requireTransfer = next.requireTransfer
-                onlyForSale = next.onlyForSale
-                minSalePriceText = next.minSalePriceText
-                maxSalePriceText = next.maxSalePriceText
+                filterDraft = next
                 showFilterSheet = false
             },
             onReset = {
-                onlyMine = false
-                onlyAttachments = false
-                sortByDistance = true
-                descriptionQuery = ""
-                ownerQuery = ""
-                creatorQuery = ""
-                groupQuery = ""
-                requireCopy = false
-                requireModify = false
-                requireTransfer = false
-                onlyForSale = false
-                minSalePriceText = ""
-                maxSalePriceText = ""
+                filterDraft = AreaSearchFilterDraft()
             },
             onDismiss = { showFilterSheet = false },
         )
@@ -1624,55 +1629,144 @@ fun AreaSearchPanel(
 }
 
 private data class AreaSearchFilterDraft(
-    val onlyMine: Boolean,
-    val onlyAttachments: Boolean,
-    val sortByDistance: Boolean,
-    val descriptionQuery: String,
-    val ownerQuery: String,
-    val creatorQuery: String,
-    val groupQuery: String,
-    val requireCopy: Boolean,
-    val requireModify: Boolean,
-    val requireTransfer: Boolean,
-    val onlyForSale: Boolean,
-    val minSalePriceText: String,
-    val maxSalePriceText: String,
-)
+    val onlyMine: Boolean = false,
+    val onlyAttachments: Boolean = false,
+    val onlyPhysical: Boolean = false,
+    val onlyTemporary: Boolean = false,
+    val onlyPhantom: Boolean = false,
+    val onlyLocked: Boolean = false,
+    val clickActionFilter: Int? = null,
+    val minDistanceText: String = "",
+    val maxDistanceText: String = "",
+    val excludePhysical: Boolean = false,
+    val excludeTemporary: Boolean = false,
+    val excludeAttachments: Boolean = false,
+    val sortByDistance: Boolean = true,
+    val descriptionQuery: String = "",
+    val ownerQuery: String = "",
+    val creatorQuery: String = "",
+    val groupQuery: String = "",
+    val requireCopy: Boolean = false,
+    val requireModify: Boolean = false,
+    val requireTransfer: Boolean = false,
+    val onlyForSale: Boolean = false,
+    val minSalePriceText: String = "",
+    val maxSalePriceText: String = "",
+) {
+    companion object {
+        val Saver = listSaver<AreaSearchFilterDraft, Any?>(
+            save = { d ->
+                listOf(
+                    d.onlyMine,
+                    d.onlyAttachments,
+                    d.onlyPhysical,
+                    d.onlyTemporary,
+                    d.onlyPhantom,
+                    d.onlyLocked,
+                    d.clickActionFilter,
+                    d.minDistanceText,
+                    d.maxDistanceText,
+                    d.excludePhysical,
+                    d.excludeTemporary,
+                    d.excludeAttachments,
+                    d.sortByDistance,
+                    d.descriptionQuery,
+                    d.ownerQuery,
+                    d.creatorQuery,
+                    d.groupQuery,
+                    d.requireCopy,
+                    d.requireModify,
+                    d.requireTransfer,
+                    d.onlyForSale,
+                    d.minSalePriceText,
+                    d.maxSalePriceText,
+                )
+            },
+            restore = { list ->
+                AreaSearchFilterDraft(
+                    onlyMine = list[0] as Boolean,
+                    onlyAttachments = list[1] as Boolean,
+                    onlyPhysical = list[2] as Boolean,
+                    onlyTemporary = list[3] as Boolean,
+                    onlyPhantom = list[4] as Boolean,
+                    onlyLocked = list[5] as Boolean,
+                    clickActionFilter = list[6] as Int?,
+                    minDistanceText = list[7] as String,
+                    maxDistanceText = list[8] as String,
+                    excludePhysical = list[9] as Boolean,
+                    excludeTemporary = list[10] as Boolean,
+                    excludeAttachments = list[11] as Boolean,
+                    sortByDistance = list[12] as Boolean,
+                    descriptionQuery = list[13] as String,
+                    ownerQuery = list[14] as String,
+                    creatorQuery = list[15] as String,
+                    groupQuery = list[16] as String,
+                    requireCopy = list[17] as Boolean,
+                    requireModify = list[18] as Boolean,
+                    requireTransfer = list[19] as Boolean,
+                    onlyForSale = list[20] as Boolean,
+                    minSalePriceText = list[21] as String,
+                    maxSalePriceText = list[22] as String,
+                )
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AreaSearchClickActionSelector(
+    selectedClickAction: Int?,
+    onSelect: (Int?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedOption = AREA_SEARCH_CLICK_ACTION_OPTIONS.firstOrNull { it.value == selectedClickAction }
+        ?: AREA_SEARCH_CLICK_ACTION_OPTIONS.first()
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ThemedTextField(
+            value = stringResource(selectedOption.labelRes),
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_filter_click_action"),
+        )
+        ThemedExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            for (option in AREA_SEARCH_CLICK_ACTION_OPTIONS) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(option.labelRes)) },
+                    onClick = {
+                        onSelect(option.value)
+                        expanded = false
+                    },
+                    modifier = Modifier.testTag(option.testTag),
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AreaSearchFilterSheet(
     host: ViewerHost,
-    initialOnlyMine: Boolean,
-    initialOnlyAttachments: Boolean,
-    initialSortByDistance: Boolean,
-    initialDescriptionQuery: String,
-    initialOwnerQuery: String,
-    initialCreatorQuery: String,
-    initialGroupQuery: String,
-    initialRequireCopy: Boolean,
-    initialRequireModify: Boolean,
-    initialRequireTransfer: Boolean,
-    initialOnlyForSale: Boolean,
-    initialMinSalePriceText: String,
-    initialMaxSalePriceText: String,
+    initialDraft: AreaSearchFilterDraft,
     onApply: (AreaSearchFilterDraft) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var onlyMine by remember { mutableStateOf(initialOnlyMine) }
-    var onlyAttachments by remember { mutableStateOf(initialOnlyAttachments) }
-    var sortByDistance by remember { mutableStateOf(initialSortByDistance) }
-    var descriptionQuery by remember { mutableStateOf(initialDescriptionQuery) }
-    var ownerQuery by remember { mutableStateOf(initialOwnerQuery) }
-    var creatorQuery by remember { mutableStateOf(initialCreatorQuery) }
-    var groupQuery by remember { mutableStateOf(initialGroupQuery) }
-    var requireCopy by remember { mutableStateOf(initialRequireCopy) }
-    var requireModify by remember { mutableStateOf(initialRequireModify) }
-    var requireTransfer by remember { mutableStateOf(initialRequireTransfer) }
-    var onlyForSale by remember { mutableStateOf(initialOnlyForSale) }
-    var minSalePriceText by remember { mutableStateOf(initialMinSalePriceText) }
-    var maxSalePriceText by remember { mutableStateOf(initialMaxSalePriceText) }
+    var draft by remember { mutableStateOf(initialDraft) }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -1707,32 +1801,38 @@ private fun AreaSearchFilterSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedChip(
-                            selected = onlyMine,
-                            onClick = { onlyMine = !onlyMine },
+                            selected = draft.onlyMine,
+                            onClick = { draft = draft.copy(onlyMine = !draft.onlyMine) },
                             label = { Text(stringResource(R.string.world_area_search_filter_my_objects)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_only_mine"),
                         )
                         ThemedChip(
-                            selected = onlyAttachments,
-                            onClick = { onlyAttachments = !onlyAttachments },
+                            selected = draft.onlyAttachments,
+                            onClick = {
+                                val next = !draft.onlyAttachments
+                                draft = draft.copy(
+                                    onlyAttachments = next,
+                                    excludeAttachments = if (next) false else draft.excludeAttachments,
+                                )
+                            },
                             label = { Text(stringResource(R.string.radar_filter_attachments)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_attachments"),
                         )
                         ThemedChip(
-                            selected = sortByDistance,
-                            onClick = { sortByDistance = true },
+                            selected = draft.sortByDistance,
+                            onClick = { draft = draft.copy(sortByDistance = true) },
                             label = { Text(stringResource(R.string.world_area_search_sort_distance)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_sort_distance"),
                         )
                         ThemedChip(
-                            selected = !sortByDistance,
-                            onClick = { sortByDistance = false },
+                            selected = !draft.sortByDistance,
+                            onClick = { draft = draft.copy(sortByDistance = false) },
                             label = { Text(stringResource(R.string.world_area_search_sort_name)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1740,50 +1840,156 @@ private fun AreaSearchFilterSheet(
                         )
                     }
 
-                    ThemedTextField(
-                        value = descriptionQuery,
-                        onValueChange = { descriptionQuery = it },
-                        label = { Text(stringResource(R.string.world_build_studio_description)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_description_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_description"),
+                    Text(
+                        text = stringResource(R.string.world_area_search_filter_object_flags_header),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    ThemedTextField(
-                        value = ownerQuery,
-                        onValueChange = { ownerQuery = it },
-                        label = { Text(stringResource(R.string.inventory_properties_owner)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_owner_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_owner"),
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedChip(
+                            selected = draft.onlyPhysical,
+                            onClick = {
+                                val next = !draft.onlyPhysical
+                                draft = draft.copy(
+                                    onlyPhysical = next,
+                                    excludePhysical = if (next) false else draft.excludePhysical,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_filter_flag_physical"),
+                        )
+                        ThemedChip(
+                            selected = draft.onlyTemporary,
+                            onClick = {
+                                val next = !draft.onlyTemporary
+                                draft = draft.copy(
+                                    onlyTemporary = next,
+                                    excludeTemporary = if (next) false else draft.excludeTemporary,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_filter_flag_temporary"),
+                        )
+                        ThemedChip(
+                            selected = draft.onlyPhantom,
+                            onClick = { draft = draft.copy(onlyPhantom = !draft.onlyPhantom) },
+                            label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_filter_flag_phantom"),
+                        )
+                        ThemedChip(
+                            selected = draft.onlyLocked,
+                            onClick = { draft = draft.copy(onlyLocked = !draft.onlyLocked) },
+                            label = { Text(stringResource(R.string.world_build_studio_flag_locked)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_filter_flag_locked"),
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.world_build_studio_click_action_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    ThemedTextField(
-                        value = creatorQuery,
-                        onValueChange = { creatorQuery = it },
-                        label = { Text(stringResource(R.string.inventory_properties_creator)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_creator_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_creator"),
+                    AreaSearchClickActionSelector(
+                        selectedClickAction = draft.clickActionFilter,
+                        onSelect = { draft = draft.copy(clickActionFilter = it) },
                     )
-                    ThemedTextField(
-                        value = groupQuery,
-                        onValueChange = { groupQuery = it },
-                        label = { Text(stringResource(R.string.world_build_studio_perms_group)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_group_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_group"),
+
+                    Text(
+                        text = stringResource(R.string.world_area_search_filter_distance_header),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedTextField(
+                            value = draft.minDistanceText,
+                            onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it)) },
+                            label = { Text(stringResource(R.string.world_area_search_filter_min_distance)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("area_filter_min_distance"),
+                        )
+                        ThemedTextField(
+                            value = draft.maxDistanceText,
+                            onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it)) },
+                            label = { Text(stringResource(R.string.world_area_search_filter_max_distance)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("area_filter_max_distance"),
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.world_area_search_filter_exclude_header),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedChip(
+                            selected = draft.excludePhysical,
+                            onClick = {
+                                val next = !draft.excludePhysical
+                                draft = draft.copy(
+                                    excludePhysical = next,
+                                    onlyPhysical = if (next) false else draft.onlyPhysical,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_filter_exclude_physical"),
+                        )
+                        ThemedChip(
+                            selected = draft.excludeTemporary,
+                            onClick = {
+                                val next = !draft.excludeTemporary
+                                draft = draft.copy(
+                                    excludeTemporary = next,
+                                    onlyTemporary = if (next) false else draft.onlyTemporary,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_filter_exclude_temporary"),
+                        )
+                        ThemedChip(
+                            selected = draft.excludeAttachments,
+                            onClick = {
+                                val next = !draft.excludeAttachments
+                                draft = draft.copy(
+                                    excludeAttachments = next,
+                                    onlyAttachments = if (next) false else draft.onlyAttachments,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_filter_exclude_attachments"),
+                        )
+                    }
 
                     Text(
                         text = stringResource(R.string.world_area_search_filter_permissions_header),
@@ -1795,24 +2001,24 @@ private fun AreaSearchFilterSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedChip(
-                            selected = requireCopy,
-                            onClick = { requireCopy = !requireCopy },
+                            selected = draft.requireCopy,
+                            onClick = { draft = draft.copy(requireCopy = !draft.requireCopy) },
                             label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_perm_copy"),
                         )
                         ThemedChip(
-                            selected = requireModify,
-                            onClick = { requireModify = !requireModify },
+                            selected = draft.requireModify,
+                            onClick = { draft = draft.copy(requireModify = !draft.requireModify) },
                             label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_perm_modify"),
                         )
                         ThemedChip(
-                            selected = requireTransfer,
-                            onClick = { requireTransfer = !requireTransfer },
+                            selected = draft.requireTransfer,
+                            onClick = { draft = draft.copy(requireTransfer = !draft.requireTransfer) },
                             label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1820,14 +2026,59 @@ private fun AreaSearchFilterSheet(
                         )
                     }
 
+                    ThemedTextField(
+                        value = draft.descriptionQuery,
+                        onValueChange = { draft = draft.copy(descriptionQuery = it) },
+                        label = { Text(stringResource(R.string.world_build_studio_description)) },
+                        placeholder = { Text(stringResource(R.string.world_area_search_filter_description_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_description"),
+                    )
+                    ThemedTextField(
+                        value = draft.ownerQuery,
+                        onValueChange = { draft = draft.copy(ownerQuery = it) },
+                        label = { Text(stringResource(R.string.inventory_properties_owner)) },
+                        placeholder = { Text(stringResource(R.string.world_area_search_filter_owner_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_owner"),
+                    )
+                    ThemedTextField(
+                        value = draft.creatorQuery,
+                        onValueChange = { draft = draft.copy(creatorQuery = it) },
+                        label = { Text(stringResource(R.string.inventory_properties_creator)) },
+                        placeholder = { Text(stringResource(R.string.world_area_search_filter_creator_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_creator"),
+                    )
+                    ThemedTextField(
+                        value = draft.groupQuery,
+                        onValueChange = { draft = draft.copy(groupQuery = it) },
+                        label = { Text(stringResource(R.string.world_build_studio_perms_group)) },
+                        placeholder = { Text(stringResource(R.string.world_area_search_filter_group_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_group"),
+                    )
+
                     Text(
                         text = stringResource(R.string.commerce_area_search_filter_sale_header),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
                     ThemedChip(
-                        selected = onlyForSale,
-                        onClick = { onlyForSale = !onlyForSale },
+                        selected = draft.onlyForSale,
+                        onClick = { draft = draft.copy(onlyForSale = !draft.onlyForSale) },
                         label = { Text(stringResource(R.string.inventory_properties_for_sale)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1838,8 +2089,8 @@ private fun AreaSearchFilterSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedTextField(
-                            value = minSalePriceText,
-                            onValueChange = { minSalePriceText = it.filter(Char::isDigit) },
+                            value = draft.minSalePriceText,
+                            onValueChange = { draft = draft.copy(minSalePriceText = it.filter(Char::isDigit)) },
                             label = { Text(stringResource(R.string.commerce_area_search_filter_min_price)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1849,8 +2100,8 @@ private fun AreaSearchFilterSheet(
                                 .testTag("area_filter_min_price"),
                         )
                         ThemedTextField(
-                            value = maxSalePriceText,
-                            onValueChange = { maxSalePriceText = it.filter(Char::isDigit) },
+                            value = draft.maxSalePriceText,
+                            onValueChange = { draft = draft.copy(maxSalePriceText = it.filter(Char::isDigit)) },
                             label = { Text(stringResource(R.string.commerce_area_search_filter_max_price)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1870,19 +2121,7 @@ private fun AreaSearchFilterSheet(
                 ) {
                     ThemedButton(
                         onClick = {
-                            onlyMine = false
-                            onlyAttachments = false
-                            sortByDistance = true
-                            descriptionQuery = ""
-                            ownerQuery = ""
-                            creatorQuery = ""
-                            groupQuery = ""
-                            requireCopy = false
-                            requireModify = false
-                            requireTransfer = false
-                            onlyForSale = false
-                            minSalePriceText = ""
-                            maxSalePriceText = ""
+                            draft = AreaSearchFilterDraft()
                             onReset()
                         },
                         variant = ThemedButtonVariant.OUTLINED,
@@ -1894,25 +2133,7 @@ private fun AreaSearchFilterSheet(
                         Text(stringResource(R.string.world_area_search_filter_reset))
                     }
                     ThemedButton(
-                        onClick = {
-                            onApply(
-                                AreaSearchFilterDraft(
-                                    onlyMine = onlyMine,
-                                    onlyAttachments = onlyAttachments,
-                                    sortByDistance = sortByDistance,
-                                    descriptionQuery = descriptionQuery,
-                                    ownerQuery = ownerQuery,
-                                    creatorQuery = creatorQuery,
-                                    groupQuery = groupQuery,
-                                    requireCopy = requireCopy,
-                                    requireModify = requireModify,
-                                    requireTransfer = requireTransfer,
-                                    onlyForSale = onlyForSale,
-                                    minSalePriceText = minSalePriceText,
-                                    maxSalePriceText = maxSalePriceText,
-                                ),
-                            )
-                        },
+                        onClick = { onApply(draft) },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
