@@ -378,6 +378,19 @@ class ClassificationTest(unittest.TestCase):
         pending_required = tuple(
             c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
         )
+        pending_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": None,
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
+        )
         cases = (
             ("failing_required_check", {"check_contexts": failing_required}),
             ("pending_required_check", {"check_contexts": pending_required}),
@@ -389,7 +402,13 @@ class ClassificationTest(unittest.TestCase):
                     "latest_reviews": (audit.PullRequestReview(author_login="reviewer", state="CHANGES_REQUESTED"),),
                 },
             ),
-            ("protected_path", {"changed_files": (".github/workflows/ci.yml",)}),
+            (
+                "protected_path_pending_gate",
+                {
+                    "changed_files": (".github/workflows/ci.yml",),
+                    "check_contexts": pending_gate_checks,
+                },
+            ),
             ("draft", {"is_draft": True}),
             ("cross_repo_fork", {"is_cross_repository": True}),
             ("in_merge_queue", {"in_merge_queue": True}),
@@ -405,6 +424,19 @@ class ClassificationTest(unittest.TestCase):
                 decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
                 self.assertFalse(decision.should_direct_merge)
                 self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_unstable_status_pr_touching_protected_path_direct_merges_when_gate_passes(self) -> None:
+        pr = make_pr(
+            mergeable="MERGEABLE",
+            merge_state_status="UNSTABLE",
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=make_passing_checks(),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertFalse(decision.is_excluded)
+        self.assertTrue(decision.should_direct_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
 
     def test_direct_merge_blocked_when_in_merge_queue_or_draft_or_missing_head_oid(self) -> None:
         for label, overrides in (
