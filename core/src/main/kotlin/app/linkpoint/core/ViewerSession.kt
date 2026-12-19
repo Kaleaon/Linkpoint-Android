@@ -31580,11 +31580,9 @@ class ViewerSession(
      */
     @Volatile private var groundSitRequestedDuringTeleport = false
 
-    private fun teleportOrHandoffInFlight(): Boolean {
-        return teleportProtocolStage != TeleportProtocolStage.IDLE ||
-            _teleportSession.value != null ||
-            regionHandoffCoordinator.inFlightDestination() != null
-    }
+    private fun teleportOrHandoffInFlight(): Boolean = teleportProtocolStage != TeleportProtocolStage.IDLE ||
+        _teleportSession.value != null ||
+        regionHandoffCoordinator.inFlightDestination() != null
 
     private var wasObjectSeated = false
     private var lastUnparentedRegionHandle = 0L
@@ -31824,8 +31822,8 @@ class ViewerSession(
             // sitOnGround()/haltMovement() there (Publish #648 core failure).
             pendingGroundSitAfterStand =
                 clearSeatedState &&
-                    pendingSitTarget == PendingSitTarget.GROUND &&
-                    groundSitRequestedDuringTeleport
+                pendingSitTarget == PendingSitTarget.GROUND &&
+                groundSitRequestedDuringTeleport
             groundSitRequestedDuringTeleport = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
