@@ -1291,6 +1291,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">Mouth</string>
     <string name="settings_outfits_appearance_shape_cat_nose">Nose</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Torso</string>
+    <string name="settings_outfits_appearance_shape_category_body">Body</string>
+    <string name="settings_outfits_appearance_shape_category_chin">Chin</string>
+    <string name="settings_outfits_appearance_shape_category_ears">Ears</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">Eyes</string>
+    <string name="settings_outfits_appearance_shape_category_head">Head</string>
+    <string name="settings_outfits_appearance_shape_category_legs">Legs</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">Mouth</string>
+    <string name="settings_outfits_appearance_shape_category_nose">Nose</string>
+    <string name="settings_outfits_appearance_shape_category_torso">Torso</string>
     <string name="settings_outfits_appearance_shape_disconnected">Disconnected from grid. Reconnect to save and sync your shape.</string>
     <string name="settings_outfits_appearance_shape_save_failed">Could not save body shape.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>

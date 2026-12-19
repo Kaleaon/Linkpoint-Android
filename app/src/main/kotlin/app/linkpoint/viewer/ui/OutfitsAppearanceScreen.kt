@@ -3817,7 +3817,7 @@ internal fun AppearanceEditorTab(
                                         selectedShapeCategory = category
                                         if (shapeSearchQuery.isNotEmpty()) shapeSearchQuery = ""
                                     },
-                                    label = { Text("$category ($count)") },
+                                    label = { Text("${shapeCategoryLabel(category)} ($count)") },
                                     modifier = Modifier.testTag("appearance_shape_cat_chip_$category"),
                                 )
                             }
@@ -3920,7 +3920,7 @@ internal fun AppearanceEditorTab(
                                     ThemedLabeledSlider(
                                         label =
                                         if (trimmedShapeQuery.isNotEmpty()) {
-                                            "$baseLabel (${spec.category})"
+                                            "$baseLabel (${shapeCategoryLabel(spec.category)})"
                                         } else {
                                             baseLabel
                                         },
@@ -4010,7 +4010,7 @@ internal fun AppearanceEditorTab(
             } else {
                 for ((category, sliders) in groupedSliders) {
                     item(key = "appearance_cat_${selectedSlot.code}_$category") {
-                        ThemedSectionTitle(category)
+                        ThemedSectionTitle(shapeCategoryLabel(category))
                     }
                     item(key = "appearance_group_${selectedSlot.code}_$category") {
                         Surface(

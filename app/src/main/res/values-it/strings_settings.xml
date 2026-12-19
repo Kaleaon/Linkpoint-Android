@@ -1316,6 +1316,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">Bocca</string>
     <string name="settings_outfits_appearance_shape_cat_nose">Naso</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Busto</string>
+    <string name="settings_outfits_appearance_shape_category_body">Corpo</string>
+    <string name="settings_outfits_appearance_shape_category_chin">Mento</string>
+    <string name="settings_outfits_appearance_shape_category_ears">Orecchie</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">Occhi</string>
+    <string name="settings_outfits_appearance_shape_category_head">Testa</string>
+    <string name="settings_outfits_appearance_shape_category_legs">Gambe</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">Bocca</string>
+    <string name="settings_outfits_appearance_shape_category_nose">Naso</string>
+    <string name="settings_outfits_appearance_shape_category_torso">Torso</string>
     <string name="settings_outfits_appearance_shape_disconnected">Disconnesso dalla grid. Riconnettiti per salvare e sincronizzare la forma.</string>
     <string name="settings_outfits_appearance_shape_save_failed">Impossibile salvare la forma del corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Cancella ricerca</string>

@@ -1286,6 +1286,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">Mund</string>
     <string name="settings_outfits_appearance_shape_cat_nose">Nase</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Rumpf</string>
+    <string name="settings_outfits_appearance_shape_category_body">Körper</string>
+    <string name="settings_outfits_appearance_shape_category_chin">Kinn</string>
+    <string name="settings_outfits_appearance_shape_category_ears">Ohren</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">Augen</string>
+    <string name="settings_outfits_appearance_shape_category_head">Kopf</string>
+    <string name="settings_outfits_appearance_shape_category_legs">Beine</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">Mund</string>
+    <string name="settings_outfits_appearance_shape_category_nose">Nase</string>
+    <string name="settings_outfits_appearance_shape_category_torso">Rumpf</string>
     <string name="settings_outfits_appearance_shape_disconnected">Vom Raster getrennt. Wieder verbinden, um die Form zu speichern und zu synchronisieren.</string>
     <string name="settings_outfits_appearance_shape_save_failed">Körperform konnte nicht gespeichert werden.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Klare Suche</string>

@@ -1316,6 +1316,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">Bouche</string>
     <string name="settings_outfits_appearance_shape_cat_nose">Nez</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Torse</string>
+    <string name="settings_outfits_appearance_shape_category_body">Corps</string>
+    <string name="settings_outfits_appearance_shape_category_chin">Menton</string>
+    <string name="settings_outfits_appearance_shape_category_ears">Oreilles</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">Yeux</string>
+    <string name="settings_outfits_appearance_shape_category_head">Tête</string>
+    <string name="settings_outfits_appearance_shape_category_legs">Jambes</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">Bouche</string>
+    <string name="settings_outfits_appearance_shape_category_nose">Nez</string>
+    <string name="settings_outfits_appearance_shape_category_torso">Torse</string>
     <string name="settings_outfits_appearance_shape_disconnected">Déconnecté de la grille. Reconnectez-vous pour enregistrer et synchroniser votre forme.</string>
     <string name="settings_outfits_appearance_shape_save_failed">Impossible d’enregistrer la morphologie.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Effacer la recherche</string>

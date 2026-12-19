@@ -1256,6 +1256,15 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">マウト</string>
     <string name="settings_outfits_appearance_shape_cat_nose">ノーズ</string>
     <string name="settings_outfits_appearance_shape_cat_torso">トーソ</string>
+    <string name="settings_outfits_appearance_shape_category_body">体</string>
+    <string name="settings_outfits_appearance_shape_category_chin">あご</string>
+    <string name="settings_outfits_appearance_shape_category_ears">耳</string>
+    <string name="settings_outfits_appearance_shape_category_eyes">目</string>
+    <string name="settings_outfits_appearance_shape_category_head">頭</string>
+    <string name="settings_outfits_appearance_shape_category_legs">脚</string>
+    <string name="settings_outfits_appearance_shape_category_mouth">口</string>
+    <string name="settings_outfits_appearance_shape_category_nose">鼻</string>
+    <string name="settings_outfits_appearance_shape_category_torso">胴体</string>
     <string name="settings_outfits_appearance_shape_disconnected">グリッドから切断。 接続を解除して、形状を保存して同期します。</string>
     <string name="settings_outfits_appearance_shape_save_failed">体形を保存できませんでした。</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">明確な検索</string>
