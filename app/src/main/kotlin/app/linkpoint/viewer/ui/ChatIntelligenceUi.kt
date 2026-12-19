@@ -1,20 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
@@ -27,21 +27,30 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.ChatAiCapabilityStatus
 import app.linkpoint.core.chat.ChatDigestTier
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatDigestUiState
+import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -51,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import java.util.UUID
 
 /**
  * Collapsible, dismissible catch-up digest card shown above a chat transcript when unread messages
@@ -62,6 +72,7 @@ internal fun ChatCatchUpDigestCard(
     onToggleExpanded: () -> Unit,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
+    onOpenSlurl: ((String) -> Unit)? = null,
     testTagPrefix: String = "chat_digest_card",
 ) {
     val cs = MaterialTheme.colorScheme
@@ -175,46 +186,172 @@ internal fun ChatCatchUpDigestCard(
                             )
                         }
                         if (ready.digest.slurls.isNotEmpty() || ready.digest.mentions.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                if (ready.digest.mentions.isNotEmpty()) {
-                                    ThemedSurface(
-                                        shape = MaterialTheme.shapes.small,
-                                        containerColor = cs.secondaryContainer,
-                                        contentColor = cs.onSecondaryContainer,
-                                        useDefaultBorder = false,
-                                    ) {
-                                        Text(
-                                            text = pluralStringResource(
-                                                R.plurals.chat_ai_digest_mentions_badge,
-                                                ready.digest.mentions.size,
-                                                ready.digest.mentions.size,
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-                                if (ready.digest.slurls.isNotEmpty()) {
-                                    ThemedSurface(
-                                        shape = MaterialTheme.shapes.small,
-                                        containerColor = cs.tertiaryContainer,
-                                        contentColor = cs.onTertiaryContainer,
-                                        useDefaultBorder = false,
-                                    ) {
-                                        Text(
-                                            text = pluralStringResource(
-                                                R.plurals.chat_ai_digest_slurls_badge,
-                                                ready.digest.slurls.size,
-                                                ready.digest.slurls.size,
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
+                            DigestInteractiveBadgesSection(
+                                ready = ready,
+                                cardExpanded = expanded,
+                                onOpenSlurl = onOpenSlurl,
+                                testTagPrefix = testTagPrefix,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DigestInteractiveBadgesSection(
+    ready: ChatDigestUiState.Ready,
+    cardExpanded: Boolean,
+    onOpenSlurl: ((String) -> Unit)?,
+    testTagPrefix: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    var showMentions by remember(ready.digest, cardExpanded) { mutableStateOf(false) }
+    var showSlurls by remember(ready.digest, cardExpanded) { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedFlowActionRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+        ) {
+            if (ready.digest.mentions.isNotEmpty()) {
+                ThemedChip(
+                    selected = showMentions,
+                    onClick = { showMentions = !showMentions },
+                    label = {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.chat_ai_digest_mentions_badge,
+                                ready.digest.mentions.size,
+                                ready.digest.mentions.size,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_mentions_chip"),
+                )
+            }
+            if (ready.digest.slurls.isNotEmpty()) {
+                ThemedChip(
+                    selected = showSlurls,
+                    onClick = { showSlurls = !showSlurls },
+                    label = {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.chat_ai_digest_slurls_badge,
+                                ready.digest.slurls.size,
+                                ready.digest.slurls.size,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_slurls_chip"),
+                )
+            }
+        }
+
+        if (showMentions && ready.digest.mentions.isNotEmpty()) {
+            ThemedSurface(
+                containerColor = cs.secondaryContainer,
+                contentColor = cs.onSecondaryContainer,
+                useDefaultBorder = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTagPrefix}_mentions_panel"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_ai_digest_mentions_panel_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSecondaryContainer,
+                    )
+                    ready.digest.mentions.forEachIndexed { index, mention ->
+                        Text(
+                            text = mention,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSecondaryContainer,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("${testTagPrefix}_mention_$index"),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showSlurls && ready.digest.slurls.isNotEmpty()) {
+            ThemedSurface(
+                containerColor = cs.tertiaryContainer,
+                contentColor = cs.onTertiaryContainer,
+                useDefaultBorder = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTagPrefix}_slurls_panel"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_ai_digest_slurls_panel_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onTertiaryContainer,
+                    )
+                    val openSlurlLabel = stringResource(R.string.chat_ai_digest_open_slurl_cd)
+                    ready.digest.slurls.forEachIndexed { index, slurl ->
+                        val rowModifier = if (onOpenSlurl != null) {
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(onClickLabel = openSlurlLabel) { onOpenSlurl(slurl) }
+                                .padding(vertical = 6.dp)
+                                .testTag("${testTagPrefix}_slurl_$index")
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .testTag("${testTagPrefix}_slurl_$index")
+                        }
+                        Row(
+                            modifier = rowModifier,
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = slurl,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (onOpenSlurl != null) cs.primary else cs.onTertiaryContainer,
+                                textDecoration = if (onOpenSlurl != null) TextDecoration.Underline else TextDecoration.None,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (onOpenSlurl != null) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = openSlurlLabel,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     }
@@ -285,6 +422,10 @@ internal fun ChatIntelligenceSettingsPanel(
     val unreadThreshold by host.chatAiDigestUnreadThreshold.collectAsState()
     val wifiOnly by host.chatAiWifiOnly.collectAsState()
     val optedOutThreads by host.chatAiOptOutThreadIds.collectAsState()
+    val groups by host.session.groups.collectAsState()
+    val knownGroupNames by host.session.knownGroupNames.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
     val capability by host.chatIntelligenceController.capabilityStatus.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -386,9 +527,96 @@ internal fun ChatIntelligenceSettingsPanel(
         )
 
         if (optedOutThreads.isNotEmpty()) {
-            Spacer(Modifier.width(4.dp))
+            PausedAiThreadsSection(
+                optedOutThreads = optedOutThreads,
+                groups = groups,
+                knownGroupNames = knownGroupNames,
+                friends = friends,
+                knownNames = knownNames,
+                onResumeThread = { threadKey -> host.setChatAiThreadOptOut(threadKey, false) },
+                onClearAllThreads = host::clearAllChatAiThreadOptOuts,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PausedAiThreadsSection(
+    optedOutThreads: Set<String>,
+    groups: List<GroupInfo>,
+    knownGroupNames: Map<UUID, String>,
+    friends: List<Friend>,
+    knownNames: Map<UUID, String>,
+    onResumeThread: (String) -> Unit,
+    onClearAllThreads: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var confirmClearAll by remember { mutableStateOf(false) }
+
+    val labelComparator = LocaleFormatters.stringComparator()
+    val resolvedRows = optedOutThreads.map { threadKey ->
+        threadKey to resolvePausedAiThreadLabel(
+            threadKey = threadKey,
+            groups = groups,
+            knownGroupNames = knownGroupNames,
+            friends = friends,
+            knownNames = knownNames,
+        )
+    }.sortedWith(
+        compareBy<Pair<String, String>, String>(labelComparator) { it.second }
+            .thenBy { it.first },
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_chat_ai_paused_threads_section"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_chat_ai_paused_threads_header),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_chat_ai_paused_threads_header"),
+        )
+        resolvedRows.forEach { (threadKey, label) ->
+            ThemedSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_chat_ai_paused_thread_$threadKey"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_chat_ai_paused_thread_label_$threadKey"),
+                    )
+                    ThemedButton(
+                        onClick = { onResumeThread(threadKey) },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_chat_ai_resume_thread_$threadKey"),
+                    ) {
+                        Text(text = stringResource(R.string.settings_chat_ai_resume_thread_action))
+                    }
+                }
+            }
+        }
+        if (optedOutThreads.size > 1) {
             ThemedButton(
-                onClick = host::clearAllChatAiThreadOptOuts,
+                onClick = { confirmClearAll = true },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -405,7 +633,109 @@ internal fun ChatIntelligenceSettingsPanel(
             }
         }
     }
+
+    if (confirmClearAll && optedOutThreads.size > 1) {
+        ThemedAlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = {
+                Text(text = stringResource(R.string.settings_chat_ai_clear_optouts_dialog_title))
+            },
+            text = {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.settings_chat_ai_clear_optouts_dialog_message,
+                        optedOutThreads.size,
+                        optedOutThreads.size,
+                    ),
+                )
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        confirmClearAll = false
+                        onClearAllThreads()
+                    },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_chat_ai_clear_optouts_confirm"),
+                ) {
+                    Text(text = stringResource(R.string.settings_chat_ai_clear_optouts_confirm))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { confirmClearAll = false },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_chat_ai_clear_optouts_cancel"),
+                ) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+            modifier = Modifier.testTag("settings_chat_ai_clear_optouts_dialog"),
+        )
+    }
 }
+
+@Composable
+private fun resolvePausedAiThreadLabel(
+    threadKey: String,
+    groups: List<GroupInfo>,
+    knownGroupNames: Map<UUID, String>,
+    friends: List<Friend>,
+    knownNames: Map<UUID, String>,
+): String = when {
+    threadKey == ChatIntelligenceController.localThreadKey() -> {
+        stringResource(R.string.settings_chat_ai_thread_local)
+    }
+
+    threadKey.startsWith(GROUP_THREAD_PREFIX) -> {
+        val rawId = threadKey.removePrefix(GROUP_THREAD_PREFIX)
+        val groupId = runCatching { UUID.fromString(rawId) }.getOrNull()
+        val cachedName = groupId?.let { id ->
+            groups.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
+                ?: knownGroupNames[id]?.takeIf { it.isNotBlank() }
+        }
+        cachedName ?: stringResource(
+            R.string.settings_chat_ai_thread_group_fallback,
+            shortThreadId(rawId),
+        )
+    }
+
+    threadKey.startsWith(IM_THREAD_PREFIX) -> {
+        val rawId = threadKey.removePrefix(IM_THREAD_PREFIX)
+        val peerId = runCatching { UUID.fromString(rawId) }.getOrNull()
+        val cachedName = peerId?.let { id ->
+            friends.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
+                ?: knownNames[id]?.takeIf { it.isNotBlank() }
+        }
+        cachedName ?: stringResource(
+            R.string.settings_chat_ai_thread_im_fallback,
+            shortThreadId(rawId),
+        )
+    }
+
+    else -> {
+        stringResource(
+            R.string.settings_chat_ai_thread_unknown_fallback,
+            shortThreadId(threadKey),
+        )
+    }
+}
+
+private fun shortThreadId(rawId: String): String {
+    val trimmed = rawId.trim()
+    return when {
+        trimmed.isEmpty() -> "—"
+        trimmed.length > 8 -> trimmed.take(8)
+        else -> trimmed
+    }
+}
+
+private const val GROUP_THREAD_PREFIX = "group_"
+private const val IM_THREAD_PREFIX = "im_"
 
 private val THRESHOLD_OPTIONS = listOf(3, 5, 10, 20)
 
@@ -431,6 +761,9 @@ internal fun ChatThreadDigestHeader(
         state = state,
         onToggleExpanded = { host.chatIntelligenceController.toggleDigestExpanded(threadKey) },
         onDismiss = { host.chatIntelligenceController.dismissDigest(threadKey) },
+        onOpenSlurl = { uri ->
+            val _ = host.handleViewerUri(uri, sourceLabel = null)
+        },
         modifier = modifier,
     )
 }

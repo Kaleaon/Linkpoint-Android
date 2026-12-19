@@ -558,13 +558,24 @@
     <plurals name="settings_chat_ai_clear_optouts_action">
         <item quantity="other">在 %1$d 个已暂停的聊天中重新启用 AI</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">全部重新启用</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="other">要在全部 %1$d 个已暂停的聊天中恢复设备端摘要和智能回复吗？</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">要在所有已暂停的聊天中重新启用 AI 吗？</string>
     <string name="settings_chat_ai_digest_summary">总结未读私信突发消息、群聊以及断线后保留的聊天记录</string>
     <string name="settings_chat_ai_digest_title">未读摘要</string>
+    <string name="settings_chat_ai_paused_threads_header">已暂停的聊天</string>
     <string name="settings_chat_ai_privacy_note">摘要和智能回复仅在本设备运行，聊天记录绝不发送至外部服务器。</string>
+    <string name="settings_chat_ai_resume_thread_action">恢复</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">关闭时先填入草稿框</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">点击快捷回复立即发送</string>
     <string name="settings_chat_ai_smart_reply_summary">在输入框和通知中显示最多 3 条快捷回复</string>
     <string name="settings_chat_ai_smart_reply_title">上下文智能回复</string>
+    <string name="settings_chat_ai_thread_group_fallback">群组聊天 (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">私聊 (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">本地聊天</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">聊天 (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">未读消息达到以下数量时显示摘要</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">设备端聊天 AI</string>

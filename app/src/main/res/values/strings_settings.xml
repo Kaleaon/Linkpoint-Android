@@ -575,13 +575,25 @@
         <item quantity="one">Re-enable AI in %1$d paused chat</item>
         <item quantity="other">Re-enable AI in %1$d paused chats</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">Re-enable all</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="one">Resume on-device catch-up digests and smart replies in %1$d paused chat?</item>
+        <item quantity="other">Resume on-device catch-up digests and smart replies in all %1$d paused chats?</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">Re-enable AI in all paused chats?</string>
     <string name="settings_chat_ai_digest_summary">Summarize unread IM bursts, group chats, and retained disconnect logs</string>
     <string name="settings_chat_ai_digest_title">Catch-up digests</string>
+    <string name="settings_chat_ai_paused_threads_header">Paused chats</string>
     <string name="settings_chat_ai_privacy_note">Summaries and smart replies run strictly on this device. Chat logs are never sent to external servers.</string>
+    <string name="settings_chat_ai_resume_thread_action">Resume</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">Off inserts the suggestion into your draft first</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">Tap chip to send immediately</string>
     <string name="settings_chat_ai_smart_reply_summary">Show up to 3 quick-reply chips in the composer and notifications</string>
     <string name="settings_chat_ai_smart_reply_title">Contextual smart replies</string>
+    <string name="settings_chat_ai_thread_group_fallback">Group chat (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">Direct message (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">Local chat</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">Chat (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">Show digest when unread messages reach</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">On-Device Chat AI</string>

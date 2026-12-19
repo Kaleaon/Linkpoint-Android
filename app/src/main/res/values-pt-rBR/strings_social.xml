@@ -17,11 +17,14 @@
         <item quantity="many">%1$d menções</item>
         <item quantity="other">%1$d menções</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Menções</string>
+    <string name="chat_ai_digest_open_slurl_cd">Abrir SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="many">%1$d SLURLs</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">SLURLs compartilhados</string>
     <string name="chat_ai_thread_opt_out">Pausar ajuda de IA neste chat</string>
     <string name="chat_ai_thread_resume">Retomar ajuda de IA neste chat</string>
     <string name="chat_ai_tier_aicore">Resumo de IA no dispositivo</string>

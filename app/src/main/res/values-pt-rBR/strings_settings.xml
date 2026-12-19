@@ -586,13 +586,26 @@
         <item quantity="many">Reativar IA em %1$d chats pausados</item>
         <item quantity="other">Reativar IA em %1$d chats pausados</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">Reativar tudo</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="one">Retomar resumos e respostas inteligentes no dispositivo em %1$d chat pausado?</item>
+        <item quantity="many">Retomar resumos e respostas inteligentes no dispositivo em todos os %1$d chats pausados?</item>
+        <item quantity="other">Retomar resumos e respostas inteligentes no dispositivo em todos os %1$d chats pausados?</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">Reativar a IA em todos os chats pausados?</string>
     <string name="settings_chat_ai_digest_summary">Resumir mensagens IM não lidas, grupos e registros retidos após desconexão</string>
     <string name="settings_chat_ai_digest_title">Resumos rápidos</string>
+    <string name="settings_chat_ai_paused_threads_header">Chats pausados</string>
     <string name="settings_chat_ai_privacy_note">Resumos e respostas inteligentes rodam apenas neste dispositivo. Os chats nunca são enviados a servidores externos.</string>
+    <string name="settings_chat_ai_resume_thread_action">Retomar</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">Desativado insere a sugestão no rascunho primeiro</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">Tocar sugestão para enviar na hora</string>
     <string name="settings_chat_ai_smart_reply_summary">Mostrar até 3 sugestões rápidas no compositor e nas notificações</string>
     <string name="settings_chat_ai_smart_reply_title">Respostas inteligentes contextuais</string>
+    <string name="settings_chat_ai_thread_group_fallback">Chat de grupo (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">Mensagem direta (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">Chat local</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">Conversa (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">Mostrar resumo ao atingir mensagens não lidas</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">IA de chat no dispositivo</string>

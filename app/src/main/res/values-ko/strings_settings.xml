@@ -558,13 +558,24 @@
     <plurals name="settings_chat_ai_clear_optouts_action">
         <item quantity="other">일시중지된 채팅 %1$d개에서 AI 다시 활성화</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">모두 다시 사용</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="other">일시 중지된 %1$d개의 채팅 모두에서 온디바이스 요약 및 스마트 답장을 다시 시작하시겠습니까?</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">일시 중지된 모든 채팅에서 AI를 다시 사용하시겠습니까?</string>
     <string name="settings_chat_ai_digest_summary">읽지 않은 IM, 그룹 채팅 및 연결 해제 후 보관된 로그 요약</string>
     <string name="settings_chat_ai_digest_title">캐치업 요약</string>
+    <string name="settings_chat_ai_paused_threads_header">일시 중지된 채팅</string>
     <string name="settings_chat_ai_privacy_note">요약과 스마트 답장은 이 기기에서만 실행됩니다. 채팅 기록은 외부 서버로 전송되지 않습니다.</string>
+    <string name="settings_chat_ai_resume_thread_action">재개</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">끄면 먼저 입력창 초안에 삽입합니다</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">칩을 탭하여 즉시 전송</string>
     <string name="settings_chat_ai_smart_reply_summary">입력창과 알림에 최대 3개의 빠른 답장 칩 표시</string>
     <string name="settings_chat_ai_smart_reply_title">문맥 스마트 답장</string>
+    <string name="settings_chat_ai_thread_group_fallback">그룹 채팅 (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">개인 메시지 (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">로컬 채팅</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">채팅 (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">요약을 표시할 읽지 않은 메시지 수</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">기기 내 채팅 AI</string>

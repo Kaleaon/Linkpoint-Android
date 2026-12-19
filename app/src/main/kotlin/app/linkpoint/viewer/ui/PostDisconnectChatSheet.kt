@@ -481,6 +481,7 @@ internal fun PostDisconnectChatSheet(
                     state = retainedDigestState,
                     onToggleExpanded = { host.chatIntelligenceController.toggleDigestExpanded(activeThreadKey) },
                     onDismiss = { host.chatIntelligenceController.dismissDigest(activeThreadKey) },
+                    onOpenSlurl = null,
                     testTagPrefix = "post_disconnect_digest_card",
                 )
             }
