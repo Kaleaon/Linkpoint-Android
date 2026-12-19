@@ -3906,9 +3906,7 @@ internal fun AppearanceEditorTab(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
-                                    val value =
-                                        activeWearable?.readSliderNormalized(spec)
-                                            ?: VisualParams.readSlider(params, spec)
+                                    val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
                                     val isModified = editorState.isSliderModifiedFromBaseline(spec)
                                     val baseLabel =
@@ -4024,9 +4022,7 @@ internal fun AppearanceEditorTab(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
-                                    val value =
-                                        activeWearable?.readSliderNormalized(spec)
-                                            ?: VisualParams.readSlider(params, spec)
+                                    val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
                                     ThemedLabeledSlider(
                                         label = spec.label,
                                         value = value,

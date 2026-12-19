@@ -97,11 +97,17 @@ data class LLWearable(
         return copy(textures = next)
     }
 
-    /** Read the normalized `0f..1f` slider value for [spec] from [parameters], falling back to [ShapeSliderSpec.defaultNormalized]. */
-    fun readSliderNormalized(spec: ShapeSliderSpec): Float {
-        val raw = parameters[spec.wearableParamId] ?: return spec.defaultNormalized
+    /**
+     * Read the normalized `0f..1f` slider value for [spec] from [parameters], or `null` when
+     * [ShapeSliderSpec.wearableParamId] is absent from this wearable.
+     */
+    fun readSliderNormalizedOrNull(spec: ShapeSliderSpec): Float? {
+        val raw = parameters[spec.wearableParamId] ?: return null
         return VisualParams.wearableFloatToNormalized(spec, raw)
     }
+
+    /** Read the normalized `0f..1f` slider value for [spec] from [parameters], falling back to [ShapeSliderSpec.defaultNormalized]. */
+    fun readSliderNormalized(spec: ShapeSliderSpec): Float = readSliderNormalizedOrNull(spec) ?: spec.defaultNormalized
 
     /** Return a copy with [spec] updated from a normalized `0f..1f` slider value using official `avatar_lad.xml` bounds. */
     fun withSliderNormalized(spec: ShapeSliderSpec, normalized: Float): LLWearable = withParameter(spec.wearableParamId, VisualParams.normalizedToWearableFloat(spec, normalized))
