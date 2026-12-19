@@ -193,7 +193,61 @@ elif method == "PUT" and "/rulesets/" in endpoint:
     state_path.write_text(json.dumps(state), encoding="utf-8")
     print(json.dumps(payload))
 elif method == "GET" and endpoint.endswith("/environments/production-release"):
-    env_cfg = state.setdefault(
+    env_data = state.get(
+        "environment",
+        {{
+            "id": 1,
+            "name": "production-release",
+            "protection_rules": [],
+            "deployment_branch_policy": {{
+                "protected_branches": False,
+                "custom_branch_policies": True,
+            }},
+        }},
+    )
+    print(json.dumps(env_data))
+elif method == "PUT" and endpoint.endswith("/environments/production-release"):
+    put_payload = json.loads(Path(input_file).read_text(encoding="utf-8"))
+    env_data = {{
+        "id": 1,
+        "name": "production-release",
+        "protection_rules": [],
+        "deployment_branch_policy": put_payload.get("deployment_branch_policy"),
+    }}
+    state["environment"] = env_data
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    print(json.dumps(env_data))
+elif method == "GET" and endpoint.endswith("/environments/production-release/deployment-branch-policies"):
+    policies = state.get(
+        "branch_policies",
+        {{"total_count": 1, "branch_policies": [{{"id": 1, "name": "main", "type": "branch"}}]}},
+    )
+    print(json.dumps(policies))
+elif method == "POST" and endpoint.endswith("/environments/production-release/deployment-branch-policies"):
+    policies = state.get("branch_policies", {{"total_count": 0, "branch_policies": []}})
+    entries = list(policies.get("branch_policies", []))
+    next_id = max((int(p["id"]) for p in entries), default=10) + 1
+    new_entry = {{"id": next_id, "name": fields.get("name"), "type": fields.get("type", "branch")}}
+    entries.append(new_entry)
+    state["branch_policies"] = {{"total_count": len(entries), "branch_policies": entries}}
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    print(json.dumps(new_entry))
+elif method == "DELETE" and "/environments/production-release/deployment-branch-policies/" in endpoint:
+    pid = int(endpoint.rsplit("/", 1)[1])
+    policies = state.get("branch_policies", {{"total_count": 0, "branch_policies": []}})
+    entries = [p for p in policies.get("branch_policies", []) if int(p["id"]) != pid]
+    state["branch_policies"] = {{"total_count": len(entries), "branch_policies": entries}}
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+elif method == "GET" and endpoint.startswith("/repos/") and endpoint.count("/") == 3:
+    repo_settings = state.setdefault("repo", {{"delete_branch_on_merge": True}})
+    print(json.dumps(repo_settings))
+elif method == "PATCH" and endpoint.startswith("/repos/") and endpoint.count("/") == 3:
+    repo_settings = state.setdefault("repo", {{"delete_branch_on_merge": False}})
+    repo_settings.update(fields)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    print(json.dumps(repo_settings))
+elif method == "GET" and endpoint.endswith("/environments/production-release"):
+    env_state = state.setdefault(
         "environment",
         {{
             "id": 30560334549,
@@ -205,33 +259,18 @@ elif method == "GET" and endpoint.endswith("/environments/production-release"):
             }},
         }},
     )
-    print(json.dumps(env_cfg))
+    print(json.dumps(env_state))
 elif method == "PUT" and endpoint.endswith("/environments/production-release"):
     payload = json.loads(Path(input_file).read_text(encoding="utf-8"))
-    protection_rules = []
-    if "wait_timer" in payload:
-        protection_rules.append({{"id": 100, "type": "wait_timer", "wait_timer": payload["wait_timer"]}})
-    if "reviewers" in payload:
-        rev_rule = {{
-            "id": 101,
-            "type": "required_reviewers",
-            "reviewers": [
-                {{"type": r["type"], "reviewer": {{"id": r["id"]}}}}
-                for r in payload["reviewers"]
-            ],
-        }}
-        if "prevent_self_review" in payload:
-            rev_rule["prevent_self_review"] = payload["prevent_self_review"]
-        protection_rules.append(rev_rule)
-    env_cfg = {{
+    env_state = {{
         "id": 30560334549,
         "name": "production-release",
-        "protection_rules": protection_rules,
+        "protection_rules": [],
         "deployment_branch_policy": payload.get("deployment_branch_policy"),
     }}
-    state["environment"] = env_cfg
+    state["environment"] = env_state
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    print(json.dumps(env_cfg))
+    print(json.dumps(env_state))
 elif method == "GET" and endpoint.endswith("/environments/production-release/deployment-branch-policies"):
     policies = state.setdefault(
         "branch_policies",
@@ -253,14 +292,6 @@ elif method == "DELETE" and "/environments/production-release/deployment-branch-
     entries = [p for p in policies.get("branch_policies", []) if int(p["id"]) != pid]
     state["branch_policies"] = {{"total_count": len(entries), "branch_policies": entries}}
     state_path.write_text(json.dumps(state), encoding="utf-8")
-elif method == "GET" and endpoint.startswith("/repos/") and endpoint.count("/") == 3:
-    repo_settings = state.setdefault("repo", {{"delete_branch_on_merge": True}})
-    print(json.dumps(repo_settings))
-elif method == "PATCH" and endpoint.startswith("/repos/") and endpoint.count("/") == 3:
-    repo_settings = state.setdefault("repo", {{"delete_branch_on_merge": False}})
-    repo_settings.update(fields)
-    state_path.write_text(json.dumps(state), encoding="utf-8")
-    print(json.dumps(repo_settings))
 else:
     sys.stderr.write(f"unexpected gh call: {{method}} {{endpoint}}\\n")
     sys.exit(1)

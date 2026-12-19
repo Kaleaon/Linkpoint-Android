@@ -167,7 +167,13 @@
     <string name="commerce_inv_pan_up_cd">Mover para cima</string>
     <string name="commerce_inv_reset_view_cd">Redefinir visualização</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Redefinir zoom e posição</string>
+    <string name="commerce_inv_texture_buffer_empty">O buffer de imagem da textura estava vazio.</string>
+    <string name="commerce_inv_texture_download_failed">Não foi possível baixar ou decodificar a textura da região.</string>
+    <string name="commerce_inv_texture_load_failed">Falha ao carregar a prévia da textura.</string>
+    <string name="commerce_inv_texture_no_asset_uuid">Este item de textura não tem UUID de asset.</string>
     <string name="commerce_inv_texture_preview_cd">Prévia da textura de %1$s</string>
+    <string name="commerce_inv_texture_zoom_panned_state">Nível de zoom %1$s, deslocado</string>
+    <string name="commerce_inv_texture_zoom_state">Nível de zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d bytes</string>
