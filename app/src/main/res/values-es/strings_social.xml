@@ -404,11 +404,8 @@
     <string name="social_alt_switch_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
     <string name="social_alt_switch_biometric_title">Desbloquear cuenta guardada</string>
-    <string name="social_blocked_empty_all">No hay nadie ni nada bloqueado.</string>
-    <string name="social_blocked_empty_filtered">Ninguna entrada bloqueada coincide con el filtro actual.</string>
     <string name="social_blocked_list_empty">No hay nadie ni nada bloqueado.</string>
     <string name="social_blocked_list_filter_empty">Ninguna entrada bloqueada coincide con el filtro actual.</string>
-    <string name="social_calendar_start_format_error">Usa el formato 2026-11-05 19:30.</string>
     <string name="social_chat_accept">Aceptar</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Deshacer</string>
@@ -419,8 +416,6 @@
     <string name="social_chat_block_resident">Residente del bloque</string>
     <string name="social_chat_copy_message">Mensaje</string>
     <string name="social_chat_decline">Declin</string>
-    <string name="social_chat_empty_nothing_yet">Nada todavía.</string>
-    <string name="social_chat_group_joined_empty">Te uniste a la sesión de grupo. Los mensajes enviados mientras estés conectado aparecerán aquí.</string>
     <string name="social_chat_group_roster">Lista de Grupos</string>
     <string name="social_chat_group_roster_block_personally">Bloquear personalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquear personalmente a %1$s</string>
@@ -567,7 +562,6 @@
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contactos</string>
     <string name="social_contacts_empty_hint">Guarda amigos desde la pestaña Personas para mantenerlos aquí.</string>
-    <string name="social_contacts_empty_message">Guarda amigos desde la pestaña Personas para tenerlos aquí.</string>
     <string name="social_contacts_no_note_or_links">Sin nota ni enlaces</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
     <string name="social_contacts_send_im_cd">Enviar MI a %1$s</string>
@@ -575,7 +569,6 @@
     <string name="social_display_name_format_display_only">Nombre de la pantalla sólo</string>
     <string name="social_display_name_format_legacy_only">Nombre de usuario de Legacy solamente</string>
     <string name="social_display_name_format_title">Formato de nombre de pantalla</string>
-    <string name="social_groups_empty_message">El grid aún no ha enviado tus grupos.</string>
     <string name="social_groups_grid_sent_no_groups">La red (todavía) no ha enviado tus grupos.</string>
     <string name="social_info_activate_gesture">Activar Gesture</string>
     <string name="social_info_add_event_ics">Agregar evento (.ics)</string>
@@ -661,7 +654,6 @@
     <string name="social_info_inventory_sort_newest">Más reciente</string>
     <string name="social_info_inventory_title">Inventario</string>
     <string name="social_info_item_actions">Acciones de artículo</string>
-    <string name="social_info_landmark_confirm_teleport">Confirme para empezar a teletransportar a este hito.</string>
     <string name="social_info_landmark_no_destination_asset">Este hito no tiene identificación de activos de destino.</string>
     <string name="social_info_leave_group">¿Dejar %1$s?</string>
     <string name="social_info_move_named">Muévete \"%1$s\"</string>
@@ -728,7 +720,6 @@
     <string name="social_info_take_box">Tomar caja</string>
     <string name="social_info_take_off">Quítate.</string>
     <string name="social_info_teleport">Teletransporte</string>
-    <string name="social_info_teleport_to_landmark">¿Telepuerto a Landmark?</string>
     <string name="social_info_teleport_to_landmark_2">Teleport a Landmark…</string>
     <string name="social_info_unpack_box_rez_copy_contents">Desempaquetar caja (crear y copiar contenido)</string>
     <string name="social_info_updates_wearable_layer_outfit">Actualiza la capa vestible %1$s y el atuendo actual</string>
@@ -757,14 +748,9 @@
         <item quantity="many">%1$s: %2$d objetos.</item>
         <item quantity="other">%1$s: %2$d objetos.</item>
     </plurals>
-    <string name="social_inventory_clear_search_cd">Borrar búsqueda</string>
     <string name="social_inventory_complete_failed">No se pudo completar %1$s</string>
-    <string name="social_inventory_empty_message">El grid no envió ningún inventario.</string>
-    <string name="social_inventory_navigate_up_cd">Subir</string>
-    <string name="social_inventory_not_connected_sl">No conectado a Second Life.</string>
     <string name="social_inventory_notecard_load_failed">No se pudo cargar la nota.</string>
     <string name="social_inventory_notecard_no_asset_id">Esta nota incrustada no tiene un ID de recurso legible.</string>
-    <string name="social_inventory_rlva_locked_message">El inventario está bloqueado por una restricción RLVa activa (%1$s).</string>
     <string name="social_inventory_save_outfit_failed">No se pudo guardar el atuendo.</string>
     <string name="social_inventory_save_outfit_not_connected">No conectado a Second Life. Conéctate primero para guardar un atuendo.</string>
     <plurals name="social_inventory_saved_outfit">
@@ -772,8 +758,16 @@
         <item quantity="many">Atuendo \"%1$s\" guardado (%2$d objetos)</item>
         <item quantity="other">Atuendo \"%1$s\" guardado (%2$d objetos)</item>
     </plurals>
-    <string name="social_inventory_saved_outfit_partial">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió</string>
-    <string name="social_inventory_saved_outfit_partial_detail">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió (%4$s)</string>
+    <plurals name="social_inventory_saved_outfit_partial">
+        <item quantity="one">Aviso: se guardó \"%1$s\" con %2$d enlazado y %3$d fallidos; el atuendo activo no cambió</item>
+        <item quantity="many">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió</item>
+        <item quantity="other">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió</item>
+    </plurals>
+    <plurals name="social_inventory_saved_outfit_partial_detail">
+        <item quantity="one">Aviso: se guardó \"%1$s\" con %2$d enlazado y %3$d fallidos; el atuendo activo no cambió (%4$s)</item>
+        <item quantity="many">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió (%4$s)</item>
+        <item quantity="other">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió (%4$s)</item>
+    </plurals>
     <string name="social_logs_clear_cd">Borrar registros de chat</string>
     <string name="social_logs_clear_search_cd">Borrar búsqueda de registros</string>
     <plurals name="social_logs_load_older_entries">
@@ -787,7 +781,11 @@
     <string name="social_logs_record_title">Registrar chat local, MI y chat de grupo</string>
     <string name="social_logs_save_text_cd">Guardar registros como archivo de texto</string>
     <string name="social_logs_status_export_failed">Error al exportar: %1$s</string>
-    <string name="social_logs_status_saved_lines">Se guardaron %1$d líneas de registro.</string>
+    <plurals name="social_logs_status_saved_lines">
+        <item quantity="one">Se guardó %1$d línea de registro.</item>
+        <item quantity="many">Se guardaron %1$d líneas de registro.</item>
+        <item quantity="other">Se guardaron %1$d líneas de registro.</item>
+    </plurals>
     <string name="social_logs_sync_dm_summary">Combina los MI recientes 1 a 1 de Second Life en memoria de sesión sin escribir en registros locales</string>
     <string name="social_logs_sync_dm_title">Sincronizar historial de mensajes directos del servidor</string>
     <string name="social_logs_unknown_error">error desconocido</string>
@@ -797,8 +795,6 @@
     <string name="social_lovense_trust_owner_cd">Confiar en el propietario %1$s para el control de Lovense</string>
     <string name="social_notifications_close_cd">Cerrar notificaciones</string>
     <string name="social_outfit_attach_item_title">Acoplamiento %1$s</string>
-    <string name="social_outfits_error_load_folders">No se pudieron cargar las carpetas de atuendos.</string>
-    <string name="social_outfits_error_refresh_folders">No se pudieron actualizar las carpetas de atuendos.</string>
     <string name="social_outfits_error_save_wearable_copy">No se pudo guardar una copia de la prenda</string>
     <string name="social_outfits_status_discarded">Cambios sin guardar descartados</string>
     <string name="social_outfits_status_reset_sliders">Controles locales de forma restablecidos</string>
@@ -808,9 +804,6 @@
     <string name="social_people_a_resident_fallback">Un residente</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
-    <string name="social_people_friends_empty_all">El grid no envió la lista de amigos.</string>
-    <string name="social_people_friends_empty_offline">No hay amigos desconectados.</string>
-    <string name="social_people_friends_empty_online">No hay amigos en línea en este momento.</string>
     <string name="social_people_friends_list_empty">La red no envió ninguna lista de amigos.</string>
     <string name="social_people_friends_offline_empty">No hay amigos desconectados.</string>
     <string name="social_people_friends_online_empty">No hay amigos en línea en este momento.</string>
@@ -949,17 +942,14 @@
     <string name="social_profile_edit_classified_listing">Editar anuncio clasificado</string>
     <string name="social_profile_edit_display_name">Editar nombre de pantalla</string>
     <string name="social_profile_edit_pick">Editar destacado</string>
-    <string name="social_profile_error_ad_fee">Introduce una tarifa de anuncio en L$ válida y no negativa.</string>
     <string name="social_profile_error_delete_classified">No se pudo eliminar el anuncio clasificado.</string>
     <string name="social_profile_error_delete_pick">No se pudo eliminar el destacado.</string>
-    <string name="social_profile_error_fl_uuid">El UUID de la foto de First Life no es un UUID válido.</string>
     <string name="social_profile_error_publish_classified">No se pudo publicar el anuncio clasificado.</string>
     <string name="social_profile_error_save_notes">No se pudieron guardar las notas.</string>
     <string name="social_profile_error_save_pick">No se pudo guardar el destacado.</string>
     <string name="social_profile_error_save_profile">No se pudo guardar el perfil.</string>
     <string name="social_profile_error_send_friend_request">No se pudo enviar la solicitud de amistad.</string>
     <string name="social_profile_error_send_tp_offer">No se pudo enviar la invitación de teletransporte.</string>
-    <string name="social_profile_error_sl_uuid">El UUID del retrato de Second Life no es un UUID válido.</string>
     <string name="social_profile_error_update_block_status">No se pudo actualizar el estado de bloqueo.</string>
     <string name="social_profile_extras_about_bio_second_life_511">Acerca de Bio (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Agregar amigo</string>
@@ -1099,7 +1089,11 @@
         <item quantity="many">%1$d avatares cercanos</item>
         <item quantity="other">%1$d avatares cercanos</item>
     </plurals>
-    <string name="social_radar_blocked_count">%1$d bloqueados</string>
+    <plurals name="social_radar_blocked_count">
+        <item quantity="one">%1$d bloqueado</item>
+        <item quantity="many">%1$d bloqueados</item>
+        <item quantity="other">%1$d bloqueados</item>
+    </plurals>
     <string name="social_radar_compass_east">Este</string>
     <string name="social_radar_compass_east_north_east">Estenoreste</string>
     <string name="social_radar_compass_east_south_east">Estesureste</string>

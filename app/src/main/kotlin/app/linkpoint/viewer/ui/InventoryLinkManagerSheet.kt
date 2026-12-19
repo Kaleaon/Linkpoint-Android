@@ -1457,8 +1457,8 @@ private fun LinkManagerProgressBanner(
 @Composable
 private fun LinkManagerResultBanner(
     result: LinkBulkOperationResult,
-    onRetryFailed: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRetryFailed: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val isError = result.failedCount > 0 || result.cancelled
@@ -2050,8 +2050,9 @@ private fun LinkManagerItemPickerSheet(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
-                                        text = stringResource(
-                                            R.string.link_manager_picker_cap_notice,
+                                        text = pluralStringResource(
+                                            R.plurals.link_manager_picker_cap_notice,
+                                            scanResult.totalMatchCount,
                                             scanResult.items.size,
                                             scanResult.totalMatchCount,
                                         ),

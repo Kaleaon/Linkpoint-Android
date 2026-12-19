@@ -155,7 +155,9 @@
     <string name="core_notice_group_join_failed">グループに参加できませんでした</string>
     <string name="core_notice_group_land_contribution_negative">土地の貢献量は負の値にできません。</string>
     <string name="core_notice_group_leave_failed">グループを脱退できませんでした</string>
-    <string name="core_notice_insufficient_balance">残高が不足しています: L$%1$d 必要ですが、残高は L$%2$d です。</string>
+    <plurals name="core_notice_insufficient_balance">
+        <item quantity="other">残高が不足しています: L$%1$d 必要ですが、残高は L$%2$d です。</item>
+    </plurals>
     <string name="core_notice_inv_copy_item_failed">インベントリアイテムをコピーできませんでした。</string>
     <string name="core_notice_inv_create_folder_failed">インベントリフォルダを作成できませんでした。</string>
     <string name="core_notice_inv_delete_folder_failed">インベントリフォルダを削除できませんでした。</string>
@@ -249,8 +251,12 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 制限が有効です：座っている間はテレポートできません</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 制限が有効です：オブジェクトがタッチ可能距離 (%1$s) を超えています</string>
     <string name="core_notice_save_new_shape_failed">新しいシェイプを保存できませんでした。</string>
-    <string name="core_notice_save_outfit_all_links_failed">アウトフィット %1$s を保存できませんでした: %2$d 件すべてのリンクに失敗しました。</string>
-    <string name="core_notice_save_outfit_partial">%1$s を部分的に保存しました（%2$d 件保存、%3$d 件失敗）。</string>
+    <plurals name="core_notice_save_outfit_all_links_failed">
+        <item quantity="other">アウトフィット %1$s を保存できませんでした: %2$d 件すべてのリンクに失敗しました。</item>
+    </plurals>
+    <plurals name="core_notice_save_outfit_partial">
+        <item quantity="other">%1$s を部分的に保存しました（%2$d 件保存、%3$d 件失敗）。</item>
+    </plurals>
     <string name="core_notice_save_shape_failed">シェイプを保存できませんでした。</string>
     <string name="core_notice_some_stale_outfit_links_failed">一部の古いアウトフィットリンクを削除できませんでした。</string>
     <string name="core_notice_stand_up_before_flying">飛行する前に立ち上がってください</string>
@@ -265,7 +271,9 @@
     <string name="core_notice_unable_to_sit">このオブジェクトに座ることができません。</string>
     <string name="core_notice_update_outfit_layer_order_failed">アウトフィットのレイヤー順を保存できませんでした。</string>
     <string name="core_notice_update_outfit_links_failed">アウトフィットリンクを更新できませんでした。</string>
-    <string name="core_notice_update_outfit_partial">アウトフィットを部分的に更新しました（%1$d 件保存、%2$d 件失敗）。</string>
+    <plurals name="core_notice_update_outfit_partial">
+        <item quantity="other">アウトフィットを部分的に更新しました（%1$d 件保存、%2$d 件失敗）。</item>
+    </plurals>
     <string name="core_notice_use_move_to_trash">ゴミ箱に入れるには「ゴミ箱に移動」を使用してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
     <string name="core_recovery_attempts_progress">試行 %1$d / %2$d</string>
@@ -671,12 +679,20 @@
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
-    <string name="inventory_clipboard_copied_many">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</string>
-    <string name="inventory_clipboard_count">%1$d件のアイテム</string>
+    <plurals name="inventory_clipboard_copied_many">
+        <item quantity="other">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</item>
+    </plurals>
+    <plurals name="inventory_clipboard_count">
+        <item quantity="other">%1$d件のアイテム</item>
+    </plurals>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
-    <string name="inventory_clipboard_pasted_link_many">%1$d件のアイテムへのリンクを%2$sに貼り付けました。</string>
-    <string name="inventory_clipboard_pasted_many">%1$d件のアイテムを%2$sに貼り付けました。</string>
+    <plurals name="inventory_clipboard_pasted_link_many">
+        <item quantity="other">%1$d件のアイテムへのリンクを%2$sに貼り付けました。</item>
+    </plurals>
+    <plurals name="inventory_clipboard_pasted_many">
+        <item quantity="other">%1$d件のアイテムを%2$sに貼り付けました。</item>
+    </plurals>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
@@ -857,7 +873,9 @@
     <string name="link_manager_error_unknown_folder">不明なフォルダ</string>
     <string name="link_manager_hide_error_details">詳細を隠す</string>
     <string name="link_manager_jump">ジャンプ</string>
-    <string name="link_manager_picker_cap_notice">一致する %2$d 件中、最初の %1$d 件を表示しています。検索条件を絞り込んでください。</string>
+    <plurals name="link_manager_picker_cap_notice">
+        <item quantity="other">一致する %2$d 件中、最初の %1$d 件を表示しています。検索条件を絞り込んでください。</item>
+    </plurals>
     <string name="link_manager_picker_empty">一致するアイテムが見つかりませんでした。</string>
     <string name="link_manager_picker_replacement_title">置換アイテムを選択</string>
     <string name="link_manager_picker_search_hint">アイテムを検索…</string>
@@ -1142,7 +1160,6 @@
     <string name="phototools_video_replay_save">リプレイ保存</string>
     <string name="phototools_video_replay_saving">リプレイ保存中…</string>
     <string name="phototools_video_replay_status">リプレイ待機中 · %1$d秒バッファ済み</string>
-    <string name="phototools_video_replay_window">リプレイ時間</string>
     <string name="phototools_video_share_chooser">動画クリップを共有</string>
     <string name="phototools_video_share_clip">クリップを共有</string>
     <string name="phototools_video_share_failed">動画クリップを共有できませんでした。</string>
@@ -1196,7 +1213,9 @@
     <string name="qs_tile_voice_off">ボイスオフ</string>
     <string name="quick_reply_dismiss">閉じる</string>
     <string name="quick_reply_hint">返信…</string>
-    <string name="quick_reply_new_messages">新着メッセージ %1$d 件</string>
+    <plurals name="quick_reply_new_messages">
+        <item quantity="other">新着メッセージ %1$d 件</item>
+    </plurals>
     <string name="quick_reply_open">開く</string>
     <string name="quick_reply_send">送信</string>
     <string name="radar_alert_anonymous_resident">誰か</string>

@@ -2015,7 +2015,7 @@ class UiLocalizationCoverageTest {
         assertNull(LocalizedQuickRoutines.summaryResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.stepLabelResOrNull("custom_user_routine", 0))
 
-        // All 12 AppFunctions error string resources + routine copy format string
+        // All 12 AppFunctions error resources (11 strings + 1 plurals) + routine copy format string
         listOf(
             "app_functions_error_disabled" to R.string.app_functions_error_disabled,
             "app_functions_error_unknown_function" to R.string.app_functions_error_unknown_function,
@@ -2024,7 +2024,7 @@ class UiLocalizationCoverageTest {
             "app_functions_error_missing_routine_selector" to R.string.app_functions_error_missing_routine_selector,
             "app_functions_error_routine_not_found" to R.string.app_functions_error_routine_not_found,
             "app_functions_error_disallowed_routine_tool" to R.string.app_functions_error_disallowed_routine_tool,
-            "app_functions_error_routine_cancelled" to R.string.app_functions_error_routine_cancelled,
+            "app_functions_error_routine_cancelled" to R.plurals.app_functions_error_routine_cancelled,
             "app_functions_error_routine_failed" to R.string.app_functions_error_routine_failed,
             "app_functions_error_routine_already_running" to R.string.app_functions_error_routine_already_running,
             "app_functions_error_runtime_unavailable" to R.string.app_functions_error_runtime_unavailable,

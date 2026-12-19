@@ -382,7 +382,10 @@
     </plurals>
     <string name="unpack_no_copyable">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuklicken).</string>
     <string name="unpack_no_copyable_returned">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuziehen oder anzuklicken). Box wurde ins Inventar zurückgegeben.</string>
-    <string name="unpack_no_items_arrived">Keine Objekte in \"%1$s\" angekommen (0 von %2$d bestätigt). Prüfe dein Inventar oder entpacke erneut.</string>
+    <plurals name="unpack_no_items_arrived">
+        <item quantity="one">Keine Objekt in \"%1$s\" angekommen (0 von %2$d bestätigt). Prüfe dein Inventar oder entpacke erneut.</item>
+        <item quantity="other">Keine Objekte in \"%1$s\" angekommen (0 von %2$d bestätigt). Prüfe dein Inventar oder entpacke erneut.</item>
+    </plurals>
     <string name="unpack_not_connected">Nicht mit einer Region verbunden.</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Nur %1$d von %2$d Objekt in \"%3$s\" vor Zeitüberschreitung bestätigt. Das Objekt blieb in der Welt.</item>
@@ -433,7 +436,6 @@
     <string name="visual_lens_model_download_low_storage">Nicht genügend freier Speicher für das Sprachpaket.</string>
     <string name="visual_lens_model_download_metered">WLAN-Only-Downloads sind bei getakteter Verbindung aktiv.</string>
     <string name="visual_lens_model_download_title">Offline-Sprachpaket erforderlich (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="visual_lens_qr_badge">QR-Code</string>
     <string name="visual_lens_scanning">Scanne auf dem Gerät…</string>
     <string name="visual_lens_section_links">Erkannte Links &amp; QR</string>
     <string name="visual_lens_section_text">Extrahierter Text</string>
@@ -465,10 +467,8 @@
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
-    <string name="world_action_object_fallback_title">Objekt #%1$d</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_resident_blocked">Bewohner gesperrt</string>
-    <string name="world_action_resident_fallback_title">Bewohner #%1$d</string>
     <string name="world_action_resident_unblocked">Bewohner entsperrt</string>
     <string name="world_action_scan_sign">Schild scannen</string>
     <string name="world_action_section_build_inventory">Bauen &amp; Inventar</string>
@@ -499,13 +499,11 @@
     <string name="world_action_status_return_sent">Rückgabe-Anfrage gesendet</string>
     <string name="world_action_status_take_copy_sent">Kopie-nehmen-Anfrage gesendet</string>
     <string name="world_action_status_take_sent">Nehmen-Anfrage gesendet</string>
-    <string name="world_action_status_touched_face">Fläche %1$d berührt</string>
     <string name="world_action_status_touched_object">%1$s berührt</string>
     <string name="world_action_status_tp_offer_sent">Teleport-Angebot gesendet</string>
     <string name="world_action_status_updated_name_desc">Name &amp; Beschreibung aktualisiert</string>
     <string name="world_action_take_chip">Nehmen</string>
     <string name="world_action_take_copy_chip">Kopie nehmen</string>
-    <string name="world_action_teleport_offer_sent">Teleport-Einladung gesendet</string>
     <string name="world_action_touched_object">Objekt berührt</string>
     <string name="world_action_unpack_chip">Auspacken</string>
     <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
@@ -1445,10 +1443,6 @@
     <string name="world_hud_show_all">Alle anzeigen</string>
     <string name="world_hud_shown_badge">Gezeigt</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
-    <string name="world_inventory_links_delete_failed">Löschen der Verknüpfung fehlgeschlagen</string>
-    <string name="world_inventory_links_folder_fallback">Ordner</string>
-    <string name="world_inventory_links_replace_failed">Ersetzen der Verknüpfung fehlgeschlagen</string>
-    <string name="world_inventory_links_root_fallback">Mein Inventar</string>
     <string name="world_inventory_rez_in_world">Rez in der Welt</string>
     <string name="world_inventory_rez_in_world_desc">Platziere das Objekt vor deinem Avatar</string>
     <string name="world_joystick_mode_strafe">Seitwärts</string>
@@ -1583,7 +1577,6 @@
     <string name="world_map_legend_layer_people">Personen</string>
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
-    <string name="world_map_location_hidden_rlva_message">Details zum Regionsstandort sind derzeit durch einen aktiven RLVa-Befehl (%1$s) eingeschränkt.</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
@@ -1610,7 +1603,6 @@
         <item quantity="one">%1$d Bewohner</item>
         <item quantity="other">%1$d Bewohner</item>
     </plurals>
-    <string name="world_map_rlva_locked_message">Der Zugriff auf die Weltkarte ist derzeit durch einen aktiven RLVa-Befehl (%1$s) eingeschränkt.</string>
     <string name="world_map_same_region_altitude_hint">Aktuelle Höhe (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl-QR-Code scannen, um ein Kartenziel auszufüllen.</string>
     <string name="world_map_scanned_slurl">Gescannte SLurl: %1$s</string>
@@ -1638,7 +1630,6 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleportieren Sie in die Region oder SLurl</string>
     <string name="world_map_teleporting_to">Teleportiere nach %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleportiere zu %1$s bei %2$s</string>
-    <string name="world_map_waiting_for_region_data">Warte auf Regionsdaten.</string>
     <string name="world_map_waiting_region_data">Warten auf Regionsdaten.</string>
     <string name="world_minimap_about_land">Land-Info</string>
     <string name="world_minimap_action_inspect_target">%1$s untersuchen</string>
@@ -1651,7 +1642,10 @@
     <string name="world_minimap_altitude_level">Ebene</string>
     <string name="world_minimap_auto_center">Automatisch zentrieren</string>
     <string name="world_minimap_autopilot_waypoint_cd">Autopilot-Wegpunkt</string>
-    <string name="world_minimap_blocked_count">%1$d blockiert</string>
+    <plurals name="world_minimap_blocked_count">
+        <item quantity="one">%1$d blockiert</item>
+        <item quantity="other">%1$d blockiert</item>
+    </plurals>
     <string name="world_minimap_callout_dismiss_cd">Bewohner-Hinweis schließen</string>
     <string name="world_minimap_callout_walk">Gehen</string>
     <string name="world_minimap_cd_restricted">Minikarte, Zoom %1$s, %2$s</string>
@@ -1698,7 +1692,6 @@
     <string name="world_object_buy_error_balance_timeout">L$-Guthaben konnte nicht überprüft werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_contents_timeout">Objektinhalt konnte nicht geladen werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_missing_id">Objektinhalt konnte nicht geladen werden. Objektkennung fehlt.</string>
-    <string name="world_object_kind_generic">Objekt</string>
     <string name="world_object_weights_download">Herunterladen</string>
     <string name="world_object_weights_error">Objektgewichte konnten nicht geladen werden (%1$s).</string>
     <string name="world_object_weights_land_impact">Land-Impact</string>
@@ -1730,8 +1723,6 @@
     <string name="world_outfit_lookbook_wear">Anziehen</string>
     <string name="world_outfit_replace_chip">Ersetzen</string>
     <string name="world_outfits_refresh_cd">Outfits aktualisieren</string>
-    <string name="world_parcel_admin_error_invalid_uuid">Gültige Bewohner-UUID eingeben (z. B. 00000000-0000-0000-0000-000000000000).</string>
-    <string name="world_parcel_admin_error_select_resident">Zuerst einen Bewohner suchen und auswählen.</string>
     <string name="world_parcel_section_allowed_banned">Erlaubte &amp; gebannte Bewohner</string>
     <string name="world_parcel_section_rights_flags">Parzellenrechte &amp; Optionen</string>
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>
@@ -1889,7 +1880,6 @@
     <string name="world_places_landmark_updated">Landmarke aktualisiert</string>
     <string name="world_places_move_landmark_title">Landmarke verschieben</string>
     <string name="world_places_no_favorites_chip">Pin Favoriten in Orten</string>
-    <string name="world_places_preview_world_map_cd">Auf Weltkarte anzeigen</string>
     <string name="world_places_slurl_copied">SLurl in die Zwischenablage kopiert</string>
     <string name="world_places_tab_destinations">Reiseziele</string>
     <string name="world_places_tab_favorites">Favoriten</string>
@@ -1938,10 +1928,6 @@
     <string name="world_poser_confirm_delete_preset_title">Pose Preset löschen?</string>
     <string name="world_poser_delete_preset_cd">Vorlage %1$s löschen</string>
     <string name="world_poser_enable_local_title">Lokalen Poser aktivieren</string>
-    <string name="world_poser_error_compile_anim">.anim-Daten konnten nicht kompiliert werden.</string>
-    <string name="world_poser_error_open_document">Zieldokument konnte nicht zum Schreiben geöffnet werden.</string>
-    <string name="world_poser_error_quote_failed">Upload-Gebührenangebot konnte nicht vom Grid abgerufen werden.</string>
-    <string name="world_poser_error_upload_failed">Animations-Upload fehlgeschlagen.</string>
     <string name="world_poser_export_anim_action">.anim exportieren</string>
     <string name="world_poser_export_failed">.anim-Datei konnte nicht exportiert werden: %1$s</string>
     <plurals name="world_poser_export_success">
@@ -2080,10 +2066,6 @@
     <string name="world_screen_banner_unable_to_buy">Kauf von %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_pay">Zahlung an %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_sit_on">Sitzen auf %1$s nicht möglich</string>
-    <string name="world_screen_capture_360_capturing">360°-Panorama wird aufgenommen…</string>
-    <string name="world_screen_capture_360_interrupted">360°-Aufnahme unterbrochen</string>
-    <string name="world_screen_capture_360_stitch_failed">360°-Zusammensetzung fehlgeschlagen</string>
-    <string name="world_screen_capture_360_stitching">360°-Equirectangular-JPEG wird zusammengesetzt…</string>
     <string name="world_script_debug_action_clear_all_cd">Alle Skript-Debug-Protokolle löschen</string>
     <string name="world_script_debug_action_clear_tab">Tab leeren</string>
     <string name="world_script_debug_action_copy">Kopieren</string>

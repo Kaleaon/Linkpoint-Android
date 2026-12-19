@@ -60,8 +60,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 internal fun ChatCatchUpDigestCard(
     state: ChatDigestUiState,
     onToggleExpanded: () -> Unit,
-    onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
     testTagPrefix: String = "chat_digest_card",
 ) {
     val cs = MaterialTheme.colorScheme

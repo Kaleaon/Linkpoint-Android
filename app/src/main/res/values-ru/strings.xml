@@ -161,7 +161,12 @@
     <string name="core_notice_group_join_failed">Не удалось вступить в группу</string>
     <string name="core_notice_group_land_contribution_negative">Вклад земли не может быть отрицательным.</string>
     <string name="core_notice_group_leave_failed">Не удалось покинуть группу</string>
-    <string name="core_notice_insufficient_balance">Недостаточно средств: требуется L$%1$d, доступно L$%2$d.</string>
+    <plurals name="core_notice_insufficient_balance">
+        <item quantity="one">Недостаточно средств: требуется L$%1$d, доступно L$%2$d.</item>
+        <item quantity="few">Недостаточно средств: требуется L$%1$d, доступно L$%2$d.</item>
+        <item quantity="many">Недостаточно средств: требуется L$%1$d, доступно L$%2$d.</item>
+        <item quantity="other">Недостаточно средств: требуется L$%1$d, доступно L$%2$d.</item>
+    </plurals>
     <string name="core_notice_inv_copy_item_failed">Не удалось скопировать предмет инвентаря.</string>
     <string name="core_notice_inv_create_folder_failed">Не удалось создать папку инвентаря.</string>
     <string name="core_notice_inv_delete_folder_failed">Не удалось удалить папку инвентаря.</string>
@@ -264,8 +269,18 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
     <string name="core_notice_save_new_shape_failed">Не удалось сохранить новую форму.</string>
-    <string name="core_notice_save_outfit_all_links_failed">Не удалось сохранить наряд «%1$s»: ошибка во всех %2$d ссылках.</string>
-    <string name="core_notice_save_outfit_partial">Наряд «%1$s» сохранён частично (сохранено: %2$d, ошибок: %3$d).</string>
+    <plurals name="core_notice_save_outfit_all_links_failed">
+        <item quantity="one">Не удалось сохранить наряд «%1$s»: ошибка в %2$d ссылке.</item>
+        <item quantity="few">Не удалось сохранить наряд «%1$s»: ошибка в %2$d ссылках.</item>
+        <item quantity="many">Не удалось сохранить наряд «%1$s»: ошибка во всех %2$d ссылках.</item>
+        <item quantity="other">Не удалось сохранить наряд «%1$s»: ошибка во всех %2$d ссылках.</item>
+    </plurals>
+    <plurals name="core_notice_save_outfit_partial">
+        <item quantity="one">Наряд «%1$s» сохранён частично (сохранено: %2$d, ошибок: %3$d).</item>
+        <item quantity="few">Наряд «%1$s» сохранён частично (сохранено: %2$d, ошибок: %3$d).</item>
+        <item quantity="many">Наряд «%1$s» сохранён частично (сохранено: %2$d, ошибок: %3$d).</item>
+        <item quantity="other">Наряд «%1$s» сохранён частично (сохранено: %2$d, ошибок: %3$d).</item>
+    </plurals>
     <string name="core_notice_save_shape_failed">Не удалось сохранить форму.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Некоторые устаревшие ссылки наряда не удалось удалить.</string>
     <string name="core_notice_stand_up_before_flying">Встаньте перед полётом</string>
@@ -280,7 +295,12 @@
     <string name="core_notice_unable_to_sit">Невозможно сесть на этот объект.</string>
     <string name="core_notice_update_outfit_layer_order_failed">Не удалось сохранить порядок слоёв наряда.</string>
     <string name="core_notice_update_outfit_links_failed">Не удалось обновить ссылки наряда.</string>
-    <string name="core_notice_update_outfit_partial">Наряд обновлён частично (сохранено: %1$d, ошибок: %2$d).</string>
+    <plurals name="core_notice_update_outfit_partial">
+        <item quantity="one">Наряд обновлён частично (сохранено: %1$d, ошибок: %2$d).</item>
+        <item quantity="few">Наряд обновлён частично (сохранено: %1$d, ошибок: %2$d).</item>
+        <item quantity="many">Наряд обновлён частично (сохранено: %1$d, ошибок: %2$d).</item>
+        <item quantity="other">Наряд обновлён частично (сохранено: %1$d, ошибок: %2$d).</item>
+    </plurals>
     <string name="core_notice_use_move_to_trash">Используйте «Переместить в корзину», чтобы убрать предметы в Корзину.</string>
     <string name="core_notice_wearables_syncing">Одежда ещё синхронизируется с сервером. Повторите попытку через мгновение.</string>
     <string name="core_recovery_attempts_progress">Попытка %1$d из %2$d</string>
@@ -725,12 +745,32 @@
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
-    <string name="inventory_clipboard_copied_many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить».</string>
-    <string name="inventory_clipboard_count">Объектов: %1$d</string>
+    <plurals name="inventory_clipboard_copied_many">
+        <item quantity="one">Скопирован объект: %1$d — откройте папку и выберите «Вставить».</item>
+        <item quantity="few">Скопировано объекта: %1$d — откройте папку и выберите «Вставить».</item>
+        <item quantity="many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить».</item>
+        <item quantity="other">Скопировано объектов: %1$d — откройте папку и выберите «Вставить».</item>
+    </plurals>
+    <plurals name="inventory_clipboard_count">
+        <item quantity="one">Объект: %1$d</item>
+        <item quantity="few">Объектов: %1$d</item>
+        <item quantity="many">Объектов: %1$d</item>
+        <item quantity="other">Объектов: %1$d</item>
+    </plurals>
     <string name="inventory_clipboard_pasted">«%1$s» вставлено в %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Ссылка на «%1$s» вставлена в %2$s.</string>
-    <string name="inventory_clipboard_pasted_link_many">Вставлено ссылок на объекты: %1$d в %2$s.</string>
-    <string name="inventory_clipboard_pasted_many">Вставлено объектов: %1$d в %2$s.</string>
+    <plurals name="inventory_clipboard_pasted_link_many">
+        <item quantity="one">Вставлена ссылка на объект: %1$d в %2$s.</item>
+        <item quantity="few">Вставлено ссылок на объекты: %1$d в %2$s.</item>
+        <item quantity="many">Вставлено ссылок на объекты: %1$d в %2$s.</item>
+        <item quantity="other">Вставлено ссылок на объекты: %1$d в %2$s.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_pasted_many">
+        <item quantity="one">Вставлен объект: %1$d в %2$s.</item>
+        <item quantity="few">Вставлено объекта: %1$d в %2$s.</item>
+        <item quantity="many">Вставлено объектов: %1$d в %2$s.</item>
+        <item quantity="other">Вставлено объектов: %1$d в %2$s.</item>
+    </plurals>
     <string name="inventory_empty_filtered">Нет предметов, соответствующих поиску или фильтрам.</string>
     <string name="inventory_empty_inbox">Полученных предметов пока нет.</string>
     <string name="inventory_empty_library">Эта сеть не предоставила библиотеку.</string>
@@ -929,7 +969,12 @@
     <string name="link_manager_error_unknown_folder">неизвестная папка</string>
     <string name="link_manager_hide_error_details">Скрыть подробности</string>
     <string name="link_manager_jump">Перейти</string>
-    <string name="link_manager_picker_cap_notice">Показаны первые %1$d из %2$d подходящих объектов. Уточните запрос, чтобы сузить результаты.</string>
+    <plurals name="link_manager_picker_cap_notice">
+        <item quantity="one">Показан первый %1$d из %2$d подходящего объекта. Уточните запрос, чтобы сузить результаты.</item>
+        <item quantity="few">Показаны первые %1$d из %2$d подходящих объекта. Уточните запрос, чтобы сузить результаты.</item>
+        <item quantity="many">Показаны первые %1$d из %2$d подходящих объектов. Уточните запрос, чтобы сузить результаты.</item>
+        <item quantity="other">Показаны первые %1$d из %2$d подходящих объектов. Уточните запрос, чтобы сузить результаты.</item>
+    </plurals>
     <string name="link_manager_picker_empty">Совпадающих элементов не найдено.</string>
     <string name="link_manager_picker_replacement_title">Выбрать заменяющий элемент</string>
     <string name="link_manager_picker_search_hint">Поиск элементов…</string>
@@ -1244,7 +1289,6 @@
     <string name="phototools_video_replay_save">Сохранить повтор</string>
     <string name="phototools_video_replay_saving">Сохранение повтора…</string>
     <string name="phototools_video_replay_status">Повтор активен · %1$dс в буфере</string>
-    <string name="phototools_video_replay_window">Окно повтора</string>
     <string name="phototools_video_share_chooser">Поделиться видеоклипом</string>
     <string name="phototools_video_share_clip">Поделиться клипом</string>
     <string name="phototools_video_share_failed">Не удалось поделиться видеоклипом.</string>
@@ -1301,7 +1345,12 @@
     <string name="qs_tile_voice_off">Голос выкл.</string>
     <string name="quick_reply_dismiss">Скрыть</string>
     <string name="quick_reply_hint">Ответить…</string>
-    <string name="quick_reply_new_messages">Новых сообщений: %1$d</string>
+    <plurals name="quick_reply_new_messages">
+        <item quantity="one">Новое сообщение: %1$d</item>
+        <item quantity="few">Новых сообщения: %1$d</item>
+        <item quantity="many">Новых сообщений: %1$d</item>
+        <item quantity="other">Новых сообщений: %1$d</item>
+    </plurals>
     <string name="quick_reply_open">Открыть</string>
     <string name="quick_reply_send">Отправить</string>
     <string name="radar_alert_anonymous_resident">Кто-то</string>

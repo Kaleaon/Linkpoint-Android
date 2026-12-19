@@ -93,8 +93,9 @@ internal sealed interface AppFunctionErrorReason {
             toolName,
         )
 
-        is RoutineCancelled -> context.getString(
-            R.string.app_functions_error_routine_cancelled,
+        is RoutineCancelled -> context.resources.getQuantityString(
+            R.plurals.app_functions_error_routine_cancelled,
+            totalSteps,
             routineName,
             completedSteps,
             totalSteps,

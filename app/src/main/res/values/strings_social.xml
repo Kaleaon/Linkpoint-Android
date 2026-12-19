@@ -385,11 +385,8 @@
     <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
     <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
-    <string name="social_blocked_empty_all">Nobody and nothing is blocked.</string>
-    <string name="social_blocked_empty_filtered">No blocked entries match the current filter.</string>
     <string name="social_blocked_list_empty">Nobody and nothing is blocked.</string>
     <string name="social_blocked_list_filter_empty">No blocked entries match the current filter.</string>
-    <string name="social_calendar_start_format_error">Use the form 2026-11-05 19:30.</string>
     <string name="social_chat_accept">Accept</string>
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
@@ -400,8 +397,6 @@
     <string name="social_chat_block_resident">Block Resident</string>
     <string name="social_chat_copy_message">Copy Message</string>
     <string name="social_chat_decline">Decline</string>
-    <string name="social_chat_empty_nothing_yet">Nothing yet.</string>
-    <string name="social_chat_group_joined_empty">Group session joined. Messages sent while you are connected appear here.</string>
     <string name="social_chat_group_roster">Group Roster</string>
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
     <string name="social_chat_group_roster_block_personally_cd">Block %1$s personally</string>
@@ -543,7 +538,6 @@
     <string name="social_contact_sets_teleport_set">Teleport Set</string>
     <string name="social_contact_sets_title">Contact Sets</string>
     <string name="social_contacts_empty_hint">Save friends from the People tab to keep them here.</string>
-    <string name="social_contacts_empty_message">Save friends from the People tab to keep them here.</string>
     <string name="social_contacts_no_note_or_links">No note or links</string>
     <string name="social_contacts_open_profile_cd">Open profile for %1$s</string>
     <string name="social_contacts_send_im_cd">Send IM to %1$s</string>
@@ -551,7 +545,6 @@
     <string name="social_display_name_format_display_only">Display Name only</string>
     <string name="social_display_name_format_legacy_only">Legacy username only</string>
     <string name="social_display_name_format_title">Display Name Format</string>
-    <string name="social_groups_empty_message">The grid has not sent your groups (yet).</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
     <string name="social_info_add_event_ics">Add Event (.ics)</string>
@@ -635,7 +628,6 @@
     <string name="social_info_inventory_sort_newest">Newest</string>
     <string name="social_info_inventory_title">Inventory</string>
     <string name="social_info_item_actions">Item actions</string>
-    <string name="social_info_landmark_confirm_teleport">Confirm to start teleporting to this landmark.</string>
     <string name="social_info_landmark_no_destination_asset">This landmark has no destination asset ID.</string>
     <string name="social_info_leave_group">Leave %1$s?</string>
     <string name="social_info_move_named">Move \"%1$s\"</string>
@@ -699,7 +691,6 @@
     <string name="social_info_take_box">Take Box</string>
     <string name="social_info_take_off">Take Off</string>
     <string name="social_info_teleport">Teleport</string>
-    <string name="social_info_teleport_to_landmark">Teleport to Landmark?</string>
     <string name="social_info_teleport_to_landmark_2">Teleport to Landmark…</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy Contents)</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s wearable layer &amp; Current Outfit</string>
@@ -725,22 +716,23 @@
         <item quantity="one">%1$s %2$d item.</item>
         <item quantity="other">%1$s %2$d items.</item>
     </plurals>
-    <string name="social_inventory_clear_search_cd">Clear search</string>
     <string name="social_inventory_complete_failed">Could not complete %1$s</string>
-    <string name="social_inventory_empty_message">The grid sent no inventory.</string>
-    <string name="social_inventory_navigate_up_cd">Up</string>
-    <string name="social_inventory_not_connected_sl">Not connected to Second Life.</string>
     <string name="social_inventory_notecard_load_failed">Could not load notecard.</string>
     <string name="social_inventory_notecard_no_asset_id">This embedded notecard has no readable asset ID.</string>
-    <string name="social_inventory_rlva_locked_message">Inventory is locked by an active RLVa restriction (%1$s).</string>
     <string name="social_inventory_save_outfit_failed">Could not save outfit.</string>
     <string name="social_inventory_save_outfit_not_connected">Not connected to Second Life. Connect first to save an outfit.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Saved outfit \"%1$s\" (%2$d item)</item>
         <item quantity="other">Saved outfit \"%1$s\" (%2$d items)</item>
     </plurals>
-    <string name="social_inventory_saved_outfit_partial">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged</string>
-    <string name="social_inventory_saved_outfit_partial_detail">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged (%4$s)</string>
+    <plurals name="social_inventory_saved_outfit_partial">
+        <item quantity="one">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged</item>
+        <item quantity="other">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged</item>
+    </plurals>
+    <plurals name="social_inventory_saved_outfit_partial_detail">
+        <item quantity="one">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged (%4$s)</item>
+        <item quantity="other">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged (%4$s)</item>
+    </plurals>
     <string name="social_logs_clear_cd">Clear chat logs</string>
     <string name="social_logs_clear_search_cd">Clear log search</string>
     <plurals name="social_logs_load_older_entries">
@@ -753,7 +745,10 @@
     <string name="social_logs_record_title">Record Local Chat, IMs &amp; Group Chat</string>
     <string name="social_logs_save_text_cd">Save logs as text file</string>
     <string name="social_logs_status_export_failed">Export failed: %1$s</string>
-    <string name="social_logs_status_saved_lines">Saved %1$d log lines.</string>
+    <plurals name="social_logs_status_saved_lines">
+        <item quantity="one">Saved %1$d log line.</item>
+        <item quantity="other">Saved %1$d log lines.</item>
+    </plurals>
     <string name="social_logs_sync_dm_summary">Merge recent Second Life 1-to-1 IMs in session memory without writing to local logs</string>
     <string name="social_logs_sync_dm_title">Sync Server Direct Message History</string>
     <string name="social_logs_unknown_error">unknown error</string>
@@ -763,8 +758,6 @@
     <string name="social_lovense_trust_owner_cd">Trust owner %1$s for Lovense control</string>
     <string name="social_notifications_close_cd">Close notifications</string>
     <string name="social_outfit_attach_item_title">Attach %1$s</string>
-    <string name="social_outfits_error_load_folders">Could not load outfit folders.</string>
-    <string name="social_outfits_error_refresh_folders">Could not refresh outfit folders.</string>
     <string name="social_outfits_error_save_wearable_copy">Could not save wearable copy</string>
     <string name="social_outfits_status_discarded">Discarded unsaved changes</string>
     <string name="social_outfits_status_reset_sliders">Reset local shape sliders</string>
@@ -774,9 +767,6 @@
     <string name="social_people_a_resident_fallback">A resident</string>
     <string name="social_people_badge_blocked">Blocked</string>
     <string name="social_people_badge_friend">Friend</string>
-    <string name="social_people_friends_empty_all">The grid sent no friends list.</string>
-    <string name="social_people_friends_empty_offline">No offline friends.</string>
-    <string name="social_people_friends_empty_online">No friends online right now.</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
@@ -915,17 +905,14 @@
     <string name="social_profile_edit_classified_listing">Edit Classified Listing</string>
     <string name="social_profile_edit_display_name">Edit Display Name</string>
     <string name="social_profile_edit_pick">Edit Pick</string>
-    <string name="social_profile_error_ad_fee">Enter a valid non-negative L$ listing fee.</string>
     <string name="social_profile_error_delete_classified">Could not delete classified.</string>
     <string name="social_profile_error_delete_pick">Could not delete pick.</string>
-    <string name="social_profile_error_fl_uuid">First Life Photo UUID is not a valid UUID.</string>
     <string name="social_profile_error_publish_classified">Could not publish classified.</string>
     <string name="social_profile_error_save_notes">Could not save notes.</string>
     <string name="social_profile_error_save_pick">Could not save pick.</string>
     <string name="social_profile_error_save_profile">Could not save profile.</string>
     <string name="social_profile_error_send_friend_request">Could not send friend request.</string>
     <string name="social_profile_error_send_tp_offer">Could not send teleport offer.</string>
-    <string name="social_profile_error_sl_uuid">Second Life Portrait UUID is not a valid UUID.</string>
     <string name="social_profile_error_update_block_status">Could not update block status.</string>
     <string name="social_profile_extras_about_bio_second_life_511">About Bio (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Add Friend</string>
@@ -1062,7 +1049,10 @@
         <item quantity="one">%1$d avatar nearby</item>
         <item quantity="other">%1$d avatars nearby</item>
     </plurals>
-    <string name="social_radar_blocked_count">%1$d blocked</string>
+    <plurals name="social_radar_blocked_count">
+        <item quantity="one">%1$d blocked</item>
+        <item quantity="other">%1$d blocked</item>
+    </plurals>
     <string name="social_radar_compass_east">East</string>
     <string name="social_radar_compass_east_north_east">East-North-East</string>
     <string name="social_radar_compass_east_south_east">East-South-East</string>

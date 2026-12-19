@@ -342,7 +342,6 @@
     <string name="offline_hub_outfits_search_label">Outfits durchsuchen</string>
     <string name="offline_hub_outfits_search_placeholder">Nach Outfit-Namen filtern</string>
     <string name="offline_hub_outfits_wear_next_login">Bei nächster Anmeldung tragen</string>
-    <string name="offline_hub_read_only_badge">Schreibgeschützte Offline-Daten</string>
     <string name="offline_hub_status_offline_empty">Offline-Modus · Antworten, Notizen und Outfits für die nächste Anmeldung vormerken</string>
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="one">Offline-Modus · %1$d Element für die nächste Anmeldung vorgemerkt</item>
@@ -390,7 +389,10 @@
     <string name="offline_outbox_outfit_dialog_edit_title">Vorgemerktes Outfit bearbeiten</string>
     <string name="offline_outbox_outfit_queued_status">„%1$s“ für die nächste Anmeldung vorgemerkt.</string>
     <string name="offline_outbox_outfit_replace_label">Aktuelles Outfit ersetzen</string>
-    <string name="offline_outbox_queue_full">Postausgangslimit erreicht (%1$d Elemente). Lösche oder synchronisiere zuerst vorhandene Elemente.</string>
+    <plurals name="offline_outbox_queue_full">
+        <item quantity="one">Postausgangslimit erreicht (%1$d Element). Lösche oder synchronisiere zuerst vorhandene Element.</item>
+        <item quantity="other">Postausgangslimit erreicht (%1$d Elemente). Lösche oder synchronisiere zuerst vorhandene Elemente.</item>
+    </plurals>
     <string name="offline_outbox_review_later">Später</string>
     <string name="offline_outbox_review_sheet_subtitle">Bestätige vorgemerkte Aktionen vor dem Senden über dieses Konto.</string>
     <string name="offline_outbox_review_sheet_title">Offline-Postausgang prüfen</string>
@@ -467,7 +469,6 @@
     <string name="qr_nfc_waiting_title">Bereit zum Beschreiben des NFC-Tags</string>
     <string name="qr_nfc_write_success">Auf NFC-Tag geschrieben.</string>
     <string name="qr_places_share_current_cd">QR-Code für aktuellen Standort anzeigen</string>
-    <string name="qr_places_share_item_cd">QR-Code für %1$s anzeigen</string>
     <string name="qr_scan_confirm_apply">Details ausfüllen</string>
     <string name="qr_scan_confirm_local_region_body">Prüfen Sie die LAN-Login-URL und den 8-stelligen Einladungscode vor dem Ausfüllen. Verbinden Sie sich nur in vertrauenswürdigen WLAN-Netzwerken.</string>
     <string name="qr_scan_confirm_local_region_title">Gescannter lokaler Region beitreten?</string>
@@ -760,7 +761,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_reset_password">Passwort zurücksetzen</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrieren</string>
     <string name="shell_grid_splash_endpoints">Endpunkte</string>
-    <string name="shell_grid_splash_http_error">Seite meldete HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">Live-Status nicht verfügbar</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Für %1$s ist keine Reiseziel-Guide-URL konfiguriert.</string>
     <string name="shell_grid_splash_note">Hinweis: %1$s</string>
@@ -771,7 +771,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_refresh_info_cd">Grid-Infos aktualisieren</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Live-Grid-Infos aktualisieren</string>
     <string name="shell_grid_splash_reload">Beladung</string>
-    <string name="shell_grid_splash_renderer_closed">Webvorschau-Renderer geschlossen — tippe auf Neu laden oder Im Browser öffnen.</string>
     <string name="shell_grid_splash_start_destination_selected">Startzielpunkt ausgewählt</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
     <string name="shell_grid_splash_subtitle">Live-Grid-Startseite &amp; Reiseziele</string>
@@ -919,7 +918,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_seed">Welt · Seed %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM Cross Media · Netzzugang</string>
     <string name="shell_logs_cleared">Gespeicherte Protokolle gelöscht.</string>
-    <string name="shell_logs_open_dest_failed">Zieldatei konnte nicht geöffnet werden.</string>
     <string name="shell_logs_share_failed">Teilen fehlgeschlagen: %1$s</string>
     <string name="shell_logs_share_unavailable">Teilen ist auf diesem Gerät nicht verfügbar.</string>
     <string name="shell_mcp_agent_safety_kill_switch">Agentensicherheit &amp; Not-Aus</string>
@@ -1016,7 +1014,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
-    <string name="shell_request_failed">Anfrage fehlgeschlagen</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Kontomenü (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Ein externer Link verlangte eine In-World-Teleportierung in diese Region und koordinierte sie.</string>

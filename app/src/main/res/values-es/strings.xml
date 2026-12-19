@@ -159,7 +159,11 @@
     <string name="core_notice_group_join_failed">No se pudo unir al grupo</string>
     <string name="core_notice_group_land_contribution_negative">La contribución de terreno no puede ser negativa.</string>
     <string name="core_notice_group_leave_failed">No se pudo salir del grupo</string>
-    <string name="core_notice_insufficient_balance">Saldo insuficiente: se requieren L$%1$d, disponibles L$%2$d.</string>
+    <plurals name="core_notice_insufficient_balance">
+        <item quantity="one">Saldo insuficiente: se requiere L$%1$d, disponibles L$%2$d.</item>
+        <item quantity="many">Saldo insuficiente: se requieren L$%1$d, disponibles L$%2$d.</item>
+        <item quantity="other">Saldo insuficiente: se requieren L$%1$d, disponibles L$%2$d.</item>
+    </plurals>
     <string name="core_notice_inv_copy_item_failed">No se pudo copiar el elemento del inventario.</string>
     <string name="core_notice_inv_create_folder_failed">No se pudo crear la carpeta del inventario.</string>
     <string name="core_notice_inv_delete_folder_failed">No se pudo eliminar la carpeta del inventario.</string>
@@ -259,8 +263,16 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restricción de RLVa activa: no se puede teletransportar sentado</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restricción de RLVa activa: el objeto supera el alcance de toque de %1$s</string>
     <string name="core_notice_save_new_shape_failed">No se pudo guardar la nueva forma.</string>
-    <string name="core_notice_save_outfit_all_links_failed">No se pudo guardar el atuendo %1$s: fallaron los %2$d enlaces.</string>
-    <string name="core_notice_save_outfit_partial">Se guardó %1$s parcialmente (%2$d guardados, %3$d fallidos).</string>
+    <plurals name="core_notice_save_outfit_all_links_failed">
+        <item quantity="one">No se pudo guardar el atuendo %1$s: falló el %2$d enlace.</item>
+        <item quantity="many">No se pudo guardar el atuendo %1$s: fallaron los %2$d enlaces.</item>
+        <item quantity="other">No se pudo guardar el atuendo %1$s: fallaron los %2$d enlaces.</item>
+    </plurals>
+    <plurals name="core_notice_save_outfit_partial">
+        <item quantity="one">Se guardó %1$s parcialmente (%2$d guardado, %3$d fallidos).</item>
+        <item quantity="many">Se guardó %1$s parcialmente (%2$d guardados, %3$d fallidos).</item>
+        <item quantity="other">Se guardó %1$s parcialmente (%2$d guardados, %3$d fallidos).</item>
+    </plurals>
     <string name="core_notice_save_shape_failed">No se pudo guardar la forma.</string>
     <string name="core_notice_some_stale_outfit_links_failed">No se pudieron quitar algunos enlaces antiguos del atuendo.</string>
     <string name="core_notice_stand_up_before_flying">Levántate antes de volar</string>
@@ -275,7 +287,11 @@
     <string name="core_notice_unable_to_sit">No se puede sentar en este objeto.</string>
     <string name="core_notice_update_outfit_layer_order_failed">No se pudo guardar el orden de capas del atuendo.</string>
     <string name="core_notice_update_outfit_links_failed">No se pudieron actualizar los enlaces del atuendo.</string>
-    <string name="core_notice_update_outfit_partial">Atuendo actualizado parcialmente (%1$d guardados, %2$d fallidos).</string>
+    <plurals name="core_notice_update_outfit_partial">
+        <item quantity="one">Atuendo actualizado parcialmente (%1$d guardado, %2$d fallidos).</item>
+        <item quantity="many">Atuendo actualizado parcialmente (%1$d guardados, %2$d fallidos).</item>
+        <item quantity="other">Atuendo actualizado parcialmente (%1$d guardados, %2$d fallidos).</item>
+    </plurals>
     <string name="core_notice_use_move_to_trash">Usa Mover a la papelera para colocar elementos en la Papelera.</string>
     <string name="core_notice_wearables_syncing">Las prendas aún se están sincronizando con el servidor. Inténtalo de nuevo en un momento.</string>
     <string name="core_recovery_attempts_progress">Intento %1$d de %2$d</string>
@@ -707,12 +723,28 @@
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
     <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
-    <string name="inventory_clipboard_copied_many">%1$d elementos copiados: abre una carpeta y elige Pegar.</string>
-    <string name="inventory_clipboard_count">%1$d elementos</string>
+    <plurals name="inventory_clipboard_copied_many">
+        <item quantity="one">%1$d elemento copiados: abre una carpeta y elige Pegar.</item>
+        <item quantity="many">%1$d elementos copiados: abre una carpeta y elige Pegar.</item>
+        <item quantity="other">%1$d elementos copiados: abre una carpeta y elige Pegar.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_count">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
-    <string name="inventory_clipboard_pasted_link_many">Enlaces a %1$d elementos pegados en %2$s.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d elementos pegados en %2$s.</string>
+    <plurals name="inventory_clipboard_pasted_link_many">
+        <item quantity="one">Enlaces a %1$d elemento pegados en %2$s.</item>
+        <item quantity="many">Enlaces a %1$d elementos pegados en %2$s.</item>
+        <item quantity="other">Enlaces a %1$d elementos pegados en %2$s.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_pasted_many">
+        <item quantity="one">%1$d elemento pegados en %2$s.</item>
+        <item quantity="many">%1$d elementos pegados en %2$s.</item>
+        <item quantity="other">%1$d elementos pegados en %2$s.</item>
+    </plurals>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
@@ -905,7 +937,11 @@
     <string name="link_manager_error_unknown_folder">carpeta desconocida</string>
     <string name="link_manager_hide_error_details">Ocultar detalles</string>
     <string name="link_manager_jump">Ir</string>
-    <string name="link_manager_picker_cap_notice">Mostrando los primeros %1$d de %2$d elementos coincidentes. Refina tu búsqueda para acotar los resultados.</string>
+    <plurals name="link_manager_picker_cap_notice">
+        <item quantity="one">Mostrando el primero %1$d de %2$d elemento coincidente. Refina tu búsqueda para acotar los resultados.</item>
+        <item quantity="many">Mostrando los primeros %1$d de %2$d elementos coincidentes. Refina tu búsqueda para acotar los resultados.</item>
+        <item quantity="other">Mostrando los primeros %1$d de %2$d elementos coincidentes. Refina tu búsqueda para acotar los resultados.</item>
+    </plurals>
     <string name="link_manager_picker_empty">No se encontraron elementos coincidentes.</string>
     <string name="link_manager_picker_replacement_title">Seleccionar elemento de reemplazo</string>
     <string name="link_manager_picker_search_hint">Buscar elementos…</string>
@@ -1210,7 +1246,6 @@
     <string name="phototools_video_replay_save">Guardar repetición</string>
     <string name="phototools_video_replay_saving">Guardando repetición…</string>
     <string name="phototools_video_replay_status">Repetición activa · %1$ds en búfer</string>
-    <string name="phototools_video_replay_window">Ventana de repetición</string>
     <string name="phototools_video_share_chooser">Compartir clip de video</string>
     <string name="phototools_video_share_clip">Compartir clip</string>
     <string name="phototools_video_share_failed">No se pudo compartir el clip de vídeo.</string>
@@ -1266,7 +1301,11 @@
     <string name="qs_tile_voice_off">Voz desactivada</string>
     <string name="quick_reply_dismiss">Descartar</string>
     <string name="quick_reply_hint">Responder…</string>
-    <string name="quick_reply_new_messages">%1$d mensajes nuevos</string>
+    <plurals name="quick_reply_new_messages">
+        <item quantity="one">%1$d mensaje nuevo</item>
+        <item quantity="many">%1$d mensajes nuevos</item>
+        <item quantity="other">%1$d mensajes nuevos</item>
+    </plurals>
     <string name="quick_reply_open">Abrir</string>
     <string name="quick_reply_send">Enviar</string>
     <string name="radar_alert_anonymous_resident">Alguien</string>

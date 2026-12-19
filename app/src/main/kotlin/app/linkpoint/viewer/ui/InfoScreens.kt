@@ -2472,7 +2472,7 @@ private fun ColumnScope.InventoryContentListSection(
                         outfitNotice = if (entries.size == 1) {
                             ctx.getString(R.string.inventory_clipboard_copied, entries.single().name)
                         } else {
-                            ctx.getString(R.string.inventory_clipboard_copied_many, entries.size)
+                            ctx.resources.getQuantityString(R.plurals.inventory_clipboard_copied_many, entries.size, entries.size)
                         }
                     }
                 },
@@ -2815,8 +2815,9 @@ private fun InventoryContextualActionSheetHost(
                                     folder.name.ifBlank { "My Inventory" },
                                 )
                             } else {
-                                ctx.getString(
-                                    R.string.inventory_clipboard_pasted_many,
+                                ctx.resources.getQuantityString(
+                                    R.plurals.inventory_clipboard_pasted_many,
+                                    entries.size,
                                     entries.size,
                                     folder.name.ifBlank { "My Inventory" },
                                 )
@@ -2843,8 +2844,9 @@ private fun InventoryContextualActionSheetHost(
                                     folder.name.ifBlank { "My Inventory" },
                                 )
                             } else {
-                                ctx.getString(
-                                    R.string.inventory_clipboard_pasted_link_many,
+                                ctx.resources.getQuantityString(
+                                    R.plurals.inventory_clipboard_pasted_link_many,
+                                    payloads.size,
                                     payloads.size,
                                     folder.name.ifBlank { "My Inventory" },
                                 )
@@ -6761,8 +6763,9 @@ private fun InventoryClipboardActionSection(
                     if (inventoryClipboard.size == 1) {
                         inventoryClipboard.single().name
                     } else {
-                        stringResource(
-                            R.string.inventory_clipboard_count,
+                        pluralStringResource(
+                            R.plurals.inventory_clipboard_count,
+                            inventoryClipboard.size,
                             inventoryClipboard.size,
                         )
                     },
@@ -6785,8 +6788,9 @@ private fun InventoryClipboardActionSection(
                     if (inventoryClipboard.size == 1) {
                         inventoryClipboard.single().name
                     } else {
-                        stringResource(
-                            R.string.inventory_clipboard_count,
+                        pluralStringResource(
+                            R.plurals.inventory_clipboard_count,
+                            inventoryClipboard.size,
                             inventoryClipboard.size,
                         )
                     },

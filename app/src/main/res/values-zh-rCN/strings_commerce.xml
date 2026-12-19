@@ -164,7 +164,6 @@
     <string name="commerce_inv_reset_view_cd">重置视图</string>
     <string name="commerce_inv_reset_zoom_pan_cd">重置缩放和平移</string>
     <string name="commerce_inv_texture_preview_cd">%1$s 的纹理预览</string>
-    <string name="commerce_inv_unpacking_box">正在解包盒子…</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d 字节</string>
@@ -282,7 +281,6 @@
     <string name="commerce_upload_copied">已复制</string>
     <string name="commerce_upload_copy_uuid">复制 UUID</string>
     <string name="commerce_upload_error_empty_payload">编码数据为空，请重新选择资产文件。</string>
-    <string name="commerce_upload_error_open_output_stream">无法打开输出流</string>
     <string name="commerce_upload_error_save_glb">无法保存 .glb：%1$s</string>
     <string name="commerce_upload_error_write_failed">写入失败</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 网格管线</string>
@@ -297,7 +295,9 @@
     <string name="commerce_upload_notice_copied_uuid">已将 UUID %1$s 复制到剪贴板。</string>
     <string name="commerce_upload_notice_encoded_bvh">已将 BVH 编码为 SL .anim v1.0（%1$s，优先级 %2$d）。</string>
     <string name="commerce_upload_notice_encoded_j2c">已编码为 JPEG2000 .j2c（%1$d×%2$d，%3$s）。</string>
-    <string name="commerce_upload_notice_packaged_mesh">已打包多级 LOD LLMesh（高模 %1$d 三角面，物理外壳 %2$d 顶点）。</string>
+    <plurals name="commerce_upload_notice_packaged_mesh">
+        <item quantity="other">已打包多级 LOD LLMesh（高模 %1$d 三角面，物理外壳 %2$d 顶点）。</item>
+    </plurals>
     <string name="commerce_upload_notice_quoted">服务器为“%2$s”报价 %1$s。</string>
     <string name="commerce_upload_notice_saved_glb">已保存转换后的 glTF 2.0 二进制文件（%1$s）。</string>
     <string name="commerce_upload_notice_uploaded">已将“%1$s”上传到 %2$s（库存和 L$ 余额已刷新）。</string>
@@ -411,7 +411,9 @@
     <string name="upload_grid_offline">不连接到网格——仍然可以转换.dae → glTF 2.0,并在当地保存.glb.</string>
     <string name="upload_grid_ready">正在上传 目标: %1$s</string>
     <string name="upload_local_texture_promoted_banner">正在提升本地纹理 \"%1$s\" — 确认上传后将替换绑定 prim 面上的本地预览。</string>
-    <string name="upload_local_texture_promoted_status">已上传 \"%1$s\" 并使用服务器纹理 UUID 更新了 %2$d 个 prim。</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="other">已上传 \"%1$s\" 并使用服务器纹理 UUID 更新了 %2$d 个 prim。</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">录制声音片段</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>

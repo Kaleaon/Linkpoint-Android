@@ -423,11 +423,8 @@
     <string name="social_alt_switch_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
     <string name="social_alt_switch_biometric_title">Разблокировать сохранённый аккаунт</string>
-    <string name="social_blocked_empty_all">Список заблокированных пуст.</string>
-    <string name="social_blocked_empty_filtered">Нет заблокированных записей, соответствующих текущему фильтру.</string>
     <string name="social_blocked_list_empty">Никто и ничто не заблокировано.</string>
     <string name="social_blocked_list_filter_empty">Нет заблокированных записей, соответствующих текущему фильтру.</string>
-    <string name="social_calendar_start_format_error">Используйте формат 2026-11-05 19:30.</string>
     <string name="social_chat_accept">Принять</string>
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
@@ -438,8 +435,6 @@
     <string name="social_chat_block_resident">Заблокировать жителя</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_decline">Отклонить</string>
-    <string name="social_chat_empty_nothing_yet">Пока ничего нет.</string>
-    <string name="social_chat_group_joined_empty">Вы подключились к групповому чату. Сообщения, отправленные пока вы в сети, появятся здесь.</string>
     <string name="social_chat_group_roster">Участники группы</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
     <string name="social_chat_group_roster_block_personally_cd">Заблокировать %1$s лично</string>
@@ -591,7 +586,6 @@
     <string name="social_contact_sets_teleport_set">Телепортировать набор</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
     <string name="social_contacts_empty_hint">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
-    <string name="social_contacts_empty_message">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>
     <string name="social_contacts_send_im_cd">Отправить ЛС для %1$s</string>
@@ -599,7 +593,6 @@
     <string name="social_display_name_format_display_only">Только отображаемое имя</string>
     <string name="social_display_name_format_legacy_only">Только классический логин</string>
     <string name="social_display_name_format_title">Формат отображаемого имени</string>
-    <string name="social_groups_empty_message">Грид ещё не отправил список ваших групп.</string>
     <string name="social_groups_grid_sent_no_groups">Грид (пока) не отправил список ваших групп.</string>
     <string name="social_info_activate_gesture">Активировать жест</string>
     <string name="social_info_add_event_ics">Добавить событие (.ics)</string>
@@ -687,7 +680,6 @@
     <string name="social_info_inventory_sort_newest">Сначала новые</string>
     <string name="social_info_inventory_title">Инвентарь</string>
     <string name="social_info_item_actions">Действия с предметом</string>
-    <string name="social_info_landmark_confirm_teleport">Подтвердите, чтобы начать телепорт к этой закладке.</string>
     <string name="social_info_landmark_no_destination_asset">У этой закладки нет ID ресурса назначения.</string>
     <string name="social_info_leave_group">Покинуть %1$s?</string>
     <string name="social_info_move_named">Переместить \"%1$s\"</string>
@@ -757,7 +749,6 @@
     <string name="social_info_take_box">Забрать коробку</string>
     <string name="social_info_take_off">Снять</string>
     <string name="social_info_teleport">Телепорт</string>
-    <string name="social_info_teleport_to_landmark">Телепортироваться к закладке?</string>
     <string name="social_info_teleport_to_landmark_2">Телепорт к закладке…</string>
     <string name="social_info_unpack_box_rez_copy_contents">Распаковать коробку (Создать и скопировать)</string>
     <string name="social_info_updates_wearable_layer_outfit">Обновляет носимый слой %1$s и текущий наряд</string>
@@ -789,14 +780,9 @@
         <item quantity="many">%1$s: %2$d объектов.</item>
         <item quantity="other">%1$s: %2$d объекта.</item>
     </plurals>
-    <string name="social_inventory_clear_search_cd">Очистить поиск</string>
     <string name="social_inventory_complete_failed">Не удалось завершить: %1$s</string>
-    <string name="social_inventory_empty_message">Грид не отправил инвентарь.</string>
-    <string name="social_inventory_navigate_up_cd">Наверх</string>
-    <string name="social_inventory_not_connected_sl">Нет подключения к Second Life.</string>
     <string name="social_inventory_notecard_load_failed">Не удалось загрузить заметку.</string>
     <string name="social_inventory_notecard_no_asset_id">У этой встроенной заметки нет читаемого ID ресурса.</string>
-    <string name="social_inventory_rlva_locked_message">Инвентарь заблокирован активным ограничением RLVa (%1$s).</string>
     <string name="social_inventory_save_outfit_failed">Не удалось сохранить образ.</string>
     <string name="social_inventory_save_outfit_not_connected">Нет подключения к Second Life. Сначала подключитесь, чтобы сохранить образ.</string>
     <plurals name="social_inventory_saved_outfit">
@@ -805,8 +791,18 @@
         <item quantity="many">Образ «%1$s» сохранён (%2$d объектов)</item>
         <item quantity="other">Образ «%1$s» сохранён (%2$d объекта)</item>
     </plurals>
-    <string name="social_inventory_saved_outfit_partial">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</string>
-    <string name="social_inventory_saved_outfit_partial_detail">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён (%4$s)</string>
+    <plurals name="social_inventory_saved_outfit_partial">
+        <item quantity="one">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</item>
+        <item quantity="few">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</item>
+        <item quantity="many">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</item>
+        <item quantity="other">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</item>
+    </plurals>
+    <plurals name="social_inventory_saved_outfit_partial_detail">
+        <item quantity="one">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён (%4$s)</item>
+        <item quantity="few">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён (%4$s)</item>
+        <item quantity="many">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён (%4$s)</item>
+        <item quantity="other">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён (%4$s)</item>
+    </plurals>
     <string name="social_logs_clear_cd">Очистить журналы чата</string>
     <string name="social_logs_clear_search_cd">Очистить поиск по журналам</string>
     <plurals name="social_logs_load_older_entries">
@@ -821,7 +817,12 @@
     <string name="social_logs_record_title">Записывать локальный чат, ЛС и групповой чат</string>
     <string name="social_logs_save_text_cd">Сохранить журналы как текстовый файл</string>
     <string name="social_logs_status_export_failed">Ошибка экспорта: %1$s</string>
-    <string name="social_logs_status_saved_lines">Сохранено строк журнала: %1$d.</string>
+    <plurals name="social_logs_status_saved_lines">
+        <item quantity="one">Сохранена строка журнала: %1$d.</item>
+        <item quantity="few">Сохранено строки журнала: %1$d.</item>
+        <item quantity="many">Сохранено строк журнала: %1$d.</item>
+        <item quantity="other">Сохранено строк журнала: %1$d.</item>
+    </plurals>
     <string name="social_logs_sync_dm_summary">Объединяет недавние личные сообщения Second Life в памяти сессии без записи в локальные журналы</string>
     <string name="social_logs_sync_dm_title">Синхронизировать историю личных сообщений с сервера</string>
     <string name="social_logs_unknown_error">неизвестная ошибка</string>
@@ -831,8 +832,6 @@
     <string name="social_lovense_trust_owner_cd">Доверять владельцу %1$s для управления Lovense</string>
     <string name="social_notifications_close_cd">Закрыть уведомления</string>
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
-    <string name="social_outfits_error_load_folders">Не удалось загрузить папки образов.</string>
-    <string name="social_outfits_error_refresh_folders">Не удалось обновить папки образов.</string>
     <string name="social_outfits_error_save_wearable_copy">Не удалось сохранить копию элемента одежды</string>
     <string name="social_outfits_status_discarded">Несохранённые изменения отменены</string>
     <string name="social_outfits_status_reset_sliders">Локальные ползунки формы сброшены</string>
@@ -842,9 +841,6 @@
     <string name="social_people_a_resident_fallback">Житель</string>
     <string name="social_people_badge_blocked">Заблокирован</string>
     <string name="social_people_badge_friend">Друг</string>
-    <string name="social_people_friends_empty_all">Грид не отправил список друзей.</string>
-    <string name="social_people_friends_empty_offline">Нет друзей не в сети.</string>
-    <string name="social_people_friends_empty_online">Сейчас нет друзей в сети.</string>
     <string name="social_people_friends_list_empty">Грид не отправил список друзей.</string>
     <string name="social_people_friends_offline_empty">Нет друзей не в сети.</string>
     <string name="social_people_friends_online_empty">Сейчас нет друзей в сети.</string>
@@ -983,17 +979,14 @@
     <string name="social_profile_edit_classified_listing">Редактировать объявление</string>
     <string name="social_profile_edit_display_name">Изменить отображаемое имя</string>
     <string name="social_profile_edit_pick">Редактировать место</string>
-    <string name="social_profile_error_ad_fee">Введите корректную неотрицательную плату в L$.</string>
     <string name="social_profile_error_delete_classified">Не удалось удалить объявление.</string>
     <string name="social_profile_error_delete_pick">Не удалось удалить избранное место.</string>
-    <string name="social_profile_error_fl_uuid">UUID фото реальной жизни некорректен.</string>
     <string name="social_profile_error_publish_classified">Не удалось опубликовать объявление.</string>
     <string name="social_profile_error_save_notes">Не удалось сохранить заметки.</string>
     <string name="social_profile_error_save_pick">Не удалось сохранить избранное место.</string>
     <string name="social_profile_error_save_profile">Не удалось сохранить профиль.</string>
     <string name="social_profile_error_send_friend_request">Не удалось отправить запрос в друзья.</string>
     <string name="social_profile_error_send_tp_offer">Не удалось отправить приглашение на телепорт.</string>
-    <string name="social_profile_error_sl_uuid">UUID портрета Second Life некорректен.</string>
     <string name="social_profile_error_update_block_status">Не удалось обновить статус блокировки.</string>
     <string name="social_profile_extras_about_bio_second_life_511">О себе (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Добавить в друзья</string>
@@ -1136,7 +1129,12 @@
         <item quantity="many">%1$d аватаров рядом</item>
         <item quantity="other">%1$d аватара рядом</item>
     </plurals>
-    <string name="social_radar_blocked_count">заблокировано: %1$d</string>
+    <plurals name="social_radar_blocked_count">
+        <item quantity="one">заблокировано: %1$d</item>
+        <item quantity="few">заблокировано: %1$d</item>
+        <item quantity="many">заблокировано: %1$d</item>
+        <item quantity="other">заблокировано: %1$d</item>
+    </plurals>
     <string name="social_radar_compass_east">восток</string>
     <string name="social_radar_compass_east_north_east">востоко-северо-восток</string>
     <string name="social_radar_compass_east_south_east">востоко-юго-восток</string>

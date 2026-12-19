@@ -492,7 +492,7 @@ class MapRadarLogoAccessibilityTest {
                 UiText.StringResource(
                     app.linkpoint.viewer.R.string.social_radar_list_join,
                     UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_friend_count, 1, 1),
-                    UiText.StringResource(app.linkpoint.viewer.R.string.world_minimap_blocked_count, 1),
+                    UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_blocked_count, 1, 1),
                 ),
             ),
             descWithCounts,

@@ -27,6 +27,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -301,6 +302,15 @@ class AppSearchIndexManager internal constructor(
     private var backend: AppSearchSessionBackend? = null
     private var initialized: Boolean = false
 
+    // Bumped by close(). Operations capture it when scheduled/started; one
+    // scheduled before close() (e.g. a background sync queued ahead of an
+    // aggressive trimMemory) must not reopen the session close() just tore
+    // down. Operations scheduled after close() capture the new generation
+    // and reopen lazily as before.
+    private val closeGeneration = AtomicLong(0L)
+
+    internal val currentCloseGeneration: Long get() = closeGeneration.get()
+
     @Volatile
     var maxLandmarks: Int = initialMaxLandmarks.coerceAtLeast(0)
         private set
@@ -326,19 +336,23 @@ class AppSearchIndexManager internal constructor(
      * Initializes the AppSearch session (idempotent). Returns the active [AppSearchStorageKind],
      * never throwing on unsupported runtimes or API levels below 31.
      */
-    suspend fun initialize(): AppSearchStorageKind = withContext(ioDispatcher) {
-        mutex.withLock {
-            ensureBackendLocked()?.storageKind ?: AppSearchStorageKind.UNAVAILABLE
+    suspend fun initialize(): AppSearchStorageKind {
+        val generation = closeGeneration.get()
+        return withContext(ioDispatcher) {
+            mutex.withLock {
+                ensureBackendLocked(generation)?.storageKind ?: AppSearchStorageKind.UNAVAILABLE
+            }
         }
     }
 
     suspend fun syncLandmarks(
         accountScope: String,
         landmarks: List<LandmarkIndexEntry>,
+        expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
         if (accountScope.isBlank()) return@withContext false
         mutex.withLock {
-            val active = ensureBackendLocked() ?: return@withContext false
+            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             val namespace = AppSearchNamespaces.landmarkNamespace(accountScope)
             val docs = buildLandmarkDocuments(namespace, landmarks, maxLandmarks)
             syncNamespaceLocked(active, namespace, docs) { it.id }
@@ -349,10 +363,11 @@ class AppSearchIndexManager internal constructor(
     suspend fun syncFriends(
         accountScope: String,
         friends: List<FriendIndexEntry>,
+        expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
         if (accountScope.isBlank()) return@withContext false
         mutex.withLock {
-            val active = ensureBackendLocked() ?: return@withContext false
+            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             val namespace = AppSearchNamespaces.friendNamespace(accountScope)
             val docs = buildFriendDocuments(namespace, friends, maxFriends)
             syncNamespaceLocked(active, namespace, docs) { it.id }
@@ -363,10 +378,11 @@ class AppSearchIndexManager internal constructor(
     suspend fun syncOutfits(
         accountScope: String,
         outfits: List<OutfitIndexEntry>,
+        expectedGeneration: Long = closeGeneration.get(),
     ): Boolean = withContext(ioDispatcher) {
         if (accountScope.isBlank()) return@withContext false
         mutex.withLock {
-            val active = ensureBackendLocked() ?: return@withContext false
+            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             val namespace = AppSearchNamespaces.outfitNamespace(accountScope)
             val docs = buildOutfitDocuments(namespace, outfits)
             syncNamespaceLocked(active, namespace, docs) { it.id }
@@ -375,10 +391,13 @@ class AppSearchIndexManager internal constructor(
     }
 
     /** Purges all indexed landmarks, friends, and outfits for a signed-out or removed account. */
-    suspend fun clearAccount(accountScope: String): Boolean = withContext(ioDispatcher) {
+    suspend fun clearAccount(
+        accountScope: String,
+        expectedGeneration: Long = closeGeneration.get(),
+    ): Boolean = withContext(ioDispatcher) {
         if (accountScope.isBlank()) return@withContext false
         mutex.withLock {
-            val active = ensureBackendLocked() ?: return@withContext false
+            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             runCatchingNonCancel {
                 active.removeByNamespaces(AppSearchNamespaces.allNamespacesForAccount(accountScope))
             }
@@ -386,9 +405,11 @@ class AppSearchIndexManager internal constructor(
     }
 
     /** Immediately clears all indexed documents across all accounts (privacy setting off). */
-    suspend fun clearAll(): Boolean = withContext(ioDispatcher) {
+    suspend fun clearAll(
+        expectedGeneration: Long = closeGeneration.get(),
+    ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
-            val active = ensureBackendLocked() ?: return@withContext false
+            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             runCatchingNonCancel {
                 active.removeAll()
             }
@@ -400,25 +421,29 @@ class AppSearchIndexManager internal constructor(
         query: String,
         accountScope: String? = null,
         limit: Int = 50,
-    ): List<GenericDocument> = withContext(ioDispatcher) {
-        mutex.withLock {
-            val active = ensureBackendLocked() ?: return@withContext emptyList()
-            val namespaces = accountScope
-                ?.takeIf { it.isNotBlank() }
-                ?.let { AppSearchNamespaces.allNamespacesForAccount(it) }
-                .orEmpty()
-            try {
-                active.search(query, namespaces, limit)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                emptyList()
+    ): List<GenericDocument> {
+        val generation = closeGeneration.get()
+        return withContext(ioDispatcher) {
+            mutex.withLock {
+                val active = ensureBackendLocked(generation) ?: return@withContext emptyList()
+                val namespaces = accountScope
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { AppSearchNamespaces.allNamespacesForAccount(it) }
+                    .orEmpty()
+                try {
+                    active.search(query, namespaces, limit)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
             }
         }
     }
 
     suspend fun close() = withContext(ioDispatcher) {
         mutex.withLock {
+            closeGeneration.incrementAndGet()
             val current = backend
             backend = null
             initialized = false
@@ -452,7 +477,8 @@ class AppSearchIndexManager internal constructor(
         }
     }
 
-    private suspend fun ensureBackendLocked(): AppSearchSessionBackend? {
+    private suspend fun ensureBackendLocked(generation: Long): AppSearchSessionBackend? {
+        if (generation != closeGeneration.get()) return null
         if (initialized) return backend
         initialized = true
         val created = if (backendFactory != null) {

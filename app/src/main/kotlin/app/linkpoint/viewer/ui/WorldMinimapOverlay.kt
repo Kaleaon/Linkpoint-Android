@@ -188,12 +188,12 @@ internal object MinimapAccessibility {
             friendCount > 0 && blockedCount > 0 -> UiText.StringResource(
                 R.string.social_radar_list_join,
                 UiText.PluralResource(R.plurals.world_minimap_friend_count, friendCount, friendCount),
-                UiText.StringResource(R.string.world_minimap_blocked_count, blockedCount),
+                UiText.PluralResource(R.plurals.world_minimap_blocked_count, blockedCount, blockedCount),
             )
 
             friendCount > 0 -> UiText.PluralResource(R.plurals.world_minimap_friend_count, friendCount, friendCount)
 
-            blockedCount > 0 -> UiText.StringResource(R.string.world_minimap_blocked_count, blockedCount)
+            blockedCount > 0 -> UiText.PluralResource(R.plurals.world_minimap_blocked_count, blockedCount, blockedCount)
 
             else -> null
         }

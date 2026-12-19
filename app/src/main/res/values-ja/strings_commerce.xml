@@ -164,7 +164,6 @@
     <string name="commerce_inv_reset_view_cd">表示をリセット</string>
     <string name="commerce_inv_reset_zoom_pan_cd">ズームと移動をリセット</string>
     <string name="commerce_inv_texture_preview_cd">%1$s のテクスチャプレビュー</string>
-    <string name="commerce_inv_unpacking_box">ボックスを展開中…</string>
     <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_inventory_properties_discard_title">未保存の変更を破棄しますか？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d バイト</string>
@@ -282,7 +281,6 @@
     <string name="commerce_upload_copied">コピー済み</string>
     <string name="commerce_upload_copy_uuid">UUIDをコピー</string>
     <string name="commerce_upload_error_empty_payload">エンコード済みデータが空です。アセットファイルを再選択してください。</string>
-    <string name="commerce_upload_error_open_output_stream">出力ストリームを開けませんでした</string>
     <string name="commerce_upload_error_save_glb">.glbを保存できませんでした: %1$s</string>
     <string name="commerce_upload_error_write_failed">書き込みに失敗しました</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 メッシュパイプライン</string>
@@ -297,7 +295,9 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s をクリップボードにコピーしました。</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 へエンコードしました（%1$s、優先度 %2$d）。</string>
     <string name="commerce_upload_notice_encoded_j2c">JPEG2000 .j2c へエンコードしました（%1$d×%2$d、%3$s）。</string>
-    <string name="commerce_upload_notice_packaged_mesh">マルチLOD LLMeshをパッケージ化しました（高LOD %1$d三角、物理ハル %2$d頂点）。</string>
+    <plurals name="commerce_upload_notice_packaged_mesh">
+        <item quantity="other">マルチLOD LLMeshをパッケージ化しました（高LOD %1$d三角、物理ハル %2$d頂点）。</item>
+    </plurals>
     <string name="commerce_upload_notice_quoted">サーバーが「%2$s」に対して %1$s と見積もりました。</string>
     <string name="commerce_upload_notice_saved_glb">変換済みglTF 2.0バイナリを保存しました（%1$s）。</string>
     <string name="commerce_upload_notice_uploaded">「%1$s」を%2$sへアップロードしました（インベントリとL$残高を更新済み）。</string>
@@ -411,7 +411,9 @@
     <string name="upload_grid_offline">グリッドに接続されていない — .dae → glTF 2.0 を変換し、 .glb をローカルに保存できます。</string>
     <string name="upload_grid_ready">格子準備 · 活動的なアップロード · ターゲット: %1$s</string>
     <string name="upload_local_texture_promoted_banner">ローカルテクスチャ \"%1$s\" を昇格中 — 確認済みアップロードで、バインドされたプリム面のローカルプレビューが置き換わります。</string>
-    <string name="upload_local_texture_promoted_status">\"%1$s\" をアップロードし、%2$d 個のプリムをサーバーテクスチャ UUID で更新しました。</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="other">\"%1$s\" をアップロードし、%2$d 個のプリムをサーバーテクスチャ UUID で更新しました。</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">サウンドクリップを録音</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>

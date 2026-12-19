@@ -170,7 +170,6 @@
     <string name="commerce_inv_reset_view_cd">Сбросить вид</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Сбросить масштаб и смещение</string>
     <string name="commerce_inv_texture_preview_cd">Предпросмотр текстуры %1$s</string>
-    <string name="commerce_inv_unpacking_box">Распаковка коробки…</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d байт</string>
@@ -291,7 +290,6 @@
     <string name="commerce_upload_copied">Скопировано</string>
     <string name="commerce_upload_copy_uuid">Копировать UUID</string>
     <string name="commerce_upload_error_empty_payload">Закодированные данные пусты; выберите файл ресурса снова.</string>
-    <string name="commerce_upload_error_open_output_stream">Не удалось открыть поток вывода</string>
     <string name="commerce_upload_error_save_glb">Не удалось сохранить .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">ошибка записи</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Конвейер мешей glTF 2.0</string>
@@ -306,7 +304,12 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s скопирован в буфер обмена.</string>
     <string name="commerce_upload_notice_encoded_bvh">Закодировано BVH → SL .anim v1.0 (%1$s, приоритет %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Закодировано в JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_packaged_mesh">Собран многоуровневый LLMesh (%1$d треугольников, %2$d вершин оболочки).</string>
+    <plurals name="commerce_upload_notice_packaged_mesh">
+        <item quantity="one">Собран многоуровневый LLMesh (%1$d треугольник, %2$d вершин оболочки).</item>
+        <item quantity="few">Собран многоуровневый LLMesh (%1$d треугольника, %2$d вершин оболочки).</item>
+        <item quantity="many">Собран многоуровневый LLMesh (%1$d треугольников, %2$d вершин оболочки).</item>
+        <item quantity="other">Собран многоуровневый LLMesh (%1$d треугольников, %2$d вершин оболочки).</item>
+    </plurals>
     <string name="commerce_upload_notice_quoted">Сервер оценил загрузку «%2$s» в %1$s.</string>
     <string name="commerce_upload_notice_saved_glb">Преобразованный бинарный glTF 2.0 сохранён (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">«%1$s» загружено в %2$s (инвентарь и баланс L$ обновлены).</string>
@@ -423,7 +426,12 @@
     <string name="upload_grid_offline">Нет подключения к сети — вы всё ещё можете конвертировать .dae → glTF 2.0 и сохранить .glb локально.</string>
     <string name="upload_grid_ready">Сеть готова · Загрузка активна · Цель: %1$s</string>
     <string name="upload_local_texture_promoted_banner">Повышение локальной текстуры \"%1$s\" — подтверждённая загрузка заменит локальный предпросмотр на связанных гранях примов.</string>
-    <string name="upload_local_texture_promoted_status">Загружено \"%1$s\", обновлено примов: %2$d, с UUID текстуры сервера.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="one">Загружено \"%1$s\", обновлён прим: %2$d, с UUID текстуры сервера.</item>
+        <item quantity="few">Загружено \"%1$s\", обновлено прима: %2$d, с UUID текстуры сервера.</item>
+        <item quantity="many">Загружено \"%1$s\", обновлено примов: %2$d, с UUID текстуры сервера.</item>
+        <item quantity="other">Загружено \"%1$s\", обновлено примов: %2$d, с UUID текстуры сервера.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Записать звуковой клип</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>

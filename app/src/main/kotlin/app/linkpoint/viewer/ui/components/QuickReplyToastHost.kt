@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -125,7 +126,7 @@ private fun QuickReplyToastCard(
     onDismiss: () -> Unit,
 ) {
     val moreMessagesLabel = if (item.messageCount > 1) {
-        stringResource(R.string.quick_reply_new_messages, item.messageCount)
+        pluralStringResource(R.plurals.quick_reply_new_messages, item.messageCount, item.messageCount)
     } else {
         null
     }

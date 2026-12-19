@@ -813,7 +813,12 @@ fun AssetUploadScreen(
                                 result.onSuccess { mesh ->
                                     inspection = mesh
                                     meshStage = MeshConversionStage.DIRECT_GLTF_READY
-                                    statusNotice = ctx.getString(R.string.commerce_upload_notice_packaged_mesh, mesh.lodPackage.highTriangles, mesh.lodPackage.physicsHullVertices)
+                                    statusNotice = ctx.resources.getQuantityString(
+                                        R.plurals.commerce_upload_notice_packaged_mesh,
+                                        mesh.lodPackage.highTriangles,
+                                        mesh.lodPackage.highTriangles,
+                                        mesh.lodPackage.physicsHullVertices,
+                                    )
                                 }.onFailure { err ->
                                     inspection = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
@@ -1348,8 +1353,9 @@ fun AssetUploadScreen(
                     val updatedPrims = host.completeLocalTexturePromotion(activeLocalId, result.assetId)
                     promotingLocalTextureId = null
                     promotingLocalTextureName = null
-                    statusNotice = ctx.getString(
-                        R.string.upload_local_texture_promoted_status,
+                    statusNotice = ctx.resources.getQuantityString(
+                        R.plurals.upload_local_texture_promoted_status,
+                        updatedPrims,
                         quote.name,
                         updatedPrims,
                     )

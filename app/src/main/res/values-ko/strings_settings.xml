@@ -6,7 +6,9 @@
     <string name="app_functions_error_kill_switch_engaged">차단됨: Linkpoint 긴급 차단 스위치가 활성화되어 있습니다.</string>
     <string name="app_functions_error_missing_routine_selector">\'routineId\' 또는 \'routineName\'을 지정하세요. 사용 가능한 루틴: %1$s</string>
     <string name="app_functions_error_routine_already_running">다른 빠른 루틴(\'%1$s\')이 이미 실행 중입니다.</string>
-    <string name="app_functions_error_routine_cancelled">루틴 \'%1$s\'이(가) 취소되었습니다 (%2$d/%3$d단계): %4$s</string>
+    <plurals name="app_functions_error_routine_cancelled">
+        <item quantity="other">루틴 \'%1$s\'이(가) 취소되었습니다 (%2$d/%3$d단계): %4$s</item>
+    </plurals>
     <string name="app_functions_error_routine_failed">루틴 \'%1$s\'이(가) %2$d/%3$d단계(%4$s)에서 실패했습니다: %5$s</string>
     <string name="app_functions_error_routine_not_found">id=\'%1$s\', name=\'%2$s\'에 일치하는 저장된 빠른 루틴이 없습니다. 사용 가능한 루틴: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner가 초기화되지 않았습니다.</string>
@@ -421,7 +423,6 @@
     <string name="settings_auto_replace_import_empty">선택한 파일이 비어 있습니다.</string>
     <string name="settings_auto_replace_import_invalid_schema">올바른 Firestorm autoreplace.xml LLSD 문서가 아닙니다.</string>
     <string name="settings_auto_replace_import_list">목록 가져오기</string>
-    <string name="settings_auto_replace_import_malformed">LLSD XML을 구문 분석할 수 없습니다: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">자동 바꾸기 파일이 올바른 XML 형식이 아닙니다.</string>
     <string name="settings_auto_replace_import_no_lists">선택한 파일에서 올바른 치환 목록을 찾을 수 없습니다.</string>
     <string name="settings_auto_replace_import_read_error">파일을 읽을 수 없습니다: %1$s</string>
@@ -445,7 +446,6 @@
     <string name="settings_auto_replace_replacement_label">치환 내용</string>
     <string name="settings_auto_replace_save">저장</string>
     <string name="settings_auto_replace_screen_title">자동 치환 설정</string>
-    <string name="settings_auto_replace_xml_error">XML 오류</string>
     <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 전송 전에 검토할 수 있도록 음성 입력 텍스트가 채팅 바에 유지됩니다</string>
     <string name="settings_auto_send_dictated_chat_summary_on">사용 — 3D 채팅 바의 음성 입력이 인식 완료 즉시 전송됩니다</string>
     <string name="settings_auto_send_dictated_chat_title">음성 입력 메시지 자동 전송</string>
