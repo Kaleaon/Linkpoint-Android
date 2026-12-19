@@ -1161,15 +1161,22 @@ class LookTokenAndControlContractTest {
         val destSrc = readAppSource(migratedFiles[2])
         // The three severity counters share GridConsoleSeverityToggleChip,
         // which applies look.badgeShape once for all three call sites.
+        // One findAll distinguishes both counts via capture groups: group 1 is
+        // the chip's single badgeShape use, group 2 is every chip occurrence
+        // (three call sites plus the composable definition).
+        val severityCounts = Regex("""(shape\s*=\s*look\.badgeShape)|(GridConsoleSeverityToggleChip\()""")
+            .findAll(destSrc)
+            .fold(0 to 0) { (badgeShapes, chipOccurrences), match ->
+                if (match.groupValues[1].isNotEmpty()) {
+                    (badgeShapes + 1) to chipOccurrences
+                } else {
+                    badgeShapes to (chipOccurrences + 1)
+                }
+            }
         assertEquals(
-            "Grid Console severity chip must use look.badgeShape",
-            1,
-            Regex("""shape\s*=\s*look\.badgeShape""").findAll(destSrc).count(),
-        )
-        assertEquals(
-            "Grid Console must render three severity counters",
-            3,
-            Regex("""GridConsoleSeverityToggleChip\(""").findAll(destSrc).count() - 1,
+            "Grid Console severity chip must use look.badgeShape once for three severity counters",
+            1 to 3,
+            severityCounts.first to (severityCounts.second - 1),
         )
     }
 

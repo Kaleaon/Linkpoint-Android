@@ -839,6 +839,7 @@
     <string name="social_outfits_status_restored_sliders">Предыдущие ползунки формы восстановлены</string>
     <string name="social_outfits_status_saved">Сохранено: %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">Сохранено и надето: «%1$s»</string>
+    <string name="social_people_a_resident_fallback">Житель</string>
     <string name="social_people_badge_blocked">Заблокирован</string>
     <string name="social_people_badge_friend">Друг</string>
     <string name="social_people_friends_empty_all">Грид не отправил список друзей.</string>
@@ -880,6 +881,7 @@
     <string name="social_people_remove_from_your_friends_list">Удалить %1$s из списка друзей?</string>
     <string name="social_people_request">Запросить</string>
     <string name="social_people_request_teleport">Запросить телепорт</string>
+    <string name="social_people_resident_fallback">Житель</string>
     <string name="social_people_save_contact">Сохранить контакт</string>
     <string name="social_people_saved_contact">Сохранено</string>
     <string name="social_people_see_online">Видеть в сети</string>
@@ -887,6 +889,7 @@
     <string name="social_people_tap_radar_teleport">Касание радара: Телепорт</string>
     <string name="social_people_tap_radar_walk_to">Касание радара: Подойти</string>
     <string name="social_people_this_resident_fallback">этот резидент</string>
+    <string name="social_people_unfriend">Удалить из друзей</string>
     <string name="social_people_walk_to">Подойти</string>
     <string name="social_presence_and_logs_auto_reply">Автоответ</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Статусы «Отошёл» и «Занят» запускают анимации присутствия и автоответ не чаще одного раза в 10 минут на жителя.</string>

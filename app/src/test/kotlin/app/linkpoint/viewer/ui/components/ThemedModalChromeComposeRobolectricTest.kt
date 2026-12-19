@@ -72,7 +72,7 @@ import java.util.UUID
  * footer reflow across [ThemedDialog], [ThemedBottomSheet], and [ConfirmDestructiveDialog].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ThemedModalChromeComposeRobolectricTest {
 
     @get:Rule

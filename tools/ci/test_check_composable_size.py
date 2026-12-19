@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
 
 from check_composable_size import (
     ALLOWLIST_REL_PATH,
@@ -79,6 +84,55 @@ class CheckComposableSizeTest(unittest.TestCase):
             kt_file.write_text(_make_composable("LegacyScreen", 10), encoding="utf-8")
             errors, _, _ = check_composable_sizes(root, max_lines=20)
             self.assertTrue(any("stale allowlist entry" in e for e in errors))
+
+    def test_rejects_unlisted_oversized_wear_composable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wear_dir = root / "wear/src/main/kotlin/app/linkpoint/wear/ui"
+            wear_dir.mkdir(parents=True)
+            (wear_dir / "OversizedWearScreen.kt").write_text(
+                _make_composable("OversizedWearScreen", 25), encoding="utf-8"
+            )
+            allowlist = root / ALLOWLIST_REL_PATH
+            allowlist.parent.mkdir(parents=True)
+            allowlist.write_text(format_allowlist({}), encoding="utf-8")
+
+            errors, oversized, _ = check_composable_sizes(root, max_lines=20)
+            expected_key = (
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/OversizedWearScreen.kt"
+                ":OversizedWearScreen"
+            )
+            self.assertIn(expected_key, oversized)
+            self.assertTrue(
+                any(
+                    "unlisted oversized @Composable" in e and expected_key in e
+                    for e in errors
+                )
+            )
+
+    def test_wear_composable_allowlist_ceiling_and_growth_rejection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wear_dir = root / "wear/src/main/kotlin/app/linkpoint/wear/ui"
+            wear_dir.mkdir(parents=True)
+            kt_file = wear_dir / "LegacyWearScreen.kt"
+            kt_file.write_text(_make_composable("LegacyWearScreen", 25), encoding="utf-8")
+            key = (
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/LegacyWearScreen.kt"
+                ":LegacyWearScreen"
+            )
+
+            allowlist = root / ALLOWLIST_REL_PATH
+            allowlist.parent.mkdir(parents=True)
+            allowlist.write_text(format_allowlist({key: 27}), encoding="utf-8")
+
+            errors, _, _ = check_composable_sizes(root, max_lines=20)
+            self.assertEqual(errors, [])
+
+            # Growing above ceiling fails
+            kt_file.write_text(_make_composable("LegacyWearScreen", 30), encoding="utf-8")
+            errors, _, _ = check_composable_sizes(root, max_lines=20)
+            self.assertTrue(any("grew to" in e and key in e for e in errors))
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
  * `ViewerHost.updateAoSetOptions`, and reflects the yielded HUD state in the drawer subtitle.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldAoDrawerRobolectricTest {
 
     @get:Rule

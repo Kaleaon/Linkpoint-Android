@@ -737,6 +737,7 @@
     <string name="social_outfits_status_restored_sliders">已恢复之前的体型滑块</string>
     <string name="social_outfits_status_saved">已保存 %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">已保存并穿戴“%1$s”</string>
+    <string name="social_people_a_resident_fallback">一位居民</string>
     <string name="social_people_badge_blocked">已屏蔽</string>
     <string name="social_people_badge_friend">好友</string>
     <string name="social_people_friends_empty_all">网格未发送好友列表。</string>
@@ -778,6 +779,7 @@
     <string name="social_people_remove_from_your_friends_list">从你的朋友列表中删除 %1$s 吗 ?</string>
     <string name="social_people_request">请求</string>
     <string name="social_people_request_teleport">请求远程传送</string>
+    <string name="social_people_resident_fallback">居民</string>
     <string name="social_people_save_contact">保存联系人</string>
     <string name="social_people_saved_contact">已保存</string>
     <string name="social_people_see_online">见在线</string>
@@ -785,6 +787,7 @@
     <string name="social_people_tap_radar_teleport">点按雷达：传送</string>
     <string name="social_people_tap_radar_walk_to">点按雷达：走过去</string>
     <string name="social_people_this_resident_fallback">该居民</string>
+    <string name="social_people_unfriend">删除好友</string>
     <string name="social_people_walk_to">走向此处</string>
     <string name="social_presence_and_logs_auto_reply">自动还原</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">“离开”和“忙碌”状态会触发模拟器在线动画，且对每位居民每 10 分钟最多发送一次自动回复。</string>
