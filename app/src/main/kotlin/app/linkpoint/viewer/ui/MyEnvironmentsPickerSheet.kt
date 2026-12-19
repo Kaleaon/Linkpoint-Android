@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,9 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -87,8 +91,10 @@ fun MyEnvironmentsPickerSheet(
     onDismiss: () -> Unit,
     onSelectItem: (suspend (InventoryItem) -> Unit)? = null,
     showUseSharedButton: Boolean = true,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val inv by host.session.inventory.collectAsState()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val skyState by host.phototoolsSkyState.collectAsState()
     val fixedSkyAssetId by host.session.fixedSkyAssetId.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -108,8 +114,27 @@ fun MyEnvironmentsPickerSheet(
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val allSettingsItems = remember(inv, query, activeLocaleTags, defaultLocale) {
-        InventoryActionLogic.collectSettingsItems(inv, query = query, locale = defaultLocale)
+    var allSettingsItems by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedSettings by remember { mutableStateOf(false) }
+    var lastAsyncQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(inv, query, activeLocaleTags, defaultLocale, filterDispatcher) {
+        val queryChanged = query != lastAsyncQuery
+        lastAsyncQuery = query
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedSettings,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        allSettingsItems = InventoryActionLogic.collectSettingsItemsOffMainThread(
+            state = inv,
+            query = query,
+            dispatcher = filterDispatcher,
+            locale = defaultLocale,
+        )
+        hasLoadedSettings = true
     }
     val visibleItems = remember(allSettingsItems, activeFilter, inv, cacheRevision) {
         allSettingsItems.filter { item ->

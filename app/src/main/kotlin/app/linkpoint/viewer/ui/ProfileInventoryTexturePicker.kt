@@ -49,7 +49,11 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -163,6 +167,22 @@ internal fun collectProfilePickerTextures(
     )
 }
 
+/** Runs [collectProfilePickerTextures] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+internal suspend fun collectProfilePickerTexturesOffMainThread(
+    inventory: InventoryState,
+    query: String = "",
+    useLibrary: Boolean = false,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    locale: Locale = Locale.getDefault(),
+): List<PickerTextureEntry> = withContext(dispatcher) {
+    collectProfilePickerTextures(
+        inventory = inventory,
+        query = query,
+        useLibrary = useLibrary,
+        locale = locale,
+    )
+}
+
 /**
  * Modal Inventory Texture Picker for choosing a Second Life portrait or First Life photo
  * from the resident's inventory without typing raw asset UUIDs.
@@ -174,10 +194,12 @@ internal fun InventoryTexturePickerDialog(
     onSelectTexture: (UUID?) -> Unit,
     onDismiss: () -> Unit,
     titleOverride: String? = null,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val inventory by host.session.inventory.collectAsState()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     var query by remember { mutableStateOf("") }
     var useLibrary by remember { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inventory.libraryRootId != null
@@ -208,8 +230,28 @@ internal fun InventoryTexturePickerDialog(
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val filteredTextures = remember(inventory, query, effectiveUseLibrary, activeLocaleTags, defaultLocale) {
-        collectProfilePickerTextures(inventory, query = query, useLibrary = effectiveUseLibrary, locale = defaultLocale)
+    var filteredTextures by remember { mutableStateOf<List<PickerTextureEntry>>(emptyList()) }
+    var hasLoadedTextures by remember { mutableStateOf(false) }
+    var lastAsyncQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(inventory, query, effectiveUseLibrary, activeLocaleTags, defaultLocale, filterDispatcher) {
+        val queryChanged = query != lastAsyncQuery
+        lastAsyncQuery = query
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedTextures,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        filteredTextures = collectProfilePickerTexturesOffMainThread(
+            inventory = inventory,
+            query = query,
+            useLibrary = effectiveUseLibrary,
+            dispatcher = filterDispatcher,
+            locale = defaultLocale,
+        )
+        hasLoadedTextures = true
     }
 
     val title = titleOverride ?: stringResource(
@@ -276,7 +318,7 @@ internal fun InventoryTexturePickerDialog(
         }
 
         when {
-            loadingFolder && filteredTextures.isEmpty() -> {
+            (loadingFolder || !hasLoadedTextures) && filteredTextures.isEmpty() -> {
                 LinkpointLoadingState(
                     modifier = Modifier.fillMaxWidth(),
                     layout = LinkpointLoadingLayout.Block,
