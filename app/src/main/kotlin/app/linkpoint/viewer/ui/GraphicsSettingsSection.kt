@@ -45,9 +45,11 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -652,7 +654,7 @@ internal fun GraphicsSettingsPanel(
                     val isCurrent = activeSavedPreset?.name.equals(preset.name, ignoreCase = true)
                     Surface(
                         shape = SettingsThemeStyle.badgeShape(layout),
-                        color = if (isCurrent) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow,
+                        color = if (isCurrent) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                         border = BorderStroke(1.dp, if (isCurrent) panelAccent else cs.outlineVariant),
                     ) {
                         Row(
@@ -760,7 +762,7 @@ internal fun GraphicsSettingsPanel(
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = if (renderBackendStatus.fallbackOccurred) {
-                        cs.tertiaryContainer.copy(alpha = 0.85f)
+                        cs.tertiaryContainer.copy(alpha = 0.85f) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                     } else {
                         cs.surfaceVariant.copy(alpha = 0.55f)
                     },

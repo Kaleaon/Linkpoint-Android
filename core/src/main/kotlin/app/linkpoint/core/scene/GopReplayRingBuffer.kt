@@ -186,8 +186,17 @@ class GopReplayRingBuffer(
      * retained video keyframe PTS as the shared time origin.
      */
     @Synchronized
-    fun snapshotRebased(): ReplayBufferSnapshot {
-        if (gops.isEmpty()) {
+    fun snapshotRebased(): ReplayBufferSnapshot = snapshotFromGopIndex(0)
+
+    /**
+     * Take a consistent trailing snapshot covering approximately the most recent [trailingDurationMs]
+     * milliseconds starting from the keyframe-aligned GOP at or immediately preceding the cutoff,
+     * rebasing video and audio presentation timestamps monotonically from `0` microseconds without
+     * stopping or mutating the live ring buffer.
+     */
+    @Synchronized
+    fun snapshotTrailingRebased(trailingDurationMs: Long): ReplayBufferSnapshot {
+        if (gops.isEmpty() || trailingDurationMs <= 0L) {
             return ReplayBufferSnapshot(
                 videoSamples = emptyList(),
                 audioSamples = emptyList(),
@@ -196,18 +205,39 @@ class GopReplayRingBuffer(
                 gopCount = 0,
             )
         }
-        val originPtsUs = gops.first().startPtsUs
+        val targetSpanUs = trailingDurationMs.coerceAtLeast(1L) * 1_000L
+        val newestPtsUs = gops.last().lastPtsUs
+        val cutoffPtsUs = (newestPtsUs - targetSpanUs).coerceAtLeast(gops.first().startPtsUs)
+        var startGopIndex = gops.lastIndex
+        while (startGopIndex > 0 && gops[startGopIndex].startPtsUs > cutoffPtsUs) {
+            startGopIndex--
+        }
+        return snapshotFromGopIndex(startGopIndex)
+    }
+
+    private fun snapshotFromGopIndex(startGopIndex: Int): ReplayBufferSnapshot {
+        if (gops.isEmpty() || startGopIndex !in gops.indices) {
+            return ReplayBufferSnapshot(
+                videoSamples = emptyList(),
+                audioSamples = emptyList(),
+                durationMs = 0L,
+                totalBytes = 0L,
+                gopCount = 0,
+            )
+        }
+        val originPtsUs = gops[startGopIndex].startPtsUs
         val rebasedVideo = ArrayList<EncodedReplaySample>()
         var lastVideoPtsUs = Long.MIN_VALUE
         var snapshotBytes = 0L
-        for (gop in gops) {
+        for (gopIdx in startGopIndex until gops.size) {
+            val gop = gops[gopIdx]
             for (sample in gop.samples) {
                 var rebasedPtsUs = (sample.presentationTimeUs - originPtsUs).coerceAtLeast(0L)
                 if (lastVideoPtsUs != Long.MIN_VALUE && rebasedPtsUs <= lastVideoPtsUs) {
                     rebasedPtsUs = lastVideoPtsUs + 1L
                 }
                 lastVideoPtsUs = rebasedPtsUs
-                rebasedVideo.add(sample.copy(presentationTimeUs = rebasedPtsUs))
+                val _ = rebasedVideo.add(sample.copy(presentationTimeUs = rebasedPtsUs))
                 snapshotBytes += sample.bytes.size.toLong()
             }
         }
@@ -220,7 +250,7 @@ class GopReplayRingBuffer(
                 rebasedPtsUs = lastAudioPtsUs + 1L
             }
             lastAudioPtsUs = rebasedPtsUs
-            rebasedAudio.add(sample.copy(presentationTimeUs = rebasedPtsUs))
+            val _ = rebasedAudio.add(sample.copy(presentationTimeUs = rebasedPtsUs))
             snapshotBytes += sample.bytes.size.toLong()
         }
         val videoSpanUs = if (rebasedVideo.size >= 2) {
@@ -239,7 +269,7 @@ class GopReplayRingBuffer(
             audioSamples = rebasedAudio,
             durationMs = durationMs,
             totalBytes = snapshotBytes,
-            gopCount = gops.size,
+            gopCount = gops.size - startGopIndex,
         )
     }
 

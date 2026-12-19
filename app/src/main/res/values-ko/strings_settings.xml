@@ -383,11 +383,13 @@
     <string name="settings_appearance_density_value">밀도: %1$s</string>
     <string name="settings_appearance_effects_paused_note">배터리 절약 모드 또는 발열 보호가 활성화된 동안 일시 중지됩니다</string>
     <string name="settings_appearance_expand_all">모두 펼치기</string>
+    <string name="settings_appearance_expand_group_action">%1$s 펼치기</string>
     <string name="settings_appearance_featured_combos_title">추천 디자인 조합</string>
     <string name="settings_appearance_glass_summary">Android 13 이상에서 AGSL 유체 굴절 지원(미지원 시 선명한 반사 유리 대체)</string>
     <string name="settings_appearance_glass_title">굴절 유리 및 반사 블러</string>
     <string name="settings_appearance_layout_pack_title">레이아웃 팩 (%1$d)</string>
     <string name="settings_appearance_minimize_all">모두 접기</string>
+    <string name="settings_appearance_minimize_group_action">%1$s 접기</string>
     <string name="settings_appearance_motion_value">모션: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">다크 팔레트</string>
     <string name="settings_appearance_palette_light_cd">라이트 팔레트</string>
@@ -612,6 +614,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">배터리 제한 없음</string>
     <string name="settings_connection_subtitle_reconnect_off">자동 연결 해제</string>
     <string name="settings_connection_subtitle_reconnect_on">자동 연결</string>
+    <string name="settings_controller_map_button_action">%1$s 매핑</string>
     <string name="settings_controller_mapping_custom_summary">사용자 지정 매핑 — 다이어그램의 컨트롤러 버튼을 탭해 편집하거나 교체하세요.</string>
     <string name="settings_controller_mapping_dia_actions">동작</string>
     <string name="settings_controller_mapping_dia_all">전체</string>
@@ -635,6 +638,9 @@
     <string name="settings_controls_keyboard_turn_speed">키보드 회전 속도</string>
     <string name="settings_controls_panel_title">제어 및 입력</string>
     <string name="settings_controls_primary_key_cd">%1$s, %2$s 기본 키</string>
+    <string name="settings_controls_rebind_alternate_action">%1$s 보조 키 다시 지정</string>
+    <string name="settings_controls_rebind_controller_action">%1$s 컨트롤러 버튼 다시 지정</string>
+    <string name="settings_controls_rebind_primary_action">%1$s 기본 키 다시 지정</string>
     <string name="settings_controls_reset_defaults_undo">키보드와 gamepad 바인딩을 기본적으로 재설정</string>
     <string name="settings_controls_scan_controllers_cd">컨트롤러 검색</string>
     <string name="settings_controls_sensitivity_axes_title">감도 및 축</string>
@@ -1102,6 +1108,7 @@
     <string name="settings_mcp_control_center_approval_timeout_title">승인 프롬프트 제한 시간</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (안드로이드 키스토어)</string>
     <string name="settings_mcp_control_center_copy_client_config">Copy Client 구성</string>
+    <string name="settings_mcp_control_center_copy_connection_block">모든 에이전트용 연결 블록 복사</string>
     <string name="settings_mcp_control_center_copy_relay_token">복사 릴레이 토큰</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">복사 지문</string>
     <string name="settings_mcp_control_center_copy_token">비밀번호</string>
@@ -1263,6 +1270,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">그리드에서 착용 할 수없는로드 할 수 없습니다. 저장은 자산을 보호하는 데 사용할 수 없습니다.</string>
     <string name="settings_outfits_appearance_wearable_name_label">새로운 착용가능한 이름</string>
     <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>
+    <string name="settings_outfits_error_add_outfit">%1$s을(를) 추가할 수 없습니다</string>
+    <string name="settings_outfits_error_delete_outfit">의상 "%1$s"을(를) 삭제할 수 없습니다</string>
+    <string name="settings_outfits_error_load_outfit_folders">의상 폴더를 불러올 수 없습니다.</string>
+    <string name="settings_outfits_error_not_connected_grid">그리드에 연결되어 있지 않습니다.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">의상 폴더를 새로 고칠 수 없습니다.</string>
+    <string name="settings_outfits_error_remove_outfit">%1$s을(를) 제거할 수 없습니다</string>
+    <string name="settings_outfits_error_rename_outfit">의상 이름을 변경할 수 없습니다</string>
+    <string name="settings_outfits_error_save_wearable">웨어러블을 저장할 수 없습니다</string>
+    <string name="settings_outfits_error_save_wearable_copy">웨어러블 사본을 저장할 수 없습니다</string>
+    <string name="settings_outfits_error_shape_sync_failed">체형 동기화에 실패했습니다.</string>
+    <string name="settings_outfits_error_wear_outfit">%1$s을(를) 착용할 수 없습니다</string>
     <string name="settings_outfits_no_cof_yet">현재 의상 폴더를 아직 사용할 수 없습니다.</string>
     <string name="settings_outfits_no_my_outfits_folder">내 의상 폴더를 아직 받지 못했습니다.</string>
     <string name="settings_outfits_no_saved_folders">저장된 의상 폴더가 없습니다.</string>
@@ -1275,6 +1293,9 @@
     <string name="settings_outfits_revert_shape_undo">체형을 편집 이전 상태로 되돌렸습니다</string>
     <string name="settings_outfits_shape_discard_body">저장되지 않은 체형 편집 내용이 아직 그리드에 동기화되지 않았습니다. 지금 닫으면 미리 보기가 되돌아가고 변경 사항이 삭제됩니다.</string>
     <string name="settings_outfits_shape_discard_title">저장되지 않은 체형 변경 사항을 버릴까요?</string>
+    <string name="settings_outfits_status_deleted_outfit">의상 "%1$s"을(를) 삭제했습니다</string>
+    <string name="settings_outfits_status_removed_outfit">%1$s을(를) 제거했습니다</string>
+    <string name="settings_outfits_status_renamed_outfit">의상 이름을 "%1$s"(으)로 변경했습니다</string>
     <string name="settings_panel_category_appearance">외관</string>
     <string name="settings_panel_category_connectivity">연결</string>
     <string name="settings_panel_category_controls">조작</string>
@@ -1289,6 +1310,7 @@
     <string name="settings_panel_expand_cd">%1$s 펼치기</string>
     <string name="settings_panel_state_collapsed">접힘</string>
     <string name="settings_panel_state_expanded">펼쳐짐</string>
+    <string name="settings_panel_state_minimized">접힘</string>
     <string name="settings_parcel_admin_access_gates_apply">접근 설정 적용</string>
     <string name="settings_parcel_admin_access_gates_title">계정 확인 제한</string>
     <string name="settings_parcel_admin_access_pass_apply">접근 및 패스 적용</string>

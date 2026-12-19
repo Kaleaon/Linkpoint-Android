@@ -500,12 +500,20 @@
     <string name="world_a11y_target_label">%1$s، %2$s، %3$s</string>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
+    <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
+    <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء L$%1$d</string>
     <string name="world_action_buy_linden_price">شراء بـ L$%1$d</string>
     <string name="world_action_derender_perm">إخفاء العرض (دائم)</string>
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
+    <string name="world_action_object_blocked">تم حظر الكائن</string>
+    <string name="world_action_object_fallback_title">كائن #%1$d</string>
+    <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
+    <string name="world_action_resident_blocked">تم حظر المقيم</string>
+    <string name="world_action_resident_fallback_title">مقيم #%1$d</string>
+    <string name="world_action_resident_unblocked">تم إلغاء حظر المقيم</string>
     <string name="world_action_scan_sign">مسح اللافتة</string>
     <string name="world_action_section_build_inventory">البناء والمخزون</string>
     <string name="world_action_section_danger_moderation">الخطر والإشراف</string>
@@ -525,7 +533,9 @@
     <string name="world_action_sheet_touch_blocked_rlva_max">اللمس محظور بواسطة RLVa (الحد الأقصى %1$s)</string>
     <string name="world_action_sit_blocked_rlva">الجلوس محظور بواسطة RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$.1f م)</string>
+    <string name="world_action_sitting_on">جارٍ الجلوس على %1$s</string>
     <string name="world_action_stand_blocked_rlva">تم حظر الوقوف بواسطة RLVa</string>
+    <string name="world_action_standing_up">جارٍ الوقوف</string>
     <string name="world_action_status_beacon_set">تم تعيين منارة ثلاثية الأبعاد</string>
     <string name="world_action_status_detach_blocked_rlva">تم حظر الفصل بواسطة RLVa</string>
     <string name="world_action_status_friend_request_sent">تم إرسال طلب الصداقة</string>
@@ -539,6 +549,7 @@
     <string name="world_action_status_updated_name_desc">تم تحديث الاسم والوصف</string>
     <string name="world_action_take_chip">أخذ</string>
     <string name="world_action_take_copy_chip">أخذ نسخة</string>
+    <string name="world_action_teleport_offer_sent">تم إرسال دعوة الانتقال</string>
     <string name="world_action_touched_object">تم لمس الكائن</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
@@ -1126,6 +1137,20 @@
     <string name="world_build_studio_loading_object_contents_from_simulator">مُحتويات الجسم المُحاكاة من المُحاكاة</string>
     <string name="world_build_studio_local_offset_section">الإزاحة المحلية (م)</string>
     <string name="world_build_studio_local_offset_subtitle">الإزاحة المحلية %1$s، %2$s، %3$s</string>
+    <string name="world_build_studio_local_texture">نسيج محلي</string>
+    <string name="world_build_studio_local_texture_applied_status">تم تطبيق النسيج المحلي "%1$s" على جهازك (L$0). لن يتأثر المشاهدون الآخرون.</string>
+    <string name="world_build_studio_local_texture_apply">تطبيق</string>
+    <string name="world_build_studio_local_texture_badge">معاينة محلية · L$0</string>
+    <string name="world_build_studio_local_texture_capture_camera">التقاط بالكاميرا</string>
+    <string name="world_build_studio_local_texture_empty">لا توجد أنسجة محلية في هذه الجلسة بعد. اختر صورة أو التقط واحدة بالكاميرا لمعاينتها على هذا الوجه.</string>
+    <string name="world_build_studio_local_texture_load_failed">تعذر تحميل الصورة المحددة كنسيج محلي.</string>
+    <string name="world_build_studio_local_texture_pick_photo">اختيار صورة</string>
+    <string name="world_build_studio_local_texture_remove">إزالة</string>
+    <string name="world_build_studio_local_texture_revert">استعادة</string>
+    <string name="world_build_studio_local_texture_reverted_status">تمت استعادة نسيج الخادم بدل معاينة النسيج المحلي.</string>
+    <string name="world_build_studio_local_texture_subtitle">عاين الصور من جهازك أو الكاميرا على هذا الوجه محلياً بدون تكلفة L$. أنت فقط ترى الأنسجة المحلية حتى ترفعها.</string>
+    <string name="world_build_studio_local_texture_title">معاينة النسيج المحلي (L$0)</string>
+    <string name="world_build_studio_local_texture_upload">رفع النسيج</string>
     <string name="world_build_studio_locked_notice">الكائن مقفل. افتح القفل ضمن أعلام الكائن لتعديل التحويلات.</string>
     <string name="world_build_studio_locked_status">تم قفل الكائن</string>
     <string name="world_build_studio_manual_uuid">الدليل UUID</string>
@@ -1393,6 +1418,12 @@
     <string name="world_cam_state_following">تتبع %1$s</string>
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
+    <string name="world_chat_error_camera_position_unavailable">موضع الكاميرا ثلاثية الأبعاد غير متاح</string>
+    <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
+    <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق "%1$s"</string>
+    <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
+    <string name="world_chat_error_teleport_location_rlva">الانتقال حسب الموقع مقيّد بواسطة RLVa</string>
+    <string name="world_chat_error_terrain_height_unloaded">لم يتم تحميل ارتفاع التضاريس بعد</string>
     <string name="world_chat_history_hide_cd">إخفاء الدردشة المحلية الأخيرة</string>
     <string name="world_chat_history_show_cd">إظهار الدردشة المحلية الأخيرة</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1435,6 +1466,7 @@
     <string name="world_eep_editor_revert">يُعاد</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">أنقذوا المُخدّرات المُحدّدة</string>
     <string name="world_eep_editor_settings_asset_name">اسم أصل الإعدادات</string>
+    <string name="world_eep_editor_syncing_loading">جارٍ مزامنة بيئة EEP مع الشبكة…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">الغلاف الجوي والسحب وIBL</string>
     <string name="world_eep_section_day_cycle_scrubber">وضع دورة اليوم وشريط التمرير</string>
     <string name="world_eep_section_save_settings_asset">حفظ أصل الإعدادات في المخزون</string>
@@ -1461,6 +1493,7 @@
     <string name="world_estate_status_updated_list">تم تحديث قائمة العقار لـ %1$s.</string>
     <string name="world_fire_button_state_firing">الاستحواذ</string>
     <string name="world_fire_button_state_ready">جاهز</string>
+    <string name="world_fly_parcel_restricted_cd">طيران (القطعة تقيّد الطيران)</string>
     <string name="world_gesture_editor_action_create">إنشاء</string>
     <string name="world_gesture_editor_action_playing">جارٍ التشغيل…</string>
     <string name="world_gesture_editor_action_preview">معاينة</string>
@@ -1786,6 +1819,7 @@
     <string name="world_map_legend_layer_people">الأشخاص</string>
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
+    <string name="world_map_location_hidden_rlva_message">تفاصيل موقع المنطقة مقيّدة حالياً بواسطة أمر RLVa نشط (%1$s).</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>
@@ -1811,6 +1845,7 @@
     <string name="world_map_recenter_cd">إعادة توسيط الخريطة</string>
     <string name="world_map_refresh">تحديث الخريطة</string>
     <string name="world_map_region_128_128_30_or">المنطقة/128/128/30 أو secondlife://…</string>
+    <string name="world_map_region_search_failed">فشل البحث عن المنطقة</string>
     <plurals name="world_map_resident_count">
         <item quantity="zero">%1$d مقيم</item>
         <item quantity="one">مقيم واحد (%1$d)</item>
@@ -1819,10 +1854,12 @@
         <item quantity="many">%1$d مقيمًا</item>
         <item quantity="other">%1$d مقيم</item>
     </plurals>
+    <string name="world_map_rlva_locked_message">الوصول إلى خريطة العالم مقيّد حالياً بواسطة أمر RLVa نشط (%1$s).</string>
     <string name="world_map_same_region_altitude_hint">الارتفاع الحالي (%1$d م)</string>
     <string name="world_map_scan_qr_prompt">امسح رمز QR لـ SLurl لتعبئة وجهة على الخريطة.</string>
     <string name="world_map_scanned_slurl">SLurl الممسوح: %1$s</string>
     <string name="world_map_searching_regions">مناطق البحث…</string>
+    <string name="world_map_select_region_center_teleport_action">تحديد مركز المنطقة للانتقال الفوري</string>
     <string name="world_map_selected_region_cd">المنطقة المحددة</string>
     <string name="world_map_set_home">\"المنزل\"</string>
     <string name="world_map_sim_clear_beacon">مسح المنارة</string>
@@ -1845,7 +1882,14 @@
     <string name="world_map_teleport_to_region_or_slurl">الانتقال الفوري إلى منطقة أو SLurl</string>
     <string name="world_map_teleporting_to">جارٍ الانتقال إلى %1$s</string>
     <string name="world_map_teleporting_to_friend">جارٍ الانتقال إلى %1$s في %2$s</string>
+    <string name="world_map_waiting_for_region_data">في انتظار بيانات المنطقة.</string>
+    <string name="world_map_waiting_region_data">بانتظار بيانات المنطقة.</string>
     <string name="world_minimap_about_land">حول الأرض</string>
+    <string name="world_minimap_action_inspect_target">فحص %1$s</string>
+    <string name="world_minimap_action_teleport_center">الانتقال الفوري إلى مركز المنطقة</string>
+    <string name="world_minimap_action_teleport_target">الانتقال الفوري إلى %1$s</string>
+    <string name="world_minimap_action_walk_center">المشي إلى مركز المنطقة</string>
+    <string name="world_minimap_action_walk_target">المشي إلى %1$s</string>
     <string name="world_minimap_altitude_above">أعلى (+%1$dم)</string>
     <string name="world_minimap_altitude_below">أسفل (-%1$dم)</string>
     <string name="world_minimap_altitude_level">نفس المستوى</string>
@@ -1877,6 +1921,7 @@
         <item quantity="many">%1$d أفاتارًا قريبًا</item>
         <item quantity="other">%1$d أفاتار قريب</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">أقرب أفاتار</string>
     <string name="world_minimap_north_up">الشمال للأعلى</string>
     <string name="world_minimap_north_up_short">ش↑</string>
     <string name="world_minimap_recenter">إعادة التوسيط</string>
@@ -2110,6 +2155,7 @@
     <string name="world_places_tab_favorites">المفضّلون</string>
     <string name="world_places_tab_history">التاريخ</string>
     <string name="world_places_tab_landmarks">علامات أرضية</string>
+    <string name="world_places_unpin_from_favorites">إلغاء التثبيت من المفضلة</string>
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
@@ -2306,6 +2352,8 @@
     <string name="world_radial_pie_slice_unmute">إلغاء الكتم</string>
     <string name="world_radial_pie_state_rlva_blocked">محظور بواسطة RLVa</string>
     <string name="world_radial_pie_state_unavailable">غير متاح</string>
+    <string name="world_render_stats_hidden_state">إحصائيات تصيير Filament وOpenGL ES مخفية</string>
+    <string name="world_render_stats_visible_state">إحصائيات تصيير Filament وOpenGL ES ظاهرة</string>
     <string name="world_rlva_inventory_locked_message">الوصول إلى المخزون مقيد حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_title">الموقع مخفي</string>
@@ -2495,7 +2543,17 @@
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
     <string name="world_teleport_destination_fallback">الوجهة</string>
     <string name="world_teleport_failed_destination">فشل الانتقال الفوري · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">طي قائمة مواقع الانتقال الفوري الأخيرة</string>
     <string name="world_teleport_history_empty">لم تتم زيارة أي مواقع بعد</string>
+    <string name="world_teleport_history_hide_cd">إخفاء مواقع الانتقال الفوري الأخيرة</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="zero">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d محفوظ)</item>
+        <item quantity="one">فتح قائمة مواقع الانتقال الفوري الأخيرة (موقع واحد محفوظ، %1$d)</item>
+        <item quantity="two">فتح قائمة مواقع الانتقال الفوري الأخيرة (موقعان محفوظان، %1$d)</item>
+        <item quantity="few">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d مواقع محفوظة)</item>
+        <item quantity="many">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d موقعاً محفوظاً)</item>
+        <item quantity="other">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d موقع محفوظ)</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="zero">%1$d أخيرة · %2$s</item>
         <item quantity="one">%1$d أخيرة · %2$s</item>
@@ -2504,6 +2562,7 @@
         <item quantity="many">%1$d أخيرة · %2$s</item>
         <item quantity="other">%1$d أخيرة · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">البحث في مواقع الانتقال الفوري الأخيرة</string>
     <string name="world_teleporting_to_destination">جارٍ الانتقال الفوري إلى %1$s</string>
     <string name="world_theater_mode_cd">عرض العالم ثلاثي الأبعاد على الشاشة الخارجية بوضع المسرح</string>
     <string name="world_theater_mode_chip">وضع المسرح</string>
@@ -2577,6 +2636,7 @@
     <string name="world_touch_joystick_action_strafe_left">مضيق اليسار</string>
     <string name="world_touch_joystick_action_strafe_right">المضيق</string>
     <string name="world_touch_joystick_action_switch_dpad">تحويل إلى D-Pad</string>
+    <string name="world_touch_joystick_action_switch_joystick">التبديل إلى عصا التحكم باللمس</string>
     <string name="world_touch_joystick_action_turn_left">استدر لليسار</string>
     <string name="world_touch_joystick_action_turn_right">استدر يمينا</string>
     <string name="world_touch_joystick_state_active">التحرك</string>
@@ -2702,4 +2762,6 @@
     <string name="world_world_up">فوق</string>
     <string name="world_xr_head_track_off">المسار الرئيسي:</string>
     <string name="world_xr_head_track_on">المسار الرئيسي:</string>
+    <string name="world_zen_mode_enter_cd">الدخول إلى وضع Zen ثلاثي الأبعاد</string>
+    <string name="world_zen_mode_exit_cd">الخروج من وضع Zen ثلاثي الأبعاد</string>
 </resources>

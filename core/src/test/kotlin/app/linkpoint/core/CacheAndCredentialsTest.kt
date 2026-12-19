@@ -33,6 +33,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -145,8 +146,16 @@ class CacheAndCredentialsTest {
         try {
             val fetcher1 = SoundFetcher(http, scope1, { "https://grid.example/asset" }, diskCache = disk)
             fetcher1.request(soundId)
-            withTimeout(5_000) {
-                while (!fetcher1.isReady(soundId)) kotlinx.coroutines.delay(10)
+            // fetch() joins the in-flight download request() started and suspends on
+            // its result Deferred: completion itself is the wakeup, not an isReady
+            // poll. Same 5_000ms guard, now labelled with fetcher.failure(id).
+            try {
+                val _ = withTimeout(5_000L) { fetcher1.fetch(soundId).getOrThrow() }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError(
+                    "first sound fetch did not complete for $soundId (failure=${fetcher1.failure(soundId)})",
+                    e,
+                )
             }
             assertEquals(1, calls.get())
         } finally {
@@ -158,8 +167,15 @@ class CacheAndCredentialsTest {
             // Even with null capability, persisted sound is served from disk with zero HTTP calls.
             val fetcher2 = SoundFetcher(http, scope2, { null }, diskCache = disk)
             fetcher2.request(soundId)
-            withTimeout(5_000) {
-                while (!fetcher2.isReady(soundId)) kotlinx.coroutines.delay(10)
+            // Same join as above: the disk-cache load request() started is the
+            // Deferred fetch() suspends on, so no isReady poll and no extra HTTP.
+            try {
+                val _ = withTimeout(5_000L) { fetcher2.fetch(soundId).getOrThrow() }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError(
+                    "disk-cached sound fetch did not complete for $soundId (failure=${fetcher2.failure(soundId)})",
+                    e,
+                )
             }
             assertEquals(1, calls.get())
             assertArrayEquals(oggBytes, fetcher2.peek(soundId)?.bytes)

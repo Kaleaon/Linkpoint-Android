@@ -926,6 +926,7 @@ class ViewerHost(
     @Volatile
     internal var renderBackendProbeFailure: Throwable? = null
         private set
+
     /**
      * Connectivity state owner. Production uses a [BasicNetworkMonitor] driven by
      * [AndroidConnectivityObserver]; when [networkMonitorOverride] is supplied (tests)
@@ -1228,6 +1229,12 @@ class ViewerHost(
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
     val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
+    val autoBackupSettingsEnabled = MutableStateFlow(prefs.autoBackupSettingsEnabled)
+
+    fun setAutoBackupSettingsEnabled(enabled: Boolean) {
+        prefs.autoBackupSettingsEnabled = enabled
+        autoBackupSettingsEnabled.value = enabled
+    }
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
         prefs.biometricPaymentConfirmEnabled = enabled
@@ -1435,6 +1442,7 @@ class ViewerHost(
         ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
+        localTextureResolver = session.localTextures::resolveTextureData,
     )
     val sculpts = SculptFetcher.forStreamingTier(
         tier = assetStreamingTier,
@@ -2753,6 +2761,116 @@ class ViewerHost(
         },
         isGroupMuted = { isGroupMuted(it) },
     )
+
+    /** Foreground quick-reply toasts for live IM/group/conference arrivals. */
+    val quickReplyToasts = QuickReplyToastController()
+
+    /**
+     * Conversation key (`im:`/`group:`/`conference:`) of the thread open
+     * in ChatScreen, reported by the chat surface; arrivals for it never
+     * pop a quick-reply toast over the thread being read.
+     */
+    val quickReplyOpenConversationKey = MutableStateFlow<String?>(null)
+
+    private val quickReplyWiring = QuickReplyToastWiring(
+        scope = scope,
+        controller = quickReplyToasts,
+        chat = session.chat,
+        groupChat = session.groupChat,
+        conferenceChat = session.conferenceChat,
+        connectionState = session.state,
+        fallbacksProvider = {
+            val localized = LocalizedContextProvider.wrap(app)
+            QuickReplyToastFallbacks(
+                resident = localized.getString(R.string.notif_fallback_resident),
+                group = localized.getString(R.string.notif_fallback_group),
+                conference = localized.getString(R.string.notif_fallback_conference),
+                member = localized.getString(R.string.notif_fallback_member),
+            )
+        },
+        selfIdProvider = { session.selfId },
+        appInForeground = { appInForeground.value },
+        doNotDisturb = { session.doNotDisturb.value },
+        notificationsEnabled = { kind ->
+            when (kind) {
+                QuickReplyToastKind.GROUP_IM -> notifyGroupChat.value
+
+                QuickReplyToastKind.PRIVATE_IM,
+                QuickReplyToastKind.CONFERENCE_IM,
+                -> notifyPrivateIm.value
+            }
+        },
+        mutedIds = { session.mutedIds.value },
+        isGroupMuted = { isGroupMuted(it) },
+        openConversationKey = { quickReplyOpenConversationKey.value },
+        openBubbleConversationKeys = { backgroundNotifications.openBubbleConversationKeys() },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
+        groupNameProvider = { gid ->
+            session.groups.value.firstOrNull { it.id == gid }?.name.orEmpty()
+        },
+        conferenceTitleProvider = { sid ->
+            session.conferenceSessions.value[sid]?.title.orEmpty()
+        },
+    ).also { it.start() }
+
+    /** ChatScreen reports its open thread here; null when none is open. */
+    fun setQuickReplyOpenConversation(conversationKey: String?) {
+        quickReplyOpenConversationKey.value = conversationKey
+    }
+
+    /**
+     * Sends a quick reply from a toast. True only when the reply was
+     * handed to the session, so the toast host dismisses on success
+     * and keeps the card and draft on failure (offline, no target).
+     */
+    fun sendQuickReply(item: QuickReplyToastItem, text: String): Boolean {
+        val targetId = item.replyTargetId ?: return false
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) return false
+        if (session.state.value != ConnectionState.CONNECTED) return false
+        return runCatching {
+            when (item.kind) {
+                QuickReplyToastKind.PRIVATE_IM -> session.sendInstantMessage(
+                    toId = targetId,
+                    text = cleanText,
+                    peerName = item.replyPeerName ?: item.title,
+                )
+
+                QuickReplyToastKind.GROUP_IM -> session.sendGroupChat(
+                    groupId = targetId,
+                    text = cleanText,
+                )
+
+                QuickReplyToastKind.CONFERENCE_IM -> session.sendConferenceChat(
+                    targetId,
+                    cleanText,
+                )
+            }
+        }.isSuccess
+    }
+
+    /** Opens the full conversation behind a toast and dismisses it. */
+    fun openQuickReply(item: QuickReplyToastItem) {
+        val targetId = item.replyTargetId ?: return
+        when (item.kind) {
+            QuickReplyToastKind.PRIVATE_IM -> {
+                imTarget.value = targetId to item.title
+                backgroundNotifications.clearPrivateIm(targetId)
+            }
+
+            QuickReplyToastKind.GROUP_IM -> {
+                groupTarget.value = targetId to item.title
+                backgroundNotifications.clearGroupChat(targetId)
+            }
+
+            QuickReplyToastKind.CONFERENCE_IM -> {
+                conferenceTarget.value = targetId to item.title
+                backgroundNotifications.clearConferenceChat(targetId)
+            }
+        }
+        quickReplyToasts.dismiss(item.coalesceKey)
+    }
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
     fun onActivityStarted() = lifecycleTracker.onActivityStarted()
@@ -4464,6 +4582,9 @@ class ViewerHost(
                         val epochAdvanced = lastAnimationEpoch != null && animationEpoch != lastAnimationEpoch
                         if (regionChanged || epochAdvanced) {
                             aoController.invalidateSimulatorState()
+                        }
+                        if (regionChanged) {
+                            clearAllLocalTextures()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
                             lastRegionHandle = regionHandle
@@ -6866,6 +6987,7 @@ class ViewerHost(
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
+        clearAllLocalTextures()
     }
 
     private fun clearSessionNotifications() {
@@ -7349,6 +7471,58 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
         }
+    }
+
+    /**
+     * Route an active session Local Texture into Upload Studio (`AssetUploadScreen`) pre-filled
+     * for two-step L$ fee quoting and confirmed grid upload.
+     */
+    fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean {
+        val entry = session.localTextures.get(localTextureId) ?: return false
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value = PendingInboundUpload.LocalTexturePromotion(
+            localTextureId = entry.id,
+            displayName = entry.displayName,
+        )
+        requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        return true
+    }
+
+    /**
+     * Complete promotion of [localTextureId] after Upload Studio receives a confirmed [serverAssetId],
+     * replacing all bound prim face overrides with [serverAssetId] and evicting the synthetic GPU texture.
+     */
+    fun completeLocalTexturePromotion(
+        localTextureId: UUID,
+        serverAssetId: UUID,
+    ): Int {
+        val updatedCount = session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
+        evictLocalTextureIds(listOf(localTextureId))
+        return updatedCount
+    }
+
+    /** Remove a session Local Texture, restore affected prim faces locally, and evict its GPU allocation. */
+    fun removeLocalTexture(localTextureId: UUID) {
+        session.removeLocalTexture(localTextureId)
+        evictLocalTextureIds(listOf(localTextureId))
+    }
+
+    /** Evict specific synthetic Local Texture UUIDs from both the shared pool and active GPU renderer. */
+    fun evictLocalTextureIds(ids: Collection<UUID>) {
+        if (ids.isEmpty()) return
+        for (id in ids) {
+            val _ = sharedRenderPool.removeTexture(id)
+        }
+        val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
+    }
+
+    /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
+    fun clearAllLocalTextures() {
+        val cleared = session.clearLocalTextures()
+        for (id in cleared) {
+            val _ = sharedRenderPool.removeTexture(id)
+        }
+        val _ = activeRenderEngineRegistry.dispatchEvictLocalTextures()
     }
 
     /**

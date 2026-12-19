@@ -123,6 +123,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -130,6 +131,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -279,6 +281,25 @@ internal object RadarAccessibility {
         avatarId in mutedIds -> RadarMarkerKind.BLOCKED
         avatarId in friendIds -> RadarMarkerKind.FRIEND
         else -> RadarMarkerKind.RESIDENT
+    }
+
+    /**
+     * In chat range only for a usable wire distance: a negative or
+     * non-finite distance is unknown (see [classifyDistanceBand]'s
+     * OUT_OF_RANGE), never "within 20 m" just because -5 <= 20.
+     */
+    fun isInChatRange(distanceMeters: Float): Boolean = distanceMeters.isFinite() && distanceMeters >= 0f &&
+        distanceMeters <= SAY_RANGE_METERS
+
+    /**
+     * Rounded meters for a distance chip, or null (unknown) for a
+     * negative/non-finite wire distance: "-5m" is a fabricated
+     * measurement, while a genuine 0 still renders as 0.
+     */
+    fun displayRoundedMeters(distanceMeters: Float): Int? = if (distanceMeters.isFinite() && distanceMeters >= 0f) {
+        saturatingRoundedMeters(distanceMeters)
+    } else {
+        null
     }
 
     fun classifyDistanceBand(distanceMeters: Float): RadarDistanceBand = when {
@@ -642,6 +663,21 @@ internal object RadarAccessibility {
             ?.first
     }
 
+    data class RadarCanvasSemanticsLabels(
+        val nearestObjectFallback: String = "nearest object",
+        val nearestResidentFallback: String = "nearest resident",
+        val formatSelectTarget: (String) -> String = { "Select $it" },
+        val teleportToCenter: String = "Teleport to region center",
+        val walkToCenter: String = "Walk to region center",
+        val objectRadarMode: String = "Object radar mode",
+        val tapModeTeleport: String = "Tap mode: Teleport",
+        val tapModeWalkTo: String = "Tap mode: Walk To",
+    ) {
+        companion object {
+            val DEFAULT = RadarCanvasSemanticsLabels()
+        }
+    }
+
     fun buildRadarCanvasSemantics(
         summary: String,
         nearestAvatar: NearbyAvatar? = null,
@@ -652,14 +688,15 @@ internal object RadarAccessibility {
         onSelectNearest: ((NearbyAvatar) -> Unit)? = null,
         onSelectNearestObject: ((AreaSearchItem) -> Unit)? = null,
         onActivateCenter: (() -> Unit)? = null,
+        labels: RadarCanvasSemanticsLabels = RadarCanvasSemanticsLabels.DEFAULT,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
         val actions = buildList {
             if (isObjectMode) {
                 if (nearestObject != null && onSelectNearestObject != null) {
-                    val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: "nearest object"
+                    val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: labels.nearestObjectFallback
                     add(
-                        CustomAccessibilityAction("Select $objName") {
+                        CustomAccessibilityAction(labels.formatSelectTarget(objName)) {
                             onSelectNearestObject(nearestObject)
                             true
                         },
@@ -668,12 +705,12 @@ internal object RadarAccessibility {
             } else {
                 if (nearestAvatar != null && onSelectNearest != null) {
                     val targetName = if (hideNames) {
-                        "nearest resident"
+                        labels.nearestResidentFallback
                     } else {
-                        nearestAvatar.name?.takeIf { it.isNotBlank() } ?: "nearest resident"
+                        nearestAvatar.name?.takeIf { it.isNotBlank() } ?: labels.nearestResidentFallback
                     }
                     add(
-                        CustomAccessibilityAction("Select $targetName") {
+                        CustomAccessibilityAction(labels.formatSelectTarget(targetName)) {
                             onSelectNearest(nearestAvatar)
                             true
                         },
@@ -681,9 +718,9 @@ internal object RadarAccessibility {
                 }
                 if (onActivateCenter != null) {
                     val centerLabel = if (tapToTeleportMode) {
-                        "Teleport to region center"
+                        labels.teleportToCenter
                     } else {
-                        "Walk to region center"
+                        labels.walkToCenter
                     }
                     add(
                         CustomAccessibilityAction(centerLabel) {
@@ -696,9 +733,9 @@ internal object RadarAccessibility {
         }
         if (actions.isNotEmpty()) {
             stateDescription = when {
-                isObjectMode -> "Object radar mode"
-                tapToTeleportMode -> "Tap mode: Teleport"
-                else -> "Tap mode: Walk To"
+                isObjectMode -> labels.objectRadarMode
+                tapToTeleportMode -> labels.tapModeTeleport
+                else -> labels.tapModeWalkTo
             }
             customActions = actions
         } else {
@@ -1477,24 +1514,22 @@ fun FriendsScreen(host: ViewerHost) {
                     )
                 }
                 if (visibleFriends.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        LinkpointStateBlock(
-                            message = when {
-                                searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
+                    val emptyFriendsMessage = when {
+                        searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
 
-                                activeSet != null -> stringResource(
-                                    R.string.social_contact_sets_no_friends_in_set,
-                                    LocaleFormatters.isolateBidi(activeSet.name),
-                                )
-
-                                activePeopleSubView == "online" -> "No friends online right now."
-
-                                activePeopleSubView == "offline" -> "No offline friends."
-
-                                else -> "The grid sent no friends list."
-                            },
-                            modifier = Modifier.fillMaxSize(),
+                        activeSet != null -> stringResource(
+                            R.string.social_contact_sets_no_friends_in_set,
+                            LocaleFormatters.isolateBidi(activeSet.name),
                         )
+
+                        activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
+
+                        activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
+
+                        else -> stringResource(R.string.social_people_friends_list_empty)
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LinkpointStateBlock(message = emptyFriendsMessage, modifier = Modifier.fillMaxSize())
                     }
                 } else {
                     val look = LocalLinkpointLook.current
@@ -1537,8 +1572,8 @@ fun FriendsScreen(host: ViewerHost) {
                                         }
                                         .testTag("friend_row_${f.id}"),
                                     containerColor = when {
-                                        isConferenceSelected -> cs.primaryContainer.copy(alpha = 0.45f)
-                                        isSelected -> cs.secondaryContainer.copy(alpha = 0.35f)
+                                        isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+                                        isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
                                         else -> null
                                     },
                                     contentPadding = PaddingValues(0.dp),
@@ -2794,19 +2829,35 @@ private fun RadarPlotCanvas(
                         },
                     )
                 }
-                .semantics(
-                    properties = RadarAccessibility.buildRadarCanvasSemantics(
-                        summary = radarSummary,
-                        nearestAvatar = nearestAvatar,
-                        nearestObject = nearestObject,
-                        isObjectMode = isObjectMode,
-                        tapToTeleportMode = tapToTeleportMode,
-                        hideNames = hideNames,
-                        onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
-                        onSelectNearestObject = { obj -> selectedObjectLocalId = obj.localId },
-                        onActivateCenter = if (isObjectMode) null else activateRegionCenter,
-                    ),
-                )
+                .let { mod ->
+                    val radarResources = LocalContext.current.resources
+                    val radarSemanticsLabels = RadarAccessibility.RadarCanvasSemanticsLabels(
+                        nearestObjectFallback = stringResource(R.string.social_radar_nearest_object_fallback),
+                        nearestResidentFallback = stringResource(R.string.social_radar_nearest_resident_fallback),
+                        formatSelectTarget = { target ->
+                            radarResources.getString(R.string.social_radar_action_select_target, target)
+                        },
+                        teleportToCenter = stringResource(R.string.social_radar_action_teleport_center),
+                        walkToCenter = stringResource(R.string.social_radar_action_walk_center),
+                        objectRadarMode = stringResource(R.string.social_radar_state_object_mode),
+                        tapModeTeleport = stringResource(R.string.social_radar_state_tap_teleport),
+                        tapModeWalkTo = stringResource(R.string.social_radar_state_tap_walk),
+                    )
+                    mod.semantics(
+                        properties = RadarAccessibility.buildRadarCanvasSemantics(
+                            summary = radarSummary,
+                            nearestAvatar = nearestAvatar,
+                            nearestObject = nearestObject,
+                            isObjectMode = isObjectMode,
+                            tapToTeleportMode = tapToTeleportMode,
+                            hideNames = hideNames,
+                            onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
+                            onSelectNearestObject = { obj -> selectedObjectLocalId = obj.localId },
+                            onActivateCenter = if (isObjectMode) null else activateRegionCenter,
+                            labels = radarSemanticsLabels,
+                        ),
+                    )
+                }
                 .pointerInput(isObjectMode, nearby, nearbyObjects, selfX, selfY, tapToTeleportMode) {
                     detectTapGestures { offset ->
                         val w = size.width.toFloat()
@@ -3260,10 +3311,12 @@ private fun RadarNearbyFilterHeader(
         )
 
         val inChatCount = if (isObjectMode) {
-            displayedObjects.count { it.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS }
+            displayedObjects.count { RadarAccessibility.isInChatRange(it.distanceMeters) }
         } else {
             displayedNearby.count {
-                RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y) <= RadarAccessibility.SAY_RANGE_METERS
+                RadarAccessibility.isInChatRange(
+                    RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y),
+                )
             }
         }
         val totalObjectCount = maxOf(nearbyObjects.size, displayedObjects.size)
@@ -3745,7 +3798,7 @@ private fun ColumnScope.RadarObjectListSection(
                 items(displayedObjects, key = { it.localId }) { obj ->
                     val isSelectedObj = selectedObjectLocalId == obj.localId
                     val isObjModerationOpen = moderationObjectLocalId == obj.localId
-                    val inChatRange = obj.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS
+                    val inChatRange = RadarAccessibility.isInChatRange(obj.distanceMeters)
                     val band = RadarAccessibility.classifyDistanceBand(obj.distanceMeters)
                     val bandColor = bandColorFor(band)
                     val zDelta = RadarElevationLogic.computeElevationDeltaMeters(obj.worldPos.z, refPos.z)
@@ -4222,7 +4275,7 @@ private fun RadarAvatarCard(
         val isFollowingThis = (autoPilot as? AutoPilotState.Following)?.targetId == a.id
         val distMeters = a.distance?.toFloat()
             ?: hypot((a.x - refPos.x).toDouble(), (a.y - refPos.y).toDouble()).toFloat()
-        val inChatRange = distMeters <= RadarAccessibility.SAY_RANGE_METERS
+        val inChatRange = RadarAccessibility.isInChatRange(distMeters)
         val band = RadarAccessibility.classifyDistanceBand(distMeters)
         val bandColor = bandColorFor(band)
         val markerTint = when {
@@ -4983,7 +5036,7 @@ internal fun RadarElevationBadge(
     }
     val containerColor = when {
         hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.surfaceContainerHigh
-        deltaMeters > 0 -> cs.tertiaryContainer.copy(alpha = 0.28f)
+        deltaMeters > 0 -> cs.subtleContainerTint(ContainerTone.TERTIARY)
         else -> lp.warn.copy(alpha = 0.22f)
     }
     val preferredFg = when {
@@ -5034,7 +5087,7 @@ private fun RadarDistanceChip(
         border = BorderStroke(1.dp, borderColor),
     ) {
         Text(
-            text = RadarAccessibility.saturatingRoundedMeters(distanceMeters)
+            text = RadarAccessibility.displayRoundedMeters(distanceMeters)
                 ?.let { "${it}m" } ?: "—",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = textColor,

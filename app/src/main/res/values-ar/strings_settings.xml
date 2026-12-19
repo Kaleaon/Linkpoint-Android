@@ -408,11 +408,13 @@
     <string name="settings_appearance_density_value">الكثافة: %1$s</string>
     <string name="settings_appearance_effects_paused_note">متوقف مؤقتًا أثناء تفعيل موفّر البطارية أو الحماية الحرارية</string>
     <string name="settings_appearance_expand_all">توسيع الكل</string>
+    <string name="settings_appearance_expand_group_action">توسيع %1$s</string>
     <string name="settings_appearance_featured_combos_title">توليفات التصميم المميزة</string>
     <string name="settings_appearance_glass_summary">انكسار سائل بتقنية AGSL على Android 13+ مع بديل زجاجي لامع واضح</string>
     <string name="settings_appearance_glass_title">زجاج انكساري وتمويه لامع</string>
     <string name="settings_appearance_layout_pack_title">حزمة التخطيط (%1$d)</string>
     <string name="settings_appearance_minimize_all">طي الكل</string>
+    <string name="settings_appearance_minimize_group_action">تصغير %1$s</string>
     <string name="settings_appearance_motion_value">الحركة: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">لوحة داكنة</string>
     <string name="settings_appearance_palette_light_cd">لوحة فاتحة</string>
@@ -682,6 +684,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
+    <string name="settings_controller_map_button_action">تعيين %1$s</string>
     <string name="settings_controller_mapping_custom_summary">تعيين مخصص — اضغط على أي زر في الرسم لتعديله أو تبديله.</string>
     <string name="settings_controller_mapping_dia_actions">الإجراءات</string>
     <string name="settings_controller_mapping_dia_all">كل شيء</string>
@@ -705,6 +708,9 @@
     <string name="settings_controls_keyboard_turn_speed">سرعة الالتفاف بلوحة المفاتيح</string>
     <string name="settings_controls_panel_title">التحكم والإدخال</string>
     <string name="settings_controls_primary_key_cd">%1$s، المفتاح الأساسي لـ %2$s</string>
+    <string name="settings_controls_rebind_alternate_action">إعادة تعيين المفتاح البديل لـ %1$s</string>
+    <string name="settings_controls_rebind_controller_action">إعادة تعيين زر وحدة التحكم لـ %1$s</string>
+    <string name="settings_controls_rebind_primary_action">إعادة تعيين المفتاح الأساسي لـ %1$s</string>
     <string name="settings_controls_reset_defaults_undo">تمت إعادة تعيين اختصارات لوحة المفاتيح وذراع التحكم إلى الافتراضي</string>
     <string name="settings_controls_scan_controllers_cd">البحث عن وحدات التحكم</string>
     <string name="settings_controls_sensitivity_axes_title">الحساسية والمحاور</string>
@@ -1237,6 +1243,7 @@
     <string name="settings_mcp_control_center_approval_timeout_title">مهلة مطالبة الموافقة</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">بيرة توكين (معهد أندرويد كيسور)</string>
     <string name="settings_mcp_control_center_copy_client_config">وكيلة نسخ</string>
+    <string name="settings_mcp_control_center_copy_connection_block">نسخ كتلة الاتصال لأي وكيل</string>
     <string name="settings_mcp_control_center_copy_relay_token">نسخة مرسلة</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">نسخة من طبعة</string>
     <string name="settings_mcp_control_center_copy_token">نسخ:</string>
@@ -1413,6 +1420,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
+    <string name="settings_outfits_error_add_outfit">تعذر إضافة %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">تعذر حذف الزي "%1$s"</string>
+    <string name="settings_outfits_error_load_outfit_folders">تعذر تحميل مجلدات الأزياء.</string>
+    <string name="settings_outfits_error_not_connected_grid">غير متصل بأي شبكة.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">تعذر تحديث مجلدات الأزياء.</string>
+    <string name="settings_outfits_error_remove_outfit">تعذر إزالة %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">تعذر إعادة تسمية الزي</string>
+    <string name="settings_outfits_error_save_wearable">تعذر حفظ القطعة القابلة للارتداء</string>
+    <string name="settings_outfits_error_save_wearable_copy">تعذر حفظ نسخة من القطعة القابلة للارتداء</string>
+    <string name="settings_outfits_error_shape_sync_failed">فشلت مزامنة الشكل.</string>
+    <string name="settings_outfits_error_wear_outfit">تعذر ارتداء %1$s</string>
     <string name="settings_outfits_no_cof_yet">مجلد الزي الحالي غير متاح بعد.</string>
     <string name="settings_outfits_no_my_outfits_folder">لم يتم استلام مجلد أزيائي بعد.</string>
     <string name="settings_outfits_no_saved_folders">لم يتم العثور على مجلدات أزياء محفوظة.</string>
@@ -1425,6 +1443,9 @@
     <string name="settings_outfits_revert_shape_undo">تمت إعادة شكل الجسم إلى حالته قبل التعديل</string>
     <string name="settings_outfits_shape_discard_body">لم تتم مزامنة تعديلات شكل الجسم غير المحفوظة مع الشبكة بعد. سيؤدي الإغلاق الآن إلى التراجع عن المعاينة وتجاهلها.</string>
     <string name="settings_outfits_shape_discard_title">تجاهل تغييرات الشكل غير المحفوظة؟</string>
+    <string name="settings_outfits_status_deleted_outfit">تم حذف الزي "%1$s"</string>
+    <string name="settings_outfits_status_removed_outfit">تمت إزالة %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">تمت إعادة تسمية الزي إلى "%1$s"</string>
     <string name="settings_panel_category_appearance">المظهر</string>
     <string name="settings_panel_category_connectivity">الاتصال</string>
     <string name="settings_panel_category_controls">عناصر التحكم</string>
@@ -1439,6 +1460,7 @@
     <string name="settings_panel_expand_cd">توسيع %1$s</string>
     <string name="settings_panel_state_collapsed">مطوي</string>
     <string name="settings_panel_state_expanded">موسع</string>
+    <string name="settings_panel_state_minimized">مصغّر</string>
     <string name="settings_parcel_admin_access_gates_apply">تطبيق إعدادات الوصول</string>
     <string name="settings_parcel_admin_access_gates_title">بوابات التحقق من الحساب</string>
     <string name="settings_parcel_admin_access_pass_apply">تطبيق الوصول والتصاريح</string>

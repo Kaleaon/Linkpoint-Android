@@ -60,6 +60,12 @@ sealed class PendingInboundUpload {
         val text: String,
         val subject: String? = null,
     ) : PendingInboundUpload()
+
+    /** One-tap promotion of a session-scoped Local Texture into Upload Studio's two-step quote flow. */
+    data class LocalTexturePromotion(
+        val localTextureId: UUID,
+        val displayName: String,
+    ) : PendingInboundUpload()
 }
 
 /** Queued launcher shortcut or AppSearch deep-link action deferred until the resident signs in. */

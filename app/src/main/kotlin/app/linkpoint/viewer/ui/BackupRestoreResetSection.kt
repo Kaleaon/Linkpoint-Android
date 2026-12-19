@@ -29,6 +29,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +94,7 @@ internal fun BackupRestoreResetSection(
 
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
+    val autoBackupSettingsEnabled by host.autoBackupSettingsEnabled.collectAsState()
 
     // Export state
     var showExportSheet by remember { mutableStateOf(false) }
@@ -202,6 +205,14 @@ internal fun BackupRestoreResetSection(
             text = stringResource(R.string.settings_backup_security_note),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
+        )
+
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_backup_auto_backup_title),
+            summary = stringResource(R.string.settings_backup_auto_backup_summary),
+            checked = autoBackupSettingsEnabled,
+            onCheckedChange = { host.setAutoBackupSettingsEnabled(it) },
+            modifier = Modifier.testTag("settings_backup_auto_backup_toggle"),
         )
 
         statusBanner?.let { message ->

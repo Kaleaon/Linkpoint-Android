@@ -136,6 +136,19 @@ class MapRadarLogoAccessibilityTest {
         // NaN is unknown, never a fabricated distance or direction.
         assertNull(RadarAccessibility.saturatingRoundedMeters(Double.NaN))
         assertNull(RadarAccessibility.saturatingRoundedMeters(Float.NaN))
+        // Unknown wire distances are never in chat range and never
+        // render as a negative measurement; genuine 0 stays 0/in-range.
+        assertTrue(RadarAccessibility.isInChatRange(0f))
+        assertTrue(RadarAccessibility.isInChatRange(20f))
+        assertFalse(RadarAccessibility.isInChatRange(20.1f))
+        assertFalse(RadarAccessibility.isInChatRange(-5f))
+        assertFalse(RadarAccessibility.isInChatRange(Float.NaN))
+        assertFalse(RadarAccessibility.isInChatRange(Float.POSITIVE_INFINITY))
+        assertEquals(0, RadarAccessibility.displayRoundedMeters(0f))
+        assertEquals(14, RadarAccessibility.displayRoundedMeters(14.4f))
+        assertNull(RadarAccessibility.displayRoundedMeters(-5f))
+        assertNull(RadarAccessibility.displayRoundedMeters(Float.NaN))
+        assertNull(RadarAccessibility.displayRoundedMeters(Float.POSITIVE_INFINITY))
         assertNull(RadarAccessibility.compassBearing(dx = Double.NaN, dy = 10.0))
         assertNull(RadarAccessibility.compassBearing(dx = 10.0, dy = Double.POSITIVE_INFINITY))
 

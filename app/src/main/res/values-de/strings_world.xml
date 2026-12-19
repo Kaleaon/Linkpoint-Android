@@ -456,12 +456,20 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Eingeklappt</string>
     <string name="world_action_accordion_expanded">Ausgeklappt</string>
+    <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
+    <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
     <string name="world_action_buy_linden_price">Kaufen für L$%1$d</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
+    <string name="world_action_object_blocked">Objekt gesperrt</string>
+    <string name="world_action_object_fallback_title">Objekt #%1$d</string>
+    <string name="world_action_object_unblocked">Objekt entsperrt</string>
+    <string name="world_action_resident_blocked">Bewohner gesperrt</string>
+    <string name="world_action_resident_fallback_title">Bewohner #%1$d</string>
+    <string name="world_action_resident_unblocked">Bewohner entsperrt</string>
     <string name="world_action_scan_sign">Schild scannen</string>
     <string name="world_action_section_build_inventory">Bauen &amp; Inventar</string>
     <string name="world_action_section_danger_moderation">Gefahr &amp; Moderation</string>
@@ -481,7 +489,9 @@
     <string name="world_action_sheet_touch_blocked_rlva_max">Berühren durch RLVa blockiert (max. %1$s)</string>
     <string name="world_action_sit_blocked_rlva">Sitzen durch RLVa blockiert</string>
     <string name="world_action_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$.1f m)</string>
+    <string name="world_action_sitting_on">Sitze auf %1$s</string>
     <string name="world_action_stand_blocked_rlva">Aufstehen durch RLVa blockiert</string>
+    <string name="world_action_standing_up">Stehe auf</string>
     <string name="world_action_status_beacon_set">3D-Leuchtfeuer gesetzt</string>
     <string name="world_action_status_detach_blocked_rlva">Abnehmen durch RLVa blockiert</string>
     <string name="world_action_status_friend_request_sent">Freundschaftsanfrage gesendet</string>
@@ -495,6 +505,7 @@
     <string name="world_action_status_updated_name_desc">Name &amp; Beschreibung aktualisiert</string>
     <string name="world_action_take_chip">Nehmen</string>
     <string name="world_action_take_copy_chip">Kopie nehmen</string>
+    <string name="world_action_teleport_offer_sent">Teleport-Einladung gesendet</string>
     <string name="world_action_touched_object">Objekt berührt</string>
     <string name="world_action_unpack_chip">Auspacken</string>
     <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
@@ -946,6 +957,20 @@
     <string name="world_build_studio_loading_object_contents_from_simulator">Objektinhalte aus dem Simulator laden…</string>
     <string name="world_build_studio_local_offset_section">Lokaler Versatz (m)</string>
     <string name="world_build_studio_local_offset_subtitle">Lokaler Versatz %1$s, %2$s, %3$s</string>
+    <string name="world_build_studio_local_texture">Lokale Textur</string>
+    <string name="world_build_studio_local_texture_applied_status">Lokale Textur "%1$s" clientseitig angewendet (L$0). Andere Viewer bleiben unverändert.</string>
+    <string name="world_build_studio_local_texture_apply">Anwenden</string>
+    <string name="world_build_studio_local_texture_badge">Lokale Vorschau · L$0</string>
+    <string name="world_build_studio_local_texture_capture_camera">Mit Kamera aufnehmen</string>
+    <string name="world_build_studio_local_texture_empty">Noch keine lokalen Texturen in dieser Sitzung. Wähle ein Foto aus oder nimm eines mit der Kamera auf, um es auf dieser Prim-Fläche anzuzeigen.</string>
+    <string name="world_build_studio_local_texture_load_failed">Das ausgewählte Bild konnte nicht als lokale Textur geladen werden.</string>
+    <string name="world_build_studio_local_texture_pick_photo">Foto auswählen</string>
+    <string name="world_build_studio_local_texture_remove">Entfernen</string>
+    <string name="world_build_studio_local_texture_revert">Zurücksetzen</string>
+    <string name="world_build_studio_local_texture_reverted_status">Vorschau der lokalen Textur auf die Server-Textur zurückgesetzt.</string>
+    <string name="world_build_studio_local_texture_subtitle">Zeige Bilder von deinem Gerät oder der Kamera clientseitig kostenlos (L$0) auf dieser Prim-Fläche an. Nur du siehst lokale Texturen, bis du sie hochlädst.</string>
+    <string name="world_build_studio_local_texture_title">Vorschau lokaler Textur (L$0)</string>
+    <string name="world_build_studio_local_texture_upload">Textur hochladen</string>
     <string name="world_build_studio_locked_notice">Objekt ist gesperrt. Zum Bearbeiten der Transformation unter Prim-Flags entsperren.</string>
     <string name="world_build_studio_locked_status">Objekt gesperrt</string>
     <string name="world_build_studio_manual_uuid">Handbuch UUID</string>
@@ -1189,6 +1214,12 @@
     <string name="world_cam_state_following">Folgt %1$s</string>
     <string name="world_cam_state_orbit">Freier Orbit aktiv</string>
     <string name="world_cam_state_pan">Kameraschwenk aktiv</string>
+    <string name="world_chat_error_camera_position_unavailable">3D-Kameraposition ist nicht verfügbar</string>
+    <string name="world_chat_error_command_failed">Befehl fehlgeschlagen</string>
+    <string name="world_chat_error_no_nearby_resident">Kein Bewohner in der Nähe passend zu "%1$s"</string>
+    <string name="world_chat_error_region_lookup_failed">Regionssuche fehlgeschlagen</string>
+    <string name="world_chat_error_teleport_location_rlva">Teleportieren nach Standort ist durch RLVa eingeschränkt</string>
+    <string name="world_chat_error_terrain_height_unloaded">Geländehöhe ist noch nicht geladen</string>
     <string name="world_chat_history_hide_cd">Letzten lokalen Chat ausblenden</string>
     <string name="world_chat_history_show_cd">Letzten lokalen Chat anzeigen</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1227,6 +1258,7 @@
     <string name="world_eep_editor_revert">Rückkauf</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">Speichern im Ordner für die Inventareinstellungen</string>
     <string name="world_eep_editor_settings_asset_name">Einstellungen Asset Name</string>
+    <string name="world_eep_editor_syncing_loading">EEP-Umgebung wird mit dem Grid synchronisiert…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Atmosphäre, Wolken &amp; IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Tageszyklus-Modus &amp; Zeitregler</string>
     <string name="world_eep_section_save_settings_asset">Einstellungs-Asset im Inventar speichern</string>
@@ -1253,6 +1285,7 @@
     <string name="world_estate_status_updated_list">Estate-Liste für %1$s aktualisiert.</string>
     <string name="world_fire_button_state_firing">Verfeuerung</string>
     <string name="world_fire_button_state_ready">Fertig</string>
+    <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
     <string name="world_gesture_editor_action_playing">Wird abgespielt…</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
@@ -1550,6 +1583,7 @@
     <string name="world_map_legend_layer_people">Personen</string>
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
+    <string name="world_map_location_hidden_rlva_message">Details zum Regionsstandort sind derzeit durch einen aktiven RLVa-Befehl (%1$s) eingeschränkt.</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
@@ -1571,14 +1605,17 @@
     <string name="world_map_recenter_cd">Karte zentrieren</string>
     <string name="world_map_refresh">Karte aktualisieren</string>
     <string name="world_map_region_128_128_30_or">Region/128/128/30 oder secondlife://…</string>
+    <string name="world_map_region_search_failed">Regionssuche fehlgeschlagen</string>
     <plurals name="world_map_resident_count">
         <item quantity="one">%1$d Bewohner</item>
         <item quantity="other">%1$d Bewohner</item>
     </plurals>
+    <string name="world_map_rlva_locked_message">Der Zugriff auf die Weltkarte ist derzeit durch einen aktiven RLVa-Befehl (%1$s) eingeschränkt.</string>
     <string name="world_map_same_region_altitude_hint">Aktuelle Höhe (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl-QR-Code scannen, um ein Kartenziel auszufüllen.</string>
     <string name="world_map_scanned_slurl">Gescannte SLurl: %1$s</string>
     <string name="world_map_searching_regions">Regionen durchsuchen…</string>
+    <string name="world_map_select_region_center_teleport_action">Regionsmitte für Teleport auswählen</string>
     <string name="world_map_selected_region_cd">Ausgewählte Region</string>
     <string name="world_map_set_home">Zuhause setzen</string>
     <string name="world_map_sim_clear_beacon">Bake entfernen</string>
@@ -1601,7 +1638,14 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleportieren Sie in die Region oder SLurl</string>
     <string name="world_map_teleporting_to">Teleportiere nach %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleportiere zu %1$s bei %2$s</string>
+    <string name="world_map_waiting_for_region_data">Warte auf Regionsdaten.</string>
+    <string name="world_map_waiting_region_data">Warten auf Regionsdaten.</string>
     <string name="world_minimap_about_land">Land-Info</string>
+    <string name="world_minimap_action_inspect_target">%1$s untersuchen</string>
+    <string name="world_minimap_action_teleport_center">Zur Regionsmitte teleportieren</string>
+    <string name="world_minimap_action_teleport_target">Zu %1$s teleportieren</string>
+    <string name="world_minimap_action_walk_center">Zur Regionsmitte gehen</string>
+    <string name="world_minimap_action_walk_target">Zu %1$s gehen</string>
     <string name="world_minimap_altitude_above">Darüber (+%1$dm)</string>
     <string name="world_minimap_altitude_below">Darunter (-%1$dm)</string>
     <string name="world_minimap_altitude_level">Ebene</string>
@@ -1625,6 +1669,7 @@
         <item quantity="one">%1$d Avatar in der Nähe</item>
         <item quantity="other">%1$d Avatare in der Nähe</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">nächster Avatar</string>
     <string name="world_minimap_north_up">Norden oben</string>
     <string name="world_minimap_north_up_short">N↑</string>
     <string name="world_minimap_recenter">Neu zentrieren</string>
@@ -1850,6 +1895,7 @@
     <string name="world_places_tab_favorites">Favoriten</string>
     <string name="world_places_tab_history">Geschichte</string>
     <string name="world_places_tab_landmarks">Sehenswürdigkeiten</string>
+    <string name="world_places_unpin_from_favorites">Aus Favoriten lösen</string>
     <string name="world_planet_leave">Verlassen</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
@@ -2018,6 +2064,8 @@
     <string name="world_radial_pie_slice_unmute">LAUT</string>
     <string name="world_radial_pie_state_rlva_blocked">Durch RLVa gesperrt</string>
     <string name="world_radial_pie_state_unavailable">Nicht verfügbar</string>
+    <string name="world_render_stats_hidden_state">Filament- und OpenGL ES-Renderstatistiken ausgeblendet</string>
+    <string name="world_render_stats_visible_state">Filament- und OpenGL ES-Renderstatistiken sichtbar</string>
     <string name="world_rlva_inventory_locked_message">Der Zugriff auf das Inventar ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
     <string name="world_rlva_location_locked_message">Details zum Regionsstandort sind derzeit durch eine aktive RLVa-Sitzung ausgeblendet.</string>
     <string name="world_rlva_location_locked_title">Standort verborgen</string>
@@ -2195,11 +2243,18 @@
     <string name="world_sound_world_master_volume">Welt-Master-Lautstärke</string>
     <string name="world_teleport_destination_fallback">Ziel</string>
     <string name="world_teleport_failed_destination">Teleport fehlgeschlagen · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">Auswahlmenü für letzte Teleportorte einklappen</string>
     <string name="world_teleport_history_empty">Noch keine Orte besucht</string>
+    <string name="world_teleport_history_hide_cd">Letzte Teleportorte ausblenden</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="one">Auswahlmenü für letzte Teleportorte öffnen (%1$d gespeichert)</item>
+        <item quantity="other">Auswahlmenü für letzte Teleportorte öffnen (%1$d gespeichert)</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="one">%1$d kürzlich · %2$s</item>
         <item quantity="other">%1$d kürzlich · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">Letzte Teleportorte durchsuchen</string>
     <string name="world_teleporting_to_destination">Teleportiere nach %1$s</string>
     <string name="world_theater_mode_cd">3D-Welt im Kinomodus auf externem Display anzeigen</string>
     <string name="world_theater_mode_chip">Kino</string>
@@ -2273,6 +2328,7 @@
     <string name="world_touch_joystick_action_strafe_left">Strafe links</string>
     <string name="world_touch_joystick_action_strafe_right">Verzugsrecht</string>
     <string name="world_touch_joystick_action_switch_dpad">Wechsel zu D-Pad</string>
+    <string name="world_touch_joystick_action_switch_joystick">Zum Touch-Joystick wechseln</string>
     <string name="world_touch_joystick_action_turn_left">Abbiegen nach links</string>
     <string name="world_touch_joystick_action_turn_right">Abbiegerecht</string>
     <string name="world_touch_joystick_state_active">Umzug</string>
@@ -2390,4 +2446,6 @@
     <string name="world_world_up">Aufwärts</string>
     <string name="world_xr_head_track_off">Head Track: Aus</string>
     <string name="world_xr_head_track_on">Head Track: Auf</string>
+    <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
+    <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
 </resources>

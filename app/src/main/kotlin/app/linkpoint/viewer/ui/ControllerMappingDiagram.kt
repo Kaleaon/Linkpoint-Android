@@ -78,6 +78,8 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -550,9 +552,10 @@ fun VisualGameControllerPanel(
             } else {
                 "Last button pressed: ${KeyChord.gamepadButtonLabel(lastCode ?: 0)}"
             }
+            val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                color = statusColors.container,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -560,11 +563,11 @@ fun VisualGameControllerPanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
                     Text(
                         text = statusLine,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSecondaryContainer,
+                        color = statusColors.content,
                     )
                 }
             }
@@ -652,18 +655,21 @@ private fun ShoulderButtonHotspot(
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
-                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                    pressed = pressed,
-                    selected = selected,
-                    isBound = isBound,
-                    analogPull = analogPull,
-                )
-                onClick(label = "Map ${spec.fullName}") {
-                    onClick()
-                    true
+            .let { mod ->
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                mod.clearAndSetSemantics {
+                    role = Role.Button
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                        pressed = pressed,
+                        selected = selected,
+                        isBound = isBound,
+                        analogPull = analogPull,
+                    )
+                    onClick(label = mapActionLabel) {
+                        onClick()
+                        true
+                    }
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
@@ -908,17 +914,20 @@ private fun PadNodeButton(
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
-                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                    pressed = pressed,
-                    selected = selected,
-                    isBound = isBound,
-                )
-                onClick(label = "Map ${spec.fullName}") {
-                    onClick()
-                    true
+            .let { mod ->
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                mod.clearAndSetSemantics {
+                    role = Role.Button
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                        pressed = pressed,
+                        selected = selected,
+                        isBound = isBound,
+                    )
+                    onClick(label = mapActionLabel) {
+                        onClick()
+                        true
+                    }
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),

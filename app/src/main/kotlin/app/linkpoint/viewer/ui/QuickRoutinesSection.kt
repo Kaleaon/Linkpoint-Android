@@ -56,6 +56,9 @@ import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -142,7 +145,7 @@ fun QuickRoutinesSection(
 
         if (killSwitchEngaged && status is QuickRoutineStatus.Idle) {
             Surface(
-                color = cs.errorContainer.copy(alpha = 0.45f),
+                color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                 modifier = Modifier
@@ -229,7 +232,7 @@ fun QuickRoutinesSection(
 
             is QuickRoutineStatus.Completed -> {
                 Surface(
-                    color = cs.secondaryContainer.copy(alpha = 0.35f),
+                    color = cs.subtleContainerTint(ContainerTone.SECONDARY),
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.45f)),
                     modifier = Modifier
@@ -279,7 +282,7 @@ fun QuickRoutinesSection(
                     st.reason,
                 )
                 Surface(
-                    color = cs.errorContainer.copy(alpha = 0.4f),
+                    color = cs.subtleContainerTint(ContainerTone.ERROR),
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                     modifier = Modifier
@@ -336,7 +339,7 @@ fun QuickRoutinesSection(
                     st.errorMessage,
                 )
                 Surface(
-                    color = cs.errorContainer.copy(alpha = 0.5f),
+                    color = cs.subtleContainerTint(ContainerTone.ERROR),
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
                     modifier = Modifier

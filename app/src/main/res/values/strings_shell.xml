@@ -1019,6 +1019,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
+    <string name="shell_request_failed">Request failed</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
@@ -1111,6 +1112,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regions you teleport from or arrive in appear here.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Search region or coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
+    <string name="shell_topbar_account_hub">Account Hub (%1$s)</string>
+    <string name="shell_topbar_notifications_count">Notifications (%1$d)</string>
+    <string name="shell_topbar_teleport_back">Teleport Back</string>
+    <string name="shell_topbar_teleport_forward">Teleport Forward</string>
     <string name="shell_undo_action">Undo</string>
     <string name="shell_update_available_body">You\'re on v%1$s. The new build downloads from the project\'s GitHub releases and installs over this one — your settings are kept.</string>
     <string name="shell_update_available_title">Update available</string>

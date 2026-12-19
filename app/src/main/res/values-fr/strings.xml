@@ -931,6 +931,7 @@
     <string name="link_manager_scope_my_outfits">Mes tenues</string>
     <plurals name="link_manager_show_error_details">
         <item quantity="one">Afficher les détails (%1$d)</item>
+        <item quantity="many">Afficher les détails (%1$d)</item>
         <item quantity="other">Afficher les détails (%1$d)</item>
     </plurals>
     <plurals name="link_manager_source_broken_summary">
@@ -1263,6 +1264,11 @@
     <string name="qs_tile_voice_mic_live">Micro actif</string>
     <string name="qs_tile_voice_mute_label">Voix Linkpoint</string>
     <string name="qs_tile_voice_off">Voix désactivée</string>
+    <string name="quick_reply_dismiss">Ignorer</string>
+    <string name="quick_reply_hint">Répondre…</string>
+    <string name="quick_reply_new_messages">%1$d nouveaux messages</string>
+    <string name="quick_reply_open">Ouvrir</string>
+    <string name="quick_reply_send">Envoyer</string>
     <string name="radar_alert_anonymous_resident">Quelqu\'un</string>
     <string name="radar_alert_background_desc">Désactivé par défaut pour limiter les alertes</string>
     <string name="radar_alert_background_title">Notifications en arrière-plan</string>
@@ -1302,6 +1308,8 @@
     <string name="service_action_unmute_readout">Rétablir la lecture</string>
     <string name="service_channel">Connexion</string>
     <string name="service_title">Linkpoint est connecté</string>
+    <string name="settings_backup_auto_backup_summary">Inclure les préférences non secrètes du viewer dans la sauvegarde automatique chiffrée Android et le transfert d\'appareil. Désactivez pour garder les réglages locaux tout en conservant l\'export manuel.</string>
+    <string name="settings_backup_auto_backup_title">Sauvegarde automatique Android des paramètres</string>
     <string name="settings_backup_cancel">Annuler</string>
     <string name="settings_backup_cat_advanced_storage">Avancé et stockage</string>
     <string name="settings_backup_cat_advanced_storage_summary">Limites de cache et options de compartiments, mode développeur, rapports de bogues et paramètres du serveur MCP</string>
@@ -1375,6 +1383,9 @@
     <string name="shortcut_teleport_landmark_long">Téléporter vers %1$s</string>
     <string name="shortcut_upload_texture_long">Importer une texture</string>
     <string name="shortcut_upload_texture_short">Importer une texture</string>
+    <string name="snapshot_preview_animated_webp_failed">Impossible d\'exporter la boucle WebP animée</string>
+    <string name="snapshot_preview_animated_webp_label">Boucle WebP animée</string>
+    <string name="snapshot_preview_animated_webp_summary">Exporter un WebP en boucle à 15 ips (3 s max, 5 Mo max) pour Discord et messagerie</string>
     <string name="snapshot_preview_capturing">Capturer le port de vue…</string>
     <string name="snapshot_preview_close_cd">Fermer Aperçu instantané</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmer le téléchargement (L$%1$d)</string>
@@ -1397,6 +1408,10 @@
     <string name="snapshot_preview_include_location_summary">Intégrer région, parcelle et SLURL aux métadonnées et à la légende</string>
     <string name="snapshot_preview_include_photographer_label">Inclure le nom du photographe</string>
     <string name="snapshot_preview_include_photographer_summary">Ajouter votre nom d\&#39;avatar aux métadonnées et au bandeau carte postale</string>
+    <string name="snapshot_preview_loop_badge">Boucle</string>
+    <string name="snapshot_preview_motion_badge">Animée</string>
+    <string name="snapshot_preview_motion_photo_label">Photo animée</string>
+    <string name="snapshot_preview_motion_photo_summary">Joindre le clip de replay récent pour Google Photos et la galerie</string>
     <string name="snapshot_preview_name_label">Nom de l\'instantané</string>
     <string name="snapshot_preview_postcard_label">Bandeau carte postale</string>
     <string name="snapshot_preview_postcard_summary">Ajoute un pied de photo discret avec région, parcelle et SLURL</string>

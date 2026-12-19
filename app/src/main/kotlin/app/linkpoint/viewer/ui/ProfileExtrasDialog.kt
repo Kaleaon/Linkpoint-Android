@@ -62,6 +62,8 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -328,8 +330,14 @@ fun ProfileExtrasDialog(
         }
         append(if (isOwnProfile) yourProfileLabel else residentFallback)
         val onlineFlag = profile?.let { (it.flags and ProfileFlagBits.ONLINE) != 0L } == true
-        if (!isOwnProfile && onlineFlag) append(" · Online")
-        if (!isOwnProfile && isBlocked) append(" · Blocked")
+        if (!isOwnProfile && onlineFlag) {
+            append(" · ")
+            append(stringResource(R.string.presence_status_online))
+        }
+        if (!isOwnProfile && isBlocked) {
+            append(" · ")
+            append(stringResource(R.string.social_people_badge_blocked))
+        }
     }
 
     val hasUnsavedChanges = (notes != savedNotes) ||
@@ -376,67 +384,13 @@ fun ProfileExtrasDialog(
             SimulatorReconnectingBanner(testTag = "profile_reconnecting_banner")
         }
 
-        // Tab bar
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            ThemedHudChip(
-                label = stringResource(ProfileTab.ABOUT.labelRes),
-                icon = Icons.Filled.Person,
-                selected = tab == ProfileTab.ABOUT,
-                role = Role.Tab,
-                onClick = {
-                    tab = ProfileTab.ABOUT
-                    statusText = null
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
-            )
-            ThemedHudChip(
-                label = stringResource(ProfileTab.GROUPS.labelRes),
-                icon = Icons.Filled.Groups,
-                selected = tab == ProfileTab.GROUPS,
-                role = Role.Tab,
-                onClick = {
-                    tab = ProfileTab.GROUPS
-                    statusText = null
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
-            )
-            ThemedHudChip(
-                label = stringResource(ProfileTab.PICKS.labelRes),
-                icon = Icons.Filled.Star,
-                selected = tab == ProfileTab.PICKS,
-                role = Role.Tab,
-                onClick = {
-                    tab = ProfileTab.PICKS
-                    statusText = null
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
-            )
-            ThemedHudChip(
-                label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
-                icon = Icons.Filled.Campaign,
-                selected = tab == ProfileTab.CLASSIFIEDS,
-                role = Role.Tab,
-                onClick = {
-                    tab = ProfileTab.CLASSIFIEDS
-                    statusText = null
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
-            )
-            ThemedHudChip(
-                label = stringResource(ProfileTab.NOTES.labelRes),
-                icon = Icons.Filled.EditNote,
-                selected = tab == ProfileTab.NOTES,
-                role = Role.Tab,
-                onClick = {
-                    tab = ProfileTab.NOTES
-                    statusText = null
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
-            )
-        }
+        ProfileExtrasTabBar(
+            selectedTab = tab,
+            onSelectTab = {
+                tab = it
+                statusText = null
+            },
+        )
 
         statusText?.let { msg ->
             Text(
@@ -821,7 +775,7 @@ fun ProfileExtrasDialog(
                                                 editingBio = false
                                                 setStatus(context.getString(R.string.social_profile_status_saved))
                                             } else {
-                                                setStatus(result.exceptionOrNull()?.message ?: "Could not save profile.", isError = true)
+                                                setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_profile), isError = true)
                                             }
                                         },
                                         modifier = Modifier
@@ -1068,9 +1022,9 @@ fun ProfileExtrasDialog(
                                             pickTitleInput = ""
                                             pickDescInput = ""
                                             showPickForm = false
-                                            setStatus(if (isEditingPick) "Updated pick." else "Saved pick at current location.")
+                                            setStatus(context.getString(if (isEditingPick) R.string.social_profile_status_updated_pick else R.string.social_profile_status_saved_pick))
                                         } else {
-                                            setStatus(result.exceptionOrNull()?.message ?: "Could not save pick.", isError = true)
+                                            setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_pick), isError = true)
                                         }
                                     },
                                     modifier = Modifier
@@ -1118,7 +1072,7 @@ fun ProfileExtrasDialog(
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
                                     color = if (selectedPick?.pickId == pk.pickId) {
-                                        cs.primaryContainer.copy(alpha = 0.45f)
+                                        cs.subtleContainerTint(ContainerTone.PRIMARY)
                                     } else {
                                         cs.surfaceContainerLow
                                     },
@@ -1136,7 +1090,9 @@ fun ProfileExtrasDialog(
                                                     setStatus(
                                                         context.getString(
                                                             R.string.social_profile_status_load_item_failed,
-                                                            pk.name.ifBlank { "Pick" },
+                                                            pk.name.ifBlank {
+                                                                context.getString(R.string.social_profile_pick_fallback_name)
+                                                            },
                                                         ),
                                                         isError = true,
                                                     )
@@ -1165,7 +1121,7 @@ fun ProfileExtrasDialog(
                                                         if (selectedPick?.pickId == pk.pickId) selectedPick = null
                                                         setStatus(context.getString(R.string.social_profile_status_deleted_pick))
                                                     } else {
-                                                        setStatus(del.exceptionOrNull()?.message ?: "Could not delete pick.", isError = true)
+                                                        setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick), isError = true)
                                                     }
                                                 },
                                             ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_pick_cd)) }
@@ -1177,7 +1133,7 @@ fun ProfileExtrasDialog(
                     }
 
                     if (pickDetailLoading) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading pick details…")
+                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = stringResource(R.string.social_profile_loading_pick_details))
                     }
                     selectedPick?.let { d ->
                         HorizontalDivider(color = cs.outlineVariant)
@@ -1446,9 +1402,9 @@ fun ProfileExtrasDialog(
                                             adTitleInput = ""
                                             adDescInput = ""
                                             showAdForm = false
-                                            setStatus(if (isEditingAd) "Updated classified listing." else "Published classified listing.")
+                                            setStatus(context.getString(if (isEditingAd) R.string.social_profile_status_updated_classified else R.string.social_profile_status_published_classified))
                                         } else {
-                                            setStatus(result.exceptionOrNull()?.message ?: "Could not publish classified.", isError = true)
+                                            setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_publish_classified), isError = true)
                                         }
                                     },
                                     modifier = Modifier
@@ -1496,7 +1452,7 @@ fun ProfileExtrasDialog(
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
                                     color = if (selectedClassified?.classifiedId == ad.classifiedId) {
-                                        cs.primaryContainer.copy(alpha = 0.45f)
+                                        cs.subtleContainerTint(ContainerTone.PRIMARY)
                                     } else {
                                         cs.surfaceContainerLow
                                     },
@@ -1516,7 +1472,9 @@ fun ProfileExtrasDialog(
                                                     setStatus(
                                                         context.getString(
                                                             R.string.social_profile_status_load_item_failed,
-                                                            ad.name.ifBlank { "Listing" },
+                                                            ad.name.ifBlank {
+                                                                context.getString(R.string.social_profile_listing_fallback_name)
+                                                            },
                                                         ),
                                                         isError = true,
                                                     )
@@ -1545,7 +1503,7 @@ fun ProfileExtrasDialog(
                                                         if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
                                                         setStatus(context.getString(R.string.social_profile_status_deleted_classified))
                                                     } else {
-                                                        setStatus(del.exceptionOrNull()?.message ?: "Could not delete classified.", isError = true)
+                                                        setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified), isError = true)
                                                     }
                                                 },
                                             ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_classified_cd)) }
@@ -1557,7 +1515,7 @@ fun ProfileExtrasDialog(
                     }
 
                     if (classifiedDetailLoading) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading listing details…")
+                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = stringResource(R.string.social_profile_loading_listing_details))
                     }
                     selectedClassified?.let { d ->
                         HorizontalDivider(color = cs.outlineVariant)
@@ -1711,7 +1669,7 @@ fun ProfileExtrasDialog(
                                         notesState = AsyncLoadState.Loaded(notes)
                                         setStatus(context.getString(R.string.social_profile_status_saved_notes))
                                     } else {
-                                        setStatus(result.exceptionOrNull()?.message ?: "Could not save notes.", isError = true)
+                                        setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_notes), isError = true)
                                     }
                                 },
                                 modifier = Modifier
@@ -1769,7 +1727,7 @@ fun ProfileExtrasDialog(
                         if (res.isSuccess) {
                             setStatus(context.getString(R.string.social_profile_status_sent_tp_offer, resolvedTitle))
                         } else {
-                            setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
+                            setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_tp_offer), isError = true)
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
@@ -1819,7 +1777,7 @@ fun ProfileExtrasDialog(
                             if (res.isSuccess) {
                                 setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle))
                             } else {
-                                setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
+                                setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_friend_request), isError = true)
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_add_friend_btn"),
@@ -1917,6 +1875,7 @@ private fun ProfileExtrasModerationActions(
     isBlocked: Boolean,
     onStatus: (String, Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     ThemedButton(
         enabled = isConnected,
         onClick = {
@@ -1928,9 +1887,23 @@ private fun ProfileExtrasModerationActions(
                 }
             }
             if (res.isSuccess) {
-                onStatus(if (isBlocked) "Unblocked $resolvedTitle." else "Blocked $resolvedTitle.", false)
+                onStatus(
+                    context.getString(
+                        if (isBlocked) {
+                            R.string.social_profile_status_unblocked_resident
+                        } else {
+                            R.string.social_profile_status_blocked_resident
+                        },
+                        resolvedTitle,
+                    ),
+                    false,
+                )
             } else {
-                onStatus(res.exceptionOrNull()?.message ?: "Could not update block status.", true)
+                onStatus(
+                    res.exceptionOrNull()?.message
+                        ?: context.getString(R.string.social_profile_error_update_block_status),
+                    true,
+                )
             }
         },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),
@@ -2282,5 +2255,57 @@ private fun ProfileAboutHeader(
                 Text(stringResource(R.string.social_profile_extras_copy_uuid), style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileExtrasTabBar(
+    selectedTab: ProfileTab,
+    onSelectTab: (ProfileTab) -> Unit,
+) {
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        ThemedHudChip(
+            label = stringResource(ProfileTab.ABOUT.labelRes),
+            icon = Icons.Filled.Person,
+            selected = selectedTab == ProfileTab.ABOUT,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.ABOUT) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.GROUPS.labelRes),
+            icon = Icons.Filled.Groups,
+            selected = selectedTab == ProfileTab.GROUPS,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.GROUPS) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.PICKS.labelRes),
+            icon = Icons.Filled.Star,
+            selected = selectedTab == ProfileTab.PICKS,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.PICKS) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
+            icon = Icons.Filled.Campaign,
+            selected = selectedTab == ProfileTab.CLASSIFIEDS,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.CLASSIFIEDS) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
+        )
+        ThemedHudChip(
+            label = stringResource(ProfileTab.NOTES.labelRes),
+            icon = Icons.Filled.EditNote,
+            selected = selectedTab == ProfileTab.NOTES,
+            role = Role.Tab,
+            onClick = { onSelectTab(ProfileTab.NOTES) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
+        )
     }
 }

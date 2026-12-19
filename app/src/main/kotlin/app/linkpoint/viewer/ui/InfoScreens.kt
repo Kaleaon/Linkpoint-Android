@@ -165,7 +165,9 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -526,7 +528,7 @@ fun InventoryScreen(
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
-                    message = "The grid sent no inventory.",
+                    message = stringResource(R.string.commerce_inv_grid_sent_no_inventory),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -612,7 +614,7 @@ fun InventoryScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.toUserFacingError(ctx, fallbackMessage = "Could not $actionLabel")
+                    error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, actionLabel))
                 } finally {
                     mutationBusy = false
                 }
@@ -983,7 +985,7 @@ private fun launchBulkInventoryOperation(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = e.toUserFacingError(ctx, fallbackMessage = "Could not complete $verb")
+                val msg = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_complete_failed, verb))
                 error = msg
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(
@@ -1157,7 +1159,7 @@ private fun InventoryLoadingEffects(
             try {
                 val parsed = if (card.parentId == Messages.NULL_UUID) {
                     val assetId = card.assetId
-                        ?: throw java.io.IOException("This embedded notecard has no readable asset ID.")
+                        ?: throw java.io.IOException(ctx.getString(R.string.social_inventory_notecard_no_asset_id))
                     host.session.fetchNotecardByAssetId(assetId)
                 } else {
                     host.session.fetchNotecard(card)
@@ -1169,7 +1171,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
+                notecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
             } finally {
                 notecardLoading = false
             }
@@ -1193,7 +1195,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                editingNotecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
+                editingNotecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
             } finally {
                 editingNotecardLoading = false
             }
@@ -1548,7 +1550,11 @@ private fun InventoryHeaderAndBreadcrumbs(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (hasActiveSearch) "Clear search" else "Up",
+                            contentDescription = if (hasActiveSearch) {
+                                stringResource(R.string.inventory_share_clear_search_cd)
+                            } else {
+                                stringResource(R.string.world_world_up)
+                            },
                         )
                     }
                 }
@@ -1818,7 +1824,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -4154,7 +4160,7 @@ internal fun FolderRow(
         },
         containerColor = when {
             isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = (
@@ -4353,7 +4359,7 @@ internal fun ItemRow(
         },
         containerColor = when {
             isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = (
@@ -6985,7 +6991,7 @@ fun GroupsScreen(host: ViewerHost) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LinkpointStateBlock(
-                    message = "The grid has not sent your groups (yet).",
+                    message = stringResource(R.string.social_groups_grid_sent_no_groups),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ThemedButton(
@@ -9015,7 +9021,7 @@ private fun GroupsListAndNoticesView(
                     val groupNoticeCount = liveNotices.count { it.groupId == g.id }
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
+                        color = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -10232,7 +10238,7 @@ private fun InviteGroupMemberDialog(
                         val isSelected = selectedInvitee?.first == id
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = if (isSelected) cs.primaryContainer.copy(alpha = 0.5f) else cs.surfaceContainerLow,
+                            color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             border = BorderStroke(1.dp, if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .fillMaxWidth()

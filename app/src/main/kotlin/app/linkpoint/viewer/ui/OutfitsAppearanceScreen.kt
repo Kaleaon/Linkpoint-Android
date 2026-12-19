@@ -114,7 +114,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -150,6 +152,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -685,7 +688,16 @@ private suspend fun executeOutfitWearActionInternal(
 
         else -> {
             OutfitStatusMessage(
-                text = if (replace) "Could not wear $folderName" else "Could not add $folderName",
+                text = if (context != null) {
+                    context.getString(
+                        if (replace) R.string.settings_outfits_error_wear_outfit else R.string.settings_outfits_error_add_outfit,
+                        folderName,
+                    )
+                } else if (replace) {
+                    "Could not wear $folderName"
+                } else {
+                    "Could not add $folderName"
+                },
                 isError = true,
             )
         }
@@ -694,8 +706,15 @@ private suspend fun executeOutfitWearActionInternal(
     throw e
 } catch (e: Exception) {
     OutfitStatusMessage(
-        text = context?.let { e.toUserFacingError(it) }
-            ?: if (replace) "Could not wear $folderName" else "Could not add $folderName",
+        text = context?.let {
+            e.toUserFacingError(
+                it,
+                fallbackMessage = it.getString(
+                    if (replace) R.string.settings_outfits_error_wear_outfit else R.string.settings_outfits_error_add_outfit,
+                    folderName,
+                ),
+            )
+        } ?: if (replace) "Could not wear $folderName" else "Could not add $folderName",
         isError = true,
     )
 }
@@ -706,8 +725,8 @@ private suspend fun executeOutfitWearActionInternal(
  */
 internal suspend fun android.content.Context.executeOutfitRemoveAction(
     folderName: String,
-    fallbackSuccess: String = "Removed $folderName",
-    fallbackError: String = "Could not remove $folderName",
+    fallbackSuccess: String = getString(R.string.settings_outfits_status_removed_outfit, folderName),
+    fallbackError: String = getString(R.string.settings_outfits_error_remove_outfit, folderName),
     action: suspend () -> OutfitActionResult,
 ): OutfitStatusMessage = executeOutfitRemoveActionInternal(
     context = this,
@@ -839,6 +858,7 @@ internal suspend fun fetchOutfitScreenFolders(
 internal suspend fun executeShapeSyncAction(
     isConnected: Boolean,
     disconnectedError: String = "Disconnected from grid. Reconnect to save and sync your shape.",
+    fallbackError: String = "Shape sync failed.",
     context: android.content.Context? = null,
     action: suspend () -> Boolean,
 ): String? = if (!isConnected) {
@@ -850,7 +870,7 @@ internal suspend fun executeShapeSyncAction(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        context?.let { e.toUserFacingError(it) } ?: "Shape sync failed."
+        context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError
     }
 }
 
@@ -886,6 +906,7 @@ internal suspend fun executeShapeSync(
     val err = executeShapeSyncAction(
         isConnected = true,
         disconnectedError = disconnectedError,
+        fallbackError = fallbackError,
         context = context,
     ) {
         syncedOk = action()
@@ -926,6 +947,7 @@ internal suspend fun executeWearableInPlaceSave(
     disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    fallbackError: String = "Could not save wearable",
     context: android.content.Context? = null,
     action: suspend () -> Unit,
 ): WearableSaveUiOutcome {
@@ -939,7 +961,7 @@ internal suspend fun executeWearableInPlaceSave(
         if (failed != null) {
             WearableSaveUiOutcome(
                 saved = failed.persisted,
-                errorMessage = failed.message.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+                errorMessage = failed.message.takeIf { it.isNotBlank() } ?: fallbackError,
             )
         } else {
             WearableSaveUiOutcome(saved = true)
@@ -949,7 +971,7 @@ internal suspend fun executeWearableInPlaceSave(
     } catch (e: Exception) {
         WearableSaveUiOutcome(
             saved = false,
-            errorMessage = context?.let { e.toUserFacingError(it) } ?: "Could not save wearable",
+            errorMessage = context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError,
         )
     }
 }
@@ -974,6 +996,7 @@ internal suspend fun executeWearableCopySave(
     disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    fallbackError: String = "Could not save wearable copy",
     context: android.content.Context? = null,
     action: suspend () -> WornWearable,
 ): WearableCopySaveUiOutcome {
@@ -987,7 +1010,7 @@ internal suspend fun executeWearableCopySave(
         if (latestSync is AppearanceSyncState.Failed) {
             WearableCopySaveUiOutcome(
                 newWorn = newWorn,
-                errorMessage = latestSync.message.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+                errorMessage = latestSync.message.takeIf { it.isNotBlank() } ?: fallbackError,
             )
         } else {
             WearableCopySaveUiOutcome(newWorn = newWorn)
@@ -997,7 +1020,7 @@ internal suspend fun executeWearableCopySave(
     } catch (e: Exception) {
         WearableCopySaveUiOutcome(
             newWorn = null,
-            errorMessage = context?.let { e.toUserFacingError(it) } ?: "Could not save wearable copy",
+            errorMessage = context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError,
         )
     }
 }
@@ -1009,6 +1032,7 @@ internal suspend fun executeWearableCopySave(
 internal fun executeRebakeAction(
     isConnected: Boolean,
     disconnectedError: String = "Not connected to a grid.",
+    fallbackError: String = "Rebake unavailable.",
     context: android.content.Context? = null,
     action: () -> Unit,
 ): String? = if (!isConnected) {
@@ -1018,7 +1042,7 @@ internal fun executeRebakeAction(
         action()
         null
     } catch (e: Exception) {
-        context?.let { e.toUserFacingError(it) } ?: "Rebake unavailable."
+        context?.let { e.toUserFacingError(it, fallbackMessage = fallbackError) } ?: fallbackError
     }
 }
 
@@ -1174,7 +1198,7 @@ private fun OutfitsAndWornTab(
                     cofId = cofId,
                     myOutfitsId = myOutfitsId,
                     loadedFolders = inv.loaded,
-                    fallbackError = "Could not load outfit folders.",
+                    fallbackError = ctx.getString(R.string.settings_outfits_error_load_outfit_folders),
                     context = ctx,
                     fetchFolders = host.session::fetchInventoryFolders,
                 )
@@ -1321,13 +1345,12 @@ private fun OutfitsAndWornTab(
         }
     val isSearchActive = searchQuery.isNotBlank()
     val onRebakeAction: () -> Unit = {
-        val err =
-            executeRebakeAction(isConnected = isConnected, context = ctx) {
-                host.session.rebakeAvatarTextures()
-            }
-        if (err != null) {
-            status = OutfitStatusMessage(err, isError = true)
-        }
+        executeRebakeAction(
+            isConnected = isConnected,
+            disconnectedError = ctx.getString(R.string.settings_outfits_error_not_connected_grid),
+            fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
+            context = ctx,
+        ) { host.session.rebakeAvatarTextures() }?.let { status = OutfitStatusMessage(it, isError = true) }
     }
     val onDetachWornAttachment: (MergedWornAttachment, String) -> Unit = { entry, resolvedPointName ->
         val detachId = entry.detachItemId
@@ -1386,7 +1409,7 @@ private fun OutfitsAndWornTab(
                                             myOutfitsId = myOutfitsId,
                                             loadedFolders = null,
                                             expandedOutfitIds = toRefreshExpanded,
-                                            fallbackError = "Could not refresh outfit folders.",
+                                            fallbackError = ctx.getString(R.string.settings_outfits_error_refresh_outfit_folders),
                                             context = ctx,
                                             fetchFolders = host.session::fetchInventoryFolders,
                                         )
@@ -1445,7 +1468,7 @@ private fun OutfitsAndWornTab(
                                 } catch (e: Exception) {
                                     status =
                                         OutfitStatusMessage(
-                                            text = e.toUserFacingError(ctx),
+                                            text = e.toUserFacingError(ctx, fallbackResId = R.string.world_lsl_script_editor_status_save_failed),
                                             isError = true,
                                         )
                                 } finally {
@@ -1978,14 +2001,14 @@ private fun OutfitsAndWornTab(
                     try {
                         val res = host.session.renameInventoryFolderResult(target.id, newName)
                         status = OutfitStatusMessage(
-                            text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { "Renamed outfit to \"$newName\"" },
+                            text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ctx.getString(R.string.settings_outfits_status_renamed_outfit, newName) },
                             isError = !res.isSuccess,
                         )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         status = OutfitStatusMessage(
-                            text = e.toUserFacingError(ctx),
+                            text = e.toUserFacingError(ctx, fallbackResId = R.string.settings_outfits_error_rename_outfit),
                             isError = true,
                         )
                     }
@@ -2013,22 +2036,17 @@ private fun OutfitsAndWornTab(
                                 if (res is OutfitActionResult.Success) {
                                     host.deleteOutfitLookbookEntry(target.id)
                                 }
-                                status =
-                                    OutfitStatusMessage(
-                                        text = InventoryActionLogic.formatOutfitActionResult(
-                                            ctx,
-                                            res,
-                                        ) { "Deleted outfit \"${target.name}\"" },
-                                        isError = !res.isSuccess,
-                                    )
+                                status = OutfitStatusMessage(
+                                    text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                        ctx.getString(R.string.settings_outfits_status_deleted_outfit, target.name)
+                                    },
+                                    isError = !res.isSuccess,
+                                )
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                status =
-                                    OutfitStatusMessage(
-                                        text = e.toUserFacingError(ctx),
-                                        isError = true,
-                                    )
+                                val fallback = ctx.getString(R.string.settings_outfits_error_delete_outfit, target.name)
+                                status = OutfitStatusMessage(text = e.toUserFacingError(ctx, fallbackMessage = fallback), isError = true)
                             }
                         }
                     },
@@ -2814,6 +2832,7 @@ private fun launchAppearanceTabShapeSync(
     selfId: UUID?,
     isConnected: Boolean,
     disconnectedMessage: String,
+    fallbackError: String,
     paramsToSave: ByteArray,
     itemIdToSave: UUID?,
     activeShapeAtStart: LLWearable?,
@@ -2832,6 +2851,7 @@ private fun launchAppearanceTabShapeSync(
                     disconnectedError = disconnectedMessage,
                     clearSyncStatus = host.session::clearAppearanceSyncStatus,
                     currentSyncState = { host.session.appearanceSyncState.value },
+                    fallbackError = fallbackError,
                     context = context,
                 ) {
                     saveAndSyncShapeAction(
@@ -3151,6 +3171,7 @@ internal fun AppearanceEditorTab(
             selfId = selfId,
             isConnected = isConnected,
             disconnectedMessage = disconnectedMessage,
+            fallbackError = ctx.getString(R.string.settings_outfits_error_shape_sync_failed),
             paramsToSave = host.appearanceDraft.state.value.params.copyOf(),
             itemIdToSave = wornItemId,
             activeShapeAtStart = activeWearable,
@@ -3163,33 +3184,17 @@ internal fun AppearanceEditorTab(
     }
 
     fun discardCurrentSlot() {
-        val slot = selectedSlot
-        val itemId = wornItemId
-        val current = host.appearanceDraft.state.value
-        val previousWearable = current.activeWearableFor(slot, itemId)
-        val previousParams = current.params.copyOf()
-        val wasSlotDirty = current.isSlotDirty(slot, itemId)
-        val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
-        statusMessage = ctx.getString(R.string.social_outfits_status_discarded)
-        errorMessage = null
-        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
-        val slotLabel = ctx.getString(slot.labelRes())
-        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slotLabel)
-        val undoLabel = ctx.getString(R.string.shell_undo_action)
-        scope.launch {
-            val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                val restored = host.appearanceDraft.restoreSlotSnapshot(
-                    slot = slot,
-                    previousWearable = previousWearable,
-                    previousParams = previousParams,
-                    wasSlotDirty = wasSlotDirty,
-                    itemId = itemId,
-                )
-                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slotLabel)
-                errorMessage = null
-                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
-            }
-        }
+        discardAppearanceEditorSlot(
+            host = host,
+            context = ctx,
+            selfId = selfId,
+            slot = selectedSlot,
+            itemId = wornItemId,
+            scope = scope,
+            snack = snack,
+            onStatus = { statusMessage = it },
+            onClearError = { errorMessage = null },
+        )
     }
 
     val groupedSliders =
@@ -3427,7 +3432,7 @@ internal fun AppearanceEditorTab(
                         if (wearableLoadFailed) {
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = cs.errorContainer.copy(alpha = 0.35f),
+                                color = cs.subtleContainerTint(ContainerTone.ERROR),
                                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
@@ -3477,6 +3482,7 @@ internal fun AppearanceEditorTab(
                                     executeRebakeAction(
                                         isConnected = isConnected,
                                         disconnectedError = disconnectedMessage,
+                                        fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
                                         context = ctx,
                                     ) { rebakeAction() }?.let {
                                         errorMessage = it
@@ -3507,6 +3513,7 @@ internal fun AppearanceEditorTab(
                                                     disconnectedError = disconnectedMessage,
                                                     clearSyncStatus = host.session::clearAppearanceSyncStatus,
                                                     currentSyncState = { host.session.appearanceSyncState.value },
+                                                    fallbackError = ctx.getString(R.string.settings_outfits_error_save_wearable),
                                                     context = ctx,
                                                 ) {
                                                     val _ =
@@ -4175,6 +4182,7 @@ internal fun AppearanceEditorTab(
                                         disconnectedError = disconnectedMessage,
                                         clearSyncStatus = host.session::clearAppearanceSyncStatus,
                                         currentSyncState = { host.session.appearanceSyncState.value },
+                                        fallbackError = ctx.getString(R.string.settings_outfits_error_save_wearable_copy),
                                         context = ctx,
                                     ) {
                                         saveWearableAsCopyAction(
@@ -4416,7 +4424,7 @@ private fun AppearanceEditorSyncStatusBanner(
         activeSyncError != null -> {
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.35f),
+                color = cs.subtleContainerTint(ContainerTone.ERROR),
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {
@@ -4503,6 +4511,44 @@ private fun LazyListScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
     if (!isConnected) {
         item(key = "outfits_reconnecting_banner") {
             SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
+        }
+    }
+}
+
+private fun discardAppearanceEditorSlot(
+    host: ViewerHost,
+    context: Context,
+    selfId: UUID?,
+    slot: WearableType,
+    itemId: UUID?,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    onStatus: (String) -> Unit,
+    onClearError: () -> Unit,
+) {
+    val current = host.appearanceDraft.state.value
+    val previousWearable = current.activeWearableFor(slot, itemId)
+    val previousParams = current.params.copyOf()
+    val wasSlotDirty = current.isSlotDirty(slot, itemId)
+    val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
+    onStatus(context.getString(R.string.social_outfits_status_discarded))
+    onClearError()
+    applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
+    val slotLabel = context.getString(slot.labelRes())
+    val msg = context.getString(R.string.settings_outfits_discard_slot_undo, slotLabel)
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    scope.launch {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val restored = host.appearanceDraft.restoreSlotSnapshot(
+                slot = slot,
+                previousWearable = previousWearable,
+                previousParams = previousParams,
+                wasSlotDirty = wasSlotDirty,
+                itemId = itemId,
+            )
+            onStatus(context.getString(R.string.settings_outfits_restored_slot_edits, slotLabel))
+            onClearError()
+            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
         }
     }
 }

@@ -287,14 +287,16 @@ fun TeleportModalSheetContent(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val failedPaneTitle = stringResource(R.string.world_map_teleport_failed)
+        val progressPaneTitle = stringResource(R.string.teleport_progress_cd)
         Surface(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .semantics { paneTitle = if (isFailed) "Teleport failed" else "Teleport progress" }
+                .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
             shape = MaterialTheme.shapes.medium,
-            color = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f),
+            color = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
             tonalElevation = 6.dp,
             shadowElevation = 6.dp,
@@ -398,9 +400,9 @@ fun TeleportModalSheetContent(
                         Icon(
                             imageVector = Icons.Filled.History,
                             contentDescription = if (historyExpanded) {
-                                "Hide recent teleport locations"
+                                stringResource(R.string.world_teleport_history_hide_cd)
                             } else {
-                                "Search recent teleport locations"
+                                stringResource(R.string.world_teleport_history_search_cd)
                             },
                             modifier = Modifier.size(20.dp),
                         )

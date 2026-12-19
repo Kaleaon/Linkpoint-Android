@@ -92,6 +92,8 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -2216,8 +2218,8 @@ private fun AreaSearchResultRow(
             .testTag("area_search_row_${item.localId}"),
         shape = MaterialTheme.shapes.small,
         color = when {
-            isSelected -> cs.secondaryContainer.copy(alpha = 0.45f)
-            isBeaconActive -> cs.primaryContainer.copy(alpha = 0.45f)
+            isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            isBeaconActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
             else -> cs.surfaceContainerLow
         },
         border = BorderStroke(

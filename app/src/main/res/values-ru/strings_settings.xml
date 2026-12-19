@@ -398,11 +398,13 @@
     <string name="settings_appearance_density_value">Плотность: %1$s</string>
     <string name="settings_appearance_effects_paused_note">Приостановлено при активном энергосбережении или термозащите</string>
     <string name="settings_appearance_expand_all">Развернуть все</string>
+    <string name="settings_appearance_expand_group_action">Развернуть %1$s</string>
     <string name="settings_appearance_featured_combos_title">Избранные сочетания дизайна</string>
     <string name="settings_appearance_glass_summary">Жидкое преломление AGSL на Android 13+ с чётким зеркальным стеклом в резерве</string>
     <string name="settings_appearance_glass_title">Преломляющее стекло и зеркальное размытие</string>
     <string name="settings_appearance_layout_pack_title">Пакет макетов (%1$d)</string>
     <string name="settings_appearance_minimize_all">Свернуть все</string>
+    <string name="settings_appearance_minimize_group_action">Свернуть %1$s</string>
     <string name="settings_appearance_motion_value">Анимация: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Тёмная палитра</string>
     <string name="settings_appearance_palette_light_cd">Светлая палитра</string>
@@ -654,6 +656,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Батарея без ограничений</string>
     <string name="settings_connection_subtitle_reconnect_off">Автопереподключение выкл.</string>
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
+    <string name="settings_controller_map_button_action">Назначить %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Своя раскладка — нажмите на любую кнопку геймпада на схеме для изменения или замены.</string>
     <string name="settings_controller_mapping_dia_actions">ДЕЙСТВИЯ</string>
     <string name="settings_controller_mapping_dia_all">Все</string>
@@ -677,6 +680,9 @@
     <string name="settings_controls_keyboard_turn_speed">Скорость поворота с клавиатуры</string>
     <string name="settings_controls_panel_title">Управление и ввод</string>
     <string name="settings_controls_primary_key_cd">%1$s, основная клавиша для %2$s</string>
+    <string name="settings_controls_rebind_alternate_action">Переназначить дополнительную клавишу для %1$s</string>
+    <string name="settings_controls_rebind_controller_action">Переназначить кнопку геймпада для %1$s</string>
+    <string name="settings_controls_rebind_primary_action">Переназначить основную клавишу для %1$s</string>
     <string name="settings_controls_reset_defaults_undo">Привязки клавиатуры и геймпада сброшены по умолчанию</string>
     <string name="settings_controls_scan_controllers_cd">Поиск геймпадов</string>
     <string name="settings_controls_sensitivity_axes_title">Чувствительность и оси</string>
@@ -1183,6 +1189,7 @@
     <string name="settings_mcp_control_center_approval_timeout_title">Таймаут запроса подтверждения</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer-токен (Android Keystore)</string>
     <string name="settings_mcp_control_center_copy_client_config">Копировать конфиг клиента</string>
+    <string name="settings_mcp_control_center_copy_connection_block">Копировать блок подключения для любого агента</string>
     <string name="settings_mcp_control_center_copy_relay_token">Копировать токен ретранслятора</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">Копировать отпечаток</string>
     <string name="settings_mcp_control_center_copy_token">Копировать токен</string>
@@ -1353,6 +1360,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Не удалось загрузить носимое из сети. Сохранение отключено для защиты ресурса.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Название нового носимого</string>
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
+    <string name="settings_outfits_error_add_outfit">Не удалось добавить %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">Не удалось удалить комплект «%1$s»</string>
+    <string name="settings_outfits_error_load_outfit_folders">Не удалось загрузить папки комплектов.</string>
+    <string name="settings_outfits_error_not_connected_grid">Нет подключения к гриду.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Не удалось обновить папки комплектов.</string>
+    <string name="settings_outfits_error_remove_outfit">Не удалось снять %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">Не удалось переименовать комплект</string>
+    <string name="settings_outfits_error_save_wearable">Не удалось сохранить элемент одежды</string>
+    <string name="settings_outfits_error_save_wearable_copy">Не удалось сохранить копию элемента одежды</string>
+    <string name="settings_outfits_error_shape_sync_failed">Не удалось синхронизировать форму.</string>
+    <string name="settings_outfits_error_wear_outfit">Не удалось надеть %1$s</string>
     <string name="settings_outfits_no_cof_yet">Папка текущего наряда пока недоступна.</string>
     <string name="settings_outfits_no_my_outfits_folder">Папка «Мои наряды» ещё не получена.</string>
     <string name="settings_outfits_no_saved_folders">Сохранённые папки нарядов не найдены.</string>
@@ -1365,6 +1383,9 @@
     <string name="settings_outfits_revert_shape_undo">Форма тела возвращена к исходному состоянию</string>
     <string name="settings_outfits_shape_discard_body">Ваши правки формы тела ещё не синхронизированы с сетью. Закрытие сейчас сбросит предпросмотр и отменит их.</string>
     <string name="settings_outfits_shape_discard_title">Отменить несохранённые изменения формы?</string>
+    <string name="settings_outfits_status_deleted_outfit">Комплект «%1$s» удалён</string>
+    <string name="settings_outfits_status_removed_outfit">Снято: %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">Комплект переименован в «%1$s»</string>
     <string name="settings_panel_category_appearance">Внешний вид</string>
     <string name="settings_panel_category_connectivity">Подключение</string>
     <string name="settings_panel_category_controls">Управление</string>
@@ -1379,6 +1400,7 @@
     <string name="settings_panel_expand_cd">Развернуть «%1$s»</string>
     <string name="settings_panel_state_collapsed">Свёрнуто</string>
     <string name="settings_panel_state_expanded">Развёрнуто</string>
+    <string name="settings_panel_state_minimized">Свёрнуто</string>
     <string name="settings_parcel_admin_access_gates_apply">Применить настройки доступа</string>
     <string name="settings_parcel_admin_access_gates_title">Проверки учётной записи</string>
     <string name="settings_parcel_admin_access_pass_apply">Применить доступ и пропуска</string>

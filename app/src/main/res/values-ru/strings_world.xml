@@ -478,12 +478,20 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Свёрнуто</string>
     <string name="world_action_accordion_expanded">Развёрнуто</string>
+    <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
+    <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_build_chip">Строить</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>
     <string name="world_action_buy_linden_price">Купить за L$%1$d</string>
     <string name="world_action_derender_perm">Скрыть (пост.)</string>
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
+    <string name="world_action_object_blocked">Объект заблокирован</string>
+    <string name="world_action_object_fallback_title">Объект #%1$d</string>
+    <string name="world_action_object_unblocked">Объект разблокирован</string>
+    <string name="world_action_resident_blocked">Житель заблокирован</string>
+    <string name="world_action_resident_fallback_title">Житель #%1$d</string>
+    <string name="world_action_resident_unblocked">Житель разблокирован</string>
     <string name="world_action_scan_sign">Сканировать вывеску</string>
     <string name="world_action_section_build_inventory">Строительство и инвентарь</string>
     <string name="world_action_section_danger_moderation">Опасные действия и модерация</string>
@@ -503,7 +511,9 @@
     <string name="world_action_sheet_touch_blocked_rlva_max">Касание заблокировано RLVa (макс. %1$s)</string>
     <string name="world_action_sit_blocked_rlva">Посадка заблокирована RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Посадка заблокирована RLVa (макс. %1$.1f м)</string>
+    <string name="world_action_sitting_on">Садимся на %1$s</string>
     <string name="world_action_stand_blocked_rlva">Вставание заблокировано RLVa</string>
+    <string name="world_action_standing_up">Встаём</string>
     <string name="world_action_status_beacon_set">3D-маяк установлен</string>
     <string name="world_action_status_detach_blocked_rlva">Снятие заблокировано RLVa</string>
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
@@ -517,6 +527,7 @@
     <string name="world_action_status_updated_name_desc">Название и описание обновлены</string>
     <string name="world_action_take_chip">Взять</string>
     <string name="world_action_take_copy_chip">Взять копию</string>
+    <string name="world_action_teleport_offer_sent">Приглашение на телепорт отправлено</string>
     <string name="world_action_touched_object">Объект затронут</string>
     <string name="world_action_unpack_chip">Распаковать</string>
     <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
@@ -1036,6 +1047,20 @@
     <string name="world_build_studio_loading_object_contents_from_simulator">Загрузка содержимого объекта с симулятора…</string>
     <string name="world_build_studio_local_offset_section">Локальное смещение (м)</string>
     <string name="world_build_studio_local_offset_subtitle">Локальное смещение %1$s, %2$s, %3$s</string>
+    <string name="world_build_studio_local_texture">Локальная текстура</string>
+    <string name="world_build_studio_local_texture_applied_status">Локальная текстура «%1$s» применена локально (L$0). Другие клиенты не затронуты.</string>
+    <string name="world_build_studio_local_texture_apply">Применить</string>
+    <string name="world_build_studio_local_texture_badge">Локальный предпросмотр · L$0</string>
+    <string name="world_build_studio_local_texture_capture_camera">Снять камерой</string>
+    <string name="world_build_studio_local_texture_empty">В этой сессии пока нет локальных текстур. Выберите фото или сделайте снимок камерой для предпросмотра на этой грани прима.</string>
+    <string name="world_build_studio_local_texture_load_failed">Не удалось загрузить выбранное изображение как локальную текстуру.</string>
+    <string name="world_build_studio_local_texture_pick_photo">Выбрать фото</string>
+    <string name="world_build_studio_local_texture_remove">Удалить</string>
+    <string name="world_build_studio_local_texture_revert">Вернуть</string>
+    <string name="world_build_studio_local_texture_reverted_status">Предпросмотр локальной текстуры возвращён к текстуре сервера.</string>
+    <string name="world_build_studio_local_texture_subtitle">Просматривайте изображения с устройства или камеры на этой грани прима локально без затрат L$. Локальные текстуры видите только вы, пока не загрузите их.</string>
+    <string name="world_build_studio_local_texture_title">Предпросмотр локальной текстуры (L$0)</string>
+    <string name="world_build_studio_local_texture_upload">Загрузить текстуру</string>
     <string name="world_build_studio_locked_notice">Объект заблокирован. Разблокируйте его в разделе флагов прима, чтобы редактировать трансформации.</string>
     <string name="world_build_studio_locked_status">Объект заблокирован</string>
     <string name="world_build_studio_manual_uuid">Ввести UUID</string>
@@ -1291,6 +1316,12 @@
     <string name="world_cam_state_following">Слежение: %1$s</string>
     <string name="world_cam_state_orbit">Свободная орбита активна</string>
     <string name="world_cam_state_pan">Сдвиг камеры активен</string>
+    <string name="world_chat_error_camera_position_unavailable">Позиция 3D-камеры недоступна</string>
+    <string name="world_chat_error_command_failed">Ошибка выполнения команды</string>
+    <string name="world_chat_error_no_nearby_resident">Рядом нет жителя, подходящего под «%1$s»</string>
+    <string name="world_chat_error_region_lookup_failed">Не удалось найти регион</string>
+    <string name="world_chat_error_teleport_location_rlva">Телепортация по координатам ограничена RLVa</string>
+    <string name="world_chat_error_terrain_height_unloaded">Высота рельефа ещё не загружена</string>
     <string name="world_chat_history_hide_cd">Скрыть недавний локальный чат</string>
     <string name="world_chat_history_show_cd">Показать недавний локальный чат</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1331,6 +1362,7 @@
     <string name="world_eep_editor_revert">Сбросить</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">Сохранить в папку «Настройки» инвентаря</string>
     <string name="world_eep_editor_settings_asset_name">Имя ресурса настроек</string>
+    <string name="world_eep_editor_syncing_loading">Синхронизация среды EEP с гридом…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Атмосфера, облака и IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Режим смены дня и ползунок</string>
     <string name="world_eep_section_save_settings_asset">Сохранить настройки в инвентарь</string>
@@ -1357,6 +1389,7 @@
     <string name="world_estate_status_updated_list">Список владения обновлён для %1$s.</string>
     <string name="world_fire_button_state_firing">Стрельба</string>
     <string name="world_fire_button_state_ready">Готово</string>
+    <string name="world_fly_parcel_restricted_cd">Полёт (на участке запрещено летать)</string>
     <string name="world_gesture_editor_action_create">Создать</string>
     <string name="world_gesture_editor_action_playing">Воспроизведение…</string>
     <string name="world_gesture_editor_action_preview">Предпросмотр</string>
@@ -1668,6 +1701,7 @@
     <string name="world_map_legend_layer_people">Люди</string>
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
+    <string name="world_map_location_hidden_rlva_message">Сведения о местоположении региона сейчас ограничены активной командой RLVa (%1$s).</string>
     <string name="world_map_mini_bookmark">Закладка</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>
@@ -1691,16 +1725,19 @@
     <string name="world_map_recenter_cd">Центрировать карту</string>
     <string name="world_map_refresh">Обновить карту</string>
     <string name="world_map_region_128_128_30_or">Регион/128/128/30 или secondlife://…</string>
+    <string name="world_map_region_search_failed">Ошибка поиска региона</string>
     <plurals name="world_map_resident_count">
         <item quantity="one">%1$d житель</item>
         <item quantity="few">%1$d жителя</item>
         <item quantity="many">%1$d жителей</item>
         <item quantity="other">%1$d жителя</item>
     </plurals>
+    <string name="world_map_rlva_locked_message">Доступ к карте мира сейчас ограничен активной командой RLVa (%1$s).</string>
     <string name="world_map_same_region_altitude_hint">Текущая высота (%1$d м)</string>
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>
     <string name="world_map_searching_regions">Поиск регионов…</string>
+    <string name="world_map_select_region_center_teleport_action">Выбрать центр региона для телепортации</string>
     <string name="world_map_selected_region_cd">Выбранный регион</string>
     <string name="world_map_set_home">Задать дом</string>
     <string name="world_map_sim_clear_beacon">Убрать маяк</string>
@@ -1723,7 +1760,14 @@
     <string name="world_map_teleport_to_region_or_slurl">Телепорт в регион или по SLurl</string>
     <string name="world_map_teleporting_to">Телепортация в %1$s</string>
     <string name="world_map_teleporting_to_friend">Телепортация к %1$s в %2$s</string>
+    <string name="world_map_waiting_for_region_data">Ожидание данных региона.</string>
+    <string name="world_map_waiting_region_data">Ожидание данных региона.</string>
     <string name="world_minimap_about_land">О земле</string>
+    <string name="world_minimap_action_inspect_target">Осмотреть %1$s</string>
+    <string name="world_minimap_action_teleport_center">Телепортироваться в центр региона</string>
+    <string name="world_minimap_action_teleport_target">Телепортироваться к %1$s</string>
+    <string name="world_minimap_action_walk_center">Идти к центру региона</string>
+    <string name="world_minimap_action_walk_target">Идти к %1$s</string>
     <string name="world_minimap_altitude_above">Выше (+%1$dм)</string>
     <string name="world_minimap_altitude_below">Ниже (-%1$dм)</string>
     <string name="world_minimap_altitude_level">На уровне</string>
@@ -1751,6 +1795,7 @@
         <item quantity="many">%1$d аватаров рядом</item>
         <item quantity="other">%1$d аватара рядом</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">ближайший аватар</string>
     <string name="world_minimap_north_up">Север сверху</string>
     <string name="world_minimap_north_up_short">С↑</string>
     <string name="world_minimap_recenter">В центр</string>
@@ -1980,6 +2025,7 @@
     <string name="world_places_tab_favorites">Избранное</string>
     <string name="world_places_tab_history">История</string>
     <string name="world_places_tab_landmarks">Закладки</string>
+    <string name="world_places_unpin_from_favorites">Открепить от избранного</string>
     <string name="world_planet_leave">Выйти</string>
     <string name="world_planet_leave_confirm_message">Выйти из %1$s и вернуться на экран входа?</string>
     <string name="world_planet_leave_confirm_title">Выйти из мира?</string>
@@ -2162,6 +2208,8 @@
     <string name="world_radial_pie_slice_unmute">РАЗБЛОК</string>
     <string name="world_radial_pie_state_rlva_blocked">Заблокировано RLVa</string>
     <string name="world_radial_pie_state_unavailable">Недоступно</string>
+    <string name="world_render_stats_hidden_state">Статистика рендеринга Filament и OpenGL ES скрыта</string>
+    <string name="world_render_stats_visible_state">Статистика рендеринга Filament и OpenGL ES видна</string>
     <string name="world_rlva_inventory_locked_message">Доступ к инвентарю сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_title">Местоположение скрыто</string>
@@ -2345,13 +2393,22 @@
     <string name="world_sound_world_master_volume">Общая громкость мира</string>
     <string name="world_teleport_destination_fallback">Пункт назначения</string>
     <string name="world_teleport_failed_destination">Телепортация не удалась · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">Свернуть список недавних точек телепортации</string>
     <string name="world_teleport_history_empty">Вы ещё не посещали локации</string>
+    <string name="world_teleport_history_hide_cd">Скрыть недавние точки телепортации</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="one">Открыть список недавних точек телепортации (сохранена %1$d)</item>
+        <item quantity="few">Открыть список недавних точек телепортации (сохранено %1$d)</item>
+        <item quantity="many">Открыть список недавних точек телепортации (сохранено %1$d)</item>
+        <item quantity="other">Открыть список недавних точек телепортации (сохранено %1$d)</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="one">Недавних: %1$d · %2$s</item>
         <item quantity="few">Недавних: %1$d · %2$s</item>
         <item quantity="many">Недавних: %1$d · %2$s</item>
         <item quantity="other">Недавних: %1$d · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">Поиск по недавним точкам телепортации</string>
     <string name="world_teleporting_to_destination">Телепортация в %1$s</string>
     <string name="world_theater_mode_cd">Вывести 3D-мир на внешний экран в режиме театра</string>
     <string name="world_theater_mode_chip">Театр</string>
@@ -2425,6 +2482,7 @@
     <string name="world_touch_joystick_action_strafe_left">Шаг влево</string>
     <string name="world_touch_joystick_action_strafe_right">Шаг вправо</string>
     <string name="world_touch_joystick_action_switch_dpad">Переключить на крестовину</string>
+    <string name="world_touch_joystick_action_switch_joystick">Переключиться на сенсорный джойстик</string>
     <string name="world_touch_joystick_action_turn_left">Повернуть влево</string>
     <string name="world_touch_joystick_action_turn_right">Повернуть вправо</string>
     <string name="world_touch_joystick_state_active">Движение</string>
@@ -2546,4 +2604,6 @@
     <string name="world_world_up">Вверх</string>
     <string name="world_xr_head_track_off">Трекинг головы: Выкл.</string>
     <string name="world_xr_head_track_on">Трекинг головы: Вкл.</string>
+    <string name="world_zen_mode_enter_cd">Включить режим Zen 3D</string>
+    <string name="world_zen_mode_exit_cd">Выйти из режима Zen 3D</string>
 </resources>

@@ -109,10 +109,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -526,7 +528,7 @@ fun IncomingVoiceCallBanner(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.primaryContainer.copy(alpha = 0.25f)),
+                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1481,7 +1483,7 @@ private fun ParticipantMixerRow(
                         .clip(initialsBadgeShape)
                         .background(
                             if (participant.speaking) {
-                                cs.primaryContainer.copy(alpha = 0.25f)
+                                cs.subtleContainerTint(ContainerTone.PRIMARY)
                             } else {
                                 cs.surfaceContainerHigh
                             },
@@ -1944,8 +1946,8 @@ fun ChatVoiceBar(
         else -> cs.onSurfaceVariant
     }
     val modeContainerColor = when {
-        moderatorMuted -> cs.errorContainer.copy(alpha = 0.35f)
-        mode == ChatVoiceMode.SPEAKING -> cs.primaryContainer.copy(alpha = 0.25f)
+        moderatorMuted -> cs.subtleContainerTint(ContainerTone.ERROR)
+        mode == ChatVoiceMode.SPEAKING -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerHigh
     }
     val modeBorderColor = when {

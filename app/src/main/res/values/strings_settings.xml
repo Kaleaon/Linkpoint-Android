@@ -391,11 +391,13 @@
     <string name="settings_appearance_density_value">Density: %1$s</string>
     <string name="settings_appearance_effects_paused_note">Paused while Battery Saver or thermal protection is active</string>
     <string name="settings_appearance_expand_all">Expand all</string>
+    <string name="settings_appearance_expand_group_action">Expand %1$s</string>
     <string name="settings_appearance_featured_combos_title">Featured Design Combos</string>
     <string name="settings_appearance_glass_summary">AGSL fluid refraction on Android 13+ with crisp specular glass fallback</string>
     <string name="settings_appearance_glass_title">Refractive glass &amp; specular blur</string>
     <string name="settings_appearance_layout_pack_title">Layout Pack (%1$d)</string>
     <string name="settings_appearance_minimize_all">Minimize all</string>
+    <string name="settings_appearance_minimize_group_action">Minimize %1$s</string>
     <string name="settings_appearance_motion_value">Motion: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Dark palette</string>
     <string name="settings_appearance_palette_light_cd">Light palette</string>
@@ -629,6 +631,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Battery Unrestricted</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
+    <string name="settings_controller_map_button_action">Map %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Custom mapping — tap any controller button on the diagram to edit or swap.</string>
     <string name="settings_controller_mapping_dia_actions">ACTIONS</string>
     <string name="settings_controller_mapping_dia_all">All</string>
@@ -652,6 +655,9 @@
     <string name="settings_controls_keyboard_turn_speed">Keyboard Turn Speed</string>
     <string name="settings_controls_panel_title">Controls &amp; Input</string>
     <string name="settings_controls_primary_key_cd">%1$s, %2$s Primary Key</string>
+    <string name="settings_controls_rebind_alternate_action">Rebind %1$s Alternate Key</string>
+    <string name="settings_controls_rebind_controller_action">Rebind %1$s Controller Button</string>
+    <string name="settings_controls_rebind_primary_action">Rebind %1$s Primary Key</string>
     <string name="settings_controls_reset_defaults_undo">Reset keyboard and gamepad bindings to defaults</string>
     <string name="settings_controls_scan_controllers_cd">Scan for controllers</string>
     <string name="settings_controls_sensitivity_axes_title">Sensitivity &amp; Axes</string>
@@ -1132,6 +1138,7 @@
     <string name="settings_mcp_control_center_approval_timeout_title">Approval Prompt Timeout</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (Android Keystore)</string>
     <string name="settings_mcp_control_center_copy_client_config">Copy Client Config</string>
+    <string name="settings_mcp_control_center_copy_connection_block">Copy connection block for any agent</string>
     <string name="settings_mcp_control_center_copy_relay_token">Copy Relay Token</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">Copy Fingerprint</string>
     <string name="settings_mcp_control_center_copy_token">Copy Token</string>
@@ -1298,6 +1305,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Could not load worn wearable from grid. Save is disabled to protect your asset.</string>
     <string name="settings_outfits_appearance_wearable_name_label">New Wearable Name</string>
     <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
+    <string name="settings_outfits_error_add_outfit">Could not add %1$s</string>
+    <string name="settings_outfits_error_delete_outfit">Could not delete outfit "%1$s"</string>
+    <string name="settings_outfits_error_load_outfit_folders">Could not load outfit folders.</string>
+    <string name="settings_outfits_error_not_connected_grid">Not connected to a grid.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Could not refresh outfit folders.</string>
+    <string name="settings_outfits_error_remove_outfit">Could not remove %1$s</string>
+    <string name="settings_outfits_error_rename_outfit">Could not rename outfit</string>
+    <string name="settings_outfits_error_save_wearable">Could not save wearable</string>
+    <string name="settings_outfits_error_save_wearable_copy">Could not save wearable copy</string>
+    <string name="settings_outfits_error_shape_sync_failed">Shape sync failed.</string>
+    <string name="settings_outfits_error_wear_outfit">Could not wear %1$s</string>
     <string name="settings_outfits_no_cof_yet">Current Outfit Folder not available yet.</string>
     <string name="settings_outfits_no_my_outfits_folder">No My Outfits folder received yet.</string>
     <string name="settings_outfits_no_saved_folders">No saved outfit folders found.</string>
@@ -1310,6 +1328,9 @@
     <string name="settings_outfits_revert_shape_undo">Reverted body shape to pre-edit state</string>
     <string name="settings_outfits_shape_discard_body">Your unsaved body shape edits have not been synced to the grid yet. Closing now will revert your preview and discard them.</string>
     <string name="settings_outfits_shape_discard_title">Discard unsaved shape changes?</string>
+    <string name="settings_outfits_status_deleted_outfit">Deleted outfit "%1$s"</string>
+    <string name="settings_outfits_status_removed_outfit">Removed %1$s</string>
+    <string name="settings_outfits_status_renamed_outfit">Renamed outfit to "%1$s"</string>
     <string name="settings_panel_category_appearance">Appearance</string>
     <string name="settings_panel_category_connectivity">Connectivity</string>
     <string name="settings_panel_category_controls">Controls</string>
@@ -1324,6 +1345,7 @@
     <string name="settings_panel_expand_cd">Expand %1$s</string>
     <string name="settings_panel_state_collapsed">Collapsed</string>
     <string name="settings_panel_state_expanded">Expanded</string>
+    <string name="settings_panel_state_minimized">Minimized</string>
     <string name="settings_parcel_admin_access_gates_apply">Apply Access Settings</string>
     <string name="settings_parcel_admin_access_gates_title">Account Verification Gates</string>
     <string name="settings_parcel_admin_access_pass_apply">Apply Access &amp; Passes</string>

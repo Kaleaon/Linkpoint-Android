@@ -123,4 +123,53 @@ class GopReplayRingBufferTest {
         assertEquals(VideoRecordingPolicy.MAX_REPLAY_WINDOW_SECONDS, GopReplayRingBuffer(windowSeconds = 90).windowSeconds)
         assertEquals(15, GopReplayRingBuffer(windowSeconds = 15).windowSeconds)
     }
+
+    @Test
+    fun snapshotTrailingRebasedSlicesRecentGopsWithoutMutatingRingBuffer() {
+        val ring = GopReplayRingBuffer(windowSeconds = 15, maxBytes = VideoRecordingPolicy.FULL_REPLAY_BUFFER_BYTES)
+
+        // Populate 6 GOPs, 1 second each (0s..5.5s), with aligned audio samples.
+        for (sec in 0 until 6) {
+            val baseUs = sec * 1_000_000L
+            assertTrue(ring.appendVideo(byteArrayOf(sec.toByte(), 1), baseUs, flags = 1, isKeyFrame = true))
+            assertTrue(ring.appendVideo(byteArrayOf(sec.toByte(), 2), baseUs + 500_000L, flags = 0, isKeyFrame = false))
+            assertTrue(ring.appendAudio(byteArrayOf(sec.toByte(), 9), baseUs + 250_000L, flags = 0))
+        }
+
+        // Request trailing 2.5 seconds (newest PTS = 5.5s -> cutoff = 3.0s -> starts at GOP 3).
+        val trailing = ring.snapshotTrailingRebased(trailingDurationMs = 2_500L)
+        assertFalse(trailing.isEmpty)
+        assertEquals(3, trailing.gopCount)
+        assertEquals(6, trailing.videoSamples.size)
+        assertTrue("Trailing slice must start on a keyframe", trailing.videoSamples.first().isKeyFrame)
+        assertEquals(3.toByte(), trailing.videoSamples.first().bytes[0])
+        assertEquals(0L, trailing.videoSamples.first().presentationTimeUs)
+        assertEquals(2_500_000L, trailing.videoSamples.last().presentationTimeUs)
+        assertEquals(2_500L, trailing.durationMs)
+
+        // Audio must be aligned to GOP 3 origin (samples from sec 3, 4, 5 only).
+        assertEquals(3, trailing.audioSamples.size)
+        assertEquals(3.toByte(), trailing.audioSamples.first().bytes[0])
+        assertEquals(250_000L, trailing.audioSamples.first().presentationTimeUs)
+
+        // Live ring buffer must remain completely intact (all 6 GOPs).
+        assertEquals(6, ring.gopCount)
+        assertEquals(6, ring.snapshotRebased().gopCount)
+    }
+
+    @Test
+    fun snapshotTrailingRebasedReturnsAllAvailableGopsWhenWindowExceedsBufferAndEmptyForZero() {
+        val ring = GopReplayRingBuffer(windowSeconds = 15, maxBytes = VideoRecordingPolicy.FULL_REPLAY_BUFFER_BYTES)
+        assertTrue(ring.snapshotTrailingRebased(3_000L).isEmpty)
+
+        assertTrue(ring.appendVideo(byteArrayOf(1), 10_000_000L, flags = 1, isKeyFrame = true))
+        assertTrue(ring.appendVideo(byteArrayOf(2), 11_000_000L, flags = 0, isKeyFrame = false))
+
+        assertTrue(ring.snapshotTrailingRebased(0L).isEmpty)
+        val full = ring.snapshotTrailingRebased(3_000L)
+        assertEquals(1, full.gopCount)
+        assertEquals(2, full.videoSamples.size)
+        assertEquals(0L, full.videoSamples.first().presentationTimeUs)
+        assertEquals(1_000_000L, full.videoSamples.last().presentationTimeUs)
+    }
 }

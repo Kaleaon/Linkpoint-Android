@@ -232,6 +232,44 @@ class MergeVerificationMetadataXmlTest(unittest.TestCase):
         self.assertEqual(merged, expected)
         self._assert_valid_sorted_metadata(merged)
 
+    def test_same_trusted_key_id_for_two_versions_merges_cleanly(self) -> None:
+        # Gradle emits one <trusted-key> per (key, scope): trusting the same
+        # signing key for org.json:json 20260814 and 20261213 is two entries
+        # sharing one id. That must not trip the duplicate check and fall
+        # back to git merge-file (which left merged components unsorted and
+        # failed Publish #633 preflight).
+        tk_old = (
+            '         <trusted-key id="FB35" group="org.json" name="json" '
+            'version="20260814"/>'
+        )
+        tk_new = (
+            '         <trusted-key id="FB35" group="org.json" name="json" '
+            'version="20261213"/>'
+        )
+        comp_mid = _component(
+            "com.example.synthetic", "demo-lib", "1.0.0", "demo-lib-1.0.0.jar", "f" * 64
+        )
+        comp_z = _component(
+            "org.jetbrains.kotlin", "kotlin-stdlib", "2.5.0", "kotlin-stdlib-2.5.0.jar", "z" * 64
+        )
+
+        base = _build_metadata(trusted_keys=[tk_old], components=[comp_z])
+        ours = _build_metadata(trusted_keys=[tk_old, tk_new], components=[comp_z])
+        theirs = _build_metadata(trusted_keys=[tk_old], components=[comp_mid, comp_z])
+
+        result, merged = self._run_driver(base, ours, theirs)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertEqual(
+            merged,
+            _build_metadata(trusted_keys=[tk_old, tk_new], components=[comp_mid, comp_z]),
+        )
+        self._assert_valid_sorted_metadata(merged)
+
+        # Idempotent merge with both same-id entries is byte-for-byte identical.
+        result, merged = self._run_driver(ours, ours, ours)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertEqual(merged, ours)
+
     def test_conflicting_trusted_key_scopes_fail_closed(self) -> None:
         tk_base = '         <trusted-key id="AAAA" group="com.example"/>'
         tk_ours = (

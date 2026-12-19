@@ -1570,6 +1570,12 @@ internal class FilamentTerrainChunkController<T : Any>(
     private var lastBaseStepChangeNanos = 0L
     private var latestHeights: FloatArray? = null
     private val chunkUpdateScratch = HashMap<Int, MeshFace>(4)
+    private var hasUploadedComposition = false
+    private var lastCompHasInfo = false
+    private var lastCompGridX = Int.MIN_VALUE
+    private var lastCompGridY = Int.MIN_VALUE
+    private val lastCompStartHeights = FloatArray(4)
+    private val lastCompHeightRanges = FloatArray(4)
 
     val pendingChunkCount: Int get() = pendingDirtyCount
     val hasBuiltChunks: Boolean get() = hasBuiltAnyChunk
@@ -1615,6 +1621,7 @@ internal class FilamentTerrainChunkController<T : Any>(
         }
 
         val versionRebuild = throttle.shouldRebuild(h, nowNanos)
+        val compUploadNeeded = !hasUploadedComposition || compositionParamsChanged(info, gridX, gridY)
         val baseStepChanged = hasBuiltAnyChunk && requestedBaseStep != appliedBaseStep
         val baseStepAllowed = !hasBuiltAnyChunk ||
             (
@@ -1662,7 +1669,7 @@ internal class FilamentTerrainChunkController<T : Any>(
             }
         }
 
-        if (!versionRebuild && pendingDirtyCount == 0) {
+        if (!versionRebuild && !compUploadNeeded && pendingDirtyCount == 0) {
             return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = shadowDirty)
         }
 
@@ -1678,6 +1685,7 @@ internal class FilamentTerrainChunkController<T : Any>(
                 }
             }
             sink.uploadComposition(snapHeights, info, gridX, gridY)
+            recordCompositionParams(info, gridX, gridY)
             val dirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(dirtyPatches)
             for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
                 if (dirtyChunks[idx]) {
@@ -1686,7 +1694,12 @@ internal class FilamentTerrainChunkController<T : Any>(
             }
             snapHeights
         } else {
-            latestHeights ?: h.snapshotHeights().also { latestHeights = it }
+            val snapHeights = latestHeights ?: h.snapshotHeights().also { latestHeights = it }
+            if (compUploadNeeded) {
+                sink.uploadComposition(snapHeights, info, gridX, gridY)
+                recordCompositionParams(info, gridX, gridY)
+            }
+            snapHeights
         }
 
         if (pendingDirtyCount == 0) {
@@ -1756,7 +1769,53 @@ internal class FilamentTerrainChunkController<T : Any>(
         lastBaseStepChangeNanos = 0L
         latestHeights = null
         chunkUpdateScratch.clear()
+        hasUploadedComposition = false
+        lastCompHasInfo = false
+        lastCompGridX = Int.MIN_VALUE
+        lastCompGridY = Int.MIN_VALUE
+        lastCompStartHeights.fill(0f)
+        lastCompHeightRanges.fill(0f)
         throttle.reset()
+    }
+
+    private fun compositionParamsChanged(
+        info: TerrainInfo?,
+        gridX: Int,
+        gridY: Int,
+    ): Boolean {
+        val hasInfo = info != null
+        if (lastCompHasInfo != hasInfo) return true
+        if (lastCompGridX != gridX || lastCompGridY != gridY) return true
+        if (info != null) {
+            for (i in 0..3) {
+                if (lastCompStartHeights[i] != info.startHeights[i] ||
+                    lastCompHeightRanges[i] != info.heightRanges[i]
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun recordCompositionParams(
+        info: TerrainInfo?,
+        gridX: Int,
+        gridY: Int,
+    ) {
+        hasUploadedComposition = true
+        lastCompHasInfo = info != null
+        lastCompGridX = gridX
+        lastCompGridY = gridY
+        if (info != null) {
+            for (i in 0..3) {
+                lastCompStartHeights[i] = info.startHeights[i]
+                lastCompHeightRanges[i] = info.heightRanges[i]
+            }
+        } else {
+            lastCompStartHeights.fill(0f)
+            lastCompHeightRanges.fill(0f)
+        }
     }
 
     private fun markChunkDirty(idx: Int) {

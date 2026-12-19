@@ -155,13 +155,17 @@
     <string name="commerce_guardrail_single_limit_exceeded" tools:ignore="PluralsCandidate">This payment (L$ %1$d) meets or exceeds your L$ %2$d single-payment threshold.</string>
     <string name="commerce_guardrail_warning_title">Spend Guardrail Warning</string>
     <string name="commerce_inv_alpha_chip">Alpha</string>
+    <string name="commerce_inv_decoding_j2k_texture">Decoding J2K texture…</string>
     <string name="commerce_inv_dismiss_unpack_cd">Dismiss unpack status</string>
+    <string name="commerce_inv_grid_sent_no_inventory">The grid sent no inventory.</string>
     <string name="commerce_inv_pan_down_cd">Pan down</string>
     <string name="commerce_inv_pan_left_cd">Pan left</string>
     <string name="commerce_inv_pan_right_cd">Pan right</string>
     <string name="commerce_inv_pan_up_cd">Pan up</string>
+    <string name="commerce_inv_reset_view_cd">Reset view</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Reset zoom and pan</string>
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
+    <string name="commerce_inv_unpacking_box">Unpacking box…</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>
@@ -393,12 +397,35 @@
     <string name="transactions_window_all">All</string>
     <string name="transactions_window_session">Session</string>
     <string name="transactions_window_today">Today</string>
+    <string name="upload_camera_dialog_title">Capture Texture Photo</string>
+    <string name="upload_camera_flip">Flip Camera</string>
+    <string name="upload_camera_frame_hint">Align surface inside the 1:1 square frame</string>
+    <string name="upload_camera_permission_denied">Camera permission is required to capture a texture photo. You can still use Photo Picker or Files without camera permission.</string>
+    <string name="upload_camera_retake">Retake</string>
+    <string name="upload_camera_snap">Snap</string>
+    <string name="upload_camera_tile_preview">2×2 Tile Preview</string>
+    <string name="upload_camera_unavailable">Camera preview unavailable on this device.</string>
+    <string name="upload_camera_use_photo">Use Photo</string>
+    <string name="upload_capture_camera">Capture Camera</string>
     <string name="upload_choose_file">Choose %1$s File…</string>
     <string name="upload_folder_current">Current Folder</string>
     <string name="upload_folder_default">Default (%1$s)</string>
     <string name="upload_grid_no_cap">Grid asset upload unavailable in this region</string>
     <string name="upload_grid_offline">Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally.</string>
     <string name="upload_grid_ready">Grid Ready · Upload active · Target: %1$s</string>
+    <string name="upload_local_texture_promoted_banner">Promoting Local Texture "%1$s" — confirmed upload will replace the local preview on bound prim faces.</string>
+    <string name="upload_local_texture_promoted_status">Uploaded "%1$s" and updated %2$d prim(s) with the server texture UUID.</string>
+    <string name="upload_mic_dialog_title">Record Sound Clip</string>
+    <string name="upload_mic_hint">44.1 kHz mono PCM · 30s maximum for Second Life / OpenSim</string>
+    <string name="upload_mic_level_label">Input Level</string>
+    <string name="upload_mic_permission_denied">Microphone permission is required to record a sound clip. You can still choose a .wav or .ogg file without microphone permission.</string>
+    <string name="upload_mic_play">Play Preview</string>
+    <string name="upload_mic_retake">Retake</string>
+    <string name="upload_mic_start">Start Recording</string>
+    <string name="upload_mic_stop">Stop</string>
+    <string name="upload_mic_stop_play">Stop Preview</string>
+    <string name="upload_mic_unavailable">Microphone audio recorder could not be initialized.</string>
+    <string name="upload_mic_use_clip">Use Recording</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Images, Animations, Sounds, Materials &amp; Scripts</string>
     <string name="upload_panel_title">Local Asset Upload Studio</string>
     <string name="upload_perm_copy">Copy</string>
@@ -406,6 +433,7 @@
     <string name="upload_perm_transfer">Transfer</string>
     <string name="upload_progress_label">Uploading %1$s to grid…</string>
     <string name="upload_quoting_label">Quoting %1$s upload fee…</string>
+    <string name="upload_record_mic">Record Mic</string>
     <string name="upload_section_details">3. Inventory Details &amp; Permissions</string>
     <string name="upload_selected_file">Selected: %1$s</string>
 </resources>

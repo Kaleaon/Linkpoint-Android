@@ -1505,6 +1505,39 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("NewBrittleSourceTest.kt", result.stderr)
         self.assertIn("CoreScreensComposeRobolectricTest.kt", result.stderr)
 
+    def test_fails_when_new_core_test_reads_kt_source_via_read_text(self) -> None:
+        # The source-scraping ratchet covers every module test source set,
+        # not just app/src/test: an unlisted core scraper must be rejected.
+        fixture = self._create_repo_fixture()
+        new_test = (
+            fixture
+            / "core/src/test/kotlin/app/linkpoint/core/NewBrittleCoreSourceTest.kt"
+        )
+        new_test.parent.mkdir(parents=True, exist_ok=True)
+        new_test.write_text(
+            "package app.linkpoint.core\n"
+            "import java.io.File\n"
+            "class NewBrittleCoreSourceTest {\n"
+            '    fun check() { File("src/main/kotlin/app/linkpoint/core/ViewerSession.kt").readText() }\n'
+            "}\n",
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            [
+                str(fixture / "tools/ci/check_source_scraping_tests.py"),
+                "--repo-root",
+                str(fixture),
+            ],
+            cwd=fixture,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unlisted .kt source-scraping test", result.stderr)
+        self.assertIn("NewBrittleCoreSourceTest.kt", result.stderr)
+
     def test_fails_when_new_test_reads_kt_source_via_read_lines(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/NewReadLinesSourceTest.kt"

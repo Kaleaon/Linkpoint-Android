@@ -388,11 +388,13 @@
     <string name="settings_appearance_density_value">Dichte: %1$s</string>
     <string name="settings_appearance_effects_paused_note">Pausiert, solange Energiesparmodus oder Überhitzungsschutz aktiv ist</string>
     <string name="settings_appearance_expand_all">Alle erweitern</string>
+    <string name="settings_appearance_expand_group_action">%1$s erweitern</string>
     <string name="settings_appearance_featured_combos_title">Empfohlene Design-Kombinationen</string>
     <string name="settings_appearance_glass_summary">AGSL-Flüssigkeitsbrechung ab Android 13 mit klarem Spiegelglas-Fallback</string>
     <string name="settings_appearance_glass_title">Brechendes Glas &amp; Glanzunschärfe</string>
     <string name="settings_appearance_layout_pack_title">Layout-Paket (%1$d)</string>
     <string name="settings_appearance_minimize_all">Alle minimieren</string>
+    <string name="settings_appearance_minimize_group_action">%1$s minimieren</string>
     <string name="settings_appearance_motion_value">Bewegung: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Dunkle Palette</string>
     <string name="settings_appearance_palette_light_cd">Helle Palette</string>
@@ -626,6 +628,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie uneingeschränkt</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-Reconnect ausgeschaltet</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>
+    <string name="settings_controller_map_button_action">%1$s zuweisen</string>
     <string name="settings_controller_mapping_custom_summary">Eigene Belegung — tippe auf eine Taste im Diagramm zum Bearbeiten oder Tauschen.</string>
     <string name="settings_controller_mapping_dia_actions">MASSNAHMEN</string>
     <string name="settings_controller_mapping_dia_all">alle</string>
@@ -649,6 +652,9 @@
     <string name="settings_controls_keyboard_turn_speed">Tastatur-Drehgeschwindigkeit</string>
     <string name="settings_controls_panel_title">Steuerung &amp; Eingabe</string>
     <string name="settings_controls_primary_key_cd">%1$s, primäre Taste für %2$s</string>
+    <string name="settings_controls_rebind_alternate_action">Alternativtaste für %1$s neu belegen</string>
+    <string name="settings_controls_rebind_controller_action">Controller-Taste für %1$s neu belegen</string>
+    <string name="settings_controls_rebind_primary_action">Primärtaste für %1$s neu belegen</string>
     <string name="settings_controls_reset_defaults_undo">Zurücksetzen der Tastatur- und Gamepad-Bindungen auf Standardwerte</string>
     <string name="settings_controls_scan_controllers_cd">Nach Controllern suchen</string>
     <string name="settings_controls_sensitivity_axes_title">Empfindlichkeit &amp; Achsen</string>
@@ -1129,6 +1135,7 @@
     <string name="settings_mcp_control_center_approval_timeout_title">Zeitlimit für Genehmigungsabfragen</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer-Token (Android Keystore)</string>
     <string name="settings_mcp_control_center_copy_client_config">Client Config kopieren</string>
+    <string name="settings_mcp_control_center_copy_connection_block">Verbindungsblock für jeden Agenten kopieren</string>
     <string name="settings_mcp_control_center_copy_relay_token">Kopieren von Relais-Token</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">Kopieren Fingerprint</string>
     <string name="settings_mcp_control_center_copy_token">Token kopieren</string>
@@ -1293,6 +1300,17 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Es konnte nicht getragenes tragbares Gerät aus dem Netz laden. Speichern ist deaktiviert, um Ihr Asset zu schützen.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Neuer Wearable Name</string>
     <string name="settings_outfits_discard_slot_undo">Ungespeicherte Änderungen für %1$s verworfen</string>
+    <string name="settings_outfits_error_add_outfit">%1$s konnte nicht hinzugefügt werden</string>
+    <string name="settings_outfits_error_delete_outfit">Outfit „%1$s“ konnte nicht gelöscht werden</string>
+    <string name="settings_outfits_error_load_outfit_folders">Outfit-Ordner konnten nicht geladen werden.</string>
+    <string name="settings_outfits_error_not_connected_grid">Nicht mit einem Grid verbunden.</string>
+    <string name="settings_outfits_error_refresh_outfit_folders">Outfit-Ordner konnten nicht aktualisiert werden.</string>
+    <string name="settings_outfits_error_remove_outfit">%1$s konnte nicht entfernt werden</string>
+    <string name="settings_outfits_error_rename_outfit">Outfit konnte nicht umbenannt werden</string>
+    <string name="settings_outfits_error_save_wearable">Kleidungsstück konnte nicht gespeichert werden</string>
+    <string name="settings_outfits_error_save_wearable_copy">Kopie des Kleidungsstücks konnte nicht gespeichert werden</string>
+    <string name="settings_outfits_error_shape_sync_failed">Form-Synchronisierung fehlgeschlagen.</string>
+    <string name="settings_outfits_error_wear_outfit">%1$s konnte nicht angezogen werden</string>
     <string name="settings_outfits_no_cof_yet">Ordner für aktuelles Outfit noch nicht verfügbar.</string>
     <string name="settings_outfits_no_my_outfits_folder">Noch kein Ordner „Meine Outfits“ empfangen.</string>
     <string name="settings_outfits_no_saved_folders">Keine gespeicherten Outfit-Ordner gefunden.</string>
@@ -1305,6 +1323,9 @@
     <string name="settings_outfits_revert_shape_undo">Körperform auf den Zustand vor der Bearbeitung zurückgesetzt</string>
     <string name="settings_outfits_shape_discard_body">Deine ungespeicherten Körperform-Bearbeitungen wurden noch nicht mit dem Grid synchronisiert. Durch das Schließen wird die Vorschau zurückgesetzt und die Änderungen werden verworfen.</string>
     <string name="settings_outfits_shape_discard_title">Ungespeicherte Formänderungen verwerfen?</string>
+    <string name="settings_outfits_status_deleted_outfit">Outfit „%1$s“ gelöscht</string>
+    <string name="settings_outfits_status_removed_outfit">%1$s entfernt</string>
+    <string name="settings_outfits_status_renamed_outfit">Outfit in „%1$s“ umbenannt</string>
     <string name="settings_panel_category_appearance">Erscheinungsbild</string>
     <string name="settings_panel_category_connectivity">Konnektivität</string>
     <string name="settings_panel_category_controls">Steuerung</string>
@@ -1319,6 +1340,7 @@
     <string name="settings_panel_expand_cd">%1$s ausklappen</string>
     <string name="settings_panel_state_collapsed">Eingeklappt</string>
     <string name="settings_panel_state_expanded">Ausgeklappt</string>
+    <string name="settings_panel_state_minimized">Minimiert</string>
     <string name="settings_parcel_admin_access_gates_apply">Zugangseinstellungen anwenden</string>
     <string name="settings_parcel_admin_access_gates_title">Kontoverifizierungs-Schranken</string>
     <string name="settings_parcel_admin_access_pass_apply">Zugang &amp; Pässe anwenden</string>

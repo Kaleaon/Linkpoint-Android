@@ -26,8 +26,10 @@ import com.google.android.filament.Camera
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
 import com.google.android.filament.View
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
@@ -49,6 +51,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -2098,6 +2101,238 @@ class ViewportVideoRecorderTest {
         } finally {
             recorder.destroy()
             val _ = tempFile.delete()
+        }
+    }
+
+    @Test
+    fun concurrentReplayMetricsSaveAndStopNeverLoseStateTransitions() = runBlocking {
+        val (context, provider) = setupFakeMediaStore()
+        val destFile = File.createTempFile("linkpoint_replay_stress_dst_", ".mp4")
+        val keyframePayload = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x11, 0x22, 0x33)
+        val deltaPayload = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x41, 0x44, 0x55, 0x66)
+
+        val saveStartedLatch = CountDownLatch(1)
+        val releaseFirstSaveLatch = CountDownLatch(1)
+        val saveAttemptCount = AtomicInteger(0)
+        provider.openFileBehavior = {
+            if (saveAttemptCount.incrementAndGet() == 1) {
+                saveStartedLatch.countDown()
+                assertTrue(
+                    "Timed out waiting to release first replay save",
+                    releaseFirstSaveLatch.await(5, TimeUnit.SECONDS),
+                )
+            }
+            ParcelFileDescriptor.open(destFile, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+        }
+
+        val sampleStep = AtomicInteger(0)
+        val samplesEmitted = AtomicInteger(0)
+        val eosSignaled = AtomicBoolean(false)
+        val stateRegressedAfterStopping = AtomicBoolean(false)
+        val sawStoppingOrIdle = AtomicBoolean(false)
+
+        val sharedState = MutableStateFlow(VideoRecordingSnapshot(resolution = VideoResolution.HD_720P))
+        val recorder = ViewportVideoRecorder(
+            context = context,
+            deviceTier = DeviceTier.STANDARD,
+            _state = sharedState,
+            minFreeDiskBytes = 1L,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+            backend = object : VideoRecordingBackend {
+                override fun createSession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    cacheDir: File,
+                    bitrateBps: Int,
+                ): VideoEncoderSession = error("createSession must not be called in replay stress test")
+
+                override fun createReplaySession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    bitrateBps: Int,
+                    includeAudio: Boolean,
+                ): VideoEncoderSession {
+                    val codec = FakeCodecHandle(
+                        onSignalEos = { eosSignaled.set(true) },
+                        onGetOutputBuffer = { idx ->
+                            val base = if (idx == 0) keyframePayload else deltaPayload
+                            ByteBuffer.wrap(base.copyOf())
+                        },
+                        onDequeue = { info ->
+                            val step = sampleStep.getAndIncrement()
+                            if (step == 0) {
+                                MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+                            } else if (eosSignaled.get()) {
+                                info.set(0, 0, step * 33_333L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                1
+                            } else {
+                                val isKeyFrame = (step % 15) == 1
+                                val payloadSize = if (isKeyFrame) keyframePayload.size else deltaPayload.size
+                                val flags = if (isKeyFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                                info.set(0, payloadSize, 5_000_000L + step * 33_333L, flags)
+                                val _ = samplesEmitted.incrementAndGet()
+                                if (step % 16 == 0) {
+                                    Thread.yield()
+                                }
+                                if (isKeyFrame) 0 else 1
+                            }
+                        },
+                    )
+                    return VideoEncoderSession(
+                        codec = codec,
+                        surface = FakeSurfaceHandle(),
+                        swapChain = FakeSwapChainHandle(onRenderFrame = { true }),
+                        muxer = null,
+                        tempFile = null,
+                    )
+                }
+
+                override fun createMuxerForFile(file: File): VideoMuxerHandle = FakeMuxerHandle(file)
+            },
+        )
+
+        val renderLoopActive = AtomicBoolean(true)
+        val renderExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "LinkpointReplayRenderStress").apply { isDaemon = true }
+        }
+        val stateCollectorJob = launch(Dispatchers.Default) {
+            recorder.state.collect { snapshot ->
+                if (snapshot.state == VideoRecordingState.STOPPING ||
+                    (sawStoppingOrIdle.get() && snapshot.state == VideoRecordingState.IDLE)
+                ) {
+                    sawStoppingOrIdle.set(true)
+                } else if (sawStoppingOrIdle.get() &&
+                    (snapshot.state == VideoRecordingState.ARMED_REPLAY || snapshot.state == VideoRecordingState.RECORDING)
+                ) {
+                    stateRegressedAfterStopping.set(true)
+                }
+            }
+        }
+
+        try {
+            assertTrue(
+                recorder.armReplayBuffer(
+                    resolution = VideoResolution.HD_720P,
+                    audioMode = VideoAudioMode.MUTE,
+                    windowSeconds = 15,
+                    maxBufferBytes = 16L * 1024L * 1024L,
+                ),
+            )
+
+            // Drive continuous frame/elapsed updates concurrently with encoder replay sample metrics.
+            val renderFuture = renderExecutor.submit {
+                var frameTimeNs = 5_000_000_000L
+                while (renderLoopActive.get()) {
+                    val _ = recorder.renderFrameIfDue(
+                        null,
+                        null,
+                        null,
+                        60f,
+                        1280,
+                        720,
+                        16.0 / 9.0,
+                        0.1f,
+                        500f,
+                        frameTimeNs,
+                    )
+                    frameTimeNs += 40_000_000L
+                    Thread.yield()
+                }
+            }
+
+            // Wait until the ring buffer has accumulated initial replay samples.
+            val _ = withTimeout(5_000L) {
+                recorder.state.first { it.state == VideoRecordingState.ARMED_REPLAY && it.replayBufferedBytes > 0L }
+            }
+
+            // Round 1: hold flushReplaySnapshotOnWorker open while encoder worker hammers replay metrics.
+            assertTrue(
+                recorder.saveReplayClip(
+                    metadata = SnapshotMetadata(regionName = "Ahern", x = 128, y = 128, z = 25),
+                ),
+            )
+            assertTrue("Expected flushReplaySnapshotOnWorker to start", saveStartedLatch.await(5, TimeUnit.SECONDS))
+
+            val samplesAtSaveStart = samplesEmitted.get()
+            val deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (samplesEmitted.get() < samplesAtSaveStart + 50 && System.nanoTime() < deadlineNs) {
+                Thread.yield()
+            }
+            assertTrue(
+                "Expected encoder worker to emit >= 50 samples while replay save is in flight",
+                samplesEmitted.get() >= samplesAtSaveStart + 50,
+            )
+            assertTrue(
+                "Concurrent replay metric updates must not clobber isSavingReplay=true",
+                recorder.state.value.isSavingReplay,
+            )
+            assertEquals(VideoRecordingState.ARMED_REPLAY, recorder.state.value.state)
+
+            // Release the first save and verify lastSavedClip is written and survives further metric churn.
+            releaseFirstSaveLatch.countDown()
+            val afterFirstSave = withTimeout(5_000L) {
+                recorder.state.first { !it.isSavingReplay && it.lastSavedClip != null }
+            }
+            val firstClip = afterFirstSave.lastSavedClip
+            assertNotNull(firstClip)
+
+            val samplesAfterFirstSave = samplesEmitted.get()
+            val postSaveDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (samplesEmitted.get() < samplesAfterFirstSave + 50 && System.nanoTime() < postSaveDeadlineNs) {
+                Thread.yield()
+            }
+            assertEquals(
+                "Concurrent replay metric updates must not clobber lastSavedClip",
+                firstClip,
+                recorder.state.value.lastSavedClip,
+            )
+            assertFalse(recorder.state.value.isSavingReplay)
+
+            // Additional rapid back-to-back saves under continuous concurrent metric churn.
+            var lastClip = firstClip
+            repeat(4) { round ->
+                assertTrue(
+                    "Save round $round should start while ARMED_REPLAY",
+                    recorder.saveReplayClip(
+                        metadata = SnapshotMetadata(regionName = "Stress_$round", x = 100 + round, y = 128, z = 25),
+                    ),
+                )
+                val savedSnapshot = withTimeout(5_000L) {
+                    recorder.state.first { !it.isSavingReplay && it.lastSavedClip != null && it.lastSavedClip != lastClip }
+                }
+                assertEquals(VideoRecordingState.ARMED_REPLAY, savedSnapshot.state)
+                lastClip = savedSnapshot.lastSavedClip
+                assertNotNull(lastClip)
+            }
+
+            // Stop while encoder worker and render loop are still actively updating metrics.
+            recorder.stop(VideoStopReason.USER_STOPPED)
+            val finalState = withTimeout(10_000L) {
+                recorder.state.first { it.state == VideoRecordingState.IDLE }
+            }
+            renderLoopActive.set(false)
+            val _ = renderFuture.get(5, TimeUnit.SECONDS)
+
+            assertFalse(
+                "State must never revert to ARMED_REPLAY or RECORDING after STOPPING",
+                stateRegressedAfterStopping.get(),
+            )
+            assertEquals(VideoRecordingState.IDLE, finalState.state)
+            assertEquals(VideoStopReason.USER_STOPPED, finalState.lastStopReason)
+            assertEquals(
+                "Stopping replay must preserve lastSavedClip",
+                lastClip,
+                finalState.lastSavedClip,
+            )
+            assertEquals(0L, finalState.replayBufferedBytes)
+            assertNull(finalState.errorMessage)
+        } finally {
+            releaseFirstSaveLatch.countDown()
+            renderLoopActive.set(false)
+            stateCollectorJob.cancel()
+            renderExecutor.shutdownNow()
+            recorder.destroy()
+            val _ = destFile.delete()
         }
     }
 }

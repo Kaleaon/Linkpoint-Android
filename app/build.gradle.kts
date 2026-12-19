@@ -531,6 +531,16 @@ android {
         generateLocaleConfig = true
     }
     packaging {
+        dex {
+            // Compress unminified classes*.dex inside the APK (saves ~69 MiB
+            // while keeping isMinifyEnabled = false per the no-R8 policy).
+            useLegacyPackaging = true
+        }
+        jniLibs {
+            // Keep native .so libraries uncompressed for 16 KB ELF page alignment
+            // (enforced by tools/ci/verify_apk_native_alignment.py).
+            useLegacyPackaging = false
+        }
         resources {
             excludes +=
                 setOf(
@@ -713,6 +723,23 @@ tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintRe
     usesService(lintAnalysisLimiter)
 }
 
+// Serialize :app Kotlin compilations (debug / benchmark / release / unit-test /
+// androidTest variants). Publish #635 instrumentation ran compileDebugKotlin and
+// compileBenchmarkKotlin in parallel (org.gradle.parallel=true) and both died with
+// Kotlin daemon OutOfMemoryError: Java heap space at -Xmx4g, while the same
+// compileDebugKotlin alone in the unit job succeeded. One compile at a time keeps
+// the daemon heap budget in gradle.properties valid without raising it.
+abstract class KotlinCompileLimiter : BuildService<BuildServiceParameters.None>
+
+val kotlinCompileLimiter =
+    gradle.sharedServices.registerIfAbsent("appKotlinCompileLimiter", KotlinCompileLimiter::class.java) {
+        maxParallelUsages.set(1)
+    }
+
+tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
+    usesService(kotlinCompileLimiter)
+}
+
 abstract class StampReleaseManifestTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -792,6 +819,19 @@ androidComponents {
         }
     }
     onVariants(selector().withBuildType("release")) { variant ->
+        // Release ships ARM ABIs only (see release abiFilters above), but
+        // abiFilters alone can retain prebuilt x86/x86_64 .so files from
+        // dependency AARs (Filament, WebRTC, ML Kit translate): the shipped
+        // 2.0.492 APK carried 89.7 MB of x86+x86_64 libs. Exclude them at
+        // packaging time for the release variant only, so debug/benchmark
+        // x86_64 emulator builds keep their native libraries. Harmless if
+        // abiFilters already filtered them (patterns match nothing).
+        variant.packaging.jniLibs.excludes.addAll(
+            "**/x86/*.so",
+            "**/x86_64/*.so",
+            "lib/x86/**",
+            "lib/x86_64/**",
+        )
         val taskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestVersion"
         val stampTask =
             tasks.register<StampReleaseManifestTask>(taskName) {

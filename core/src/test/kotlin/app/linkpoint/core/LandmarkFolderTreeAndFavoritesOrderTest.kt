@@ -4,7 +4,6 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -255,7 +254,7 @@ class LandmarkFolderTreeAndFavoritesOrderTest {
         )
 
         FakeSim(regionName = "FolderSim").use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope)
             // Disconnected subfolder load returns false
             assertFalse(session.ensureLandmarkSubfolderLoaded(unloadedFolderId))
 

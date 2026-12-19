@@ -47,6 +47,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -351,8 +353,9 @@ fun ReportAbuseDialog(
             }
 
             submittedResult?.let { res ->
+                val successColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 Surface(
-                    color = cs.primaryContainer.copy(alpha = 0.55f),
+                    color = successColors.container,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -368,13 +371,13 @@ fun ReportAbuseDialog(
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = successColors.content,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = res.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onPrimaryContainer,
+                            color = successColors.content,
                             modifier = Modifier.linkpointPoliteStatus(),
                         )
                     }
