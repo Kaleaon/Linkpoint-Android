@@ -274,24 +274,21 @@ internal data class RlvaReachBlockedNotice(
     val maxDistanceMeters: Float?,
 )
 
-internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice =
-    if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-        RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
-    } else {
-        RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
-    }
+internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+    RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
+} else {
+    RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
+}
 
-internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice =
-    if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-        RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
-    } else {
-        RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
-    }
+internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+    RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
+} else {
+    RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
+}
 
-internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String =
-    notice.maxDistanceMeters?.let { limit ->
-        getString(notice.resId, LocaleFormatters.formatMeters(limit))
-    } ?: getString(notice.resId)
+internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String = notice.maxDistanceMeters?.let { limit ->
+    getString(notice.resId, LocaleFormatters.formatMeters(limit))
+} ?: getString(notice.resId)
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
