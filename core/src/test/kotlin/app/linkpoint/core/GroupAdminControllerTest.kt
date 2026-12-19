@@ -53,8 +53,13 @@ class GroupAdminControllerTest {
         assertTrue("Caps.WANTED should include GroupBanList", "GroupBanList" in Caps.WANTED)
         assertEquals(1L shl 11, GroupPowers.GROUP_CHANGE_IDENTITY)
         assertEquals(1L shl 12, GroupPowers.GP_LAND_DEED)
-        assertEquals(1L shl 47, GroupPowers.GROUP_BAN_ACCESS)
-        assertTrue(GroupPowers.hasPower(GroupPowers.GROUP_BAN_ACCESS, GroupPowers.GROUP_BAN_ACCESS))
+        // Official roles_constants.h: GP_GROUP_BAN_ACCESS = 0x1LL << 51.
+        // Bit 47 is GP_MEMBER_VISIBLE_IN_DIR and must not grant ban access.
+        assertEquals(1L shl 51, GroupPowers.GROUP_BAN_ACCESS)
+        assertTrue(GroupPowers.hasPower(1L shl 51, GroupPowers.GROUP_BAN_ACCESS))
+        assertFalse(GroupPowers.hasPower(1L shl 47, GroupPowers.GROUP_BAN_ACCESS))
+        assertFalse(GroupPowers.hasPower(GroupPowers.NONE, GroupPowers.GROUP_BAN_ACCESS))
+        assertTrue(GroupPowers.hasPower(GroupPowers.ALL_POWERS, GroupPowers.GROUP_BAN_ACCESS))
         assertFalse(GroupPowers.hasPower(GroupPowers.GROUP_CHANGE_IDENTITY, GroupPowers.GP_LAND_DEED))
         assertFalse(GroupPowers.hasPower(GroupPowers.GP_LAND_DEED, GroupPowers.GROUP_CHANGE_IDENTITY))
     }
