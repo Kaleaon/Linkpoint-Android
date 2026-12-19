@@ -898,6 +898,10 @@
     <string name="world_build_studio_features_section_projector">라이트 프로젝터</string>
     <string name="world_build_studio_fix_invalid_numbers_status">적용하기 전에 잘못된 숫자 필드를 수정하세요</string>
     <string name="world_build_studio_flag_locked">잠김</string>
+    <string name="world_build_studio_flag_phantom">팬텀</string>
+    <string name="world_build_studio_flag_physical">물리</string>
+    <string name="world_build_studio_flag_shadows">그림자</string>
+    <string name="world_build_studio_flag_temporary">임시</string>
     <string name="world_build_studio_hide_uuid">UUID를 숨기기</string>
     <string name="world_build_studio_inspect">검사</string>
     <string name="world_build_studio_invalid_number_error">잘못된 숫자</string>

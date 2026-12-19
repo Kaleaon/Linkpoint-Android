@@ -2966,7 +2966,7 @@ private fun BuildStudioPrimFlagsSection(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         FlagToggle(
-            label = "Physical",
+            label = stringResource(R.string.world_build_studio_flag_physical),
             checked = extendedFields.physics,
             enabled = isConnected,
             modifier = Modifier.testTag("build_flag_physical"),
@@ -2996,7 +2996,7 @@ private fun BuildStudioPrimFlagsSection(
             }
         }
         FlagToggle(
-            label = "Phantom",
+            label = stringResource(R.string.world_build_studio_flag_phantom),
             checked = extendedFields.phantom,
             enabled = isConnected,
             modifier = Modifier.testTag("build_flag_phantom"),
@@ -3026,7 +3026,7 @@ private fun BuildStudioPrimFlagsSection(
             }
         }
         FlagToggle(
-            label = "Temporary",
+            label = stringResource(R.string.world_build_studio_flag_temporary),
             checked = extendedFields.temporary,
             enabled = isConnected,
             modifier = Modifier.testTag("build_flag_temporary"),
@@ -3056,7 +3056,7 @@ private fun BuildStudioPrimFlagsSection(
             }
         }
         FlagToggle(
-            label = "Shadows",
+            label = stringResource(R.string.world_build_studio_flag_shadows),
             checked = extendedFields.castShadows,
             enabled = isConnected,
             modifier = Modifier.testTag("build_flag_shadows"),

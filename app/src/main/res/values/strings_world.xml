@@ -942,6 +942,10 @@
     <string name="world_build_studio_features_section_projector">Light Projector</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Fix invalid number fields before applying</string>
     <string name="world_build_studio_flag_locked">Locked</string>
+    <string name="world_build_studio_flag_phantom">Phantom</string>
+    <string name="world_build_studio_flag_physical">Physical</string>
+    <string name="world_build_studio_flag_shadows">Shadows</string>
+    <string name="world_build_studio_flag_temporary">Temporary</string>
     <string name="world_build_studio_hide_uuid">Hide UUID</string>
     <string name="world_build_studio_inspect">Inspect</string>
     <string name="world_build_studio_invalid_number_error">Invalid number</string>

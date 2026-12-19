@@ -988,6 +988,10 @@
     <string name="world_build_studio_features_section_projector">Projetor de luz</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Corrija os campos numéricos inválidos antes de aplicar</string>
     <string name="world_build_studio_flag_locked">Bloqueado</string>
+    <string name="world_build_studio_flag_phantom">Fantasma</string>
+    <string name="world_build_studio_flag_physical">Físico</string>
+    <string name="world_build_studio_flag_shadows">Sombras</string>
+    <string name="world_build_studio_flag_temporary">Temporário</string>
     <string name="world_build_studio_hide_uuid">Esconda o UUID.</string>
     <string name="world_build_studio_inspect">Inspecionar</string>
     <string name="world_build_studio_invalid_number_error">Número inválido</string>
