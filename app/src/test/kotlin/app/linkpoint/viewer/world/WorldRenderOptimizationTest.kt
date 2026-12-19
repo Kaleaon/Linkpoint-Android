@@ -553,6 +553,32 @@ class WorldRenderOptimizationTest {
                 anyFaceRequiresCpu = false,
             ),
         )
+        // Publish #648: on software OpenGL ES the Filament skinning variant
+        // exceeds the 256-vector vertex uniform budget and aborts, so even a
+        // fully rigged mesh with GPU skinning enabled must fall back to CPU
+        // skinning there; supported renderers keep the GPU path.
+        assertFalse(
+            WorldRenderOptimization.canUseOpaqueGpuSkinning(
+                gpuSkinningEnabled = true,
+                materialReady = true,
+                cpuSkinRequired = false,
+                boneCount = 159,
+                allFacesRigged = true,
+                anyFaceRequiresCpu = false,
+                gpuSkinningSupported = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.canUseOpaqueGpuSkinning(
+                gpuSkinningEnabled = true,
+                materialReady = true,
+                cpuSkinRequired = false,
+                boneCount = 159,
+                allFacesRigged = true,
+                anyFaceRequiresCpu = false,
+                gpuSkinningSupported = true,
+            ),
+        )
         // glTF PBR OPAQUE, MASK, and BLEND stay on GPU skinning when masked/unlit skinned shaders exist.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
@@ -4441,12 +4467,6 @@ class WorldRenderOptimizationTest {
             ),
         )
         assertTrue(
-            WorldRenderOptimization.resolveEffectiveGpuSkinningEnabled(
-                gpuSkinningEnabled = true,
-                hardwareGpuSkinningSupported = true,
-            ),
-        )
-        assertTrue(
             WorldRenderOptimization.canUseOpaqueGpuSkinning(
                 gpuSkinningEnabled = true,
                 materialReady = true,
@@ -4454,7 +4474,7 @@ class WorldRenderOptimizationTest {
                 boneCount = 26,
                 allFacesRigged = true,
                 anyFaceRequiresCpu = false,
-                hardwareGpuSkinningSupported = true,
+                gpuSkinningSupported = true,
             ),
         )
         assertTrue(
@@ -4502,12 +4522,6 @@ class WorldRenderOptimizationTest {
             ),
         )
         assertFalse(
-            WorldRenderOptimization.resolveEffectiveGpuSkinningEnabled(
-                gpuSkinningEnabled = true,
-                hardwareGpuSkinningSupported = false,
-            ),
-        )
-        assertFalse(
             WorldRenderOptimization.canUseOpaqueGpuSkinning(
                 gpuSkinningEnabled = true,
                 materialReady = true,
@@ -4515,7 +4529,7 @@ class WorldRenderOptimizationTest {
                 boneCount = 26,
                 allFacesRigged = true,
                 anyFaceRequiresCpu = false,
-                hardwareGpuSkinningSupported = false,
+                gpuSkinningSupported = false,
             ),
         )
         assertFalse(

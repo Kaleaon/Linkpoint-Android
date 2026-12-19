@@ -2186,23 +2186,29 @@ class WorldRenderer(
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
 
     /**
+     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
+     * emulator), where Filament's GPU-skinning variant -- first reached through
+     * the built-in depth/shadow material, "Filament Default Material" -- exceeds
+     * the 256-vector vertex uniform budget and aborts the process
+     * (Publish #648). System avatar bodies and rigged meshes then take the
+     * existing CPU skinning path, which renders the same posed geometry with
+     * no skinning variant in any pass; Vulkan and real GPUs keep GPU skinning.
+     * Resolved once at construction, like [postProcessingSupported].
+     */
+    private val gpuSkinningSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isGpuSkinningSupportedOnOpenGlEs(context)
+
+    /**
      * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
      * `GL_MAX_VERTEX_UNIFORM_VECTORS` is 256 and Filament's built-in `"Filament Default Material"`
-     * depth/shadow pass aborts in `OpenGLProgram::initialize` (`PostconditionPanic`). Vulkan and
-     * real hardware GPUs keep shadow mapping enabled.
+     * depth/shadow pass aborts in `OpenGLProgram::initialize` (`PostconditionPanic`) or stalls
+     * multi-cascade shadow rendering on software rasterizers. Vulkan and real hardware GPUs keep
+     * shadow mapping enabled.
      */
     private val shadowMappingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isShadowMappingSupportedOnOpenGlEs(context)
-
-    /**
-     * False only on software OpenGL ES renderers, where Filament's `SKINNING_OR_MORPHING` vertex
-     * shaders (`BonesUniforms[256]` + `MorphingUniforms[256]`) exceed the 256 vertex uniform
-     * vector cap. Avatars and rigged meshes fall back cleanly to CPU skinning there.
-     */
-    private val hardwareGpuSkinningSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isHardwareSkinningSupportedOnOpenGlEs(context)
 
     /**
      * False only on software OpenGL ES renderers, where `CONFIG_MAX_INSTANCES` uniform arrays can
@@ -2212,11 +2218,9 @@ class WorldRenderer(
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isStaticInstancingSupportedOnOpenGlEs(context)
 
+    /** User GPU-skinning toggle, hard-gated off where the variant cannot compile. */
     private val effectiveGpuSkinningEnabled: Boolean
-        get() = WorldRenderOptimization.resolveEffectiveGpuSkinningEnabled(
-            gpuSkinningEnabled = gpuSkinningEnabled,
-            hardwareGpuSkinningSupported = hardwareGpuSkinningSupported,
-        )
+        get() = gpuSkinningEnabled && gpuSkinningSupported
 
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
@@ -6262,12 +6266,12 @@ class WorldRenderer(
         }
         return WorldRenderOptimization.canUseOpaqueGpuSkinning(
             gpuSkinningEnabled = gpuSkinningEnabled,
+            gpuSkinningSupported = gpuSkinningSupported,
             materialReady = true,
             cpuSkinRequired = o.localId in cpuSkinRequiredIds,
             boneCount = boneCount,
             allFacesRigged = allFacesRigged,
             anyFaceRequiresCpu = anyFaceRequiresCpu,
-            hardwareGpuSkinningSupported = hardwareGpuSkinningSupported,
         )
     }
 

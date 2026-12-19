@@ -2127,16 +2127,11 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Resolve whether Filament hardware GPU bone skinning may be used at runtime.
-     * Falls back to CPU skinning when [hardwareGpuSkinningSupported] is false (e.g. software
-     * OpenGL ES 3.0 renderers with a 256 vertex uniform vector cap).
+     * Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader.
+     * [gpuSkinningSupported] is false on software OpenGL ES renderers, where
+     * Filament's skinning variant exceeds the vertex uniform budget and aborts
+     * the process (Publish #648); those meshes take the CPU skinning path.
      */
-    fun resolveEffectiveGpuSkinningEnabled(
-        gpuSkinningEnabled: Boolean,
-        hardwareGpuSkinningSupported: Boolean = true,
-    ): Boolean = gpuSkinningEnabled && hardwareGpuSkinningSupported
-
-    /** Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader. */
     fun canUseOpaqueGpuSkinning(
         gpuSkinningEnabled: Boolean,
         materialReady: Boolean,
@@ -2144,11 +2139,9 @@ object WorldRenderOptimization {
         boneCount: Int,
         allFacesRigged: Boolean,
         anyFaceRequiresCpu: Boolean,
-        hardwareGpuSkinningSupported: Boolean = true,
-    ): Boolean = resolveEffectiveGpuSkinningEnabled(
-        gpuSkinningEnabled = gpuSkinningEnabled,
-        hardwareGpuSkinningSupported = hardwareGpuSkinningSupported,
-    ) &&
+        gpuSkinningSupported: Boolean = true,
+    ): Boolean = gpuSkinningEnabled &&
+        gpuSkinningSupported &&
         materialReady &&
         !cpuSkinRequired &&
         boneCount in 1..255 &&
