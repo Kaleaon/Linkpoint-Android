@@ -77,6 +77,7 @@ fun VisualLensCropOverlay(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     fallbackBannerText: String? = null,
+    playCancelInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -256,6 +257,7 @@ fun VisualLensCropOverlay(
                     label = stringResource(R.string.visual_lens_crop_cancel),
                     icon = Icons.Filled.Close,
                     onClick = onCancel,
+                    playInteractionSound = playCancelInteractionSound,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("visual_lens_crop_cancel"),

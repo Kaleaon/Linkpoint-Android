@@ -1,17 +1,24 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.Bitmap
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,6 +50,8 @@ import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.lens.NormalizedCropRect
+import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -53,9 +62,13 @@ import app.linkpoint.viewer.ui.RootDestinationBody
 import app.linkpoint.viewer.ui.SplitCockpitMode
 import app.linkpoint.viewer.ui.SplitCockpitPane
 import app.linkpoint.viewer.ui.SystemDialogSheetHost
+import app.linkpoint.viewer.ui.WorldModalToolSheet
 import app.linkpoint.viewer.ui.WornHudPanel
+import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
+import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
 import app.linkpoint.viewer.ui.poser.PoserPublishDialog
+import app.linkpoint.viewer.ui.resolveShellDestinationSelection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -968,5 +981,290 @@ class ModalTransitionAudioScopeComposeTest {
         composeRule.waitForIdle()
         assertFalse(expanded)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @Test
+    fun visualLensHostEmitsSingleDrawerOpenAndDrawerCloseWithoutButtonTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val captured = mutableListOf<UiInteractionSound>()
+        var open by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (open) {
+                        VisualLensHost(
+                            host = app.host,
+                            target = VisualLensSessionTarget.ViewportLens,
+                            surfaceViewProvider = { null },
+                            onDismiss = { open = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        open = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(open)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+        assertEquals(0, captured.count { it == UiInteractionSound.BUTTON_TAP })
+    }
+
+    @Test
+    fun visualLensCropOverlayCancelEmitsDrawerCloseOnlyWhenDismissingSession() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var open by mutableStateOf(false)
+        var showingCrop by mutableStateOf(true)
+        var hasScanResult by mutableStateOf(false)
+        val snapshot = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).asImageBitmap()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (open) {
+                        val transitionAudio = rememberModalTransitionAudioController(lifecycleKey = open)
+                        ProvideModalTransitionAudioScope(transitionAudio) {
+                            if (showingCrop) {
+                                VisualLensCropOverlay(
+                                    snapshotImage = snapshot,
+                                    cropRect = NormalizedCropRect.DEFAULT,
+                                    onCropChange = {},
+                                    onConfirmScan = {},
+                                    onCancel = {
+                                        if (hasScanResult) {
+                                            showingCrop = false
+                                        } else {
+                                            transitionAudio.emitCloseOnce()
+                                            open = false
+                                        }
+                                    },
+                                    playCancelInteractionSound = hasScanResult,
+                                )
+                            } else {
+                                Text("Returned to sheet", modifier = Modifier.testTag("returned_to_sheet"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Case 1: Initial crop overlay (no scanResult yet) dismisses session with single DRAWER_CLOSE and zero BUTTON_TAP.
+        hasScanResult = false
+        showingCrop = true
+        open = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        val _ = composeRule.onNodeWithTag("visual_lens_crop_cancel").performClick()
+        composeRule.waitForIdle()
+        assertFalse(open)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+        assertEquals(0, captured.count { it == UiInteractionSound.BUTTON_TAP })
+
+        // Case 2: Re-cropping after a scan exists returns to sheet without emitting DRAWER_CLOSE.
+        captured.clear()
+        hasScanResult = true
+        showingCrop = true
+        open = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        val _ = composeRule.onNodeWithTag("visual_lens_crop_cancel").performClick()
+        composeRule.waitForIdle()
+        assertTrue(open)
+        assertFalse(showingCrop)
+        assertEquals(0, captured.count { it == UiInteractionSound.DRAWER_CLOSE })
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun worldModalToolSheetToolsMenuSuppressesHeaderButtonTapWhileParentOwnsDrawerAudio() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var toolsOpen by mutableStateOf(false)
+        var prevToolsOpen by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    val performUiAudio = rememberUiAudioPerformer()
+                    LaunchedEffect(toolsOpen) {
+                        if (toolsOpen != prevToolsOpen) {
+                            if (toolsOpen) {
+                                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                            } else {
+                                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                            }
+                        }
+                        prevToolsOpen = toolsOpen
+                    }
+                    if (toolsOpen) {
+                        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        val focusRequester = remember { FocusRequester() }
+                        WorldModalToolSheet(
+                            onDismissRequest = { toolsOpen = false },
+                            isToolsMenu = true,
+                            paneTitleText = "World Tools",
+                            sheetState = sheetState,
+                            accentColor = Color.Cyan,
+                            closeTestTag = "world_tools_close_button",
+                            playTransitionSound = false,
+                            headerFocusRequester = focusRequester,
+                        ) {
+                            Text("Tools menu body")
+                        }
+                    }
+                }
+            }
+        }
+
+        toolsOpen = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(toolsOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+        assertEquals(0, captured.count { it == UiInteractionSound.BUTTON_TAP })
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun titledThemedBottomSheetPreservesDefaultPlayHeaderCloseSoundBehavior() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var sheetOpen by mutableStateOf(false)
+        var playTransitionSound by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (sheetOpen) {
+                        ThemedBottomSheet(
+                            onDismissRequest = { sheetOpen = false },
+                            title = "Default Header Sheet",
+                            playTransitionSound = playTransitionSound,
+                        ) {
+                            Text("Sheet body")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Default with playTransitionSound = true: DRAWER_OPEN + DRAWER_CLOSE, zero BUTTON_TAP.
+        playTransitionSound = true
+        sheetOpen = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(sheetOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // Default with playTransitionSound = false: playHeaderCloseSound defaults to true (BUTTON_TAP).
+        captured.clear()
+        playTransitionSound = false
+        sheetOpen = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(sheetOpen)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+    }
+
+    @Test
+    fun rootDestinationBodySelectionAndReturnEmitTabSwitchOnlyWhenDestinationChanges() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val captured = mutableListOf<UiInteractionSound>()
+        var destination by mutableStateOf(NavDestination.WORLD)
+        var splitPaneTab by mutableStateOf(SplitCockpitPane.CHAT)
+        var returnDestination by mutableStateOf<NavDestination?>(null)
+        var triggerFocusChat: (() -> Unit)? = null
+        var triggerReturn: ((NavDestination) -> Unit)? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    val performUiAudio = rememberUiAudioPerformer()
+                    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
+                        val resolved = resolveShellDestinationSelection(
+                            tapped = tapped,
+                            currentDestination = destination,
+                            currentSplitPane = splitPaneTab,
+                            isSplitCockpitOpen = false,
+                        )
+                        if (resolved.destination != destination || resolved.splitPaneTab != splitPaneTab) {
+                            performUiAudio(UiInteractionSound.TAB_SWITCH)
+                        }
+                        destination = resolved.destination
+                        splitPaneTab = resolved.splitPaneTab
+                    }
+                    val onReturn: (NavDestination) -> Unit = { target ->
+                        handleSelectDestination(target)
+                        returnDestination = null
+                    }
+                    triggerReturn = onReturn
+                    RootDestinationBody(
+                        host = app.host,
+                        currentDestination = destination,
+                        isZen = false,
+                        canSplit = false,
+                        splitMode = SplitCockpitMode.NONE,
+                        splitCockpitEnabled = false,
+                        mountWorldViewport = true,
+                        returnDestination = returnDestination,
+                        toggleZen = {},
+                        onExpandSplitCockpit = {},
+                        onSelectDestination = handleSelectDestination,
+                        onReturnToDestination = onReturn,
+                        worldViewport = { _, _, _, focusChat ->
+                            triggerFocusChat = focusChat
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        captured.clear()
+
+        // Selecting a different destination (WORLD -> CHAT) emits TAB_SWITCH once.
+        composeRule.runOnUiThread { triggerFocusChat?.invoke() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, destination)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
+
+        // Selecting the same destination (CHAT -> CHAT) stays silent.
+        captured.clear()
+        composeRule.runOnUiThread { triggerFocusChat?.invoke() }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, destination)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Returning to a different destination (CHAT -> WORLD) emits TAB_SWITCH once and clears returnDestination.
+        returnDestination = NavDestination.WORLD
+        composeRule.waitForIdle()
+        captured.clear()
+        composeRule.runOnUiThread { triggerReturn?.invoke(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, destination)
+        assertEquals(null, returnDestination)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
+
+        // Returning to the already-active destination (WORLD -> WORLD) stays silent.
+        captured.clear()
+        composeRule.runOnUiThread { triggerReturn?.invoke(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, destination)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
     }
 }

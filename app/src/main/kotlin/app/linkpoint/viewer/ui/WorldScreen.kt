@@ -9050,7 +9050,7 @@ private fun evaluateWorldDrop(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorldModalToolSheet(
+internal fun WorldModalToolSheet(
     onDismissRequest: () -> Unit,
     isToolsMenu: Boolean,
     paneTitleText: String,
@@ -9073,6 +9073,7 @@ private fun WorldModalToolSheet(
             closeContentDescription = stringResource(R.string.world_tools_close_cd),
             scrollableBody = true,
             playTransitionSound = playTransitionSound,
+            playHeaderCloseSound = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
             content = content,
