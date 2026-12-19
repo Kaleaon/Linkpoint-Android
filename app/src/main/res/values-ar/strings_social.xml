@@ -907,6 +907,7 @@
     <string name="social_outfits_status_restored_sliders">تمت استعادة منزلقات الشكل السابقة</string>
     <string name="social_outfits_status_saved">تم حفظ %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">تم الحفظ والارتداء لـ \"%1$s\"</string>
+    <string name="social_people_a_resident_fallback">أحد المقيمين</string>
     <string name="social_people_badge_blocked">محظور</string>
     <string name="social_people_badge_friend">صديق</string>
     <string name="social_people_friends_empty_all">لم ترسل الشبكة قائمة الأصدقاء.</string>
@@ -948,6 +949,7 @@
     <string name="social_people_remove_from_your_friends_list">إزالة %1$s من قائمة أصدقائك؟</string>
     <string name="social_people_request">الطلب</string>
     <string name="social_people_request_teleport">الطلب رقم الهاتف</string>
+    <string name="social_people_resident_fallback">مقيم</string>
     <string name="social_people_save_contact">أنقذوا الإتصال</string>
     <string name="social_people_saved_contact">منقذة</string>
     <string name="social_people_see_online">رؤية حالة الاتصال</string>
@@ -955,6 +957,7 @@
     <string name="social_people_tap_radar_teleport">الضغط على الرادار: انتقال فوري</string>
     <string name="social_people_tap_radar_walk_to">الضغط على الرادار: المشي إليه</string>
     <string name="social_people_this_resident_fallback">هذا المقيم</string>
+    <string name="social_people_unfriend">إزالة صديق</string>
     <string name="social_people_walk_to">المشي</string>
     <string name="social_presence_and_logs_auto_reply">الرد التلقائي</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">تُفعّل حالتا «بعيد» و«مشغول» حركات الحضور على المحاكي والرد التلقائي مرة واحدة على الأكثر كل 10 دقائق لكل مقيم.</string>
