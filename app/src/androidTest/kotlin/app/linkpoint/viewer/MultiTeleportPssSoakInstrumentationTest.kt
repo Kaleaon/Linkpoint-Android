@@ -178,11 +178,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                     LOG_TAG,
                     "watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs",
                 )
-                if (stageAgeMs > 25_000L) {
+                val dumpThresholdMs = if (currentStage.get() == "teardown") 8_000L else 25_000L
+                if (stageAgeMs > dumpThresholdMs) {
                     val mainThread = android.os.Looper.getMainLooper().thread
                     Log.e(
                         LOG_TAG,
-                        "wedge-watchdog[$backendName]: main state=${mainThread.state}",
+                        "wedge-watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs main state=${mainThread.state}",
                     )
                     for (frame in mainThread.stackTrace.take(24)) {
                         Log.e(LOG_TAG, "wedge-watchdog[$backendName]:   at $frame")
@@ -212,6 +213,17 @@ class MultiTeleportPssSoakInstrumentationTest {
 
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
+
+        fun stopActiveRenderersOnMainThread() {
+            filamentRenderer?.let { renderer ->
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+            }
+            glesRenderer?.let { renderer ->
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+            }
+        }
 
         fun destroyActiveRenderersOnMainThread() {
             filamentRenderer?.let { renderer ->
@@ -425,6 +437,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                             "PssSoakSuite",
                             "asset-requests texture=${localGrid.textureRequests.size} mesh=${localGrid.meshRequests.size}",
                         )
+                        android.util.Log.i("PssSoakSuite", "mesh-request-ids=${localGrid.meshRequests}")
+                        android.util.Log.i("PssSoakSuite", "texture-request-ids=${localGrid.textureRequests}")
                         assertTrue(
                             "Expected >= $TELEPORT_COUNT texture requests across teleports, got ${localGrid.textureRequests.size}",
                             localGrid.textureRequests.size >= TELEPORT_COUNT,
@@ -541,30 +555,52 @@ class MultiTeleportPssSoakInstrumentationTest {
                     throw t
                 } finally {
                     markStage("teardown")
-                    // Destroy the renderer while MainActivity and its SurfaceView are still alive
-                    // (before ActivityScenario.close() tears down the window/surface).
-                    val teardownLatch = CountDownLatch(1)
-                    // Bounded handler post, not scenario.onActivity (Publish
-                    // #651): onActivity blocks the test thread until the main
-                    // thread idles, so a wedged main thread hangs teardown
-                    // past the instrumentation timeout and the labelled
-                    // snapshot failure never reports.
+                    val teardownStartMs = System.currentTimeMillis()
                     val teardownHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                    // Stop Choreographer frame submission first so Filament's backend thread
+                    // (SwiftShader) can drain any in-flight frame while we disconnect the session,
+                    // before WorldRenderer.destroy() calls flushAndWait + engine.destroy().
+                    val stopLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
                             surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                 holder.removeCallback(callback)
                             }
+                            stopActiveRenderersOnMainThread()
+                        } finally {
+                            stopLatch.countDown()
+                        }
+                    }
+                    val stopped = stopLatch.await(5, TimeUnit.SECONDS)
+                    if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                        val _ = runCatching { host.logout() }
+                        val _ = awaitCondition(timeoutMs = 3_000L) {
+                            host.session.state.value == ConnectionState.DISCONNECTED
+                        }
+                    }
+                    // Destroy the renderer while MainActivity and its SurfaceView are still alive
+                    // (before ActivityScenario.close() tears down the window/surface). Wait long
+                    // enough for SwiftShader to finish engine.destroy() so ActivityScenario.close()
+                    // never races with Filament teardown or hits an Activity destroy ANR.
+                    val teardownLatch = CountDownLatch(1)
+                    val _ = teardownHandler.post {
+                        try {
                             destroyActiveRenderersOnMainThread()
                         } finally {
                             teardownLatch.countDown()
                         }
                     }
-                    val _ = teardownLatch.await(5, TimeUnit.SECONDS)
-                    if (host.session.state.value != ConnectionState.DISCONNECTED) {
-                        val _ = runCatching { host.logout() }
-                        val _ = awaitCondition(timeoutMs = 3_000L) {
-                            host.session.state.value == ConnectionState.DISCONNECTED
+                    val destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
+                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed elapsedMs=$teardownElapsedMs",
+                    )
+                    if (!destroyed) {
+                        val mainThread = android.os.Looper.getMainLooper().thread
+                        Log.e(LOG_TAG, "teardown[$backendName]: renderer destroy timed out; main state=${mainThread.state}")
+                        for (frame in mainThread.stackTrace.take(24)) {
+                            Log.e(LOG_TAG, "teardown[$backendName]:   at $frame")
                         }
                     }
                 }
