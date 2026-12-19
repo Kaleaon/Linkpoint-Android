@@ -39,16 +39,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pr-branch-cleanup-${{ github.event.pull_request.head.ref || github.ref_name || inputs.branch }}
-  cancel-in-progress: false
-
 jobs:
   pr-close-cleanup:
     name: Clean Up Closed PR Head Branch
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: pr-close-cleanup-${{ github.event.pull_request.head.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: read
@@ -90,6 +89,9 @@ jobs:
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: post-merge-push-guard-${{ github.ref_name }}
+      cancel-in-progress: true
     permissions:
       contents: write
       pull-requests: write

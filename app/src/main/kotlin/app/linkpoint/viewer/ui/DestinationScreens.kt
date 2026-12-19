@@ -2236,7 +2236,7 @@ fun GridConsoleScreen(
                         val text = GridConsoleLogic.formatLogsForExport(filtered)
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipData.newPlainText("Grid Console Logs", text).toClipEntry(),
+                                ClipData.newPlainText(context.getString(R.string.shell_grid_console_logs_clipboard_label), text).toClipEntry(),
                             )
                             actionNotice = copiedNoticeTemplate
                         }
