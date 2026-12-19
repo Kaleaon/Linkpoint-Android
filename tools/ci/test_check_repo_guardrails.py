@@ -161,9 +161,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             if rel_dir in writable:
                 shutil.copytree(src, dest)
                 _set_tree_writable(dest, writable=True)
-            elif rel_dir == "tools/ci" and "app/src/main/res" in writable:
+            elif rel_dir == "tools/ci" and (
+                "app/src/main/res" in writable or "wear/src/main/res" in writable
+            ):
                 # sort_string_catalogs.py resolves REPO_ROOT via Path(__file__).resolve();
-                # materialize it in the fixture when app/src/main/res is writable.
+                # materialize it in the fixture when app or wear res directories are writable.
                 dest.mkdir(parents=True, exist_ok=True)
                 for entry in src.iterdir():
                     target = dest / entry.name
@@ -218,6 +220,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("not alphabetically sorted", result.stderr)
         self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
 
+    def test_fails_when_wear_string_catalog_is_out_of_order(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+        catalog = fixture / "wear/src/main/res/values/strings.xml"
+        original = catalog.read_text(encoding="utf-8")
+        unsorted = original.replace(
+            "</resources>",
+            '    <string name="aaa_out_of_order_probe">Out of order</string>\n</resources>',
+            1,
+        )
+        self.assertNotEqual(original, unsorted)
+        catalog.write_text(unsorted, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not alphabetically sorted", result.stderr)
+        self.assertIn("wear/src/main/res/values/strings.xml", result.stderr)
+        self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
+
     def test_fails_when_gitattributes_omits_android_strings_merge_driver(self) -> None:
         fixture = self._create_repo_fixture()
         gitattributes = fixture / ".gitattributes"
@@ -231,6 +251,46 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("merge=android-strings", result.stderr)
+
+    def test_fails_when_gitattributes_omits_wear_android_strings_merge_driver(self) -> None:
+        fixture = self._create_repo_fixture()
+        gitattributes = fixture / ".gitattributes"
+        original = gitattributes.read_text(encoding="utf-8")
+        updated = "\n".join(
+            line
+            for line in original.splitlines()
+            if "wear/src/main/res/values*/strings*.xml" not in line
+        ) + "\n"
+        self.assertNotEqual(original, updated)
+        gitattributes.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("wear/src/main/res/values*/strings*.xml", result.stderr)
+        self.assertIn("merge=android-strings", result.stderr)
+
+    def test_skips_wear_string_guardrails_when_wear_module_is_absent(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res", "wear/src/main/res"))
+        (fixture / "wear/build.gradle.kts").unlink()
+        (fixture / "wear/src/main/AndroidManifest.xml").unlink()
+        shutil.rmtree(fixture / "wear/src/main/res")
+
+        gitattributes = fixture / ".gitattributes"
+        original = gitattributes.read_text(encoding="utf-8")
+        updated = "\n".join(
+            line
+            for line in original.splitlines()
+            if "wear/src/main/res/values*/strings*.xml" not in line
+        ) + "\n"
+        self.assertNotEqual(original, updated)
+        gitattributes.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0 without wear module.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
 
     def test_fails_when_gitattributes_omits_verification_metadata_merge_driver(self) -> None:
         fixture = self._create_repo_fixture()
