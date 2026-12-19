@@ -1188,7 +1188,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">Profils de permission rapide</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Serveur MCP de re-arm</string>
     <string name="settings_mcp_control_center_relay_registration_token">Jeton d\'enregistrement de relais (WSS Handshake)</string>
-    <string name="settings_mcp_control_center_relay_token_rotated_notice">Jeton d'enregistrement du relais renouvelé</string>
+    <string name="settings_mcp_control_center_relay_token_rotated_notice">Jeton d\'enregistrement du relais renouvelé</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">Envoyé uniquement pendant la poignée de main wss:// relay. Séparé de votre jeton MCP local, qui est vérifié par image à l\'intérieur des enveloppes client.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Rotation du jeton relais</string>
     <string name="settings_mcp_control_center_rotate_token">Rotation du jeton</string>
