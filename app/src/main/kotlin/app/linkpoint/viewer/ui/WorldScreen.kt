@@ -974,21 +974,22 @@ private class WorldScreenState(
         measuredTopEndWidth = with(density) { topEndHudWidthPx.toDp() },
     )
     val anyOverlayOpen: Boolean get() = selectedPick != null ||
-        activeTool != ActiveWorldTool.NONE ||
-        camControlsExpanded ||
-        hudMenuOpen ||
+        radialProfileTarget != null ||
         sharedMediaTarget != null ||
         visualLensTarget != null ||
         quickBuyTarget != null ||
-        buildStudioTarget != null ||
-        radialProfileTarget != null ||
+        activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
+        hudMenuOpen ||
+        hudEditLayoutMode ||
+        chatMiniFeedExpanded ||
         showSnapshotPreview ||
+        capturing360 ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
         groupInspectorState != null ||
         parcelInspectorState != null ||
-        activeError != null ||
-        activeTeleport != null
+        activeTeleport != null ||
+        activeError != null
     val viewportHoldsFocus: Boolean get() = !composeHudFocused && surfaceHasViewFocus
     val dockedPanelOpen: Boolean get() = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     val isWorldResumed: Boolean get() = isActive && isLifecycleResumed
