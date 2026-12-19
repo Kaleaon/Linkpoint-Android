@@ -1312,7 +1312,6 @@
     <string name="phototools_video_replay_save">حفظ الإعادة</string>
     <string name="phototools_video_replay_saving">جارٍ حفظ الإعادة…</string>
     <string name="phototools_video_replay_status">الإعادة مفعّلة · %1$d ث مخزّنة</string>
-    <string name="phototools_video_replay_window">نافذة الإعادة</string>
     <string name="phototools_video_share_chooser">مشاركة مقطع الفيديو</string>
     <string name="phototools_video_share_clip">مشاركة المقطع</string>
     <string name="phototools_video_share_failed">تعذرت مشاركة مقطع الفيديو.</string>

@@ -1142,7 +1142,6 @@
     <string name="phototools_video_replay_save">리플레이 저장</string>
     <string name="phototools_video_replay_saving">리플레이 저장 중…</string>
     <string name="phototools_video_replay_status">리플레이 대기 중 · %1$d초 버퍼됨</string>
-    <string name="phototools_video_replay_window">리플레이 구간</string>
     <string name="phototools_video_share_chooser">동영상 클립 공유</string>
     <string name="phototools_video_share_clip">클립 공유</string>
     <string name="phototools_video_share_failed">동영상 클립을 공유할 수 없습니다.</string>

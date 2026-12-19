@@ -1210,7 +1210,6 @@
     <string name="phototools_video_replay_save">Guardar repetición</string>
     <string name="phototools_video_replay_saving">Guardando repetición…</string>
     <string name="phototools_video_replay_status">Repetición activa · %1$ds en búfer</string>
-    <string name="phototools_video_replay_window">Ventana de repetición</string>
     <string name="phototools_video_share_chooser">Compartir clip de video</string>
     <string name="phototools_video_share_clip">Compartir clip</string>
     <string name="phototools_video_share_failed">No se pudo compartir el clip de vídeo.</string>

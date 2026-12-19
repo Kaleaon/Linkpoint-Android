@@ -1345,8 +1345,9 @@ fun AssetUploadScreen(
                     val updatedPrims = host.completeLocalTexturePromotion(activeLocalId, result.assetId)
                     promotingLocalTextureId = null
                     promotingLocalTextureName = null
-                    statusNotice = ctx.getString(
-                        R.string.upload_local_texture_promoted_status,
+                    statusNotice = ctx.resources.getQuantityString(
+                        R.plurals.upload_local_texture_promoted_status,
+                        updatedPrims,
                         quote.name,
                         updatedPrims,
                     )

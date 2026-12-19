@@ -439,7 +439,6 @@
     <string name="settings_auto_replace_import_empty">Выбранный файл пуст.</string>
     <string name="settings_auto_replace_import_invalid_schema">Файл не является корректным документом LLSD autoreplace.xml из Firestorm.</string>
     <string name="settings_auto_replace_import_list">Импорт списка</string>
-    <string name="settings_auto_replace_import_malformed">Не удалось разобрать LLSD XML: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">Файл автозамены не является корректным XML.</string>
     <string name="settings_auto_replace_import_no_lists">В выбранном файле не найдено корректных списков автозамены.</string>
     <string name="settings_auto_replace_import_read_error">Не удалось прочитать файл: %1$s</string>
@@ -466,7 +465,6 @@
     <string name="settings_auto_replace_replacement_label">Замена</string>
     <string name="settings_auto_replace_save">Сохранить</string>
     <string name="settings_auto_replace_screen_title">Настройки автозамены</string>
-    <string name="settings_auto_replace_xml_error">Ошибка XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Выкл. — надиктованный текст остаётся в поле ввода для проверки перед отправкой</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Вкл. — голосовой ввод в 3D-чате отправляется сразу после распознавания</string>
     <string name="settings_auto_send_dictated_chat_title">Автоотправка надиктованных сообщений</string>

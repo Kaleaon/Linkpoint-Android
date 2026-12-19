@@ -1176,7 +1176,6 @@
     <string name="phototools_video_replay_save">Replay speichern</string>
     <string name="phototools_video_replay_saving">Replay wird gespeichert…</string>
     <string name="phototools_video_replay_status">Replay aktiv · %1$ds gepuffert</string>
-    <string name="phototools_video_replay_window">Replay-Fenster</string>
     <string name="phototools_video_share_chooser">Videoclip teilen</string>
     <string name="phototools_video_share_clip">Clip teilen</string>
     <string name="phototools_video_share_failed">Videoclip konnte nicht geteilt werden.</string>

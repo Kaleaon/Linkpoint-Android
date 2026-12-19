@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="a11y_state_expanded">Expanded</string>
     <string name="action_cancel">Cancel</string>
@@ -161,7 +161,7 @@
     <string name="core_notice_group_join_failed">Could not join group</string>
     <string name="core_notice_group_land_contribution_negative">Land contribution cannot be negative.</string>
     <string name="core_notice_group_leave_failed">Could not leave group</string>
-    <string name="core_notice_insufficient_balance">Insufficient balance: L$%1$d required, L$%2$d available.</string>
+    <string name="core_notice_insufficient_balance" tools:ignore="PluralsCandidate">Insufficient balance: L$%1$d required, L$%2$d available.</string>
     <string name="core_notice_inv_copy_item_failed">Could not copy inventory item.</string>
     <string name="core_notice_inv_create_folder_failed">Could not create inventory folder.</string>
     <string name="core_notice_inv_delete_folder_failed">Could not delete inventory folder.</string>
@@ -258,8 +258,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa restriction active: cannot teleport while seated</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa restriction active: object is beyond the %1$s touch range</string>
     <string name="core_notice_save_new_shape_failed">Could not save new shape.</string>
-    <string name="core_notice_save_outfit_all_links_failed">Could not save outfit %1$s: all %2$d links failed.</string>
-    <string name="core_notice_save_outfit_partial">Saved %1$s partially (%2$d saved, %3$d failed).</string>
+    <string name="core_notice_save_outfit_all_links_failed" tools:ignore="PluralsCandidate">Could not save outfit %1$s: all %2$d links failed.</string>
+    <string name="core_notice_save_outfit_partial" tools:ignore="PluralsCandidate">Saved %1$s partially (%2$d saved, %3$d failed).</string>
     <string name="core_notice_save_shape_failed">Could not save shape.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Some old outfit links could not be removed.</string>
     <string name="core_notice_stand_up_before_flying">Stand up before flying</string>
@@ -274,7 +274,7 @@
     <string name="core_notice_unable_to_sit">Unable to sit on this object.</string>
     <string name="core_notice_update_outfit_layer_order_failed">Could not save outfit layer order.</string>
     <string name="core_notice_update_outfit_links_failed">Could not update outfit links.</string>
-    <string name="core_notice_update_outfit_partial">Outfit updated partially (%1$d saved, %2$d failed).</string>
+    <string name="core_notice_update_outfit_partial" tools:ignore="PluralsCandidate">Outfit updated partially (%1$d saved, %2$d failed).</string>
     <string name="core_notice_use_move_to_trash">Use Move to Trash to place items in Trash.</string>
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>
@@ -693,12 +693,12 @@
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
     <string name="inventory_clipboard_copied">Copied \"%1$s\" — open a folder and choose Paste.</string>
-    <string name="inventory_clipboard_copied_many">%1$d items copied — open a folder and choose Paste.</string>
-    <string name="inventory_clipboard_count">%1$d items</string>
+    <string name="inventory_clipboard_copied_many" tools:ignore="PluralsCandidate">%1$d items copied — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_count" tools:ignore="PluralsCandidate">%1$d items</string>
     <string name="inventory_clipboard_pasted">Pasted \"%1$s\" into %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Pasted link to \"%1$s\" into %2$s.</string>
-    <string name="inventory_clipboard_pasted_link_many">Pasted links to %1$d items into %2$s.</string>
-    <string name="inventory_clipboard_pasted_many">Pasted %1$d items into %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many" tools:ignore="PluralsCandidate">Pasted links to %1$d items into %2$s.</string>
+    <string name="inventory_clipboard_pasted_many" tools:ignore="PluralsCandidate">Pasted %1$d items into %2$s.</string>
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
     <string name="inventory_empty_library">This grid did not provide a Library.</string>
@@ -885,7 +885,7 @@
     <string name="link_manager_error_unknown_folder">unknown folder</string>
     <string name="link_manager_hide_error_details">Hide details</string>
     <string name="link_manager_jump">Jump</string>
-    <string name="link_manager_picker_cap_notice">Showing the first %1$d of %2$d matching items. Refine your search to narrow results.</string>
+    <string name="link_manager_picker_cap_notice" tools:ignore="PluralsCandidate">Showing the first %1$d of %2$d matching items. Refine your search to narrow results.</string>
     <string name="link_manager_picker_empty">No matching items found.</string>
     <string name="link_manager_picker_replacement_title">Select Replacement Item</string>
     <string name="link_manager_picker_search_hint">Search items…</string>
@@ -1180,7 +1180,6 @@
     <string name="phototools_video_replay_save">Save Replay</string>
     <string name="phototools_video_replay_saving">Saving Replay…</string>
     <string name="phototools_video_replay_status">Replay armed · %1$ds buffered</string>
-    <string name="phototools_video_replay_window">Replay Window</string>
     <string name="phototools_video_share_chooser">Share Video Clip</string>
     <string name="phototools_video_share_clip">Share Clip</string>
     <string name="phototools_video_share_failed">Could not share video clip.</string>
@@ -1235,7 +1234,7 @@
     <string name="qs_tile_voice_off">Voice off</string>
     <string name="quick_reply_dismiss">Dismiss</string>
     <string name="quick_reply_hint">Reply…</string>
-    <string name="quick_reply_new_messages">%1$d new messages</string>
+    <string name="quick_reply_new_messages" tools:ignore="PluralsCandidate">%1$d new messages</string>
     <string name="quick_reply_open">Open</string>
     <string name="quick_reply_send">Send</string>
     <string name="radar_alert_anonymous_resident">Someone</string>

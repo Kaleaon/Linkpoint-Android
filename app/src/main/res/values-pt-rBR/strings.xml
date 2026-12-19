@@ -1210,7 +1210,6 @@
     <string name="phototools_video_replay_save">Salvar replay</string>
     <string name="phototools_video_replay_saving">Salvando replay…</string>
     <string name="phototools_video_replay_status">Replay ativo · %1$ds em buffer</string>
-    <string name="phototools_video_replay_window">Janela de replay</string>
     <string name="phototools_video_share_chooser">Compartilhar clipe de vídeo</string>
     <string name="phototools_video_share_clip">Compartilhar clipe</string>
     <string name="phototools_video_share_failed">Não foi possível compartilhar o clipe de vídeo.</string>

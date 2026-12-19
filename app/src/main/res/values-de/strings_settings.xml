@@ -427,7 +427,6 @@
     <string name="settings_auto_replace_import_empty">Die ausgewählte Datei ist leer.</string>
     <string name="settings_auto_replace_import_invalid_schema">Die Datei ist kein gültiges Firestorm-autoreplace.xml-LLSD-Dokument.</string>
     <string name="settings_auto_replace_import_list">Liste importieren</string>
-    <string name="settings_auto_replace_import_malformed">LLSD-XML konnte nicht gelesen werden: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">Die Auto-Ersetzen-Datei enthält kein gültiges XML.</string>
     <string name="settings_auto_replace_import_no_lists">In der ausgewählten Datei wurden keine gültigen Ersetzungslisten gefunden.</string>
     <string name="settings_auto_replace_import_read_error">Datei konnte nicht gelesen werden: %1$s</string>
@@ -452,7 +451,6 @@
     <string name="settings_auto_replace_replacement_label">Ersetzung</string>
     <string name="settings_auto_replace_save">Speichern</string>
     <string name="settings_auto_replace_screen_title">Auto-Ersetzen-Einstellungen</string>
-    <string name="settings_auto_replace_xml_error">XML-Fehler</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt vor dem Senden zur Prüfung in der Chatleiste</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
     <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>

@@ -433,7 +433,6 @@
     <string name="settings_auto_replace_import_empty">El archivo seleccionado está vacío.</string>
     <string name="settings_auto_replace_import_invalid_schema">El archivo no es un documento LLSD autoreplace.xml válido de Firestorm.</string>
     <string name="settings_auto_replace_import_list">Importar lista</string>
-    <string name="settings_auto_replace_import_malformed">No se pudo analizar el LLSD XML: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">El archivo de autorreemplazo no es un XML válido.</string>
     <string name="settings_auto_replace_import_no_lists">No se encontraron listas de reemplazo válidas en el archivo seleccionado.</string>
     <string name="settings_auto_replace_import_read_error">No se pudo leer el archivo: %1$s</string>
@@ -459,7 +458,6 @@
     <string name="settings_auto_replace_replacement_label">Reemplazo</string>
     <string name="settings_auto_replace_save">Guardar</string>
     <string name="settings_auto_replace_screen_title">Ajustes de autorreemplazo</string>
-    <string name="settings_auto_replace_xml_error">Error de XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Desactivado — el texto dictado permanece en la barra de chat para revisarlo antes de enviar</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Activado — el dictado por voz en la barra de chat 3D se envía inmediatamente al terminar el reconocimiento</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar automáticamente mensajes dictados</string>

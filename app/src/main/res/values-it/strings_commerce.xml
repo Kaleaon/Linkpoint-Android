@@ -168,7 +168,6 @@
     <string name="commerce_inv_reset_view_cd">Ripristina vista</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Ripristina zoom e spostamento</string>
     <string name="commerce_inv_texture_preview_cd">Anteprima texture di %1$s</string>
-    <string name="commerce_inv_unpacking_box">Apertura della scatola…</string>
     <string name="commerce_inventory_properties_discard_body">Le modifiche alle proprietà di \"%1$s\" non sono ancora state salvate. Chiudendo ora verranno scartate.</string>
     <string name="commerce_inventory_properties_discard_title">Scartare le modifiche non salvate?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d byte</string>
@@ -288,7 +287,6 @@
     <string name="commerce_upload_copied">Copiato</string>
     <string name="commerce_upload_copy_uuid">Copia UUID</string>
     <string name="commerce_upload_error_empty_payload">Il payload codificato è vuoto; seleziona di nuovo il file risorsa.</string>
-    <string name="commerce_upload_error_open_output_stream">Impossibile aprire il flusso di output</string>
     <string name="commerce_upload_error_save_glb">Impossibile salvare .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">scrittura non riuscita</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Pipeline mesh glTF 2.0</string>
@@ -402,12 +400,39 @@
     <string name="transactions_window_all">Tutto</string>
     <string name="transactions_window_session">Sessione</string>
     <string name="transactions_window_today">Oggi</string>
+    <string name="upload_camera_dialog_title">Acquisisci foto texture</string>
+    <string name="upload_camera_flip">Cambia fotocamera</string>
+    <string name="upload_camera_frame_hint">Allinea la superficie nella cornice quadrata 1:1</string>
+    <string name="upload_camera_permission_denied">È necessaria l\'autorizzazione fotocamera per acquisire una foto texture. Puoi comunque usare il selettore foto o File senza autorizzazione fotocamera.</string>
+    <string name="upload_camera_retake">Scatta di nuovo</string>
+    <string name="upload_camera_snap">Scatta</string>
+    <string name="upload_camera_tile_preview">Anteprima affiancata 2×2</string>
+    <string name="upload_camera_unavailable">Anteprima fotocamera non disponibile su questo dispositivo.</string>
+    <string name="upload_camera_use_photo">Usa foto</string>
+    <string name="upload_capture_camera">Acquisisci fotocamera</string>
     <string name="upload_choose_file">Scegli file %1$s…</string>
     <string name="upload_folder_current">Cartella corrente</string>
     <string name="upload_folder_default">Predefinita (%1$s)</string>
     <string name="upload_grid_no_cap">Caricamento risorse sulla grid non disponibile in questa regione</string>
     <string name="upload_grid_offline">Non connesso a una grid — puoi comunque convertire .dae → glTF 2.0 e salvare .glb in locale.</string>
     <string name="upload_grid_ready">Grid pronta · Caricamento attivo · Destinazione: %1$s</string>
+    <string name="upload_local_texture_promoted_banner">Promozione della texture locale "%1$s" — il caricamento confermato sostituirà l\'anteprima locale sulle facce dei prim collegati.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="one">Caricato "%1$s" e aggiornato %2$d prim con l\'UUID della texture del server.</item>
+        <item quantity="many">Caricato "%1$s" e aggiornati %2$d prim con l\'UUID della texture del server.</item>
+        <item quantity="other">Caricato "%1$s" e aggiornati %2$d prim con l\'UUID della texture del server.</item>
+    </plurals>
+    <string name="upload_mic_dialog_title">Registra clip audio</string>
+    <string name="upload_mic_hint">PCM mono 44,1 kHz · massimo 30 s per Second Life / OpenSim</string>
+    <string name="upload_mic_level_label">Livello di ingresso</string>
+    <string name="upload_mic_permission_denied">È necessaria l\'autorizzazione microfono per registrare un clip audio. Puoi comunque scegliere un file .wav o .ogg senza autorizzazione microfono.</string>
+    <string name="upload_mic_play">Riproduci anteprima</string>
+    <string name="upload_mic_retake">Registra di nuovo</string>
+    <string name="upload_mic_start">Avvia registrazione</string>
+    <string name="upload_mic_stop">Ferma</string>
+    <string name="upload_mic_stop_play">Ferma anteprima</string>
+    <string name="upload_mic_unavailable">Impossibile inizializzare il registratore audio del microfono.</string>
+    <string name="upload_mic_use_clip">Usa registrazione</string>
     <string name="upload_panel_subtitle">Mesh (.dae → glTF 2.0), immagini, animazioni, suoni, materiali e script</string>
     <string name="upload_panel_title">Studio caricamento risorse locali</string>
     <string name="upload_perm_copy">Copia</string>
@@ -415,6 +440,7 @@
     <string name="upload_perm_transfer">Trasferisci</string>
     <string name="upload_progress_label">Caricamento di %1$s sulla grid…</string>
     <string name="upload_quoting_label">Calcolo tariffa di caricamento %1$s…</string>
+    <string name="upload_record_mic">Registra microfono</string>
     <string name="upload_section_details">3. Dettagli inventario e permessi</string>
     <string name="upload_selected_file">Selezionato: %1$s</string>
 </resources>

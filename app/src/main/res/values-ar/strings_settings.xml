@@ -451,7 +451,6 @@
     <string name="settings_auto_replace_import_empty">الملف المحدد فارغ.</string>
     <string name="settings_auto_replace_import_invalid_schema">الملف ليس مستند LLSD صالحًا لملف autoreplace.xml من Firestorm.</string>
     <string name="settings_auto_replace_import_list">استيراد القائمة</string>
-    <string name="settings_auto_replace_import_malformed">تعذر تحليل LLSD XML: %1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">ملف الاستبدال التلقائي ليس بتنسيق XML صالح.</string>
     <string name="settings_auto_replace_import_no_lists">لم يتم العثور على قوائم استبدال صالحة في الملف المحدد.</string>
     <string name="settings_auto_replace_import_read_error">تعذرت قراءة الملف: %1$s</string>
@@ -480,7 +479,6 @@
     <string name="settings_auto_replace_replacement_label">الاستبدال</string>
     <string name="settings_auto_replace_save">حفظ</string>
     <string name="settings_auto_replace_screen_title">إعدادات الاستبدال التلقائي</string>
-    <string name="settings_auto_replace_xml_error">خطأ XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملى في شريط الدردشة لمراجعته قبل الإرسال</string>
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>

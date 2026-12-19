@@ -166,7 +166,6 @@
     <string name="commerce_inv_reset_view_cd">Ansicht zurücksetzen</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Zoom und Ausschnitt zurücksetzen</string>
     <string name="commerce_inv_texture_preview_cd">Texturvorschau von %1$s</string>
-    <string name="commerce_inv_unpacking_box">Kiste wird ausgepackt…</string>
     <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d Bytes</string>
@@ -285,7 +284,6 @@
     <string name="commerce_upload_copied">Kopiert</string>
     <string name="commerce_upload_copy_uuid">UUID kopieren</string>
     <string name="commerce_upload_error_empty_payload">Kodierte Nutzdaten sind leer; Asset-Datei erneut auswählen.</string>
-    <string name="commerce_upload_error_open_output_stream">Ausgabestream konnte nicht geöffnet werden</string>
     <string name="commerce_upload_error_save_glb">.glb konnte nicht gespeichert werden: %1$s</string>
     <string name="commerce_upload_error_write_failed">Schreibvorgang fehlgeschlagen</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF-2.0-Mesh-Pipeline</string>
@@ -398,12 +396,38 @@
     <string name="transactions_window_all">Alle</string>
     <string name="transactions_window_session">Sitzung</string>
     <string name="transactions_window_today">Heute</string>
+    <string name="upload_camera_dialog_title">Texturfoto aufnehmen</string>
+    <string name="upload_camera_flip">Kamera wechseln</string>
+    <string name="upload_camera_frame_hint">Oberfläche im 1:1-Quadratrahmen ausrichten</string>
+    <string name="upload_camera_permission_denied">Für die Aufnahme eines Texturfotos ist die Kameraberechtigung erforderlich. Du kannst weiterhin Fotoauswahl oder Dateien ohne Kameraberechtigung nutzen.</string>
+    <string name="upload_camera_retake">Neu aufnehmen</string>
+    <string name="upload_camera_snap">Auslösen</string>
+    <string name="upload_camera_tile_preview">2×2-Kachelvorschau</string>
+    <string name="upload_camera_unavailable">Kameravorschau auf diesem Gerät nicht verfügbar.</string>
+    <string name="upload_camera_use_photo">Foto verwenden</string>
+    <string name="upload_capture_camera">Mit Kamera aufnehmen</string>
     <string name="upload_choose_file">Wählen Sie %1$s-Datei…</string>
     <string name="upload_folder_current">Aktueller Ordner</string>
     <string name="upload_folder_default">Standard (%1$s)</string>
     <string name="upload_grid_no_cap">Hochladen von Grid-Assets in dieser Region nicht verfügbar</string>
     <string name="upload_grid_offline">Nicht an ein Grid angeschlossen - Sie können immer noch .dae → glTF 2.0 konvertieren und .glb lokal speichern.</string>
     <string name="upload_grid_ready">Netz bereit · Aktiv hochladen · Ziel: %1$s</string>
+    <string name="upload_local_texture_promoted_banner">Lokale Textur „%1$s“ wird hochgestuft — der bestätigte Upload ersetzt die lokale Vorschau auf verknüpften Prim-Flächen.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="one">„%1$s“ hochgeladen und %2$d Prim mit der Server-Textur-UUID aktualisiert.</item>
+        <item quantity="other">„%1$s“ hochgeladen und %2$d Prims mit der Server-Textur-UUID aktualisiert.</item>
+    </plurals>
+    <string name="upload_mic_dialog_title">Audioclip aufnehmen</string>
+    <string name="upload_mic_hint">44,1 kHz Mono-PCM · max. 30 s für Second Life / OpenSim</string>
+    <string name="upload_mic_level_label">Eingangspegel</string>
+    <string name="upload_mic_permission_denied">Für die Aufnahme eines Audioclips ist die Mikrofonberechtigung erforderlich. Du kannst weiterhin eine .wav- oder .ogg-Datei ohne Mikrofonberechtigung auswählen.</string>
+    <string name="upload_mic_play">Vorschau abspielen</string>
+    <string name="upload_mic_retake">Neu aufnehmen</string>
+    <string name="upload_mic_start">Aufnahme starten</string>
+    <string name="upload_mic_stop">Stopp</string>
+    <string name="upload_mic_stop_play">Vorschau stoppen</string>
+    <string name="upload_mic_unavailable">Mikrofon-Audiorekorder konnte nicht initialisiert werden.</string>
+    <string name="upload_mic_use_clip">Aufnahme verwenden</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Bilder, Animationen, Sounds, Materialien und Skripte</string>
     <string name="upload_panel_title">Lokales Asset Upload Studio</string>
     <string name="upload_perm_copy">Kopie</string>
@@ -411,6 +435,7 @@
     <string name="upload_perm_transfer">Übertragung</string>
     <string name="upload_progress_label">Hochladen von %1$s ins Grid…</string>
     <string name="upload_quoting_label">Zitat %1$s Upload-Gebühr…</string>
+    <string name="upload_record_mic">Mikrofon aufnehmen</string>
     <string name="upload_section_details">3. Inventardetails und Genehmigungen</string>
     <string name="upload_selected_file">Ausgewählt: %1$s</string>
 </resources>

@@ -1456,8 +1456,8 @@ private fun LinkManagerProgressBanner(
 @Composable
 private fun LinkManagerResultBanner(
     result: LinkBulkOperationResult,
-    onRetryFailed: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRetryFailed: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val isError = result.failedCount > 0 || result.cancelled

@@ -1210,7 +1210,6 @@
     <string name="phototools_video_replay_save">Enregistrer la relecture</string>
     <string name="phototools_video_replay_saving">Enregistrement…</string>
     <string name="phototools_video_replay_status">Relecture armée · %1$ds en mémoire</string>
-    <string name="phototools_video_replay_window">Fenêtre de relecture</string>
     <string name="phototools_video_share_chooser">Partager le clip vidéo</string>
     <string name="phototools_video_share_clip">Partager le clip</string>
     <string name="phototools_video_share_failed">Impossible de partager le clip vidéo.</string>

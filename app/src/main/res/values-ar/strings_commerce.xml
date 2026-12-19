@@ -174,7 +174,6 @@
     <string name="commerce_inv_reset_view_cd">إعادة ضبط العرض</string>
     <string name="commerce_inv_reset_zoom_pan_cd">إعادة ضبط التكبير والتحريك</string>
     <string name="commerce_inv_texture_preview_cd">معاينة نسيج %1$s</string>
-    <string name="commerce_inv_unpacking_box">جارٍ تفريغ الصندوق…</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d بايت</string>
@@ -297,7 +296,6 @@
     <string name="commerce_upload_copied">تم النسخ</string>
     <string name="commerce_upload_copy_uuid">نسخ UUID</string>
     <string name="commerce_upload_error_empty_payload">الحمولة المرمّزة فارغة؛ أعد اختيار ملف الأصل.</string>
-    <string name="commerce_upload_error_open_output_stream">تعذر فتح دفق الإخراج</string>
     <string name="commerce_upload_error_save_glb">تعذر حفظ .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">فشلت الكتابة</string>
     <string name="commerce_upload_gltf_mesh_pipeline">مسار شبكات glTF 2.0</string>
@@ -414,12 +412,42 @@
     <string name="transactions_window_all">الكل</string>
     <string name="transactions_window_session">الجلسة</string>
     <string name="transactions_window_today">اليوم</string>
+    <string name="upload_camera_dialog_title">التقاط صورة نسيج</string>
+    <string name="upload_camera_flip">تبديل الكاميرا</string>
+    <string name="upload_camera_frame_hint">قم بمحاذاة السطح داخل الإطار المربع 1:1</string>
+    <string name="upload_camera_permission_denied">إذن الكاميرا مطلوب لالتقاط صورة نسيج. لا يزال بإمكانك استخدام منتقي الصور أو الملفات بدون إذن الكاميرا.</string>
+    <string name="upload_camera_retake">إعادة الالتقاط</string>
+    <string name="upload_camera_snap">التقاط</string>
+    <string name="upload_camera_tile_preview">معاينة التكرار 2×2</string>
+    <string name="upload_camera_unavailable">معاينة الكاميرا غير متوفرة على هذا الجهاز.</string>
+    <string name="upload_camera_use_photo">استخدام الصورة</string>
+    <string name="upload_capture_camera">التقاط بالكاميرا</string>
     <string name="upload_choose_file">اختر ملف %1$s…</string>
     <string name="upload_folder_current">الملاك الحالي</string>
     <string name="upload_folder_default">التخلف (%1$s)</string>
     <string name="upload_grid_no_cap">تحميل الأصول المحظورة في هذه المنطقة</string>
     <string name="upload_grid_offline">غير متصل بشبكة — لا يزال بإمكانك تحويل .dae إلى glTF 2.0 وحفظ .glb محلياً.</string>
     <string name="upload_grid_ready">الشبكة جاهزة · الرفع نشط · الهدف: %1$s</string>
+    <string name="upload_local_texture_promoted_banner">ترقية النسيج المحلي "%1$s" — سيؤدي الرفع المؤكد إلى استبدال المعاينة المحلية على أوجه العناصر الأولية المرتبطة.</string>
+    <plurals name="upload_local_texture_promoted_status">
+        <item quantity="zero">تم رفع "%1$s" وتحديث %2$d عنصر أولي بمعرّف UUID لنسيج الخادم.</item>
+        <item quantity="one">تم رفع "%1$s" وتحديث عنصر أولي واحد (%2$d) بمعرّف UUID لنسيج الخادم.</item>
+        <item quantity="two">تم رفع "%1$s" وتحديث عنصرين أوليين (%2$d) بمعرّف UUID لنسيج الخادم.</item>
+        <item quantity="few">تم رفع "%1$s" وتحديث %2$d عناصر أولية بمعرّف UUID لنسيج الخادم.</item>
+        <item quantity="many">تم رفع "%1$s" وتحديث %2$d عنصرًا أوليًا بمعرّف UUID لنسيج الخادم.</item>
+        <item quantity="other">تم رفع "%1$s" وتحديث %2$d عنصر أولي بمعرّف UUID لنسيج الخادم.</item>
+    </plurals>
+    <string name="upload_mic_dialog_title">تسجيل مقطع صوتي</string>
+    <string name="upload_mic_hint">44.1 kHz أحادي PCM · بحد أقصى 30 ثانية لـ Second Life / OpenSim</string>
+    <string name="upload_mic_level_label">مستوى الإدخال</string>
+    <string name="upload_mic_permission_denied">إذن الميكروفون مطلوب لتسجيل مقطع صوتي. لا يزال بإمكانك اختيار ملف .wav أو .ogg بدون إذن الميكروفون.</string>
+    <string name="upload_mic_play">تشغيل المعاينة</string>
+    <string name="upload_mic_retake">إعادة التسجيل</string>
+    <string name="upload_mic_start">بدء التسجيل</string>
+    <string name="upload_mic_stop">إيقاف</string>
+    <string name="upload_mic_stop_play">إيقاف المعاينة</string>
+    <string name="upload_mic_unavailable">تعذر تهيئة مسجّل الصوت من الميكروفون.</string>
+    <string name="upload_mic_use_clip">استخدام التسجيل</string>
     <string name="upload_panel_subtitle">المجسمات (.dae إلى glTF 2.0)، الصور، الحركات، الأصوات، المواد والسكربتات</string>
     <string name="upload_panel_title">مجموعة الأصول المحلية</string>
     <string name="upload_perm_copy">نسخ</string>
@@ -427,6 +455,7 @@
     <string name="upload_perm_transfer">التحويل</string>
     <string name="upload_progress_label">تحميل %1$s إلى الشبكة…</string>
     <string name="upload_quoting_label">جارٍ احتساب رسوم رفع %1$s…</string>
+    <string name="upload_record_mic">تسجيل بالميكروفون</string>
     <string name="upload_section_details">3 - تفاصيل المخزون</string>
     <string name="upload_selected_file">المحدد: %1$s</string>
 </resources>

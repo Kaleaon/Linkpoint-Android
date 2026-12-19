@@ -1142,7 +1142,6 @@
     <string name="phototools_video_replay_save">保存回放</string>
     <string name="phototools_video_replay_saving">正在保存回放…</string>
     <string name="phototools_video_replay_status">回放已就绪 · 已缓冲 %1$d秒</string>
-    <string name="phototools_video_replay_window">回放时长</string>
     <string name="phototools_video_share_chooser">分享视频片段</string>
     <string name="phototools_video_share_clip">分享片段</string>
     <string name="phototools_video_share_failed">无法分享视频片段。</string>

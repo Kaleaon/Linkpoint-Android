@@ -1244,7 +1244,6 @@
     <string name="phototools_video_replay_save">Сохранить повтор</string>
     <string name="phototools_video_replay_saving">Сохранение повтора…</string>
     <string name="phototools_video_replay_status">Повтор активен · %1$dс в буфере</string>
-    <string name="phototools_video_replay_window">Окно повтора</string>
     <string name="phototools_video_share_chooser">Поделиться видеоклипом</string>
     <string name="phototools_video_share_clip">Поделиться клипом</string>
     <string name="phototools_video_share_failed">Не удалось поделиться видеоклипом.</string>

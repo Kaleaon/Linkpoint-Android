@@ -331,7 +331,6 @@
     <string name="offline_hub_outfits_search_label">アウトフィットを検索</string>
     <string name="offline_hub_outfits_search_placeholder">アウトフィット名で絞り込み</string>
     <string name="offline_hub_outfits_wear_next_login">次回ログイン時に着用</string>
-    <string name="offline_hub_read_only_badge">読み取り専用のオフラインデータ</string>
     <string name="offline_hub_status_offline_empty">オフラインモード · 次回ログイン用に返信・ノート・衣装を予約できます</string>
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="other">オフラインモード · 次回ログイン用に %1$d 件予約済み</item>
@@ -453,7 +452,6 @@
     <string name="qr_nfc_waiting_title">NFC タグの書き込み待機中</string>
     <string name="qr_nfc_write_success">NFC タグに書き込みました。</string>
     <string name="qr_places_share_current_cd">現在地のQRコードを表示</string>
-    <string name="qr_places_share_item_cd">%1$sのQRコードを表示</string>
     <string name="qr_scan_confirm_apply">詳細を入力</string>
     <string name="qr_scan_confirm_local_region_body">入力前にLANログインURLと8桁の招待コードを確認してください。信頼できるWi-Fiネットワークでのみ接続してください。</string>
     <string name="qr_scan_confirm_local_region_title">スキャンしたローカルリージョンに参加しますか？</string>
@@ -737,7 +735,6 @@
     <string name="shell_grid_splash_endpoint_reset_password">パスワードの再設定</string>
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
-    <string name="shell_grid_splash_http_error">ページが HTTP %1$s を返しました</string>
     <string name="shell_grid_splash_live_status_unavailable">ライブステータスを取得できません</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">%1$s では、デスチネーションガイド URL が構成されていません。</string>
     <string name="shell_grid_splash_note">注意: %1$s</string>
@@ -748,7 +745,6 @@
     <string name="shell_grid_splash_refresh_info_cd">グリッド情報を更新</string>
     <string name="shell_grid_splash_refresh_live_grid_info">ライブグリッド情報を更新</string>
     <string name="shell_grid_splash_reload">リロード</string>
-    <string name="shell_grid_splash_renderer_closed">Webプレビューレンダラーが終了しました。再読み込みまたはブラウザーで開くをタップしてください。</string>
     <string name="shell_grid_splash_start_destination_selected">選択した目的地の開始</string>
     <string name="shell_grid_splash_status">ステータス: %1$s</string>
     <string name="shell_grid_splash_subtitle">グリッド最新情報とおすすめスポット</string>
@@ -895,7 +891,6 @@
     <string name="shell_login_world_seed">ワールド · シード %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM クロスメディア・グリッドアクセス</string>
     <string name="shell_logs_cleared">保存済みログを消去しました。</string>
-    <string name="shell_logs_open_dest_failed">出力先ファイルを開けませんでした。</string>
     <string name="shell_logs_share_failed">共有に失敗しました: %1$s</string>
     <string name="shell_logs_share_unavailable">この端末では共有を利用できません。</string>
     <string name="shell_mcp_agent_safety_kill_switch">エージェント安全制御と緊急停止</string>
@@ -990,7 +985,6 @@
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>
-    <string name="shell_request_failed">リクエストに失敗しました</string>
     <string name="shell_root_47_ok">47-OK(47-OK)</string>
     <string name="shell_root_account_menu">口座メニュー(%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部リンクは、この領域に世界内通信を要求し、座標を調整しました。今すぐ通信してください。</string>

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewParent
 import android.view.Window
@@ -27,6 +26,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -641,7 +641,7 @@ internal fun ComponentActivity.enableTransparentEdgeToEdge() {
  */
 internal fun ComponentActivity.refreshWindowBackgroundForConfigChange() {
     window.setBackgroundDrawable(
-        ColorDrawable(ContextCompat.getColor(this, R.color.window_background)),
+        ContextCompat.getColor(this, R.color.window_background).toDrawable(),
     )
 }
 

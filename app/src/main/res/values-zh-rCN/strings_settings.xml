@@ -421,7 +421,6 @@
     <string name="settings_auto_replace_import_empty">所选文件为空。</string>
     <string name="settings_auto_replace_import_invalid_schema">该文件不是有效的 Firestorm autoreplace.xml LLSD 文档。</string>
     <string name="settings_auto_replace_import_list">导入列表</string>
-    <string name="settings_auto_replace_import_malformed">无法解析 LLSD XML：%1$s</string>
     <string name="settings_auto_replace_import_malformed_generic">自动替换文件不是有效的 XML。</string>
     <string name="settings_auto_replace_import_no_lists">在所选文件中未找到有效的替换列表。</string>
     <string name="settings_auto_replace_import_read_error">无法读取文件：%1$s</string>
@@ -445,7 +444,6 @@
     <string name="settings_auto_replace_replacement_label">替换内容</string>
     <string name="settings_auto_replace_save">保存</string>
     <string name="settings_auto_replace_screen_title">自动替换设置</string>
-    <string name="settings_auto_replace_xml_error">XML 错误</string>
     <string name="settings_auto_send_dictated_chat_summary_off">关闭 — 听写文本保留在聊天栏中，便于发送前检查</string>
     <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
     <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
