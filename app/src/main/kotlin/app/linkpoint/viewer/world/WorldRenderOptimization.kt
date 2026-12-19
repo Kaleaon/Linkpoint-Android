@@ -1559,6 +1559,7 @@ object WorldRenderOptimization {
         glow: Float = 0f,
         hud: Boolean = false,
         allowLitBlend: Boolean = true,
+        allowLit: Boolean = true,
     ): FilamentFaceShader {
         if (hud) {
             return when {
@@ -1571,13 +1572,13 @@ object WorldRenderOptimization {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
 
             ResolvedAlphaKind.OPAQUE ->
-                if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+                if (fullbright || !allowLit) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
 
             ResolvedAlphaKind.MASK ->
-                if (fullbright) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
+                if (fullbright || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
             ResolvedAlphaKind.BLEND ->
-                if (!fullbright && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
+                if (!fullbright && allowLit && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
         }
     }
 

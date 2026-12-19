@@ -454,6 +454,8 @@ class PlanetRenderer(
                 deviceTier = deviceTier,
                 memoryBudgetProfile = memoryBudgetProfile,
                 workload = FilamentEngineWorkload.PLANET,
+                isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES &&
+                    !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
             )
         },
         onVulkanInitFailed = { t ->
