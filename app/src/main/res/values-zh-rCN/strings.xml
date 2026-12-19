@@ -1340,6 +1340,10 @@
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
     <string name="snapshot_preview_confirm_upload_free">确认上传( 自由)</string>
+    <string name="snapshot_preview_cutout_label">透明抠图</string>
+    <string name="snapshot_preview_cutout_summary">抠除绿幕背景并抑制边缘绿边溢色</string>
+    <string name="snapshot_preview_cutout_tolerance_label">抠像灵敏度</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">调低以保留绿色瞳孔或服饰点缀</string>
     <string name="snapshot_preview_default_folder">相册</string>
     <string name="snapshot_preview_description_label">说明</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
@@ -1372,6 +1376,10 @@
     <string name="snapshot_preview_share_chooser_title">分享快照</string>
     <string name="snapshot_preview_share_failed">无法准备要分享的快照。</string>
     <string name="snapshot_preview_sharing">正在分享…</string>
+    <string name="snapshot_preview_sticker_webp_failed">无法导出透明 WebP 贴纸</string>
+    <string name="snapshot_preview_sticker_webp_format">贴纸 WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">贴纸 WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">导出 512×512 透明 WebP 聊天贴纸</string>
     <string name="snapshot_preview_title">快照预览</string>
     <string name="snapshot_preview_unavailable_disconnected">签名到一个区域上传快照 。</string>
     <string name="snapshot_preview_unavailable_region">区域无法上传网格资产 。</string>

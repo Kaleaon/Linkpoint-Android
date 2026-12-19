@@ -1340,6 +1340,10 @@
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">アップロード確認(無料)</string>
+    <string name="snapshot_preview_cutout_label">透過切り抜き</string>
+    <string name="snapshot_preview_cutout_summary">クロマグリーン背景を透過し輪郭の緑かぶりを抑えます</string>
+    <string name="snapshot_preview_cutout_tolerance_label">キー感度</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">下げると緑の瞳や衣装のアクセントを保持できます</string>
     <string name="snapshot_preview_default_folder">フォトアルバム</string>
     <string name="snapshot_preview_description_label">説明:</string>
     <string name="snapshot_preview_destination">宛先: %1$s</string>
@@ -1372,6 +1376,10 @@
     <string name="snapshot_preview_share_chooser_title">スナップショットを共有</string>
     <string name="snapshot_preview_share_failed">共有用のスナップショットを準備できませんでした。</string>
     <string name="snapshot_preview_sharing">共有中…</string>
+    <string name="snapshot_preview_sticker_webp_failed">透過 WebP ステッカーを書き出せませんでした</string>
+    <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">チャットアプリ用に透過 512×512 WebP ステッカーを書き出します</string>
     <string name="snapshot_preview_title">スナップショットプレビュー</string>
     <string name="snapshot_preview_unavailable_disconnected">スナップショットをアップロードする領域にサインインします。</string>
     <string name="snapshot_preview_unavailable_region">この地域では、グリッドアセットのアップロードは利用できません。</string>

@@ -1436,6 +1436,10 @@
     <string name="snapshot_preview_close_cd">Cerrar vista previa de instantáneas</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmar Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirmar Upload (libre)</string>
+    <string name="snapshot_preview_cutout_label">Recorte transparente</string>
+    <string name="snapshot_preview_cutout_summary">Elimina el fondo verde croma y reduce el halo verde en los bordes</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Sensibilidad de croma</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Bájala para conservar ojos verdes o detalles del atuendo</string>
     <string name="snapshot_preview_default_folder">Álbum de fotos</string>
     <string name="snapshot_preview_description_label">Descripción</string>
     <string name="snapshot_preview_destination">Destino: %1$s</string>
@@ -1468,6 +1472,10 @@
     <string name="snapshot_preview_share_chooser_title">Compartir instantánea</string>
     <string name="snapshot_preview_share_failed">No se pudo preparar la instantánea para compartir.</string>
     <string name="snapshot_preview_sharing">Compartiendo…</string>
+    <string name="snapshot_preview_sticker_webp_failed">No se pudo exportar el sticker WebP transparente</string>
+    <string name="snapshot_preview_sticker_webp_format">Pegatina WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Pegatina WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Exporta un sticker WebP transparente de 512×512 para apps de chat</string>
     <string name="snapshot_preview_title">Vista previa de la instantánea</string>
     <string name="snapshot_preview_unavailable_disconnected">Inicie sesión en una región para subir instantáneas.</string>
     <string name="snapshot_preview_unavailable_region">Carga de activos de rejilla indisponible en esta región.</string>

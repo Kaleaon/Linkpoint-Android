@@ -1580,6 +1580,10 @@
     <string name="snapshot_preview_close_cd">اغلقي \"سنابشوت بريفيو\"</string>
     <string name="snapshot_preview_confirm_upload_fee">حمولة مؤكدة (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">حمولة مؤكدة (خالية)</string>
+    <string name="snapshot_preview_cutout_label">قص شفاف</string>
+    <string name="snapshot_preview_cutout_summary">إزالة الخلفية الخضراء وكبح تسرب اللون الأخضر على الحواف</string>
+    <string name="snapshot_preview_cutout_tolerance_label">حساسية العزل</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">اخفضها للحفاظ على العيون الخضراء أو تفاصيل الملابس</string>
     <string name="snapshot_preview_default_folder">ألبوم الصور</string>
     <string name="snapshot_preview_description_label">الوصف</string>
     <string name="snapshot_preview_destination">الوجهة: %1$s</string>
@@ -1612,6 +1616,10 @@
     <string name="snapshot_preview_share_chooser_title">مشاركة اللقطة</string>
     <string name="snapshot_preview_share_failed">تعذّر تجهيز اللقطة للمشاركة.</string>
     <string name="snapshot_preview_sharing">جارٍ المشاركة…</string>
+    <string name="snapshot_preview_sticker_webp_failed">تعذر تصدير ملصق WebP الشفاف</string>
+    <string name="snapshot_preview_sticker_webp_format">ملصق WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">ملصق WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">تصدير ملصق WebP شفاف بدقة 512×512 لتطبيقات الدردشة</string>
     <string name="snapshot_preview_title">معاينة اللقطة</string>
     <string name="snapshot_preview_unavailable_disconnected">وقّع إلى منطقة لتحميل الطلقات.</string>
     <string name="snapshot_preview_unavailable_region">ولا يمكن الحصول على معلومات عن الأصول المحظورة في هذه المنطقة.</string>

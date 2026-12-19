@@ -1436,6 +1436,10 @@
     <string name="snapshot_preview_close_cd">Fermer Aperçu instantané</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmer le téléchargement (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirmer le téléchargement (gratuit)</string>
+    <string name="snapshot_preview_cutout_label">Détourage transparent</string>
+    <string name="snapshot_preview_cutout_summary">Supprime le fond vert chroma et atténue les reflets verts sur les bords</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Sensibilité de détourage</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Réduisez pour préserver les yeux verts ou les accents verts</string>
     <string name="snapshot_preview_default_folder">Album de photos</string>
     <string name="snapshot_preview_description_label">Désignation des marchandises</string>
     <string name="snapshot_preview_destination">Destination: %1$s</string>
@@ -1468,6 +1472,10 @@
     <string name="snapshot_preview_share_chooser_title">Partager la capture</string>
     <string name="snapshot_preview_share_failed">Impossible de préparer la capture pour le partage.</string>
     <string name="snapshot_preview_sharing">Partage…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Impossible d’exporter le sticker WebP transparent</string>
+    <string name="snapshot_preview_sticker_webp_format">Autocollant WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Autocollant WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Exporter un sticker WebP transparent 512×512 pour les messageries</string>
     <string name="snapshot_preview_title">Aperçu instantané</string>
     <string name="snapshot_preview_unavailable_disconnected">Connectez-vous dans une région pour télécharger des instantanés.</string>
     <string name="snapshot_preview_unavailable_region">Téléchargement d\'actifs Grid non disponible dans cette région.</string>

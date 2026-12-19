@@ -230,6 +230,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoPolicyBlockReason
@@ -845,6 +846,7 @@ private class WorldScreenState(
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
     var snapshotPreviewIs360 by mutableStateOf(false)
+    var snapshotPreviewStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
     var hideHudBeforeSnapshotCapture by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
     var freezeFrameEnabled by mutableStateOf(false)
@@ -1323,6 +1325,7 @@ private class WorldScreenState(
                     }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
@@ -1385,6 +1388,7 @@ private class WorldScreenState(
                     }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                 } else {
@@ -1453,6 +1457,7 @@ private class WorldScreenState(
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
                         captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
                         snapshotPreviewIs360 = true
+                        snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                         snapshotPreviewMotionClip = null
                         snapshotPreviewBitmap = stitched
                         showSnapshotPreview = true
@@ -2309,6 +2314,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
+            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
             movementPadRevealed = false
             touchFirePressed = false
         }
@@ -2359,6 +2365,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
+            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
             captureStatus = null
             if (freezeFrameEnabled) {
                 setFreezeFrameEnabled(false)
@@ -3012,6 +3019,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
                     showSnapshotPreview = false
                     snapshotPreviewBitmap = null
                     snapshotPreviewIs360 = false
+                    snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                 }
 
                 hudMenuOpen -> hudMenuOpen = false
@@ -5837,8 +5845,10 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 snapshotPreviewBitmap = null
                 snapshotPreviewMotionClip = null
                 snapshotPreviewIs360 = false
+                snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
             },
             is360Panorama = snapshotPreviewIs360,
+            studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
         )

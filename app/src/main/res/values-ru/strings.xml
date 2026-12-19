@@ -1484,6 +1484,10 @@
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Подтвердить загрузку (Бесплатно)</string>
+    <string name="snapshot_preview_cutout_label">Прозрачный вырез</string>
+    <string name="snapshot_preview_cutout_summary">Удаляет зелёный хромакей-фон и подавляет зелёный ореол по краям</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Чувствительность кеинга</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Уменьшите, чтобы сохранить зелёные глаза или детали одежды</string>
     <string name="snapshot_preview_default_folder">Фотоальбом</string>
     <string name="snapshot_preview_description_label">Описание</string>
     <string name="snapshot_preview_destination">Назначение: %1$s</string>
@@ -1516,6 +1520,10 @@
     <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
     <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
     <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Не удалось экспортировать прозрачный стикер WebP</string>
+    <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Экспорт прозрачного стикера WebP 512×512 для мессенджеров</string>
     <string name="snapshot_preview_title">Предпросмотр снимка</string>
     <string name="snapshot_preview_unavailable_disconnected">Войдите в регион, чтобы загружать снимки.</string>
     <string name="snapshot_preview_unavailable_region">Загрузка ресурсов в грид недоступна в этом регионе.</string>
