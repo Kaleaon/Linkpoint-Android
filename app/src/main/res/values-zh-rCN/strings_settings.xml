@@ -1111,7 +1111,7 @@
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer 令牌</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP 客户端 JSON</string>
     <string name="settings_mcp_control_center_clipboard_label_connection_block">MCP 连接块</string>
-    <string name="settings_mcp_control_center_clipboard_label_mcp_url">MCP URL</string>
+    <string name="settings_mcp_control_center_clipboard_label_mcp_url">MCP 网址</string>
     <string name="settings_mcp_control_center_clipboard_label_tls_fingerprint">TLS SHA-256 指纹</string>
     <string name="settings_mcp_control_center_copied_notice">已将 %1$s 复制到剪贴板</string>
     <string name="settings_mcp_control_center_copy_client_config">复制客户端配置</string>

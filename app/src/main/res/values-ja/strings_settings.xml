@@ -1111,7 +1111,7 @@
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearerトークン</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCPクライアントJSON</string>
     <string name="settings_mcp_control_center_clipboard_label_connection_block">MCP接続ブロック</string>
-    <string name="settings_mcp_control_center_clipboard_label_mcp_url">MCP URL</string>
+    <string name="settings_mcp_control_center_clipboard_label_mcp_url">MCPのURL</string>
     <string name="settings_mcp_control_center_clipboard_label_tls_fingerprint">TLS SHA-256フィンガープリント</string>
     <string name="settings_mcp_control_center_copied_notice">%1$sをクリップボードにコピーしました</string>
     <string name="settings_mcp_control_center_copy_client_config">コピークライアントの設定</string>
