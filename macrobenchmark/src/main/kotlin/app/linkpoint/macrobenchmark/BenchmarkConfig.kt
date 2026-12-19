@@ -2,11 +2,11 @@ package app.linkpoint.macrobenchmark
 
 import android.graphics.Point
 import android.util.Log
-import java.io.ByteArrayOutputStream
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import java.io.ByteArrayOutputStream
 
 internal object BenchmarkConfig {
     const val TARGET_PACKAGE = "app.linkpoint.viewer"
