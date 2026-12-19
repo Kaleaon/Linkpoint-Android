@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.ChatEntry
-import app.linkpoint.core.model.ChatKind
-import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ShadowPolicy
 import org.junit.Assert.assertEquals
@@ -127,122 +125,46 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     @Test
-    fun chatUnreadBadgeTracker_tracksIncomingLocalAndGroupChatAndResetsOnChatTab() {
-        val tracker = ChatUnreadBadgeTracker()
+    fun resolveShellDestinationBadges_derivesUnreadCountsFromChatUnreadStateAndSocialCounts() {
+        val imSessionA = UUID.randomUUID()
+        val imSessionB = UUID.randomUUID()
         val groupId = UUID.randomUUID()
-        val seedLocal =
-            listOf(
-                ChatEntry(
-                    id = 1L,
-                    kind = ChatKind.LOCAL,
-                    fromId = null,
-                    fromName = "Alice",
-                    text = "History",
-                    outgoing = false,
-                    timestampMs = 1L,
-                ),
+        val conferenceId = UUID.randomUUID()
+
+        assertEquals(
+            mapOf(NavDestination.CHAT to 0, NavDestination.FRIENDS to 0),
+            resolveShellDestinationBadges(
+                chatUnread = ChatUnreadState(),
+                unreadNotices = 0,
+                pendingOffersCount = 0,
+            ),
+        )
+
+        val unreadState =
+            ChatUnreadState(
+                localCount = 2,
+                imCounts = mapOf(imSessionA to 3, imSessionB to 1),
+                groupCounts = mapOf(groupId to 4),
+                conferenceCounts = mapOf(conferenceId to 5),
             )
-        val seedGroup =
-            mapOf(
-                groupId to
-                    listOf(
-                        GroupChatEntry(
-                            id = 10L,
-                            groupId = groupId,
-                            fromId = null,
-                            fromName = "Bob",
-                            text = "Old group",
-                            outgoing = false,
-                            timestampMs = 1L,
-                        ),
-                    ),
-            )
+        assertEquals(
+            mapOf(NavDestination.CHAT to 15, NavDestination.FRIENDS to 6),
+            resolveShellDestinationBadges(
+                chatUnread = unreadState,
+                unreadNotices = 4,
+                pendingOffersCount = 2,
+            ),
+        )
 
-        // Initial seed does not count pre-existing history as unread.
-        assertEquals(0, tracker.update(seedLocal, seedGroup, NavDestination.WORLD))
-
-        // Incoming local + incoming group increment while outgoing entries are ignored.
-        val updatedLocal =
-            seedLocal +
-                listOf(
-                    ChatEntry(
-                        id = 2L,
-                        kind = ChatKind.LOCAL,
-                        fromId = null,
-                        fromName = "Alice",
-                        text = "Hello!",
-                        outgoing = false,
-                        timestampMs = 2L,
-                    ),
-                    ChatEntry(
-                        id = 3L,
-                        kind = ChatKind.IM,
-                        fromId = null,
-                        fromName = "Me",
-                        text = "Self echo",
-                        outgoing = true,
-                        timestampMs = 3L,
-                    ),
-                )
-        val updatedGroup =
-            mapOf(
-                groupId to (
-                    seedGroup.getValue(groupId) +
-                        listOf(
-                            GroupChatEntry(
-                                id = 11L,
-                                groupId = groupId,
-                                fromId = null,
-                                fromName = "Carol",
-                                text = "Group ping",
-                                outgoing = false,
-                                timestampMs = 4L,
-                            ),
-                            GroupChatEntry(
-                                id = 12L,
-                                groupId = groupId,
-                                fromId = null,
-                                fromName = "Me",
-                                text = "My reply",
-                                outgoing = true,
-                                timestampMs = 5L,
-                            ),
-                        )
-                    ),
-            )
-        assertEquals(2, tracker.update(updatedLocal, updatedGroup, NavDestination.WORLD))
-
-        // Re-emitting the same snapshot does not double-count.
-        assertEquals(2, tracker.update(updatedLocal, updatedGroup, NavDestination.FRIENDS))
-
-        // Opening NavDestination.CHAT clears unread and treats messages arriving on NavDestination.CHAT as read.
-        assertEquals(0, tracker.update(updatedLocal, updatedGroup, NavDestination.CHAT))
-        val onChatTabLocal =
-            updatedLocal +
-                ChatEntry(
-                    id = 4L,
-                    kind = ChatKind.LOCAL,
-                    fromId = null,
-                    fromName = "Alice",
-                    text = "Seen live",
-                    outgoing = false,
-                    timestampMs = 6L,
-                )
-        assertEquals(0, tracker.update(onChatTabLocal, updatedGroup, NavDestination.CHAT))
-
-        // Switching away again only counts messages arriving after leaving NavDestination.CHAT.
-        val afterLeavingLocal =
-            onChatTabLocal +
-                ChatEntry(
-                    id = 5L,
-                    kind = ChatKind.IM,
-                    fromId = null,
-                    fromName = "Dave",
-                    text = "New IM",
-                    outgoing = false,
-                    timestampMs = 7L,
-                )
-        assertEquals(1, tracker.update(afterLeavingLocal, updatedGroup, NavDestination.MAP))
+        // Negative values are defensively clamped to zero.
+        assertEquals(
+            mapOf(NavDestination.CHAT to 0, NavDestination.FRIENDS to 0),
+            resolveShellDestinationBadges(
+                chatUnread = ChatUnreadState(localCount = -2),
+                unreadNotices = -3,
+                pendingOffersCount = -1,
+            ),
+        )
     }
 
     @Test
@@ -304,10 +226,10 @@ class ShellErgonomicsAndA11yContractTest {
         val designPackSrc = uiFile("DesignPackShells.kt")
         val classicSrc = uiFile("ClassicAppShells.kt")
 
-        // Main derives live chat unread counts and passes ShellChromeState with layout & look tokens to all 21 shells.
+        // Main derives live chat unread counts from session.chatUnreadState and passes ShellChromeState with layout & look tokens to all 21 shells.
         val requiredRootWiring =
             listOf(
-                "rememberChatUnreadCount(session = session, selectedDestination = destination)",
+                "rememberShellDestinationBadges(session = session)",
                 "host.layoutState.collectAsState()",
                 "LpLayoutModel.geometryFor(",
                 "layout = LocalLinkpointLayout.current",

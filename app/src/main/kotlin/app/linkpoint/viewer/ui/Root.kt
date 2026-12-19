@@ -988,22 +988,7 @@ private fun Main(
                     }
                 }
             } else {
-                val unreadChatCount = rememberChatUnreadCount(session = session, selectedDestination = destination)
-                val chatUnread by session.chatUnreadState.collectAsState()
-                val unreadNotices by session.unreadNoticeCount.collectAsState()
-                val pendingOffers by session.offers.collectAsState()
-                val destinationBadges =
-                    remember(
-                        chatUnread,
-                        unreadChatCount,
-                        unreadNotices,
-                        pendingOffers.size,
-                    ) {
-                        mapOf(
-                            NavDestination.CHAT to maxOf(chatUnread.totalCount, unreadChatCount),
-                            NavDestination.FRIENDS to (unreadNotices + pendingOffers.size),
-                        )
-                    }
+                val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
                     val shellHeight = maxHeight
