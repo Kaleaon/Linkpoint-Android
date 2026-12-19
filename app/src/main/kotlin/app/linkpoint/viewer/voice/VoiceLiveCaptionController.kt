@@ -22,7 +22,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.util.Calendar
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -88,13 +91,10 @@ data class VoiceCaptionState(
     }
 
     companion object {
-        internal fun formatCaptionTimestamp(timestampMs: Long): String {
-            val cal = Calendar.getInstance().apply { timeInMillis = timestampMs }
-            val hh = cal.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')
-            val mm = cal.get(Calendar.MINUTE).toString().padStart(2, '0')
-            val ss = cal.get(Calendar.SECOND).toString().padStart(2, '0')
-            return "$hh:$mm:$ss"
-        }
+        private val CAPTION_TIME_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
+
+        internal fun formatCaptionTimestamp(timestampMs: Long): String = CAPTION_TIME_FORMATTER.format(Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault()))
     }
 }
 
