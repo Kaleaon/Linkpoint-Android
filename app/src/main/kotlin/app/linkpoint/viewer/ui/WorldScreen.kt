@@ -538,8 +538,12 @@ fun WorldScreen(
                     paddingTop = initialHudLayout.topPadding,
                     paddingBottom = initialHudLayout.bottomPadding,
                 )
+                syncCameraRigForCreatedEngine(
+                    cameraRig = engine.cameraRig,
+                    previousCameraRig = previous?.cameraRig,
+                    sessionBodyYawRadians = host.session.bodyYawRadians,
+                )
                 if (previous != null && previous !== engine) {
-                    engine.cameraRig.copyFrom(previous.cameraRig)
                     engine.hudEditLayoutMode = previous.hudEditLayoutMode
                     engine.renderDebugFilter = previous.renderDebugFilter
                 }
@@ -10050,6 +10054,18 @@ internal fun GyroViewfinderLifecycleEffect(
             cameraRig.endGyroViewfinder()
         }
         onDispose {}
+    }
+}
+
+internal fun syncCameraRigForCreatedEngine(
+    cameraRig: CameraRig,
+    previousCameraRig: CameraRig?,
+    sessionBodyYawRadians: Float,
+) {
+    if (previousCameraRig != null && previousCameraRig !== cameraRig) {
+        cameraRig.copyFrom(previousCameraRig)
+    } else if (previousCameraRig == null) {
+        cameraRig.applyForcedAvatarYaw(CameraRig.wrapAngle(sessionBodyYawRadians))
     }
 }
 

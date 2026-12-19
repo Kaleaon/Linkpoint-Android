@@ -51,6 +51,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
@@ -1003,7 +1004,11 @@ class ViewerSession(
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
-    /** Emits Second Life yaw radians (East-zero CCW) when an RLVa `@setrot` forces avatar orientation. */
+    /**
+     * Emits wrapped Second Life yaw radians (East-zero CCW) whenever session-driven avatar heading
+     * changes occur (login/teleport/region-crossing `LookAt`, RLVa `@setrot`, or AutoPilot
+     * steering and completion).
+     */
     val forcedYawEvents: SharedFlow<Float> = _forcedYawEvents.asSharedFlow()
     internal val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())
 
@@ -4988,7 +4993,7 @@ class ViewerSession(
         if (initialPosition != null && initialPosition.size >= 3) {
             _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
         }
-        AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let { bodyYaw = it }
+        AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
         agentUpdateCoordinator.clearCameraPose()
 
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
@@ -7221,7 +7226,7 @@ class ViewerSession(
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
                 }
                 refreshSwimmingState()
-                AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
+                AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
                 sendAgentUpdate()
@@ -7369,7 +7374,7 @@ class ViewerSession(
                 lastTeleportRequest = null
                 teleportProtocolStage = TeleportProtocolStage.IDLE
                 lastTeleportProgressMessage = ""
-                AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
+                AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
                 advanceSimulatorAnimationEpoch()
@@ -12645,9 +12650,8 @@ class ViewerSession(
                 }
 
                 is RlvaEffect.ForceYaw -> {
-                    bodyYaw = eff.yawRadians
+                    applySessionBodyYaw(eff.yawRadians)
                     sendAgentUpdate()
-                    val _ = _forcedYawEvents.tryEmit(eff.yawRadians)
                 }
 
                 is RlvaEffect.ForceTeleport -> {
@@ -30983,6 +30987,7 @@ class ViewerSession(
         val wasActive = synchronized(autoPilotLock) {
             val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
+            lastAutoPilotEmittedYaw = Float.NaN
             val dist = computeDistanceToAvatar(targetId) ?: 0f
             _autoPilot.value = AutoPilotState.Following(
                 targetId = targetId,
@@ -31022,6 +31027,7 @@ class ViewerSession(
         val wasActive = synchronized(autoPilotLock) {
             val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
+            lastAutoPilotEmittedYaw = Float.NaN
             _autoPilot.value = AutoPilotState.WalkingTo(
                 label = destLabel,
                 targetX = tx,
@@ -31046,6 +31052,8 @@ class ViewerSession(
                 pendingSitRequest = null
             }
             if (_autoPilot.value is AutoPilotState.Idle) return@synchronized false
+            lastAutoPilotEmittedYaw = Float.NaN
+            applySessionBodyYaw(bodyYaw)
             _autoPilot.value = AutoPilotState.Idle
             if (_state.value == ConnectionState.CONNECTED) {
                 setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
@@ -31097,6 +31105,7 @@ class ViewerSession(
             if (ap is AutoPilotState.Idle) return@synchronized
             if (_state.value != ConnectionState.CONNECTED) {
                 pendingSitRequest = null
+                lastAutoPilotEmittedYaw = Float.NaN
                 _autoPilot.value = AutoPilotState.Idle
                 return@synchronized
             }
@@ -31177,6 +31186,7 @@ class ViewerSession(
                     if (horizDist <= autoPilotStopDistance && verticalArrived) {
                         // Within follow distance: face the target and pause walking until they move again.
                         setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
+                        emitAutoPilotYawIfChanged(yaw)
                         return@synchronized
                     }
                 }
@@ -31198,6 +31208,7 @@ class ViewerSession(
                 fast = horizDist > 8.0f && rlva.canTempRun(),
                 fromAutoPilot = true,
             )
+            emitAutoPilotYawIfChanged(yaw)
         }
         sitToConfirm?.let { confirmSit(it) }
         systemMessage?.let { system(it) }
@@ -31575,6 +31586,23 @@ class ViewerSession(
     @Volatile private var controlFlags = 0L
 
     @Volatile private var bodyYaw = 0f
+
+    @Volatile private var lastAutoPilotEmittedYaw = Float.NaN
+
+    private fun applySessionBodyYaw(yawRadians: Float) {
+        val wrapped = CameraRig.wrapAngle(yawRadians)
+        bodyYaw = wrapped
+        val _ = _forcedYawEvents.tryEmit(wrapped)
+    }
+
+    private fun emitAutoPilotYawIfChanged(yawRadians: Float) {
+        val wrapped = CameraRig.wrapAngle(yawRadians)
+        val previous = lastAutoPilotEmittedYaw
+        if (!previous.isFinite() || kotlin.math.abs(CameraRig.wrapAngle(wrapped - previous)) > AUTOPILOT_YAW_EMIT_THRESHOLD_RAD) {
+            lastAutoPilotEmittedYaw = wrapped
+            val _ = _forcedYawEvents.tryEmit(wrapped)
+        }
+    }
 
     private enum class PendingSitTarget {
         STAND,
@@ -32123,6 +32151,7 @@ class ViewerSession(
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
             synchronized(autoPilotLock) {
                 if (_autoPilot.value !is AutoPilotState.Idle) {
+                    lastAutoPilotEmittedYaw = Float.NaN
                     _autoPilot.value = AutoPilotState.Idle
                 }
             }
@@ -32654,6 +32683,7 @@ class ViewerSession(
         const val TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS = 50L
         internal const val AUTOPILOT_ARRIVAL_Z_TOLERANCE = 3.5f
         internal const val AUTOPILOT_VERTICAL_THRUST_Z = 1.5f
+        internal const val AUTOPILOT_YAW_EMIT_THRESHOLD_RAD = 0.01f
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
         private const val LEGACY_CACHE_WAIT_MS = 1_200L
