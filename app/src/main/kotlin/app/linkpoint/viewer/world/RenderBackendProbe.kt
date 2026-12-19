@@ -605,6 +605,18 @@ object RenderBackendProbe {
     fun isStaticInstancingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
+     * Resolve whether eager background Filament shader variant precompilation
+     * (`Material.compile(CompilerPriorityQueue.HIGH, ...)`) may run on this device's OpenGL ES
+     * driver. Software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator) must skip
+     * background precompilation and compile only the exact active variants lazily on draw:
+     * queuing 180+ HIGH-priority GLSL variant compilations at startup -- including `SKINNING` and
+     * `SHADOW_RECEIVER` variants that exceed SwiftShader's 256 vertex uniform vector cap or wedge
+     * its translator -- saturates/aborts Filament's compiler thread during the multi-teleport soak.
+     * Real GPUs (and Vulkan, which never consults this gate) keep eager variant warmup.
+     */
+    fun isShaderVariantWarmupSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+
+    /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
      * native Filament graphics API ([FilamentBackendApi.VULKAN] vs [FilamentBackendApi.OPENGL_ES])
