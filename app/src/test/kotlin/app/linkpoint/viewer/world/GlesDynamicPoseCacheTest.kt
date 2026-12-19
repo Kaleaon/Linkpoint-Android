@@ -467,7 +467,7 @@ class GlesDynamicPoseCacheTest {
     }
 
     @Test
-    fun `benchmark 60 frames with 1500 static objects and 10 animated avatars confirms over 95 percent cache hit rate`() {
+    fun `60 frames with 1500 static objects and 10 animated avatars confirms over 95 percent cache hit rate`() {
         val scene = SceneStore()
         val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
         val index = GlesDynamicDrawnIndex()
@@ -511,14 +511,14 @@ class GlesDynamicPoseCacheTest {
         assertEquals(0, index.flexDrawnIds.size)
 
         val totalFrames = 60
-        // Precompute poses outside the timed loops so the benchmark measures stepDynamicGeometry
-        // and RetainedGlesDrawCache overhead directly without AvatarRig.computePose noise.
+        // Precompute poses outside the loops so they exercise stepDynamicGeometry
+        // and RetainedGlesDrawCache directly without AvatarRig.computePose noise.
         val framePoses =
             Array(totalFrames) { frame ->
                 AvatarRig.computePose(1.8f, motion = AvatarMotionPose.WALK, phaseSeconds = frame * 0.016f)
             }
 
-        // Brief JIT warmup before measuring.
+        // Brief JIT warmup before the counted loops.
         val warmupCache = RetainedGlesDrawCache<GlesMeshBuffer>(cameraCellMeters = 1.0f)
         repeat(5) { w ->
             for (avId in avatarIds) {
@@ -554,7 +554,6 @@ class GlesDynamicPoseCacheTest {
 
         // Baseline: full-scene scan + invalidate RetainedGlesDrawCache every frame on poseRevision change.
         val baselineCache = RetainedGlesDrawCache<GlesMeshBuffer>(cameraCellMeters = 1.0f)
-        val baselineStart = System.nanoTime()
         for (frame in 0 until totalFrames) {
             val pose = framePoses[frame]
             for (avId in avatarIds) {
@@ -591,11 +590,9 @@ class GlesDynamicPoseCacheTest {
                 hasPendingTextures = false,
             ) { buildDrawItemsFor(drawn) }
         }
-        val baselineNanos = System.nanoTime() - baselineStart
 
         // Optimized: iterate only animatedDrawnIds & skip in-place pose invalidation.
         val optimizedCache = RetainedGlesDrawCache<GlesMeshBuffer>(cameraCellMeters = 1.0f)
-        val optimizedStart = System.nanoTime()
         for (frame in 0 until totalFrames) {
             val pose = framePoses[frame]
             for (avId in avatarIds) {
@@ -629,16 +626,16 @@ class GlesDynamicPoseCacheTest {
                 hasPendingTextures = false,
             ) { buildDrawItemsFor(drawn) }
         }
-        val optimizedNanos = System.nanoTime() - optimizedStart
 
         val baselineHitRate = baselineCache.reuseHits.toDouble() / totalFrames.toDouble()
         val optimizedHitRate = optimizedCache.reuseHits.toDouble() / totalFrames.toDouble()
 
         println(
-            "GLES 60-frame benchmark (1500 static + 10 avatars): " +
-                "baseline hitRate=${"%.1f".format(baselineHitRate * 100.0)}% (${baselineNanos / 1_000_000.0} ms), " +
-                "optimized hitRate=${"%.1f".format(optimizedHitRate * 100.0)}% (${optimizedNanos / 1_000_000.0} ms), " +
-                "speedup=${"%.2f".format(baselineNanos.toDouble() / optimizedNanos.coerceAtLeast(1L).toDouble())}x",
+            "GLES 60-frame cache work (1500 static + 10 avatars): " +
+                "baseline hitRate=${"%.1f".format(baselineHitRate * 100.0)}% " +
+                "(rebuilds=${baselineCache.rebuildCount}), " +
+                "optimized hitRate=${"%.1f".format(optimizedHitRate * 100.0)}% " +
+                "(rebuilds=${optimizedCache.rebuildCount})",
         )
 
         assertEquals("Baseline must suffer 0% hit rate when invalidating on every pose", 0L, baselineCache.reuseHits)
@@ -649,9 +646,13 @@ class GlesDynamicPoseCacheTest {
             "Optimized RetainedGlesDrawCache hit rate ($optimizedHitRate) must exceed 95%",
             optimizedHitRate > 0.95,
         )
+        // Deterministic work proof replacing the wall-clock speedup sample: the optimized
+        // path performs exactly one draw-cache rebuild where the baseline performs one per
+        // frame, so avoided rebuild work is totalFrames:1 on every runner, loaded or not.
         assertTrue(
-            "Optimized per-frame CPU time (${optimizedNanos}ns) must be faster than baseline (${baselineNanos}ns)",
-            optimizedNanos < baselineNanos,
+            "Optimized rebuild work (${optimizedCache.rebuildCount}) must be at least 10x " +
+                "less than baseline (${baselineCache.rebuildCount})",
+            baselineCache.rebuildCount >= 10L * optimizedCache.rebuildCount,
         )
     }
 
