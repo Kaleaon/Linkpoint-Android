@@ -2096,7 +2096,12 @@ object WorldRenderOptimization {
         )
     }
 
-    /** Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader. */
+    /**
+     * Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader.
+     * [gpuSkinningSupported] is false on software OpenGL ES renderers, where
+     * Filament's skinning variant exceeds the vertex uniform budget and aborts
+     * the process (Publish #648); those meshes take the CPU skinning path.
+     */
     fun canUseOpaqueGpuSkinning(
         gpuSkinningEnabled: Boolean,
         materialReady: Boolean,
@@ -2104,7 +2109,9 @@ object WorldRenderOptimization {
         boneCount: Int,
         allFacesRigged: Boolean,
         anyFaceRequiresCpu: Boolean,
+        gpuSkinningSupported: Boolean = true,
     ): Boolean = gpuSkinningEnabled &&
+        gpuSkinningSupported &&
         materialReady &&
         !cpuSkinRequired &&
         boneCount in 1..255 &&
