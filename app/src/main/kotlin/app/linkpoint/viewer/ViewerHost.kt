@@ -153,6 +153,7 @@ import app.linkpoint.core.scene.FaceRetargetResult
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
@@ -2147,6 +2148,7 @@ class ViewerHost(
     internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
@@ -5946,7 +5948,7 @@ class ViewerHost(
                 savedPasswordCount.value = prefs.savedPasswordCount()
                 val priorSessionGridKey = OutboundChatQueue.normalizeGridKey(activeSessionGridKey)
                 val nextSessionGridKey = OutboundChatQueue.normalizeGridKey(grid.key)
-                val priorSelfId = session.selfId
+                val priorSelfId = session.selfId ?: session.retainedReconnectAgentId
                 val nextSelfId = runCatching { UUID.fromString(result.agentId) }.getOrNull()
                 val sessionChanged =
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
@@ -6361,6 +6363,7 @@ class ViewerHost(
         }
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
+        avatarMarkColors.value = emptyMap()
         batchTeleportJob?.cancel()
         batchTeleportJob = null
         aoProfile.value = AoProfile()
@@ -8062,13 +8065,15 @@ class ViewerHost(
         activeSessionGridKey.takeIf { it.isNotBlank() } ?: retainedGrid?.key ?: prefs.gridKey,
     )
 
+    internal fun activeChatSessionAccountId(): UUID? = session.selfId ?: session.retainedReconnectAgentId.takeIf { canQueueOutboundChat() }
+
     internal fun activeDirectReplySessionScope(): ChatSessionScope? {
         val state = session.state.value
         val sessionLiveOrReconnecting = state == ConnectionState.CONNECTED || canQueueOutboundChat()
         if (!sessionLiveOrReconnecting) return null
         return ChatSessionScope.ofOrNull(
             gridKey = activeChatSessionGridKey(),
-            accountId = session.selfId,
+            accountId = activeChatSessionAccountId(),
         )
     }
 
@@ -8080,7 +8085,7 @@ class ViewerHost(
         sessionId: UUID? = null,
     ): QueuedChatMessage? {
         val gridKey = activeChatSessionGridKey() ?: return null
-        val accountId = session.selfId ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
             target = OutboundChatTarget.PrivateIm(
                 peerId = peerId,
@@ -8100,7 +8105,7 @@ class ViewerHost(
         groupName: String? = null,
     ): QueuedChatMessage? {
         val gridKey = activeChatSessionGridKey() ?: return null
-        val accountId = session.selfId ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
             target = OutboundChatTarget.GroupChat(
                 groupId = groupId,
@@ -8119,7 +8124,7 @@ class ViewerHost(
         channel: Int = 0,
     ): QueuedChatMessage? {
         val gridKey = activeChatSessionGridKey() ?: return null
-        val accountId = session.selfId ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
             target = OutboundChatTarget.LocalChat(
                 chatType = chatType,
@@ -11499,8 +11504,14 @@ class ViewerHost(
     fun saveOutfitThumbnail(
         folderId: UUID,
         bitmap: android.graphics.Bitmap,
+        overriddenRemoteAssetId: UUID? = null,
     ): Boolean {
-        val ok = outfitLookbookStore.saveThumbnail(activeAccountKey(), folderId, bitmap)
+        val ok = outfitLookbookStore.saveThumbnail(
+            accountScope = activeAccountKey(),
+            folderId = folderId,
+            source = bitmap,
+            overriddenRemoteAssetId = overriddenRemoteAssetId,
+        )
         if (ok) {
             outfitThumbnailRevision.value += 1L
         }
@@ -11667,6 +11678,20 @@ class ViewerHost(
 
     fun reloadContactSets() {
         contactSetState.value = prefs.loadContactSets(activeAccountKey())
+    }
+
+    fun setAvatarMarkColor(avatarId: UUID, color: MiniMapMarkColor) {
+        avatarMarkColors.value = avatarMarkColors.value + (avatarId to color)
+    }
+
+    fun clearAvatarMarkColor(avatarId: UUID) {
+        if (avatarId !in avatarMarkColors.value) return
+        avatarMarkColors.value = avatarMarkColors.value - avatarId
+    }
+
+    fun clearAllAvatarMarkColors() {
+        if (avatarMarkColors.value.isEmpty()) return
+        avatarMarkColors.value = emptyMap()
     }
 
     fun reloadRecentPeople() {
@@ -12525,6 +12550,7 @@ class ViewerHost(
         if (removedScope == activeAccountKey()) {
             clearConnectedOutboxUiState()
             contactSetState.value = ContactSetState.EMPTY
+            avatarMarkColors.value = emptyMap()
             aoProfile.value = AoProfile()
             synchronized(aoLock) {
                 aoController.reset()
