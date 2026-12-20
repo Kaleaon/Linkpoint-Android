@@ -1166,7 +1166,6 @@
     <string name="social_recent_time_hours_ago">%1$d시간 전</string>
     <string name="social_recent_time_just_now">방금 전</string>
     <string name="social_recent_time_minutes_ago">%1$d분 전</string>
-    <string name="social_report_abuse_submit_failed">신고 제출에 실패했습니다.</string>
     <string name="social_resident_loading">주민 불러오는 중…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">활성 제한 %1$d개</item>

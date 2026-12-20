@@ -1216,7 +1216,6 @@
     <string name="social_recent_time_hours_ago">%1$dh ago</string>
     <string name="social_recent_time_just_now">Just now</string>
     <string name="social_recent_time_minutes_ago">%1$dm ago</string>
-    <string name="social_report_abuse_submit_failed">Failed to submit abuse report.</string>
     <string name="social_resident_loading">Loading resident…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d active restriction</item>

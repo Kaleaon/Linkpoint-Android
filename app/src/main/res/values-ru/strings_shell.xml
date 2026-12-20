@@ -131,6 +131,7 @@
     <string name="event_action_remind_me">Напомнить</string>
     <string name="event_action_reminder_set">Напоминание задано</string>
     <string name="event_action_save_to_calendar">Сохранить в календарь</string>
+    <string name="event_error_share_failed">Не удалось поделиться событием календаря на этом устройстве.</string>
     <string name="event_planner_manual_form_title">Создать событие вручную</string>
     <string name="event_planner_reminder_meta">%1$s · Напоминание за %2$d мин</string>
     <string name="event_planner_upcoming_empty">Запланированных напоминаний пока нет. Добавьте напоминание из поиска по гриду или объявления группы.</string>
@@ -578,6 +579,7 @@
     <string name="report_abuse_confirmation_note">Жалоба отправляется только после нажатия «Отправить жалобу».</string>
     <string name="report_abuse_details_label">Подробности</string>
     <string name="report_abuse_details_placeholder">Опишите произошедшее и укажите важные детали</string>
+    <string name="report_abuse_error_submit_failed">Не удалось отправить жалобу на нарушение.</string>
     <string name="report_abuse_location_label">Регион и координаты</string>
     <string name="report_abuse_object_label">Объект</string>
     <string name="report_abuse_offender_label">Нарушитель / Владелец</string>

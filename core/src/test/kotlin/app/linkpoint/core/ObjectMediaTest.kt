@@ -347,7 +347,7 @@ class ObjectMediaTest {
 
         FakeSim().use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
                 val _ = session.scene.awaitObject(localId)
@@ -425,7 +425,7 @@ class ObjectMediaTest {
         val fakeHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
         FakeSim().use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = ""))
                 val _ = session.scene.awaitObject(localId)

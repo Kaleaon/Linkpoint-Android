@@ -126,6 +126,7 @@
     <string name="event_action_remind_me">Recordarme</string>
     <string name="event_action_reminder_set">Recordatorio activo</string>
     <string name="event_action_save_to_calendar">Guardar en calendario</string>
+    <string name="event_error_share_failed">No se pudo compartir el evento del calendario en este dispositivo.</string>
     <string name="event_planner_manual_form_title">Crear evento manual</string>
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Aún no hay recordatorios programados. Guarda un recordatorio desde la búsqueda del grid o un aviso de grupo.</string>
@@ -559,6 +560,7 @@
     <string name="report_abuse_confirmation_note">Los informes de abuso sólo se presentan cuando pulsa Submit Report.</string>
     <string name="report_abuse_details_label">Detalles</string>
     <string name="report_abuse_details_placeholder">Describir lo que pasó, incluido cualquier contexto relevante</string>
+    <string name="report_abuse_error_submit_failed">No se pudo enviar el informe de abuso.</string>
     <string name="report_abuse_location_label">Región y coordenadas</string>
     <string name="report_abuse_object_label">Objeto</string>
     <string name="report_abuse_offender_label">Maltrato / Propietario</string>

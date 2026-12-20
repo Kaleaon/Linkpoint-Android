@@ -105,7 +105,6 @@ fun ReportAbuseDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val submitFailedMsg = stringResource(R.string.social_report_abuse_submit_failed)
     val cs = MaterialTheme.colorScheme
     val hasScreenshotCap = remember(host.session) { host.session.hasAbuseReportScreenshotCapability() }
     val targetKey = remember(target) {
@@ -120,6 +119,7 @@ fun ReportAbuseDialog(
     var isSubmitting by remember(targetKey) { mutableStateOf(false) }
     var submittedResult by remember(targetKey) { mutableStateOf<AbuseReportResult?>(null) }
     var errorMessage by remember(targetKey) { mutableStateOf<String?>(null) }
+    val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
 
     val hasUnsavedDraft = submittedResult == null && (

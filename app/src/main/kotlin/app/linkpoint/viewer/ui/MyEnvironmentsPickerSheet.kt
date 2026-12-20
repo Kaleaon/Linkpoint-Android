@@ -150,7 +150,6 @@ fun MyEnvironmentsPickerSheet(
         }
     }
 
-    val loadSettingsFailedMsg = stringResource(R.string.world_eep_error_load_settings)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -282,6 +281,7 @@ fun MyEnvironmentsPickerSheet(
                         }
                         val breadcrumb = inv.folderBreadcrumb(item.parentId)
                         val missingAssetIdMsg = stringResource(R.string.my_environments_missing_asset_id)
+                        val loadFailedMsg = stringResource(R.string.my_environments_error_load_failed)
 
                         SafeListItem(
                             headlineContent = {
@@ -365,7 +365,7 @@ fun MyEnvironmentsPickerSheet(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            errorText = e.message ?: loadSettingsFailedMsg
+                                            errorText = e.message ?: loadFailedMsg
                                         } finally {
                                             loadingItemId = null
                                         }

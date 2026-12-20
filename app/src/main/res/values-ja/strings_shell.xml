@@ -116,6 +116,7 @@
     <string name="event_action_remind_me">リマインド</string>
     <string name="event_action_reminder_set">リマインド設定済み</string>
     <string name="event_action_save_to_calendar">カレンダーに保存</string>
+    <string name="event_error_share_failed">このデバイスではカレンダーイベントを共有できません。</string>
     <string name="event_planner_manual_form_title">手動イベントを作成</string>
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
     <string name="event_planner_upcoming_empty">設定済みのリマインダーはまだありません。グリッド検索やグループ通知から追加できます。</string>
@@ -521,6 +522,7 @@
     <string name="report_abuse_confirmation_note">投稿レポートをタップすると、アミューズレポートが送信されます。</string>
     <string name="report_abuse_details_label">インフォメーション</string>
     <string name="report_abuse_details_placeholder">関連するコンテキストを含む、何が起こったのかを記述する</string>
+    <string name="report_abuse_error_submit_failed">不正行為の報告を送信できませんでした。</string>
     <string name="report_abuse_location_label">地域と座標</string>
     <string name="report_abuse_object_label">オブジェクト</string>
     <string name="report_abuse_offender_label">アブザー/所有者</string>

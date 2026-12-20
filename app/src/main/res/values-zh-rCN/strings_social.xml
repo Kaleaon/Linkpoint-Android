@@ -1166,7 +1166,6 @@
     <string name="social_recent_time_hours_ago">%1$d小时前</string>
     <string name="social_recent_time_just_now">刚刚</string>
     <string name="social_recent_time_minutes_ago">%1$d分钟前</string>
-    <string name="social_report_abuse_submit_failed">提交滥用举报失败。</string>
     <string name="social_resident_loading">正在加载居民…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">%1$d 项限制生效中</item>

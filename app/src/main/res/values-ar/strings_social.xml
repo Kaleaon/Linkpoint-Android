@@ -1401,7 +1401,6 @@
     <string name="social_recent_time_hours_ago">منذ %1$d س</string>
     <string name="social_recent_time_just_now">الآن</string>
     <string name="social_recent_time_minutes_ago">منذ %1$d د</string>
-    <string name="social_report_abuse_submit_failed">فشل إرسال بلاغ الإساءة.</string>
     <string name="social_resident_loading">جارٍ تحميل المقيم…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="zero">لا توجد قيود نشطة (%1$d)</item>

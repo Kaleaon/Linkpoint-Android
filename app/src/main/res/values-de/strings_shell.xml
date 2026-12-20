@@ -121,6 +121,7 @@
     <string name="event_action_remind_me">Erinnern</string>
     <string name="event_action_reminder_set">Erinnerung aktiv</string>
     <string name="event_action_save_to_calendar">Im Kalender speichern</string>
+    <string name="event_error_share_failed">Kalenderereignis kann auf diesem Gerät nicht geteilt werden.</string>
     <string name="event_planner_manual_form_title">Manuelles Event erstellen</string>
     <string name="event_planner_reminder_meta">%1$s · Hinweis %2$d Min. vorher</string>
     <string name="event_planner_upcoming_empty">Noch keine Event-Erinnerungen geplant. Lege eine Erinnerung in der Grid-Suche oder einer Gruppenmitteilung an.</string>
@@ -540,6 +541,7 @@
     <string name="report_abuse_confirmation_note">Missbrauchsberichte werden nur eingereicht, wenn Sie auf Bericht einreichen tippen.</string>
     <string name="report_abuse_details_label">Einzelheiten</string>
     <string name="report_abuse_details_placeholder">Beschreiben Sie, was passiert ist, einschließlich eines relevanten Kontexts</string>
+    <string name="report_abuse_error_submit_failed">Missbrauchsmeldung konnte nicht gesendet werden.</string>
     <string name="report_abuse_location_label">Region &amp; Koordinaten</string>
     <string name="report_abuse_object_label">Objekt</string>
     <string name="report_abuse_offender_label">Täter/Eigentümer</string>

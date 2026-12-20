@@ -998,6 +998,7 @@
     <string name="more_profile_subtitle">소개, 추천 장소, 그룹 및 거주민 정보</string>
     <string name="my_environments_active_badge">활성</string>
     <string name="my_environments_empty">로드된 인벤토리 폴더에서 EEP 설정 애셋을 찾을 수 없습니다.</string>
+    <string name="my_environments_error_load_failed">설정 에셋을 불러오지 못했습니다</string>
     <string name="my_environments_filter_all">전체</string>
     <string name="my_environments_filter_day_cycle">일주기</string>
     <string name="my_environments_filter_sky">하늘</string>

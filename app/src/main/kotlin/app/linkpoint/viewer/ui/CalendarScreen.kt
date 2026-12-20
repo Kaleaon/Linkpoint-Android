@@ -525,7 +525,7 @@ internal fun CalendarScreen(
                                 val result = shareCalendarIcs(ctx, fileName, ics)
                                 val _ =
                                     result.onFailure {
-                                        val msg = "Unable to share calendar event on this device."
+                                        val msg = ctx.getString(R.string.event_error_share_failed)
                                         exportError = msg
                                         hostSnack?.showSnackbar(msg)
                                     }

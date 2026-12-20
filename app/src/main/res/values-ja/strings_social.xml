@@ -1166,7 +1166,6 @@
     <string name="social_recent_time_hours_ago">%1$d時間前</string>
     <string name="social_recent_time_just_now">たった今</string>
     <string name="social_recent_time_minutes_ago">%1$d分前</string>
-    <string name="social_report_abuse_submit_failed">違反報告の送信に失敗しました。</string>
     <string name="social_resident_loading">住人を読み込み中…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">有効な制限 %1$d件</item>
