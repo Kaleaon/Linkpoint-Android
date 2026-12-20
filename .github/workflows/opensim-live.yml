@@ -373,11 +373,16 @@ jobs:
         env:
           BIG_OAR: ${{ steps.decision.outputs.big_oar }}
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
+          OPENSIM_BUDGET_MODE: ${{ (github.event_name == 'merge_group' || github.event_name == 'schedule') && 'strict' || 'warn' }}
         run: |
+          BUDGET_FLAGS=()
+          if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
+            BUDGET_FLAGS+=(--strict-budgets)
+          fi
           if [ "$BIG_OAR" = "true" ]; then
-            python3 tools/opensim/live.py --big
+            python3 tools/opensim/live.py --big "${BUDGET_FLAGS[@]}"
           else
-            python3 tools/opensim/live.py
+            python3 tools/opensim/live.py "${BUDGET_FLAGS[@]}"
           fi
 
       - name: Publish JUnit test summary and failure annotations
@@ -479,17 +484,36 @@ jobs:
         id: run-workload
         if: steps.select.outputs.run_profile == 'true'
         timeout-minutes: 35
+        env:
+          OPENSIM_BUDGET_MODE: ${{ (github.event_name == 'merge_group' || github.event_name == 'schedule') && 'strict' || 'warn' }}
         run: |
+          BUDGET_FLAGS=()
+          if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
+            BUDGET_FLAGS+=(--strict-budgets)
+          fi
           python3 tools/opensim/live.py \
             --profile "${{ matrix.profile }}" \
-            --report-dir build/opensim-workload-reports
+            --report-dir build/opensim-workload-reports \
+            "${BUDGET_FLAGS[@]}"
+
+      - name: Compare workload benchmark against baseline
+        id: compare-workload-baseline
+        if: steps.select.outputs.run_profile == 'true'
+        run: |
+          python3 tools/ci/report_benchmarks.py \
+            --title "OpenSim Workload Benchmark (${{ matrix.profile }})" \
+            --results-dir "build/opensim-workload-reports/${{ matrix.profile }}.json" \
+            --baseline tools/ci/opensim_workload_baseline.json \
+            --suite "${{ matrix.profile }}"
 
       - name: Upload workload benchmark JSON report
         if: always() && steps.select.outputs.run_profile == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opensim-workload-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/opensim-workload-reports/${{ matrix.profile }}.json
+          path: |
+            build/opensim-workload-reports/${{ matrix.profile }}.json
+            core/build/reports/live-latency/**/*.json
           if-no-files-found: ignore
 
       - name: Upload OpenSim console log and JUnit reports on failure

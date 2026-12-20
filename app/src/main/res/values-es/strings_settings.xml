@@ -943,6 +943,8 @@
         <item quantity="other">" · %1$d mips de vista previa precargados, %2$d mejorados"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Activo — precarga mipmaps de baja resolución (32–128px) en el frustum ampliado antes de que los objetos entren en vista%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">En pausa mientras el ahorro de batería está activo para reducir cargas de texturas en segundo plano</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">Desactivado en dispositivos con recursos limitados para mantener las cargas de texturas dentro del presupuesto</string>
     <string name="settings_graphics_predictive_preload_summary_off">Desactivado — las texturas solo se cargan después de que los objetos entran en la vista activa</string>
     <string name="settings_graphics_preset_high">Alto</string>
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
@@ -969,7 +971,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">Guardar Gráficos Preset</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Almacene su actual distancia de sorteo, LOD, Sombras, Flujo, Cielo, VRAM y ARC como un preset reutilizable.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Interruptor entre el motor Filament PBR y Linkpoint Lumiya de inspiración OpenGL ES 3.0 (con retroceso automático ES 2.0).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">Las sombras de proyectores focales están en pausa mientras el ahorro de batería está activo</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">Las sombras de proyectores focales están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadow_scale_label">Escala de resolución del mapa de sombras</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Las sombras de Sol/Luna en OpenGL ES están en pausa mientras el ahorro de batería está activo</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">Las sombras de Sol/Luna en OpenGL ES están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadows_title">Sombras</string>
     <string name="settings_graphics_sky_aurora">Aurora nocturna y crepuscular</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Intensidad de aurora celeste</string>
@@ -1312,20 +1318,11 @@
     <string name="settings_outfits_appearance_saved">Guardado</string>
     <string name="settings_outfits_appearance_saving_wearable">Salvar el desgaste…</string>
     <string name="settings_outfits_appearance_shape_baking">Solicitando panadería…</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">Brazos</string>
-    <string name="settings_outfits_appearance_shape_cat_body">Cuerpo</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">Barbilla</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">Orejas</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">Extremidades</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">Ojos</string>
-    <string name="settings_outfits_appearance_shape_cat_head">Cabeza</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">Piernas</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">Boca</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">nariz</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">Torso</string>
+    <string name="settings_outfits_appearance_shape_category_arms">Brazos</string>
     <string name="settings_outfits_appearance_shape_category_body">Cuerpo</string>
     <string name="settings_outfits_appearance_shape_category_chin">Mentón</string>
     <string name="settings_outfits_appearance_shape_category_ears">Orejas</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">Extremidades</string>
     <string name="settings_outfits_appearance_shape_category_eyes">Ojos</string>
     <string name="settings_outfits_appearance_shape_category_head">Cabeza</string>
     <string name="settings_outfits_appearance_shape_category_legs">Piernas</string>
