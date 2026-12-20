@@ -159,6 +159,7 @@
     <string name="core_notice_editable_no_modify">У вас нет прав на изменение этого предмета.</string>
     <string name="core_notice_event_queue_error">Ошибка очереди событий: %1$s</string>
     <string name="core_notice_event_queue_gone">Очередь событий региона больше недоступна</string>
+    <string name="core_notice_gestures_disabled">Жесты сейчас отключены. Включите их в разделе «Жесты» для воспроизведения.</string>
     <string name="core_notice_group_ban_failed">Не удалось обновить список заблокированных участников группы.</string>
     <string name="core_notice_group_ban_failed_detail">Не удалось обновить список заблокированных участников группы: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Запрос блокировки в группе не выполнен (HTTP %1$d).</string>
@@ -1308,6 +1309,12 @@
     <string name="phototools_video_stop">Остановить запись</string>
     <string name="phototools_video_stopping">Сохранение клипа…</string>
     <string name="phototools_video_unsupported">Запись видео без HUD требует рендерер Filament PBR.</string>
+    <string name="picker_file_error_could_not_be_read">Выбранный файл прочитать не удалось.</string>
+    <string name="picker_file_error_invalid_uri">URI выбранного файла недействителен или не поддерживается.</string>
+    <string name="picker_file_error_not_found_offline">Выбранный файл не найден или недоступен офлайн.</string>
+    <string name="picker_file_error_permission_denied">Доступ запрещён при чтении выбранного файла.</string>
+    <string name="picker_file_error_read_failed">Не удалось прочитать выбранный файл.</string>
+    <string name="picker_file_error_unable_to_open">Не удалось открыть выбранный файл.</string>
     <string name="picker_file_unavailable">На этом устройстве нет приложения для выбора файлов.</string>
     <string name="picker_photo_unavailable">На этом устройстве нет приложения для выбора фото.</string>
     <string name="pip_action_fullscreen">На весь экран</string>
@@ -1484,6 +1491,10 @@
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Подтвердить загрузку (Бесплатно)</string>
+    <string name="snapshot_preview_cutout_label">Прозрачный вырез</string>
+    <string name="snapshot_preview_cutout_summary">Удаляет зелёный хромакей-фон и подавляет зелёный ореол по краям</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Чувствительность кеинга</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Уменьшите, чтобы сохранить зелёные глаза или детали одежды</string>
     <string name="snapshot_preview_default_folder">Фотоальбом</string>
     <string name="snapshot_preview_description_label">Описание</string>
     <string name="snapshot_preview_destination">Назначение: %1$s</string>
@@ -1516,6 +1527,10 @@
     <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
     <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
     <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Не удалось экспортировать прозрачный стикер WebP</string>
+    <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Экспорт прозрачного стикера WebP 512×512 для мессенджеров</string>
     <string name="snapshot_preview_title">Предпросмотр снимка</string>
     <string name="snapshot_preview_unavailable_disconnected">Войдите в регион, чтобы загружать снимки.</string>
     <string name="snapshot_preview_unavailable_region">Загрузка ресурсов в грид недоступна в этом регионе.</string>

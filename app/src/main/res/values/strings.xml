@@ -159,6 +159,7 @@
     <string name="core_notice_event_queue_error">Event queue error: %1$s</string>
     <string name="core_notice_event_queue_gone">Region event queue is no longer available</string>
     <string name="core_notice_generic_detail" translatable="false">%1$s</string>
+    <string name="core_notice_gestures_disabled">Gestures are currently disabled. Enable them in Gestures to play.</string>
     <string name="core_notice_group_ban_failed">Could not update the group ban list.</string>
     <string name="core_notice_group_ban_failed_detail">Could not update the group ban list: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Group ban request failed (HTTP %1$d).</string>
@@ -1226,6 +1227,12 @@
     <string name="phototools_video_stop">Stop Recording</string>
     <string name="phototools_video_stopping">Saving Clip…</string>
     <string name="phototools_video_unsupported">HUD-free video recording requires the Filament PBR renderer.</string>
+    <string name="picker_file_error_could_not_be_read">Selected file could not be read.</string>
+    <string name="picker_file_error_invalid_uri">Selected file URI is invalid or unsupported.</string>
+    <string name="picker_file_error_not_found_offline">Selected file could not be found or is unavailable offline.</string>
+    <string name="picker_file_error_permission_denied">Permission denied while reading the selected file.</string>
+    <string name="picker_file_error_read_failed">Failed to read the selected file.</string>
+    <string name="picker_file_error_unable_to_open">Unable to open selected file.</string>
     <string name="picker_file_unavailable">No file picker app is available on this device.</string>
     <string name="picker_photo_unavailable">No photo picker app is available on this device.</string>
     <string name="pip_action_fullscreen">Full screen</string>
@@ -1392,6 +1399,10 @@
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirm Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirm Upload (Free)</string>
+    <string name="snapshot_preview_cutout_label">Transparent cutout</string>
+    <string name="snapshot_preview_cutout_summary">Key out chroma-green backdrop and suppress edge green spill</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Key sensitivity</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Lower to preserve green eyes or outfit accents</string>
     <string name="snapshot_preview_default_folder">Photo Album</string>
     <string name="snapshot_preview_description_label">Description</string>
     <string name="snapshot_preview_destination">Destination: %1$s</string>
@@ -1424,6 +1435,10 @@
     <string name="snapshot_preview_share_chooser_title">Share snapshot</string>
     <string name="snapshot_preview_share_failed">Could not prepare snapshot for sharing.</string>
     <string name="snapshot_preview_sharing">Sharing…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Could not export transparent WebP sticker</string>
+    <string name="snapshot_preview_sticker_webp_format">Sticker WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Sticker WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Export a transparent 512×512 WebP sticker for chat apps</string>
     <string name="snapshot_preview_title">Snapshot Preview</string>
     <string name="snapshot_preview_unavailable_disconnected">Sign in to a region to upload snapshots.</string>
     <string name="snapshot_preview_unavailable_region">Grid asset upload unavailable in this region.</string>

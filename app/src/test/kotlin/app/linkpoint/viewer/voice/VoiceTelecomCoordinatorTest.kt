@@ -90,6 +90,11 @@ class VoiceTelecomCoordinatorTest {
         var sessionReadyGate: CompletableDeferred<Unit>? = null
         val requests = mutableListOf<TelecomCallRequest>()
         val handles = mutableListOf<FakeCallHandle>()
+        val handlesByCallId = linkedMapOf<String, FakeCallHandle>()
+        val onAnswerByCallId = linkedMapOf<String, suspend (Int) -> Unit>()
+        val onDisconnectByCallId = linkedMapOf<String, suspend (Int) -> Unit>()
+        val onSetActiveByCallId = linkedMapOf<String, suspend () -> Unit>()
+        val onSetInactiveByCallId = linkedMapOf<String, suspend () -> Unit>()
 
         var lastOnAnswer: (suspend (Int) -> Unit)? = null
         var lastOnDisconnect: (suspend (Int) -> Unit)? = null
@@ -117,14 +122,20 @@ class VoiceTelecomCoordinatorTest {
             }
             val handle = FakeCallHandle()
             handles += handle
-            lastOnAnswer = onAnswer
-            lastOnDisconnect = { cause ->
+            handlesByCallId[request.callId] = handle
+            val wrappedDisconnect: suspend (Int) -> Unit = { cause ->
                 try {
                     onDisconnect(cause)
                 } finally {
-                    handle.completed.complete(Unit)
+                    val _ = handle.completed.complete(Unit)
                 }
             }
+            onAnswerByCallId[request.callId] = onAnswer
+            onDisconnectByCallId[request.callId] = wrappedDisconnect
+            onSetActiveByCallId[request.callId] = onSetActive
+            onSetInactiveByCallId[request.callId] = onSetInactive
+            lastOnAnswer = onAnswer
+            lastOnDisconnect = wrappedDisconnect
             lastOnSetActive = onSetActive
             lastOnSetInactive = onSetInactive
             try {
@@ -967,6 +978,542 @@ class VoiceTelecomCoordinatorTest {
         assertEquals(2, bridge.handles.size)
         assertTrue(coordinator.hasActiveTelecomCall.value)
         assertTrue(bridge.handles.last().disconnectCauses.isEmpty())
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `incoming call during active spatial voice registers alongside spatial session without overwriting state`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val mutes = mutableListOf<Boolean>()
+        val holds = mutableListOf<Boolean>()
+        val ownership = mutableListOf<Boolean>()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomMuteChanged = { mutes += it },
+            onTelecomHoldChanged = { holds += it },
+            onTelecomOwnershipChanged = { ownership += it },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        // Join active spatial voice.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+        val btEndpoint = TelecomCallEndpoint("bt-1", "Pixel Buds", CallEndpointCompat.TYPE_BLUETOOTH)
+        val speakerEndpoint = TelecomCallEndpoint("sp-1", "Speaker", CallEndpointCompat.TYPE_SPEAKER)
+        spatialHandle.availableEndpoints.value = listOf(btEndpoint, speakerEndpoint)
+        spatialHandle.currentEndpoint.value = btEndpoint
+        advanceUntilIdle()
+
+        assertEquals(1, bridge.requests.size)
+        assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, coordinator.telecomRoutingState.value.activeRoute?.deviceType)
+        assertEquals(listOf(false), mutes)
+
+        // Incoming P2P call arrives while spatial voice is active.
+        val incoming = IncomingVoiceCall(
+            callId = "call-during-spatial-1",
+            sessionId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            sessionName = "Alice Resident",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = incoming,
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, bridge.requests.size)
+        assertEquals(CallAttributesCompat.DIRECTION_INCOMING, bridge.requests.last().direction)
+        assertEquals("call-during-spatial-1", bridge.requests.last().callId)
+        assertTrue(spatialHandle.disconnectCauses.isEmpty())
+        assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals(listOf(true), ownership)
+
+        // Ringing incoming session's endpoint, mute, and hold updates must not overwrite live spatial session.
+        val incomingHandle = bridge.handlesByCallId["call-during-spatial-1"]!!
+        incomingHandle.availableEndpoints.value = listOf(speakerEndpoint)
+        incomingHandle.currentEndpoint.value = speakerEndpoint
+        incomingHandle.isMuted.value = true
+        bridge.onSetInactiveByCallId["call-during-spatial-1"]?.invoke()
+        advanceUntilIdle()
+
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, coordinator.telecomRoutingState.value.activeRoute?.deviceType)
+        assertEquals(listOf(false), mutes)
+        assertFalse(coordinator.isCallOnHold.value)
+        assertTrue(holds.isEmpty())
+
+        coordinator.close()
+        advanceUntilIdle()
+        assertEquals(listOf(DisconnectCause.LOCAL), spatialHandle.disconnectCauses)
+        assertEquals(listOf(DisconnectCause.LOCAL), incomingHandle.disconnectCauses)
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+    }
+
+    @Test
+    fun `Telecom decline and ring timeout during held spatial voice preserve spatial session and ownership`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val rejected = mutableListOf<String>()
+        var hangUps = 0
+        val ownership = mutableListOf<Boolean>()
+        val holds = mutableListOf<Boolean>()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomRejectIncoming = { rejected += it },
+            onTelecomHangUp = { hangUps++ },
+            onTelecomOwnershipChanged = { ownership += it },
+            onTelecomHoldChanged = { holds += it },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+
+        // Telecom puts spatial voice on hold when an incoming invite rings.
+        bridge.onSetInactiveByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]?.invoke()
+        assertTrue(coordinator.isCallOnHold.value)
+
+        val invite1 = IncomingVoiceCall(
+            callId = "call-decline-1",
+            sessionId = UUID.randomUUID(),
+            callerName = "Bob",
+            sessionName = "Bob",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = invite1,
+        )
+        advanceUntilIdle()
+
+        // User declines invite1 via Telecom headset/Auto button.
+        bridge.onDisconnectByCallId["call-decline-1"]?.invoke(DisconnectCause.REJECTED)
+        advanceUntilIdle()
+
+        assertEquals(listOf("call-decline-1"), rejected)
+        assertEquals(0, hangUps)
+        assertTrue(spatialHandle.disconnectCauses.isEmpty())
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+        assertTrue(coordinator.isCallOnHold.value)
+        assertEquals(listOf(true), ownership)
+
+        // Second invite arrives and times out locally.
+        val invite2 = IncomingVoiceCall(
+            callId = "call-timeout-2",
+            sessionId = UUID.randomUUID(),
+            callerName = "Carol",
+            sessionName = "Carol",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = invite2,
+        )
+        advanceUntilIdle()
+
+        coordinator.onIncomingCallTimedOut("call-timeout-2")
+        advanceUntilIdle()
+
+        assertEquals(listOf(DisconnectCause.MISSED), bridge.handlesByCallId["call-timeout-2"]?.disconnectCauses)
+        assertTrue(spatialHandle.disconnectCauses.isEmpty())
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+        assertEquals(listOf(true), ownership)
+        assertEquals(listOf(true), holds)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `second incoming invite during spatial voice cancels only previous pending invite`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+
+        val invite1 = IncomingVoiceCall(
+            callId = "call-first",
+            sessionId = UUID.randomUUID(),
+            callerName = "Alice",
+            sessionName = "Alice",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = invite1,
+        )
+        advanceUntilIdle()
+
+        val invite2 = IncomingVoiceCall(
+            callId = "call-second",
+            sessionId = UUID.randomUUID(),
+            callerName = "Bob",
+            sessionName = "Bob",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = invite2,
+        )
+        advanceUntilIdle()
+
+        assertEquals(3, bridge.requests.size)
+        assertTrue(spatialHandle.disconnectCauses.isEmpty())
+        assertEquals(listOf(DisconnectCause.CANCELED), bridge.handlesByCallId["call-first"]?.disconnectCauses)
+        assertTrue(bridge.handlesByCallId["call-second"]!!.disconnectCauses.isEmpty())
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `Telecom answer during spatial voice survives incomingCall clearing and promotes on multiagent connect`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val answered = mutableListOf<String>()
+        val holds = mutableListOf<Boolean>()
+        val ownership = mutableListOf<Boolean>()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomAnswerIncoming = { answered += it },
+            onTelecomHoldChanged = { holds += it },
+            onTelecomOwnershipChanged = { ownership += it },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+
+        val incoming = IncomingVoiceCall(
+            callId = "call-promote-telecom",
+            sessionId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            sessionName = "Alice Resident",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = incoming,
+        )
+        advanceUntilIdle()
+        val incomingHandle = bridge.handlesByCallId["call-promote-telecom"]!!
+
+        // Telecom puts spatial voice on hold, then user answers via Bluetooth headset / Auto.
+        bridge.onSetInactiveByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]?.invoke()
+        bridge.onAnswerByCallId["call-promote-telecom"]?.invoke(CallAttributesCompat.CALL_TYPE_AUDIO_CALL)
+        assertEquals(listOf("call-promote-telecom"), answered)
+
+        // VoiceController.acceptIncomingCall() clears _incomingCall while spatial voice is still connected.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        // Answered pending session must stay alive until multiagent takes over.
+        assertTrue(incomingHandle.disconnectCauses.isEmpty())
+        assertTrue(spatialHandle.disconnectCauses.isEmpty())
+
+        // joinMultiagent() starts connecting -> promotes incoming session and disconnects spatial session.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTING,
+            voiceContinuityActive = true,
+            isSpatialChannel = false,
+            activeCallLabel = "Alice Resident",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, bridge.requests.size)
+        assertEquals(listOf(DisconnectCause.LOCAL), spatialHandle.disconnectCauses)
+        assertTrue(incomingHandle.disconnectCauses.isEmpty())
+        assertEquals("Alice Resident", coordinator.activeCallDisplayName.value)
+        assertFalse(coordinator.isCallOnHold.value)
+        assertEquals(listOf(true, false), holds)
+        assertTrue(incomingHandle.setActiveCalls.isEmpty())
+
+        // Multiagent reaches CONNECTED -> calls setActive() on the promoted incoming handle.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = false,
+            activeCallLabel = "Alice Resident",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, bridge.requests.size)
+        assertEquals(1, incomingHandle.setActiveCalls.size)
+        assertEquals(listOf(true), ownership)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `local answer during spatial voice answers pending handle and promotes on multiagent connect`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+
+        val incoming = IncomingVoiceCall(
+            callId = "call-promote-local",
+            sessionId = UUID.randomUUID(),
+            callerName = "Bob Resident",
+            sessionName = "Bob Resident",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = incoming,
+        )
+        advanceUntilIdle()
+        val incomingHandle = bridge.handlesByCallId["call-promote-local"]!!
+
+        // User answers in-app -> calls answerAudio() on pending incoming handle.
+        coordinator.onLocalCallAnswered("call-promote-local")
+        advanceUntilIdle()
+        assertEquals(1, incomingHandle.answerAudioCalls.size)
+
+        // _incomingCall clears before joinMultiagent() transitions channel.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertTrue(incomingHandle.disconnectCauses.isEmpty())
+
+        // Multiagent connects -> promotes incoming handle and disconnects spatial handle.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = false,
+            activeCallLabel = "Bob Resident",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, bridge.requests.size)
+        assertEquals(listOf(DisconnectCause.LOCAL), spatialHandle.disconnectCauses)
+        assertTrue(incomingHandle.disconnectCauses.isEmpty())
+        assertEquals(1, incomingHandle.setActiveCalls.size)
+        assertEquals("Bob Resident", coordinator.activeCallDisplayName.value)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `accept failure cleans up answered pending incoming session and keeps held spatial voice resumable`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val holds = mutableListOf<Boolean>()
+        val ownership = mutableListOf<Boolean>()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomHoldChanged = { holds += it },
+            onTelecomOwnershipChanged = { ownership += it },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+        val initialSpatialSetActiveCalls = spatialHandle.setActiveCalls.size
+
+        val incoming = IncomingVoiceCall(
+            callId = "call-accept-fail",
+            sessionId = UUID.randomUUID(),
+            callerName = "Dave Resident",
+            sessionName = "Dave Resident",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = incoming,
+        )
+        advanceUntilIdle()
+        val incomingHandle = bridge.handlesByCallId["call-accept-fail"]!!
+
+        // Spatial call placed on hold, incoming call answered via Telecom, then accept fails.
+        bridge.onSetInactiveByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]?.invoke()
+        bridge.onAnswerByCallId["call-accept-fail"]?.invoke(CallAttributesCompat.CALL_TYPE_AUDIO_CALL)
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        coordinator.onIncomingCallAcceptFailed("call-accept-fail")
+        assertTrue(coordinator.isCallOnHold.value)
+        assertTrue(coordinator.requestResumeCall())
+        advanceUntilIdle()
+
+        assertEquals(listOf(DisconnectCause.LOCAL), incomingHandle.disconnectCauses)
+        assertTrue(spatialHandle.disconnectCauses.isEmpty())
+        assertEquals(initialSpatialSetActiveCalls + 1, spatialHandle.setActiveCalls.size)
+        assertFalse(coordinator.isCallOnHold.value)
+        assertEquals(listOf(true, false), holds)
+        assertEquals(listOf(true), ownership)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `unanswered incoming call during spatial teleport continuity does not disconnect spatial voice`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        val spatialHandle = bridge.handlesByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!
+
+        // Teleporting: voiceState is IDLE, voiceContinuityActive is true, isSpatialChannel is false,
+        // and an incoming call rings at the same time.
+        val incoming = IncomingVoiceCall(
+            callId = "call-during-teleport",
+            sessionId = UUID.randomUUID(),
+            callerName = "Eve",
+            sessionName = "Eve",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.IDLE,
+            voiceContinuityActive = true,
+            isSpatialChannel = false,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Beta Plaza",
+            incomingCall = incoming,
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, bridge.requests.size)
+        assertTrue(spatialHandle.disconnectCauses.isEmpty())
+        assertTrue(bridge.handlesByCallId["call-during-teleport"]!!.disconnectCauses.isEmpty())
+        assertTrue(coordinator.hasActiveTelecomCall.value)
 
         coordinator.close()
         advanceUntilIdle()

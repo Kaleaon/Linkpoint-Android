@@ -153,6 +153,7 @@
     <string name="core_notice_editable_no_modify">このアイテムを変更する権限がありません。</string>
     <string name="core_notice_event_queue_error">イベントキューエラー: %1$s</string>
     <string name="core_notice_event_queue_gone">リージョンのイベントキューは利用できなくなりました</string>
+    <string name="core_notice_gestures_disabled">ジェスチャーは現在無効です。再生するにはジェスチャーで有効にしてください。</string>
     <string name="core_notice_group_ban_failed">グループの禁止リストを更新できませんでした。</string>
     <string name="core_notice_group_ban_failed_detail">グループの禁止リストを更新できませんでした: %1$s</string>
     <string name="core_notice_group_ban_http_failed">グループ禁止リクエストに失敗しました (HTTP %1$d)。</string>
@@ -1179,6 +1180,12 @@
     <string name="phototools_video_stop">録画を停止</string>
     <string name="phototools_video_stopping">クリップを保存中…</string>
     <string name="phototools_video_unsupported">HUDなしの動画録画にはFilament PBRレンダラーが必要です。</string>
+    <string name="picker_file_error_could_not_be_read">選択したファイルを読み取れませんでした。</string>
+    <string name="picker_file_error_invalid_uri">選択したファイルの URI が無効か、サポートされていません。</string>
+    <string name="picker_file_error_not_found_offline">選択したファイルが見つからないか、オフラインでは利用できません。</string>
+    <string name="picker_file_error_permission_denied">選択したファイルの読み取り中に権限が拒否されました。</string>
+    <string name="picker_file_error_read_failed">選択したファイルの読み取りに失敗しました。</string>
+    <string name="picker_file_error_unable_to_open">選択したファイルを開けませんでした。</string>
     <string name="picker_file_unavailable">このデバイスにはファイル選択アプリがありません。</string>
     <string name="picker_photo_unavailable">このデバイスには写真選択アプリがありません。</string>
     <string name="pip_action_fullscreen">フルスクリーン</string>
@@ -1340,6 +1347,10 @@
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">アップロード確認(無料)</string>
+    <string name="snapshot_preview_cutout_label">透過切り抜き</string>
+    <string name="snapshot_preview_cutout_summary">クロマグリーン背景を透過し輪郭の緑かぶりを抑えます</string>
+    <string name="snapshot_preview_cutout_tolerance_label">キー感度</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">下げると緑の瞳や衣装のアクセントを保持できます</string>
     <string name="snapshot_preview_default_folder">フォトアルバム</string>
     <string name="snapshot_preview_description_label">説明:</string>
     <string name="snapshot_preview_destination">宛先: %1$s</string>
@@ -1372,6 +1383,10 @@
     <string name="snapshot_preview_share_chooser_title">スナップショットを共有</string>
     <string name="snapshot_preview_share_failed">共有用のスナップショットを準備できませんでした。</string>
     <string name="snapshot_preview_sharing">共有中…</string>
+    <string name="snapshot_preview_sticker_webp_failed">透過 WebP ステッカーを書き出せませんでした</string>
+    <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">チャットアプリ用に透過 512×512 WebP ステッカーを書き出します</string>
     <string name="snapshot_preview_title">スナップショットプレビュー</string>
     <string name="snapshot_preview_unavailable_disconnected">スナップショットをアップロードする領域にサインインします。</string>
     <string name="snapshot_preview_unavailable_region">この地域では、グリッドアセットのアップロードは利用できません。</string>

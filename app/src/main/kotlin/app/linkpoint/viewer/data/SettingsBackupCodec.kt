@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import org.json.JSONException
 import org.json.JSONObject
 import java.time.Instant
@@ -273,6 +275,17 @@ object SettingsBackupCodec {
                         error = SettingsBackupError.TYPE_MISMATCH,
                         detail = "Key '$prefKey' has an invalid ${resolved.valueType.wireName} value",
                     )
+                if (prefKey == Prefs.KEY_BUG_UPLOAD_ENDPOINT) {
+                    val rawEndpoint = (typedValue as TypedPrefValue.StringVal).value.trim()
+                    if (rawEndpoint.isNotEmpty() &&
+                        !AutoBugReporter.isValidEndpoint(rawEndpoint, EndpointPolicy.PUBLIC_ONLY)
+                    ) {
+                        return SettingsBackupParseResult.Failure(
+                            error = SettingsBackupError.TYPE_MISMATCH,
+                            detail = "Key '$prefKey' must be empty or a valid public HTTPS endpoint URL",
+                        )
+                    }
+                }
                 entries[prefKey] = typedValue
             }
             parsedCategories[category] = entries

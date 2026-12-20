@@ -86,6 +86,7 @@ class MlKitChatTranslationEngine internal constructor(
     private val maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
     private val remoteModelBackend: RemoteModelBackend = AndroidMlKitRemoteModelBackend(),
     private val translatorFactory: (sourceMlKit: String, targetMlKit: String) -> Translator = ::createDefaultTranslator,
+    private val errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
 ) : ChatTranslationEngine {
     constructor(
         cache: BoundedTranslationCache = BoundedTranslationCache(),
@@ -93,6 +94,7 @@ class MlKitChatTranslationEngine internal constructor(
         confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
         governance: TranslationModelGovernance? = null,
         maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
+        errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
     ) : this(
         cache = cache,
         ioDispatcher = ioDispatcher,
@@ -101,6 +103,7 @@ class MlKitChatTranslationEngine internal constructor(
         maxCachedTranslators = maxCachedTranslators,
         remoteModelBackend = AndroidMlKitRemoteModelBackend(),
         translatorFactory = ::createDefaultTranslator,
+        errorMessageProvider = errorMessageProvider,
     )
 
     init {
@@ -236,7 +239,10 @@ class MlKitChatTranslationEngine internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            TranslationResult.Error(e.message?.takeIf { it.isNotBlank() } ?: "Translation failed")
+            TranslationResult.Error(
+                e.message?.takeIf { it.isNotBlank() }
+                    ?: errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
+            )
         }
     }
 
@@ -274,7 +280,9 @@ class MlKitChatTranslationEngine internal constructor(
             if (governance != null) {
                 if (!governance.hasSufficientFreeDisk()) {
                     return@withContext Result.failure(
-                        IllegalStateException("Insufficient free storage to download language pack"),
+                        IllegalStateException(
+                            errorMessageProvider(ChatTranslationError.INSUFFICIENT_STORAGE_DOWNLOAD),
+                        ),
                     )
                 }
                 evictExcessModelsLockedToIo(setOf(normalized))

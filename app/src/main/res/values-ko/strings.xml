@@ -153,6 +153,7 @@
     <string name="core_notice_editable_no_modify">이 항목을 수정할 권한이 없습니다.</string>
     <string name="core_notice_event_queue_error">이벤트 대기열 오류: %1$s</string>
     <string name="core_notice_event_queue_gone">리전 이벤트 대기열을 더 이상 사용할 수 없습니다</string>
+    <string name="core_notice_gestures_disabled">제스처가 현재 비활성화되어 있습니다. 재생하려면 제스처에서 활성화하세요.</string>
     <string name="core_notice_group_ban_failed">그룹 차단 목록을 업데이트할 수 없습니다.</string>
     <string name="core_notice_group_ban_failed_detail">그룹 차단 목록을 업데이트할 수 없습니다: %1$s</string>
     <string name="core_notice_group_ban_http_failed">그룹 차단 요청에 실패했습니다 (HTTP %1$d).</string>
@@ -1179,6 +1180,12 @@
     <string name="phototools_video_stop">녹화 중지</string>
     <string name="phototools_video_stopping">클립 저장 중…</string>
     <string name="phototools_video_unsupported">HUD 없는 동영상 녹화에는 Filament PBR 렌더러가 필요합니다.</string>
+    <string name="picker_file_error_could_not_be_read">선택한 파일을 읽을 수 없습니다.</string>
+    <string name="picker_file_error_invalid_uri">선택한 파일 URI가 잘못되었거나 지원되지 않습니다.</string>
+    <string name="picker_file_error_not_found_offline">선택한 파일을 찾을 수 없거나 오프라인에서 사용할 수 없습니다.</string>
+    <string name="picker_file_error_permission_denied">선택한 파일을 읽는 동안 권한이 거부되었습니다.</string>
+    <string name="picker_file_error_read_failed">선택한 파일 읽기에 실패했습니다.</string>
+    <string name="picker_file_error_unable_to_open">선택한 파일을 열 수 없습니다.</string>
     <string name="picker_file_unavailable">이 기기에 파일 선택 앱이 없습니다.</string>
     <string name="picker_photo_unavailable">이 기기에 사진 선택 앱이 없습니다.</string>
     <string name="pip_action_fullscreen">전체 화면</string>
@@ -1340,6 +1347,10 @@
     <string name="snapshot_preview_close_cd">Snapshot 미리보기</string>
     <string name="snapshot_preview_confirm_upload_fee">업로드 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">업로드 (무료)</string>
+    <string name="snapshot_preview_cutout_label">투명 누끼</string>
+    <string name="snapshot_preview_cutout_summary">크로마 그린 배경을 제거하고 가장자리 녹색 번짐을 억제합니다</string>
+    <string name="snapshot_preview_cutout_tolerance_label">키 민감도</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">낮추면 녹색 눈이나 의상 포인트를 유지합니다</string>
     <string name="snapshot_preview_default_folder">포토앨범</string>
     <string name="snapshot_preview_description_label">의 특징</string>
     <string name="snapshot_preview_destination">대상 : %1$s</string>
@@ -1372,6 +1383,10 @@
     <string name="snapshot_preview_share_chooser_title">스냅샷 공유</string>
     <string name="snapshot_preview_share_failed">공유할 스냅샷을 준비할 수 없습니다.</string>
     <string name="snapshot_preview_sharing">공유 중…</string>
+    <string name="snapshot_preview_sticker_webp_failed">투명 WebP 스티커를 내보낼 수 없습니다</string>
+    <string name="snapshot_preview_sticker_webp_format">스티커 WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">스티커 WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">채팅 앱용 투명 512×512 WebP 스티커로 내보냅니다</string>
     <string name="snapshot_preview_title">Snapshot 미리보기</string>
     <string name="snapshot_preview_unavailable_disconnected">Snapshots를 업로드하기 위해 지역으로 로그인하십시오.</string>
     <string name="snapshot_preview_unavailable_region">Grid Asset은 이 지역에서 사용할 수 없습니다.</string>

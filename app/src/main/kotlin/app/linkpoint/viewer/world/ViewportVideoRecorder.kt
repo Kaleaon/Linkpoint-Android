@@ -840,6 +840,37 @@ private class AndroidVideoRecordingBackend(
         cacheDir: File,
         bitrateBps: Int,
         includeAudio: Boolean,
+    ): VideoEncoderSession = createEncoderSession(
+        resolution = resolution,
+        targetFps = targetFps,
+        bitrateBps = bitrateBps,
+        includeAudio = includeAudio,
+        cacheDir = cacheDir,
+    )
+
+    override fun createReplaySession(
+        resolution: VideoResolution,
+        targetFps: Int,
+        bitrateBps: Int,
+        includeAudio: Boolean,
+    ): VideoEncoderSession = createEncoderSession(
+        resolution = resolution,
+        targetFps = targetFps,
+        bitrateBps = bitrateBps,
+        includeAudio = includeAudio,
+        cacheDir = null,
+    )
+
+    override fun createMuxerForFile(file: File): VideoMuxerHandle = wrapMuxer(
+        MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4),
+    )
+
+    private fun createEncoderSession(
+        resolution: VideoResolution,
+        targetFps: Int,
+        bitrateBps: Int,
+        includeAudio: Boolean,
+        cacheDir: File?,
     ): VideoEncoderSession {
         var codec: MediaCodec? = null
         var audioCodec: MediaCodec? = null
@@ -867,13 +898,15 @@ private class AndroidVideoRecordingBackend(
                 audioCodec = tryCreateAacAudioEncoder()
             }
 
-            tempFile = File.createTempFile(
-                ViewportVideoRecorder.TEMP_CLIP_PREFIX,
-                ViewportVideoRecorder.TEMP_CLIP_SUFFIX,
-                cacheDir,
-            )
-            ViewportVideoRecorder.registerActiveTempFile(tempFile)
-            muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            if (cacheDir != null) {
+                tempFile = File.createTempFile(
+                    ViewportVideoRecorder.TEMP_CLIP_PREFIX,
+                    ViewportVideoRecorder.TEMP_CLIP_SUFFIX,
+                    cacheDir,
+                )
+                ViewportVideoRecorder.registerActiveTempFile(tempFile)
+                muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            }
             swapChain = engine.createSwapChain(inputSurface, SwapChainFlags.CONFIG_DEFAULT)
 
             val createdCodec = codec
@@ -929,29 +962,7 @@ private class AndroidVideoRecordingBackend(
                         }
                     }
                 },
-                muxer = object : VideoMuxerHandle {
-                    override fun addTrack(format: MediaFormat): Int = createdMuxer.addTrack(format)
-
-                    override fun start() {
-                        createdMuxer.start()
-                    }
-
-                    override fun writeSampleData(
-                        trackIndex: Int,
-                        byteBuf: ByteBuffer,
-                        bufferInfo: MediaCodec.BufferInfo,
-                    ) {
-                        createdMuxer.writeSampleData(trackIndex, byteBuf, bufferInfo)
-                    }
-
-                    override fun stop() {
-                        createdMuxer.stop()
-                    }
-
-                    override fun release() {
-                        createdMuxer.release()
-                    }
-                },
+                muxer = createdMuxer?.let(::wrapMuxer),
                 tempFile = createdTempFile,
                 audioCodec = createdAudioCodec?.let { ac ->
                     object : AudioCodecHandle {
@@ -1019,176 +1030,27 @@ private class AndroidVideoRecordingBackend(
         }
     }
 
-    override fun createReplaySession(
-        resolution: VideoResolution,
-        targetFps: Int,
-        bitrateBps: Int,
-        includeAudio: Boolean,
-    ): VideoEncoderSession {
-        var codec: MediaCodec? = null
-        var audioCodec: MediaCodec? = null
-        var inputSurface: Surface? = null
-        var swapChain: SwapChain? = null
-        try {
-            val format = MediaFormat.createVideoFormat(
-                MediaFormat.MIMETYPE_VIDEO_AVC,
-                resolution.width,
-                resolution.height,
-            ).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrateBps)
-                setInteger(MediaFormat.KEY_FRAME_RATE, targetFps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameIntervalSeconds)
-            }
-            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            inputSurface = codec.createInputSurface()
-            codec.start()
+    private fun wrapMuxer(muxer: MediaMuxer): VideoMuxerHandle = object : VideoMuxerHandle {
+        override fun addTrack(format: MediaFormat): Int = muxer.addTrack(format)
 
-            if (includeAudio) {
-                audioCodec = tryCreateAacAudioEncoder()
-            }
-
-            swapChain = engine.createSwapChain(inputSurface, SwapChainFlags.CONFIG_DEFAULT)
-
-            val createdCodec = codec
-            val createdAudioCodec = audioCodec
-            val createdSurface = inputSurface
-            val createdSwapChain = swapChain
-            return VideoEncoderSession(
-                codec = object : VideoCodecHandle {
-                    override fun dequeueOutputBuffer(
-                        bufferInfo: MediaCodec.BufferInfo,
-                        timeoutUs: Long,
-                    ): Int = createdCodec.dequeueOutputBuffer(bufferInfo, timeoutUs)
-
-                    override val outputFormat: MediaFormat
-                        get() = createdCodec.outputFormat
-
-                    override fun getOutputBuffer(index: Int): ByteBuffer? = createdCodec.getOutputBuffer(index)
-
-                    override fun releaseOutputBuffer(
-                        index: Int,
-                        render: Boolean,
-                    ) {
-                        createdCodec.releaseOutputBuffer(index, render)
-                    }
-
-                    override fun signalEndOfInputStream() {
-                        createdCodec.signalEndOfInputStream()
-                    }
-
-                    override fun stop() {
-                        createdCodec.stop()
-                    }
-
-                    override fun release() {
-                        createdCodec.release()
-                    }
-                },
-                surface = object : VideoSurfaceHandle {
-                    override fun release() {
-                        createdSurface.release()
-                    }
-                },
-                swapChain = object : VideoSwapChainHandle {
-                    override val filamentSwapChain: SwapChain = createdSwapChain
-
-                    override fun destroy(flushAfter: Boolean) {
-                        val _ = runCatching { engine.flushAndWait(swapChainFlushTimeoutNs) }
-                        val _ = runCatching { engine.destroySwapChain(createdSwapChain) }
-                        if (flushAfter) {
-                            val _ = runCatching { engine.flushAndWait(swapChainFlushTimeoutNs) }
-                        }
-                    }
-                },
-                muxer = null,
-                tempFile = null,
-                audioCodec = createdAudioCodec?.let { ac ->
-                    object : AudioCodecHandle {
-                        override fun dequeueInputBuffer(timeoutUs: Long): Int = ac.dequeueInputBuffer(timeoutUs)
-
-                        override fun getInputBuffer(index: Int): ByteBuffer? = ac.getInputBuffer(index)
-
-                        override fun queueInputBuffer(
-                            index: Int,
-                            offset: Int,
-                            size: Int,
-                            presentationTimeUs: Long,
-                            flags: Int,
-                        ) {
-                            ac.queueInputBuffer(index, offset, size, presentationTimeUs, flags)
-                        }
-
-                        override fun dequeueOutputBuffer(
-                            bufferInfo: MediaCodec.BufferInfo,
-                            timeoutUs: Long,
-                        ): Int = ac.dequeueOutputBuffer(bufferInfo, timeoutUs)
-
-                        override val outputFormat: MediaFormat
-                            get() = ac.outputFormat
-
-                        override fun getOutputBuffer(index: Int): ByteBuffer? = ac.getOutputBuffer(index)
-
-                        override fun releaseOutputBuffer(
-                            index: Int,
-                            render: Boolean,
-                        ) {
-                            ac.releaseOutputBuffer(index, render)
-                        }
-
-                        override fun stop() {
-                            ac.stop()
-                        }
-
-                        override fun release() {
-                            ac.release()
-                        }
-                    }
-                },
-            )
-        } catch (e: Exception) {
-            swapChain?.let { sc ->
-                val _ = runCatching { engine.flushAndWait(swapChainFlushTimeoutNs) }
-                val _ = runCatching { engine.destroySwapChain(sc) }
-            }
-            codec?.let { c ->
-                val _ = runCatching { c.stop() }
-                val _ = runCatching { c.release() }
-            }
-            audioCodec?.let { ac ->
-                val _ = runCatching { ac.stop() }
-                val _ = runCatching { ac.release() }
-            }
-            inputSurface?.let { s -> val _ = runCatching { s.release() } }
-            throw e
+        override fun start() {
+            muxer.start()
         }
-    }
 
-    override fun createMuxerForFile(file: File): VideoMuxerHandle {
-        val createdMuxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        return object : VideoMuxerHandle {
-            override fun addTrack(format: MediaFormat): Int = createdMuxer.addTrack(format)
+        override fun writeSampleData(
+            trackIndex: Int,
+            byteBuf: ByteBuffer,
+            bufferInfo: MediaCodec.BufferInfo,
+        ) {
+            muxer.writeSampleData(trackIndex, byteBuf, bufferInfo)
+        }
 
-            override fun start() {
-                createdMuxer.start()
-            }
+        override fun stop() {
+            muxer.stop()
+        }
 
-            override fun writeSampleData(
-                trackIndex: Int,
-                byteBuf: ByteBuffer,
-                bufferInfo: MediaCodec.BufferInfo,
-            ) {
-                createdMuxer.writeSampleData(trackIndex, byteBuf, bufferInfo)
-            }
-
-            override fun stop() {
-                createdMuxer.stop()
-            }
-
-            override fun release() {
-                createdMuxer.release()
-            }
+        override fun release() {
+            muxer.release()
         }
     }
 
@@ -1516,7 +1378,7 @@ class ViewportVideoRecorder internal constructor(
         val availableBytes = runCatching { freeDiskBytesProvider(cacheDir) }.getOrDefault(0L)
         if (effectiveMinFreeBytes > 0L && availableBytes < effectiveMinFreeBytes) {
             val requiredMb = ((effectiveMinFreeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB).coerceAtLeast(1L)
-            val message = "Not enough free storage to record video (at least $requiredMb MB free required)"
+            val message = appContext.getString(R.string.world_video_error_storage_record, requiredMb)
             stateMachine.markFailed(message, VideoStopReason.LOW_STORAGE)
             _state.update { cur ->
                 cur.copy(
@@ -1614,7 +1476,7 @@ class ViewportVideoRecorder internal constructor(
                 }
             }
             clearActiveWorkerHandles()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: "Video encoder initialization failed"
+            val message = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_encoder_init_failed)
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
             _state.update { cur ->
                 cur.copy(
@@ -1768,7 +1630,7 @@ class ViewportVideoRecorder internal constructor(
                 }
             }
             clearActiveWorkerHandles()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: "Replay encoder initialization failed"
+            val message = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_replay_encoder_init_failed)
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
             _state.update { cur ->
                 cur.copy(
@@ -1813,7 +1675,7 @@ class ViewportVideoRecorder internal constructor(
             _state.update { cur ->
                 cur.copy(
                     lastBlockReason = VideoPolicyBlockReason.INSUFFICIENT_STORAGE,
-                    errorMessage = "Not enough free storage to save replay (at least $requiredMb MB free required)",
+                    errorMessage = appContext.getString(R.string.world_video_error_storage_save_replay, requiredMb),
                 )
             }
             return false
@@ -1839,7 +1701,7 @@ class ViewportVideoRecorder internal constructor(
             _state.update { cur ->
                 cur.copy(
                     isSavingReplay = false,
-                    errorMessage = "Replay save worker unavailable",
+                    errorMessage = appContext.getString(R.string.world_video_error_replay_save_worker_unavailable),
                 )
             }
             return false
@@ -1987,10 +1849,10 @@ class ViewportVideoRecorder internal constructor(
                     shareCaption = SnapshotCapture.buildShareCaption(metadata),
                 )
             } else {
-                errorMessage = "Could not save replay clip to Movies/Linkpoint"
+                errorMessage = appContext.getString(R.string.world_video_error_save_replay_failed_movies)
             }
         } catch (e: Exception) {
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save replay clip"
+            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_save_replay_failed)
         } finally {
             if (muxer != null) {
                 if (localMuxerStarted) {
@@ -2181,7 +2043,7 @@ class ViewportVideoRecorder internal constructor(
                 } catch (t: Throwable) {
                     // Never strand the recorder in STOPPING: a finalize failure
                     // (including Errors) must surface as ERROR so callers can retry.
-                    val message = t.message?.takeIf { it.isNotBlank() } ?: "Video finalize failed"
+                    val message = t.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_finalize_failed)
                     val _ = runCatching {
                         stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
                     }
@@ -2204,7 +2066,7 @@ class ViewportVideoRecorder internal constructor(
             )
             resources?.deleteTempFileOnce()
             val message = submitResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                ?: "Video encoder worker unavailable"
+                ?: appContext.getString(R.string.world_video_error_encoder_worker_unavailable)
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
             _state.update { cur ->
                 cur.copy(
@@ -2781,7 +2643,7 @@ class ViewportVideoRecorder internal constructor(
         } catch (e: Exception) {
             workerFaulted.set(true)
             resources.sessionFaulted.set(true)
-            resources.faultMessage = e.message?.takeIf { it.isNotBlank() } ?: "Video encoder drain failed"
+            resources.faultMessage = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_encoder_drain_failed)
         }
     }
 
@@ -2789,7 +2651,7 @@ class ViewportVideoRecorder internal constructor(
         resources: RecordingResources,
         error: Exception,
     ) {
-        val message = error.message?.takeIf { it.isNotBlank() } ?: "Video encoder failed"
+        val message = error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_encoder_failed)
         workerFaulted.set(true)
         resources.sessionFaulted.set(true)
         resources.faultMessage = message
@@ -2863,7 +2725,7 @@ class ViewportVideoRecorder internal constructor(
 
         if (workerFaulted.get() || resources?.sessionFaulted?.get() == true) {
             resources?.deleteTempFileOnce()
-            val faultMessage = resources?.faultMessage ?: "Video encoder failed"
+            val faultMessage = resources?.faultMessage ?: appContext.getString(R.string.world_video_error_encoder_failed)
             if (stateMachine.state != VideoRecordingState.ERROR) {
                 stateMachine.markFailed(faultMessage, VideoStopReason.ENCODER_ERROR)
             }
@@ -2902,11 +2764,11 @@ class ViewportVideoRecorder internal constructor(
                         shareCaption = SnapshotCapture.buildShareCaption(metadata),
                     )
                 } else {
-                    errorMessage = "Could not save video clip to Movies/Linkpoint"
+                    errorMessage = appContext.getString(R.string.world_video_error_save_failed_movies)
                 }
             }
         } catch (e: Exception) {
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save video clip"
+            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_save_failed)
         } finally {
             resources?.deleteTempFileOnce()
         }
@@ -2971,6 +2833,7 @@ class ViewportVideoRecorder internal constructor(
         const val DEFAULT_MOTION_PHOTO_DURATION_MS: Long = 3_000L
         const val MAX_MOTION_PHOTO_DURATION_MS: Long = 3_000L
         internal const val TEMP_MOTION_PREFIX: String = "linkpoint_clip_motion_"
+        internal const val LEGACY_WEBP_TEMP_PREFIX: String = "linkpoint_webp_src_"
         private const val UI_TIMER_STEP_NANOS: Long = 250_000_000L
         private const val STORAGE_CHECK_INTERVAL_NANOS: Long = 500_000_000L
         private const val SWAP_CHAIN_FLUSH_TIMEOUT_NS: Long = 800_000_000L
@@ -3004,10 +2867,11 @@ class ViewportVideoRecorder internal constructor(
         }
 
         /**
-         * Deletes orphaned `linkpoint_clip_*.mp4` files in [cacheDir] left behind by a previous
-         * crash or process kill, while preserving any file currently being recorded (tracked in
-         * [activeTempFilePaths] or explicitly passed via [activeFilePath]) and leaving unrelated
-         * cache files untouched.
+         * Deletes orphaned `linkpoint_clip_*.mp4` (including `linkpoint_clip_webp_*.mp4` and
+         * `linkpoint_clip_motion_*.mp4`) and legacy `linkpoint_webp_src_*.mp4` files in [cacheDir]
+         * left behind by a previous crash or process kill, while preserving any file currently
+         * being recorded or decoded (tracked in [activeTempFilePaths] or explicitly passed via
+         * [activeFilePath]) and leaving unrelated cache files untouched.
          */
         fun cleanupOrphanClips(
             cacheDir: File,
@@ -3021,7 +2885,9 @@ class ViewportVideoRecorder internal constructor(
             for (entry in cacheDir.listFiles().orEmpty()) {
                 if (!entry.isFile) continue
                 val name = entry.name
-                if (!name.startsWith(TEMP_CLIP_PREFIX) || !name.endsWith(TEMP_CLIP_SUFFIX)) continue
+                val matchesKnownPrefix = name.startsWith(TEMP_CLIP_PREFIX) ||
+                    name.startsWith(LEGACY_WEBP_TEMP_PREFIX)
+                if (!matchesKnownPrefix || !name.endsWith(TEMP_CLIP_SUFFIX)) continue
                 val candidatePath = canonicalPathOf(entry)
                 if (explicitKeepPath != null && candidatePath == explicitKeepPath) continue
                 if (activeTempFilePaths.contains(candidatePath)) continue
