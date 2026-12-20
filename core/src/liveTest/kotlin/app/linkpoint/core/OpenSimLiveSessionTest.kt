@@ -419,6 +419,7 @@ class OpenSimLiveSessionTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = "eventQueueGetDeliversAndRecoversFromTransientError")
         val delegate = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val seedUrlRef = AtomicReference<String?>(null)
         val eventQueueUrlRef = AtomicReference<String?>(null)
         val injectedFault = AtomicBoolean(false)
         val faultInjectedAtNs = AtomicLong(-1L)
@@ -457,9 +458,11 @@ class OpenSimLiveSessionTest {
                     return response
                 }
                 val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-                if (eqUrl == null && response.ok) {
+                if (eqUrl == null && response.ok && url == seedUrlRef.get()) {
                     // Capture EventQueueGet directly from the seed-capabilities response before ViewerSession
-                    // parses it and starts the first EventQueue poll, avoiding a race with the test thread.
+                    // parses it and starts the first EventQueue poll, avoiding a race with the test thread
+                    // (before initial simulator events such as EnableSimulator are drained and before an
+                    // idle long-poll can block for OpenSim's 30s hold timeout).
                     val parsedEqUrl = runCatching {
                         Llsd.parseXml(response.body).asLlsdMap()?.get("EventQueueGet") as? String
                     }.getOrNull()
@@ -509,6 +512,7 @@ class OpenSimLiveSessionTest {
         try {
             val loginResult = recorder.measure("login", recorder.budgets.loginMs) {
                 val r = loginPatiently(delegate)
+                seedUrlRef.set(r.seedCapability)
                 s.connect(r)
                 r
             }
@@ -521,12 +525,14 @@ class OpenSimLiveSessionTest {
             }
             val _ = eventQueueUrlRef.compareAndSet(null, eqUrl)
 
-            // Trigger an in-region action so OpenSim responds on EventQueueGet after the injected 503.
+            // Wait for the synthetic 503 on the first EventQueueGet poll and verify the retry recovers.
             val _ = eventually(timeoutMs = 30_000, what = "EventQueueGet fault injection") {
                 faultInjectedAtNs.get().takeIf { it >= 0L }
             }
             val deliveryStartNs = System.nanoTime()
-            s.teleport(home, 110f, 110f, 45f)
+            if (recoveredAtNs.get() < 0L) {
+                s.teleport(home, 110f, 110f, 45f)
+            }
             val recoveredNs = eventually(timeoutMs = 60_000, what = "EventQueueGet recovery and poll response") {
                 recoveredAtNs.get().takeIf { it >= 0L }
             }

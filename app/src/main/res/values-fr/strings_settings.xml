@@ -1393,6 +1393,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Changements non enregistrés</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Impossible de charger les vêtements portés à partir de la grille. Save est désactivé pour protéger votre actif.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nouveau nom portable</string>
+    <string name="settings_outfits_appearance_worn">Portés</string>
     <string name="settings_outfits_discard_slot_undo">Modifications non enregistrées de %1$s ignorées</string>
     <string name="settings_outfits_error_add_outfit">Impossible d\'ajouter %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Impossible de supprimer la tenue « %1$s »</string>
@@ -1405,6 +1406,17 @@
     <string name="settings_outfits_error_save_wearable_copy">Impossible d\'enregistrer la copie du vêtement</string>
     <string name="settings_outfits_error_shape_sync_failed">Échec de la synchronisation de la forme.</string>
     <string name="settings_outfits_error_wear_outfit">Impossible de porter %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">Accessoires et HUD portés</string>
+    <string name="settings_outfits_group_body_shape">Corps et silhouette</string>
+    <string name="settings_outfits_group_clothing_layers">Vêtements et calques</string>
+    <string name="settings_outfits_hero_active_badge">ACTIF</string>
+    <string name="settings_outfits_hero_custom_look">Tenue personnalisée</string>
+    <string name="settings_outfits_hero_hud_count">%1$d HUD</string>
+    <string name="settings_outfits_hero_reset_skeleton">Réinitialiser le squelette</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">Réinitialiser le squelette et la pose de l\'avatar</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">Squelette et pose de l\'avatar réinitialisés.</string>
+    <string name="settings_outfits_hero_worn_count">%1$d portés</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Le dossier de tenue actuelle n\'est pas encore disponible.</string>
     <string name="settings_outfits_no_my_outfits_folder">Aucun dossier Mes tenues reçu pour le moment.</string>
     <string name="settings_outfits_no_saved_folders">Aucun dossier de tenue enregistrée trouvé.</string>

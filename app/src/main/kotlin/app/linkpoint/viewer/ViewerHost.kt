@@ -153,6 +153,9 @@ import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.FaceRetargetResult
+import app.linkpoint.core.scene.GriefGuardCoordinator
+import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -292,6 +295,7 @@ import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchIndexManager
+import app.linkpoint.viewer.search.AppSearchNamespaces
 import app.linkpoint.viewer.search.FriendIndexEntry
 import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
@@ -800,8 +804,9 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "aditi", label = "Aditi", shortLabel = "ADITI", code = "02"),
             ),
             SCREEN_OUTFITS to listOf(
-                SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
-                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "02"),
+                SubViewEntry(id = "outfits", label = "Worn", shortLabel = "WORN", code = "01"),
+                SubViewEntry(id = "saved", label = "Saved", shortLabel = "SAVED", code = "02"),
+                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "03"),
             ),
             SCREEN_OBJECTS to listOf(
                 SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "01"),
@@ -1027,6 +1032,9 @@ class ViewerHost(
 
     @Volatile
     private var assetBlacklistStoreRef: AssetBlacklistStore? = null
+
+    @Volatile
+    private var griefPanicShieldControllerRef: GriefPanicShieldController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
@@ -1627,6 +1635,8 @@ class ViewerHost(
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
+        quarantinedObjectAndOwnerIds = { assetBlacklistStoreRef?.state?.value?.objectAndAvatarIds ?: emptySet() },
+        muteNonHud3dSounds = { griefPanicShieldControllerRef?.state?.value?.effectiveMuteNonHud3dSounds == true },
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         isAppInForeground = { appInForeground.value },
@@ -1723,6 +1733,13 @@ class ViewerHost(
     )
 
     val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
+
+    /** Strictly in-memory one-tap Grief Panic Shield controller (never persisted to Prefs). */
+    private val griefPanicShieldController = GriefPanicShieldController().also {
+        griefPanicShieldControllerRef = it
+    }
+
+    val griefPanicShieldState: StateFlow<GriefPanicShieldState> = griefPanicShieldController.state
 
     /** Commute spoken readout coordinator with priority queueing, audio focus, and locale routing. */
     val spokenReadout = SpokenReadoutCoordinator(
@@ -2157,8 +2174,11 @@ class ViewerHost(
         internal set
     private val appSearchFriendsSyncLock = Any()
     private var appSearchFriendsSyncJob: Job? = null
+    private var appSearchFriendsSyncScope: String? = null
     private var appSearchLandmarksSyncJob: Job? = null
+    private var appSearchLandmarksSyncScope: String? = null
     private var appSearchOutfitsSyncJob: Job? = null
+    private var appSearchOutfitsSyncScope: String? = null
     private var lastSyncedAppSearchFriends: Pair<String, List<FriendIndexEntry>>? = null
     internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
@@ -2311,6 +2331,18 @@ class ViewerHost(
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
+
+    /** Unified rolling-window GriefGuard anomaly detector writing session-only temporary quarantines. */
+    val griefGuard = GriefGuardCoordinator(
+        blacklistStore = assetBlacklistStore,
+        selfAvatarIdProvider = { session.selfId },
+        regionNameProvider = { session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—" },
+        regionIdProvider = { session.region.value?.regionId },
+        nameResolver = { session.knownName(it) },
+    ).also { soundControllerRef?.setGriefGuard(it) }
+
+    /** Reactive GriefGuard incident and quarantine state observed by WorldScreen overlays and tray. */
+    val griefGuardState: StateFlow<GriefGuardState> = griefGuard.state
 
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
@@ -3793,6 +3825,9 @@ class ViewerHost(
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     val dismissedImThreads = ImDismissedThreadStore()
 
+    /** In-memory session-scoped chat thread selection, filters, transcript search, and scroll anchors. */
+    val chatNavigationState = ChatNavigationStateStore()
+
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
 
@@ -3900,6 +3935,9 @@ class ViewerHost(
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
 
+    /** One-shot avatar skeleton reset request observed by WorldScreen to invoke `renderer.resetAvatarSkeleton`. */
+    val pendingSkeletonReset = MutableStateFlow<Long?>(null)
+
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
@@ -3988,6 +4026,16 @@ class ViewerHost(
     }
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
+    val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
+
+    fun updateBuildGridSettings(
+        transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings,
+    ) {
+        val next = transform(buildGridSettings.value).sanitized()
+        if (next == buildGridSettings.value) return
+        prefs.saveBuildGridSettings(next)
+        buildGridSettings.value = next
+    }
 
     /**
      * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
@@ -4309,7 +4357,8 @@ class ViewerHost(
             session.region.collect { region ->
                 val handle = region?.handle
                 if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
-                    assetBlacklistStore.clearTemporary()
+                    val _ = assetBlacklistStore.clearTemporary()
+                    griefGuard.onSessionOrRegionReset()
                 }
                 lastRegionHandle = handle
             }
@@ -4521,6 +4570,7 @@ class ViewerHost(
                         chatDrafts.bindAccount(accountKey)
                         chatSentHistory.bindAccount(accountKey)
                         dismissedImThreads.bindAccount(accountKey)
+                        chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
@@ -4531,6 +4581,8 @@ class ViewerHost(
                             clearTemporary = true,
                             selfAvatarId = session.selfId,
                         )
+                        griefGuard.onSessionOrRegionReset()
+                        griefPanicShieldController.reset()
                         syncForegroundService()
                         flushPendingInboundActionsOnConnect()
                         val _ = flushOutboundChatQueueOnConnect()
@@ -6775,6 +6827,7 @@ class ViewerHost(
 
     private suspend fun clearActiveGridCachesLocked() {
         val activeKey = caches.activeGridKey()
+        cancelPendingAppSearchSyncsForGrid(activeKey)
         withStreamingCacheResetLocked(resetStreamingCache = true) {
             try {
                 withContext(Dispatchers.Main) {
@@ -6787,10 +6840,11 @@ class ViewerHost(
                 caches.clearAll()
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
+                val _ = appSearchIndexManager.clearGrid(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
                 lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
                 cachedFavoritesRevision.value += 1L
-                refreshOutfitLookbookState()
+                refreshOutfitLookbookState(syncAppSearch = false)
             } finally {
                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                 val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -6805,6 +6859,7 @@ class ViewerHost(
             failureFallback = "Could not clear all grid caches.",
         ) {
             gridCacheMutex.withLock {
+                cancelAllPendingAppSearchSyncsAndJoin()
                 withStreamingCacheResetLocked(resetStreamingCache = true) {
                     try {
                         withContext(Dispatchers.Main) {
@@ -6817,11 +6872,12 @@ class ViewerHost(
                         caches.clearAllGrids()
                         val _ = outfitLookbookStore.clearAllGrids()
                         prefs.clearAllGridSessionCaches()
+                        val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
-                        refreshOutfitLookbookState()
+                        refreshOutfitLookbookState(syncAppSearch = false)
                         "Cleared all grid caches."
                     } finally {
                         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -6860,6 +6916,7 @@ class ViewerHost(
             clearActiveGridCachesLocked()
             return
         }
+        cancelPendingAppSearchSyncsForGrid(targetKey)
         try {
             withContext(Dispatchers.Main) {
                 webViewStorage.clearGridStorage(targetKey)
@@ -6867,7 +6924,8 @@ class ViewerHost(
             caches.clearGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
-            refreshOutfitLookbookState()
+            val _ = appSearchIndexManager.clearGrid(targetKey)
+            refreshOutfitLookbookState(syncAppSearch = false)
         } finally {
             val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
             val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -7256,6 +7314,7 @@ class ViewerHost(
             chatDrafts.clearAll()
             chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
+            chatNavigationState.clearAll()
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
@@ -8985,6 +9044,7 @@ class ViewerHost(
     fun removeFromAssetBlacklist(id: UUID): Boolean {
         val removed = assetBlacklistStore.remove(id)
         if (removed) {
+            griefGuard.markSessionExempt(id)
             prefs.saveAssetBlacklist(
                 activeAccountKey(),
                 assetBlacklistStore.state.value.permanentEntries,
@@ -8995,7 +9055,64 @@ class ViewerHost(
     }
 
     /** Clear all temporary session-only derenders immediately. */
-    fun clearTemporaryDerenders(): Boolean = assetBlacklistStore.clearTemporary()
+    fun clearTemporaryDerenders(): Boolean {
+        val cleared = assetBlacklistStore.clearTemporary()
+        griefGuard.onSessionOrRegionReset()
+        return cleared
+    }
+
+    /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
+    fun setGriefPanicShieldActive(active: Boolean) {
+        griefPanicShieldController.setActive(active)
+    }
+
+    /** Toggle the one-tap Grief Panic Shield and return the new active state. */
+    fun toggleGriefPanicShield(): Boolean = griefPanicShieldController.toggle()
+
+    /**
+     * Restore a GriefGuard-quarantined UUID immediately and exempt it for the remainder of this
+     * session so legitimate emitters or sound systems are not re-quarantined.
+     */
+    fun restoreGriefGuardIncident(targetId: UUID): Boolean = griefGuard.restoreIncident(targetId) { removeFromAssetBlacklist(it) }
+
+    /** Promote a staged GriefGuard temporary quarantine incident to the permanent Asset Blacklist. */
+    fun promoteGriefGuardIncidentPermanent(incident: GriefGuardIncident): Boolean {
+        val label = incident.objectName?.takeIf { it.isNotBlank() }
+            ?: incident.offenderName?.takeIf { it.isNotBlank() }
+            ?: incident.targetId.toString().take(8)
+        val added = derenderPermanent(
+            id = incident.targetId,
+            name = label,
+            type = incident.targetType,
+        )
+        if (added) {
+            griefGuard.markPromotedPermanent(incident.targetId)
+        }
+        return added
+    }
+
+    /**
+     * Launch `ReportAbuseDialog` pre-populated with offender, object, and region coordinate
+     * metadata from a staged [GriefGuardIncident]. Never submits automatically.
+     */
+    fun openAbuseReportForIncident(incident: GriefGuardIncident) {
+        openAbuseReport(
+            AbuseReportTarget(
+                abuserId = incident.offenderId,
+                abuserName = incident.offenderName,
+                objectId = incident.objectId,
+                objectName = incident.objectName,
+                position = incident.position,
+                regionName = incident.regionName.takeIf { it.isNotBlank() && it != "—" },
+                regionId = incident.regionId,
+            ),
+        )
+    }
+
+    /** Dismiss the active HUD quarantine toast/banner without restoring the quarantined source. */
+    fun dismissGriefGuardBanner() {
+        griefGuard.dismissLatestBanner()
+    }
 
     fun setStereoPreviewEnabled(on: Boolean) {
         prefs.stereoPreviewEnabled = on
@@ -10114,6 +10231,22 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Resets avatar pose offsets and dispatches a one-shot skeleton reset request observed by
+     * `WorldScreen` to invoke `renderer.resetAvatarSkeleton(session.selfId)`.
+     */
+    fun requestAvatarSkeletonReset() {
+        resetAvatarPose()
+        val nextId = maxOf(System.nanoTime(), (pendingSkeletonReset.value ?: 0L) + 1L)
+        pendingSkeletonReset.value = nextId
+    }
+
+    fun consumeAvatarSkeletonReset(requestId: Long) {
+        if (pendingSkeletonReset.value == requestId) {
+            pendingSkeletonReset.value = null
+        }
+    }
+
     // ---- Local & Internet MCP Server Control & Safety (delegated to ViewerHostMcpController) ----
     suspend fun ensureMcpTokensLoaded() {
         if (mcpBearerToken.value.isNotEmpty() &&
@@ -10826,85 +10959,143 @@ class ViewerHost(
     fun deleteCustomGrid(key: String) {
         val cleanKey = key.trim().lowercase(Locale.US)
         if (cleanKey.isEmpty()) return
-        val removed = customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
+        val existingCustomGrids = prefs.loadCustomGrids()
+        val removed = existingCustomGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
+            ?: customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
-        val wasSelectedGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey
-        val currentRetained = retainedGrid
-        val retainedMatchesKey = currentRetained != null &&
-            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey
-        val retainedMatchesDeleted = currentRetained != null && (
-            retainedMatchesKey ||
-                GridCacheKey.fromGrid(currentRetained) == removedCacheKey
-            )
-        val wasActiveGrid = wasSelectedGrid ||
-            activeGridCacheKey.value == removedCacheKey ||
-            prefs.activeGridCacheKey == removedCacheKey ||
-            retainedMatchesDeleted
-        val updated = prefs.removeCustomGrid(key)
-        val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
-            Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
-        if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
-            retainedGrid = null
-        }
-        if (!removedCacheKeyInUse) {
-            val _ = EventReminderScheduler.cancelRemindersForGrid(
-                context = app,
-                gridScope = removedCacheKey,
-                additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
-            )
-        } else {
-            val aliasScopes = buildSet {
-                if (cleanKey != removedCacheKey) add(cleanKey)
-                val keyScope = GridCacheKey.fromIdentity(cleanKey)
-                if (keyScope != removedCacheKey) add(keyScope)
+        val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
+        if (!cacheOperationCoordinator.tryBegin("Removing $gridLabel...")) return
+
+        try {
+            val existingSavedAccounts = prefs.loadSavedAccounts()
+            val wasSelectedGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey
+            val currentRetained = retainedGrid
+            val retainedMatchesKey = currentRetained != null &&
+                currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey
+            val retainedMatchesDeleted = currentRetained != null && (
+                retainedMatchesKey ||
+                    GridCacheKey.fromGrid(currentRetained) == removedCacheKey
+                )
+            val wasActiveGrid = wasSelectedGrid ||
+                activeGridCacheKey.value == removedCacheKey ||
+                prefs.activeGridCacheKey == removedCacheKey ||
+                retainedMatchesDeleted
+            val updated = prefs.removeCustomGrid(key)
+            val remainingSavedAccounts = prefs.loadSavedAccounts()
+            val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
+                Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
+            val affectedScopes = LinkedHashSet<String>()
+            for (profile in existingSavedAccounts) {
+                val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
+                val removedProfile = if (removedCacheKeyInUse) {
+                    profileGrid == cleanKey && cleanKey != removedCacheKey
+                } else {
+                    profileGrid == cleanKey || prefs.canonicalGridCacheKey(profileGrid, existingCustomGrids) == removedCacheKey
+                }
+                if (removedProfile) {
+                    val _ = affectedScopes.add(
+                        prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids),
+                    )
+                }
             }
-            if (aliasScopes.isNotEmpty()) {
+            val survivingScopes = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
+                prefs.canonicalAccountScope(profile.gridKey, profile.residentName, updated)
+            }
+            val exclusiveScopesToPurge = if (removedCacheKeyInUse) {
+                affectedScopes - survivingScopes
+            } else {
+                affectedScopes
+            }
+            if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
+                retainedGrid = null
+            }
+            if (!removedCacheKeyInUse) {
                 val _ = EventReminderScheduler.cancelRemindersForGrid(
                     context = app,
-                    gridScope = aliasScopes.first(),
-                    additionalScopes = aliasScopes.drop(1).toSet(),
+                    gridScope = removedCacheKey,
+                    additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
                 )
-            }
-        }
-        customGrids.value = updated
-        savedAccounts.value = prefs.loadSavedAccounts()
-        refreshActiveGrid()
-        savedPasswordCount.value = prefs.savedPasswordCount()
-        cachedFavoritesRevision.value += 1L
-        if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
-            reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
-        }
-        if (removedCacheKeyInUse) {
-            return
-        }
-        // Tracked (Publish #665): awaitGridCacheIdle must not return
-        // before this job even starts -- an untracked launch left the
-        // mutex free, so idle waiters raced the profile deletion.
-        trackGridCacheJob(
-            scope.launch(Dispatchers.IO) {
-                gridCacheMutex.withLock {
-                    val isActiveCache = wasActiveGrid ||
-                        removedCacheKey == caches.activeGridKey() ||
-                        removedCacheKey == activeGridCacheKey.value ||
-                        removedCacheKey == prefs.activeGridCacheKey
-                    if (isActiveCache) {
-                        switchActiveGridCacheLocked(Grid.AGNI)
-                    }
-                    withContext(Dispatchers.Main) {
-                        webViewStorage.deleteGridStorage(removedCacheKey)
-                    }
-                    val _ = runCatching { caches.clearGrid(removedCacheKey) }
-                    val _ = outfitLookbookStore.clearGrid(removedCacheKey)
-                    val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                    refreshOutfitLookbookState()
-                    chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
-                    lindenLedger.clearGrid(removedCacheKey)
-                    notecardDraftStore.clearGrid(removedCacheKey)
-                    val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                    cacheOverview.value = caches.overview()
+            } else {
+                val aliasScopes = buildSet {
+                    if (cleanKey != removedCacheKey) add(cleanKey)
+                    val keyScope = GridCacheKey.fromIdentity(cleanKey)
+                    if (keyScope != removedCacheKey) add(keyScope)
                 }
-            },
-        )
+                if (aliasScopes.isNotEmpty()) {
+                    val _ = EventReminderScheduler.cancelRemindersForGrid(
+                        context = app,
+                        gridScope = aliasScopes.first(),
+                        additionalScopes = aliasScopes.drop(1).toSet(),
+                    )
+                }
+            }
+            customGrids.value = updated
+            savedAccounts.value = remainingSavedAccounts
+            refreshActiveGrid()
+            savedPasswordCount.value = prefs.savedPasswordCount()
+            cachedFavoritesRevision.value += 1L
+            if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
+                reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
+            }
+
+            // Tracked (Publish #665): awaitGridCacheIdle must not return
+            // before this job even starts -- an untracked launch left the
+            // mutex free, so idle waiters raced the profile deletion.
+            val job = scope.launch(Dispatchers.IO) {
+                cacheOperationCoordinator.runAcquired(failureFallback = "Could not remove $gridLabel.") {
+                    if (removedCacheKeyInUse) {
+                        if (exclusiveScopesToPurge.isNotEmpty()) {
+                            gridCacheMutex.withLock {
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    cancelPendingAppSearchSyncsForAccount(accountScope)
+                                    val _ = appSearchIndexManager.clearAccount(accountScope)
+                                }
+                            }
+                        }
+                    } else {
+                        gridCacheMutex.withLock {
+                            cancelPendingAppSearchSyncsForGrid(removedCacheKey)
+                            for (accountScope in exclusiveScopesToPurge) {
+                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                    cancelPendingAppSearchSyncsForAccount(accountScope)
+                                }
+                            }
+                            val isActiveCache = wasActiveGrid ||
+                                removedCacheKey == caches.activeGridKey() ||
+                                removedCacheKey == activeGridCacheKey.value ||
+                                removedCacheKey == prefs.activeGridCacheKey
+                            if (isActiveCache) {
+                                switchActiveGridCacheLocked(Grid.AGNI)
+                            }
+                            withContext(Dispatchers.Main) {
+                                webViewStorage.deleteGridStorage(removedCacheKey)
+                            }
+                            val _ = runCatching { caches.clearGrid(removedCacheKey) }
+                            val _ = appSearchIndexManager.clearGrid(removedCacheKey)
+                            for (accountScope in exclusiveScopesToPurge) {
+                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                    val _ = appSearchIndexManager.clearAccount(accountScope)
+                                }
+                            }
+                            val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                            val _ = offlineOutboxStore.clearGrid(removedCacheKey)
+                            refreshOutfitLookbookState()
+                            chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                            lindenLedger.clearGrid(removedCacheKey)
+                            notecardDraftStore.clearGrid(removedCacheKey)
+                            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                            cacheOverview.value = caches.overview()
+                        }
+                    }
+                    "Removed $gridLabel."
+                }
+            }
+            cacheOperationCoordinator.bindCompletion(job)
+            trackGridCacheJob(job)
+        } catch (t: Throwable) {
+            cacheOperationCoordinator.abortBegin()
+            throw t
+        }
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
@@ -11466,6 +11657,16 @@ class ViewerHost(
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
+        val _ = scope.launch(Dispatchers.IO) {
+            val activeUpload = pendingInboundUpload.value
+            val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+            val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+            val _ = InboundShareStager.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeStagedPath,
+                keepDirPath = activeBatchDir,
+            )
+        }
         if (aggressive) {
             terrainTilePipeline.clear()
             meshes.trimMemory()
@@ -11696,11 +11897,13 @@ class ViewerHost(
         return true
     }
 
-    fun refreshOutfitLookbookState() {
+    fun refreshOutfitLookbookState(syncAppSearch: Boolean = true) {
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountScope)
         outfitThumbnailRevision.value += 1L
-        scheduleAppSearchOutfitsSync(accountScope)
+        if (syncAppSearch) {
+            scheduleAppSearchOutfitsSync(accountScope)
+        }
     }
 
     fun togglePinnedOutfit(folderId: UUID): Boolean {
@@ -11777,6 +11980,7 @@ class ViewerHost(
         val generation = appSearchIndexManager.currentCloseGeneration
         synchronized(appSearchFriendsSyncLock) {
             appSearchLandmarksSyncJob?.cancel()
+            appSearchLandmarksSyncScope = accountScope
             appSearchLandmarksSyncJob = scope.launch(Dispatchers.IO) {
                 val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
                 val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
@@ -11797,6 +12001,7 @@ class ViewerHost(
         val generation = appSearchIndexManager.currentCloseGeneration
         synchronized(appSearchFriendsSyncLock) {
             appSearchOutfitsSyncJob?.cancel()
+            appSearchOutfitsSyncScope = accountScope
             appSearchOutfitsSyncJob = scope.launch(Dispatchers.IO) {
                 val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
                 val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
@@ -11817,13 +12022,119 @@ class ViewerHost(
         synchronized(appSearchFriendsSyncLock) {
             appSearchFriendsSyncJob?.cancel()
             appSearchFriendsSyncJob = null
+            appSearchFriendsSyncScope = null
             appSearchLandmarksSyncJob?.cancel()
             appSearchLandmarksSyncJob = null
+            appSearchLandmarksSyncScope = null
             appSearchOutfitsSyncJob?.cancel()
             appSearchOutfitsSyncJob = null
+            appSearchOutfitsSyncScope = null
             if (resetCache) {
                 lastSyncedAppSearchFriends = null
             }
+        }
+    }
+
+    private suspend fun cancelAllPendingAppSearchSyncsAndJoin() {
+        val jobs = ArrayList<Job>(3)
+        synchronized(appSearchFriendsSyncLock) {
+            appSearchFriendsSyncJob?.let {
+                it.cancel()
+                val _ = jobs.add(it)
+            }
+            appSearchFriendsSyncJob = null
+            appSearchFriendsSyncScope = null
+            appSearchLandmarksSyncJob?.let {
+                it.cancel()
+                val _ = jobs.add(it)
+            }
+            appSearchLandmarksSyncJob = null
+            appSearchLandmarksSyncScope = null
+            appSearchOutfitsSyncJob?.let {
+                it.cancel()
+                val _ = jobs.add(it)
+            }
+            appSearchOutfitsSyncJob = null
+            appSearchOutfitsSyncScope = null
+            lastSyncedAppSearchFriends = null
+        }
+        for (job in jobs) {
+            job.join()
+        }
+    }
+
+    private suspend fun cancelPendingAppSearchSyncsForGrid(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val jobs = ArrayList<Job>(3)
+        synchronized(appSearchFriendsSyncLock) {
+            if (appSearchFriendsSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
+                appSearchFriendsSyncJob?.let {
+                    it.cancel()
+                    val _ = jobs.add(it)
+                }
+                appSearchFriendsSyncJob = null
+                appSearchFriendsSyncScope = null
+            }
+            if (appSearchLandmarksSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
+                appSearchLandmarksSyncJob?.let {
+                    it.cancel()
+                    val _ = jobs.add(it)
+                }
+                appSearchLandmarksSyncJob = null
+                appSearchLandmarksSyncScope = null
+            }
+            if (appSearchOutfitsSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
+                appSearchOutfitsSyncJob?.let {
+                    it.cancel()
+                    val _ = jobs.add(it)
+                }
+                appSearchOutfitsSyncJob = null
+                appSearchOutfitsSyncScope = null
+            }
+            if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
+                lastSyncedAppSearchFriends = null
+            }
+        }
+        for (job in jobs) {
+            job.join()
+        }
+    }
+
+    private suspend fun cancelPendingAppSearchSyncsForAccount(accountScope: String) {
+        if (accountScope.isBlank()) return
+        val targetScope = AppSearchNamespaces.sanitizeScope(accountScope)
+        val jobs = ArrayList<Job>(3)
+        synchronized(appSearchFriendsSyncLock) {
+            if (appSearchFriendsSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
+                appSearchFriendsSyncJob?.let {
+                    it.cancel()
+                    val _ = jobs.add(it)
+                }
+                appSearchFriendsSyncJob = null
+                appSearchFriendsSyncScope = null
+            }
+            if (appSearchLandmarksSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
+                appSearchLandmarksSyncJob?.let {
+                    it.cancel()
+                    val _ = jobs.add(it)
+                }
+                appSearchLandmarksSyncJob = null
+                appSearchLandmarksSyncScope = null
+            }
+            if (appSearchOutfitsSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
+                appSearchOutfitsSyncJob?.let {
+                    it.cancel()
+                    val _ = jobs.add(it)
+                }
+                appSearchOutfitsSyncJob = null
+                appSearchOutfitsSyncScope = null
+            }
+            if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
+                lastSyncedAppSearchFriends = null
+            }
+        }
+        for (job in jobs) {
+            job.join()
         }
     }
 
@@ -11857,7 +12168,9 @@ class ViewerHost(
         synchronized(appSearchFriendsSyncLock) {
             appSearchFriendsSyncJob?.cancel()
             appSearchFriendsSyncJob = null
+            appSearchFriendsSyncScope = null
             if (lastSyncedAppSearchFriends == snapshotKey) return
+            appSearchFriendsSyncScope = accountScope
             appSearchFriendsSyncJob = scope.launch(Dispatchers.IO) {
                 if (debounceMs > 0L) {
                     delay(debounceMs)

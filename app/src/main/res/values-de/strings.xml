@@ -1192,6 +1192,8 @@
     <string name="phototools_camera_rail_stop">Fahrt stoppen</string>
     <string name="phototools_dof_summary">Real-Time-Linse Blur für Porträts</string>
     <string name="phototools_error_unknown">Unbekannter Fehler</string>
+    <string name="phototools_frame_mask_label">Rahmenmaske</string>
+    <string name="phototools_guides_label">Hilfslinien</string>
     <string name="phototools_gyro_dutch_roll_summary">Telefon im oder gegen den Uhrzeigersinn kippen, um den Horizont zu neigen</string>
     <string name="phototools_gyro_dutch_roll_title">Dutch-Angle-Neigung</string>
     <string name="phototools_gyro_lock_framing">Ausschnitt sperren</string>
@@ -1415,6 +1417,11 @@
     <string name="shortcut_teleport_landmark_long">Nach %1$s teleportieren</string>
     <string name="shortcut_upload_texture_long">Textur hochladen</string>
     <string name="shortcut_upload_texture_short">Textur hochladen</string>
+    <string name="snapshot_custom_height_label">Höhe</string>
+    <string name="snapshot_custom_lock_aspect_cd">Seitenverhältnis sperren</string>
+    <string name="snapshot_custom_swap_orientation_cd">Breite und Höhe tauschen</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Seitenverhältnis entsperren</string>
+    <string name="snapshot_custom_width_label">Breite</string>
     <string name="snapshot_preview_animated_webp_failed">Animierte WebP-Schleife konnte nicht exportiert werden</string>
     <string name="snapshot_preview_animated_webp_label">Animierte WebP-Schleife</string>
     <string name="snapshot_preview_animated_webp_summary">Endlos-WebP mit 15 fps (max. 3 s, 5 MB) für Discord und Messenger exportieren</string>

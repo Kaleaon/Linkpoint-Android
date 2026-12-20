@@ -4929,7 +4929,8 @@ internal fun SubViewBarHost(
                 }
 
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_worn)
+                    "saved" -> stringResource(R.string.settings_outfits_appearance_saved)
                     else -> stringResource(R.string.settings_outfits_appearance_body_shape)
                 }
 
@@ -4996,6 +4997,7 @@ internal fun SubViewBarHost(
 
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"
+                    "saved" -> "outfits_tab_saved"
                     else -> "outfits_tab_appearance"
                 }
 
