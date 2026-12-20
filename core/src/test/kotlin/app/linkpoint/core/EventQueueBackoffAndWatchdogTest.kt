@@ -687,8 +687,10 @@ class EventQueueBackoffAndWatchdogTest {
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
                 assertEquals("Consumed seed must never be re-POSTed on watchdog escalation", 1, seedFetches.get())
-                // Initial poll + 2 watchdog restarts = 3 polls before disconnecting on the 3rd stall.
-                assertEquals(3, eqPolls.get())
+                // Seed consumed + EventQueueGet cap present: Joe's #32 call escalates after
+                // the first failed restart. Initial poll + 1 watchdog restart = 2 polls
+                // before disconnecting on the 2nd stall for fresh-seed auto-relogin.
+                assertEquals(2, eqPolls.get())
                 assertFalse("Capabilities must be cleared on disconnect", s.capabilities.value.isNotEmpty())
             } finally {
                 s.cancelConnection()
@@ -1181,6 +1183,53 @@ class EventQueueBackoffAndWatchdogTest {
                 s.logout()
                 sc.cancel()
             }
+        }
+    }
+
+    @Test
+    fun eventQueuePollLatencySnapshotTracksCountLastAvgAndMax(): Unit = runBlocking {
+        val nowMs = AtomicLong(1_000L)
+        val calls = AtomicInteger(0)
+        val elapsedByCall = longArrayOf(120L, 300L, 180L)
+        val http = FakeHttp { _, _ ->
+            val index = calls.getAndIncrement()
+            if (index < elapsedByCall.size) {
+                nowMs.addAndGet(elapsedByCall[index])
+                HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("id" to (index + 1), "events" to emptyList<Any>())).toByteArray(),
+                )
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val reportedElapsed = CopyOnWriteArrayList<Long>()
+        try {
+            val eq = EventQueue(
+                http = http,
+                url = "http://caps.test/eq",
+                baseBackoffMs = 5L,
+                clock = { nowMs.get() },
+            )
+            val exit = withTimeout(5_000L) {
+                eq.run(
+                    scope = sc,
+                    onEvent = {},
+                    onPollElapsed = { elapsed, _ ->
+                        val _ = reportedElapsed.add(elapsed)
+                    },
+                )
+            }
+            assertEquals(EventQueueExit.GONE_404, exit)
+            assertEquals(listOf(120L, 300L, 180L), reportedElapsed.toList())
+            val snap = eq.pollLatencySnapshot()
+            assertEquals(3L, snap.pollCount)
+            assertEquals(180L, snap.lastPollMs)
+            assertEquals(300L, snap.maxPollMs)
+            assertEquals(200f, snap.avgPollMs ?: -1f, 0.01f)
+        } finally {
+            sc.cancel()
         }
     }
 }

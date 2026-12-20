@@ -843,11 +843,14 @@ fun InventoryTexturePreviewDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    val textureUuidClipLabel =
+                        stringResource(R.string.commerce_texture_uuid_clip_label)
                     ThemedButton(
                         onClick = {
                             scope.launch {
                                 clipboard.setClipEntry(
-                                    ClipData.newPlainText("Texture UUID", assetId.toString()).toClipEntry(),
+                                    ClipData.newPlainText(textureUuidClipLabel, assetId.toString())
+                                        .toClipEntry(),
                                 )
                                 copiedNotice = true
                             }

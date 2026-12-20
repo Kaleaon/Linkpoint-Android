@@ -180,9 +180,9 @@ class OutfitLookbookSheetRobolectricTest {
         val id2 = UUID.randomUUID()
         assertEquals(id1, extractSavedOutfitFolderId(SaveOutfitResult.Success(id1, "Look 1", 5)))
         assertEquals(id2, extractSavedOutfitFolderId(SaveOutfitResult.PartialFailure(id2, "Look 2", 4, 1)))
-        assertNull(extractSavedOutfitFolderId(SaveOutfitResult.Failed("Failed")))
+        assertNull(extractSavedOutfitFolderId(SaveOutfitResult.Failed(app.linkpoint.core.model.SessionNoticeReason.CofLoadFailedBeforeSave)))
         assertNull(extractSavedOutfitFolderId(SaveOutfitResult.NotConnected))
-        assertFalse(SaveOutfitResult.Failed("x").isSuccess)
+        assertFalse(SaveOutfitResult.Failed(app.linkpoint.core.model.SessionNoticeReason.CofLoadFailedBeforeSave).isSuccess)
     }
 
     @Test
