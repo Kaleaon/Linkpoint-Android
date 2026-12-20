@@ -777,6 +777,8 @@
         <item quantity="other">%1$d items indexed</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexing folders (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Switch to grid view</string>
+    <string name="inventory_layout_switch_to_list">Switch to list view</string>
     <string name="inventory_load_failed">Could not load this folder</string>
     <string name="inventory_multi_select_clear">Clear</string>
     <plurals name="inventory_multi_select_count">
@@ -820,6 +822,8 @@
     <string name="inventory_properties_save_failed">Could not save item properties.</string>
     <string name="inventory_properties_saved">Saved properties for \"%1$s\".</string>
     <string name="inventory_properties_title">Item Properties</string>
+    <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
+    <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
     <string name="inventory_section_library">Library</string>
     <string name="inventory_section_received_items">Received Items</string>
@@ -1198,6 +1202,8 @@
     <string name="phototools_camera_rail_stop">Stop Rail</string>
     <string name="phototools_dof_summary">Real-time lens blur for portraits</string>
     <string name="phototools_error_unknown">Unknown error</string>
+    <string name="phototools_frame_mask_label">Frame Mask</string>
+    <string name="phototools_guides_label">Guides</string>
     <string name="phototools_gyro_dutch_roll_summary">Tilt phone clockwise or counter-clockwise to roll the horizon</string>
     <string name="phototools_gyro_dutch_roll_title">Dutch-Angle Roll</string>
     <string name="phototools_gyro_lock_framing">Lock Framing</string>
@@ -1292,7 +1298,14 @@
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>
+    <string name="quick_reply_channel_conference_im">Conference</string>
+    <string name="quick_reply_channel_group_im">Group</string>
+    <string name="quick_reply_channel_private_im">Direct IM</string>
     <string name="quick_reply_dismiss">Dismiss</string>
+    <string name="quick_reply_error_missing_target">Reply target is unavailable.</string>
+    <string name="quick_reply_error_offline">Offline — reconnect to send.</string>
+    <string name="quick_reply_error_rlva_sendim">Blocked by RLVa @sendim restriction.</string>
+    <string name="quick_reply_error_transport">Could not send reply. Try again.</string>
     <string name="quick_reply_hint">Reply…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d new message</item>
@@ -1407,12 +1420,18 @@
     <string name="settings_local_region_clipboard_login_url_label">Local region login URL</string>
     <string name="settings_local_region_entity_invite_code">Invite code</string>
     <string name="settings_local_region_entity_login_url">Login URL</string>
+    <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>
     <string name="shortcut_teleport_home_short">Teleport Home</string>
     <string name="shortcut_teleport_landmark_long">Teleport to %1$s</string>
     <string name="shortcut_upload_texture_long">Upload Texture</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
+    <string name="snapshot_custom_height_label">Height</string>
+    <string name="snapshot_custom_lock_aspect_cd">Lock aspect ratio</string>
+    <string name="snapshot_custom_swap_orientation_cd">Swap orientation</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Unlock aspect ratio</string>
+    <string name="snapshot_custom_width_label">Width</string>
     <string name="snapshot_preview_animated_webp_failed">Could not export animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_label">Animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_summary">Export 15 fps looping WebP (up to 3s, 5 MB max) for Discord and messaging</string>
@@ -1575,9 +1594,6 @@
     <string name="transactions_send_linden">Send L$</string>
     <string name="transactions_session_inflow">Session Inflow</string>
     <string name="transactions_session_outflow">Session Outflow</string>
-    <string name="transactions_tab_all">All</string>
-    <string name="transactions_tab_payments">Payments</string>
-    <string name="transactions_tab_receipts">Receipts</string>
     <string name="upload_encoding_on_device">Encoding %1$s on-device…</string>
     <string name="upload_failed_detail">Asset upload failed: %1$s</string>
     <string name="upload_failed_generic">Asset upload failed</string>

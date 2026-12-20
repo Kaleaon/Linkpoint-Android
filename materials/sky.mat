@@ -141,9 +141,9 @@ fragment {
         // uLightNorm is already the light direction (sun if up, else moon; design §6, W-8).
         // The halo's "22°" is baked into the halo texture — there is no 22° constant in the
         // shader. The rainbow band lands on the anti-sun side (d in [-0.825,-0.75]); the halo
-        // is centred on the light. The viewer's ×2/clamp-5 post-scale is NOT reproduced — the
-        // trunk tone-maps (toneMapSky) instead, as for the rest of the dome; the rainbow
-        // pow(..., 1.8) IS reproduced. The no-light hobble (moisture/ice zeroed when neither
+        // is centred on the light. The viewer's ×2/clamp-5 post-scale is NOT reproduced — Filament's
+        // post-processing ColorGrading pipeline tone-maps the linear HDR dome radiance once per frame;
+        // the rainbow pow(..., 1.8) IS reproduced. The no-light hobble (moisture/ice zeroed when neither
         // body is up) is applied by the renderer when it sets the uniforms, not here.
         if (materialParams.uUseRainbowTexture > 0.5 || materialParams.uUseHaloTexture > 0.5) {
             float optic_d = dot(dir, normalize(materialParams.uLightNorm));
@@ -168,7 +168,7 @@ fragment {
                 color += haloTex * materialParams.uIceLevel;
             }
         }
-        material.baseColor = vec4(toneMapSky(color), 1.0);
-        material.baseColor.rgb *= getExposure();
+        color = clamp(color, vec3(0.0), vec3(6.0));
+        material.baseColor = vec4(color * getExposure(), 1.0);
     }
 }

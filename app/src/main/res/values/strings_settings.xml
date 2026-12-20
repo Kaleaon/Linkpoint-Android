@@ -329,6 +329,15 @@
     <string name="enum_world_action_turn_right">Turn Right</string>
     <string name="enum_world_action_zoom_in">Zoom In</string>
     <string name="enum_world_action_zoom_out">Zoom Out</string>
+    <string name="external_routine_intent_card_summary">Opt-in explicit broadcast bridge (app.linkpoint.viewer.action.RUN_ROUTINE) for Tasker, MacroDroid, and ADB. Disabled by default and protected by a per-install encrypted trigger token.</string>
+    <string name="external_routine_intent_card_title">External Intent Routine Bridge (API 29–35)</string>
+    <string name="external_routine_intent_copy_token">Copy Token</string>
+    <string name="external_routine_intent_error_disabled">External routine intent triggers are disabled in Linkpoint\'s Agent Control Center.</string>
+    <string name="external_routine_intent_error_invalid_token">Blocked: Missing or invalid external routine trigger token.</string>
+    <string name="external_routine_intent_rotate_token">Rotate Token</string>
+    <string name="external_routine_intent_toggle_label">Allow External Routine Intents</string>
+    <string name="external_routine_intent_token_copied">External routine trigger token copied.</string>
+    <string name="external_routine_intent_token_label">Encrypted trigger token (extra: trigger_token)</string>
     <string name="filament_api_auto_name">Auto</string>
     <string name="filament_api_auto_subtitle">Uses Vulkan on verified Vulkan 1.1+ (Android 11+) GPUs and OpenGL ES otherwise</string>
     <string name="filament_api_opengl_es_name" translatable="false">OpenGL ES</string>
@@ -488,6 +497,7 @@
     <string name="settings_cache_buckets_panel_title">Cache Buckets</string>
     <string name="settings_cache_cached_grids_active_badge">Active</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s preserved (not cleared)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s stored across %2$d grid</item>
         <item quantity="other">%1$s stored across %2$d grids</item>
@@ -541,9 +551,16 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
+    <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
+    <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
+    <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s used of %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
@@ -575,13 +592,25 @@
         <item quantity="one">Re-enable AI in %1$d paused chat</item>
         <item quantity="other">Re-enable AI in %1$d paused chats</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">Re-enable all</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="one">Resume on-device catch-up digests and smart replies in %1$d paused chat?</item>
+        <item quantity="other">Resume on-device catch-up digests and smart replies in all %1$d paused chats?</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">Re-enable AI in all paused chats?</string>
     <string name="settings_chat_ai_digest_summary">Summarize unread IM bursts, group chats, and retained disconnect logs</string>
     <string name="settings_chat_ai_digest_title">Catch-up digests</string>
+    <string name="settings_chat_ai_paused_threads_header">Paused chats</string>
     <string name="settings_chat_ai_privacy_note">Summaries and smart replies run strictly on this device. Chat logs are never sent to external servers.</string>
+    <string name="settings_chat_ai_resume_thread_action">Resume</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">Off inserts the suggestion into your draft first</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">Tap chip to send immediately</string>
     <string name="settings_chat_ai_smart_reply_summary">Show up to 3 quick-reply chips in the composer and notifications</string>
     <string name="settings_chat_ai_smart_reply_title">Contextual smart replies</string>
+    <string name="settings_chat_ai_thread_group_fallback">Group chat (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">Direct message (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">Local chat</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">Chat (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">Show digest when unread messages reach</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">On-Device Chat AI</string>
@@ -827,8 +856,8 @@
     <string name="settings_estate_top_objects_refresh_cd">Refresh top objects</string>
     <string name="settings_estate_top_objects_return">Return</string>
     <string name="settings_estate_top_objects_return_failed">Unable to return this object.</string>
-    <string name="settings_estate_top_objects_return_message">Return "%1$s" owned by %2$s to its owner?</string>
-    <string name="settings_estate_top_objects_return_sent">Requested return of "%1$s".</string>
+    <string name="settings_estate_top_objects_return_message">Return \"%1$s\" owned by %2$s to its owner?</string>
+    <string name="settings_estate_top_objects_return_sent">Requested return of \"%1$s\".</string>
     <string name="settings_estate_top_objects_return_title">Return Object</string>
     <string name="settings_estate_top_objects_score_ms">%1$s ms</string>
     <string name="settings_estate_top_objects_sort_name">Name</string>
@@ -1339,7 +1368,7 @@
     <string name="settings_outfits_appearance_wearable_name_label">New Wearable Name</string>
     <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
     <string name="settings_outfits_error_add_outfit">Could not add %1$s</string>
-    <string name="settings_outfits_error_delete_outfit">Could not delete outfit "%1$s"</string>
+    <string name="settings_outfits_error_delete_outfit">Could not delete outfit \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">Could not load outfit folders.</string>
     <string name="settings_outfits_error_not_connected_grid">Not connected to a grid.</string>
     <string name="settings_outfits_error_refresh_outfit_folders">Could not refresh outfit folders.</string>
@@ -1361,9 +1390,9 @@
     <string name="settings_outfits_revert_shape_undo">Reverted body shape to pre-edit state</string>
     <string name="settings_outfits_shape_discard_body">Your unsaved body shape edits have not been synced to the grid yet. Closing now will revert your preview and discard them.</string>
     <string name="settings_outfits_shape_discard_title">Discard unsaved shape changes?</string>
-    <string name="settings_outfits_status_deleted_outfit">Deleted outfit "%1$s"</string>
+    <string name="settings_outfits_status_deleted_outfit">Deleted outfit \"%1$s\"</string>
     <string name="settings_outfits_status_removed_outfit">Removed %1$s</string>
-    <string name="settings_outfits_status_renamed_outfit">Renamed outfit to "%1$s"</string>
+    <string name="settings_outfits_status_renamed_outfit">Renamed outfit to \"%1$s\"</string>
     <string name="settings_panel_category_appearance">Appearance</string>
     <string name="settings_panel_category_connectivity">Connectivity</string>
     <string name="settings_panel_category_controls">Controls</string>

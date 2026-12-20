@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -429,6 +432,26 @@ internal fun ThemedSheetDragHandle(
 }
 
 /**
+ * Pure, JVM-testable resolver for bottom-corner shader radius on [ThemedDockedSheetSurface].
+ * Returns `0.dp` whenever [shape] has flat bottom edges (including [sheetTopShapeFor] on all
+ * docked and modal bottom sheets) so `FROSTED` and `GLOSS` shaders never round off bottom corners.
+ */
+internal fun resolveSheetShaderBottomCornerRadius(
+    pack: LayoutPack,
+    shape: Shape = sheetTopShapeFor(pack),
+): Dp {
+    if (shape == RectangleShape) return 0.dp
+    if (shape is CornerBasedShape) {
+        val probeDensity = Density(1f)
+        val probeSize = Size(1000f, 1000f)
+        val bottomStartPx = shape.bottomStart.toPx(probeSize, probeDensity)
+        val bottomEndPx = shape.bottomEnd.toPx(probeSize, probeDensity)
+        if (bottomStartPx == 0f && bottomEndPx == 0f) return 0.dp
+    }
+    return if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+}
+
+/**
  * Reusable layout-pack-native docked sheet surface for non-modal bottom sheet hosts
  * (such as `SystemDialogSheetHost` and `WorldScreen`'s docked tool host) and [ThemedBottomSheet].
  *
@@ -462,6 +485,7 @@ fun ThemedDockedSheetSurface(
         resolvedLook = resolvedLook,
     )
     val sheetShape = shape ?: sheetTopShapeFor(pack)
+    val shaderBottomCornerRadius = resolveSheetShaderBottomCornerRadius(pack = pack, shape = sheetShape)
     val dragHandleStyle = sheetDragHandleStyleFor(pack)
 
     val baseSurfaceModifier = modifier
@@ -473,12 +497,6 @@ fun ThemedDockedSheetSurface(
                 Modifier.semantics { isTraversalGroup = true }
             },
         )
-    val decoratedSurfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
-        pack = pack,
-        accentColor = accentColor,
-        colorScheme = cs,
-        glassAlpha = 0.88f,
-    )
 
     val elevation = chromeElevationFor(
         shadowPolicy = tokens.panelStyle.shadowPolicy,
@@ -488,7 +506,7 @@ fun ThemedDockedSheetSurface(
     )
 
     Surface(
-        modifier = decoratedSurfaceModifier,
+        modifier = baseSurfaceModifier,
         shape = sheetShape,
         color = tokens.surfaceColor,
         contentColor = tokens.contentColor,
@@ -499,6 +517,13 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .themedChromeSurfaceDecoration(
+                    pack = pack,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    glassAlpha = 0.88f,
+                    bottomCornerRadius = shaderBottomCornerRadius,
+                )
                 .then(
                     insetsModifier
                         ?: if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier,
@@ -549,6 +574,7 @@ fun ThemedBottomSheet(
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
+    playHeaderCloseSound: Boolean = !playTransitionSound,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
@@ -572,6 +598,7 @@ fun ThemedBottomSheet(
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
+        playHeaderCloseSound = playHeaderCloseSound,
         canDismiss = canDismiss,
         onDismissBlocked = onDismissBlocked,
         delegateHeaderFocus = true,
@@ -625,6 +652,7 @@ fun ThemedBottomSheet(
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
+        playHeaderCloseSound = !playTransitionSound,
         canDismiss = canDismiss,
         onDismissBlocked = onDismissBlocked,
         delegateHeaderFocus = delegateHeaderFocus,
@@ -653,6 +681,7 @@ private fun ThemedBottomSheetImpl(
     showDragHandle: Boolean,
     paneTitleText: String,
     playTransitionSound: Boolean,
+    playHeaderCloseSound: Boolean,
     canDismiss: Boolean,
     onDismissBlocked: (() -> Unit)?,
     delegateHeaderFocus: Boolean,
@@ -756,7 +785,7 @@ private fun ThemedBottomSheetImpl(
                                 subtitle = subtitle,
                                 accentColor = accentColor,
                                 onClose = handleClose,
-                                playCloseSound = !playTransitionSound,
+                                playCloseSound = playHeaderCloseSound,
                                 closeTestTag = closeTestTag,
                                 closeContentDescription = closeContentDescription,
                                 headerActions = headerActions,

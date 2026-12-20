@@ -551,4 +551,50 @@ class OutfitLookbookStoreTest {
         assertFalse(store.hasThumbnail(accountScope, outfitId))
         assertNull(store.loadSyncedThumbnailAssetId(accountScope, outfitId))
     }
+
+    @Test
+    fun perGridBytesOnDiskGroupsDirectAndCanonicalAccountScopesAndClearAllGridsRemovesAllThumbnails() {
+        val customGrid = Grid(
+            key = "custom_lookbook_scope_grid",
+            label = "Custom Lookbook Grid",
+            loginUrl = "https://custom-lookbook.example.test:8002/login",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+        val customGridCacheKey = GridCacheKey.fromGrid(customGrid)
+
+        val agniAlice = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val agniBob = prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+        val agniDirect = Grid.AGNI.key
+        val osgridAlice = prefs.canonicalAccountScope(Grid.OSGRID.key, "Alice Resident")
+        val customAlice = prefs.canonicalAccountScope(customGrid.key, "Alice Resident")
+
+        val payload100 = ByteArray(100) { 0x11 }
+        val payload250 = ByteArray(250) { 0x22 }
+        val payload400 = ByteArray(400) { 0x33 }
+        val payload500 = ByteArray(500) { 0x44 }
+
+        assertTrue(store.saveThumbnailBytes(agniAlice, UUID.randomUUID(), payload100))
+        assertTrue(store.saveThumbnailBytes(agniBob, UUID.randomUUID(), payload250))
+        assertTrue(store.saveThumbnailBytes(agniDirect, UUID.randomUUID(), payload100))
+        assertTrue(store.saveThumbnailBytes(osgridAlice, UUID.randomUUID(), payload400))
+        assertTrue(store.saveThumbnailBytes(customAlice, UUID.randomUUID(), payload500))
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(450L, perGrid[Grid.AGNI.key])
+        assertEquals(400L, perGrid[Grid.OSGRID.key])
+        assertEquals(500L, perGrid[customGridCacheKey])
+        assertEquals(store.totalBytesOnDisk(), perGrid.values.sum())
+
+        // Clearing a single grid removes both direct <safeGrid> and canonical <safeGrid>_<accountHash> dirs.
+        assertEquals(3, store.clearGrid(Grid.AGNI.key))
+        val afterAgniClear = store.perGridBytesOnDisk()
+        assertNull(afterAgniClear[Grid.AGNI.key])
+        assertEquals(400L, afterAgniClear[Grid.OSGRID.key])
+        assertEquals(500L, afterAgniClear[customGridCacheKey])
+
+        // Clearing all grids removes all remaining thumbnail directories.
+        assertEquals(2, store.clearAllGrids())
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, store.totalBytesOnDisk())
+    }
 }

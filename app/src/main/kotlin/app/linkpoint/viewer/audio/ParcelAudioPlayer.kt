@@ -758,6 +758,7 @@ class ParcelAudioPlayer(
         parcelNameOverride: String? = null,
         regionNameOverride: String? = null,
         hideLocationOverride: Boolean? = null,
+        localeContext: Context = appContext,
     ) {
         val cfg = settings.value
         val keepSession = ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
@@ -781,10 +782,7 @@ class ParcelAudioPlayer(
         val parcelName = parcelNameOverride ?: session.parcel.value?.name?.takeIf { it.isNotBlank() }
         val regionName = regionNameOverride ?: session.region.value?.name?.takeIf { it.isNotBlank() }
         val locationHidden = hideLocationOverride ?: hideLocation.value
-        val fallbackTitle = runCatching {
-            app.linkpoint.viewer.LocalizedContextProvider.wrap(appContext)
-                .getString(R.string.media_default_title)
-        }.getOrDefault("Parcel audio")
+        val fallbackTitle = resolveFallbackTitle(localeContext)
 
         mediaSessionController.sync(
             player = activePlayer,
@@ -798,13 +796,18 @@ class ParcelAudioPlayer(
         )
     }
 
+    internal fun resolveFallbackTitle(localeContext: Context = appContext): String = runCatching {
+        app.linkpoint.viewer.LocalizedContextProvider.wrap(localeContext)
+            .getString(R.string.media_default_title)
+    }.getOrDefault("Parcel audio")
+
     /**
      * Re-syncs [MediaSession] metadata on the main thread after an in-app or system locale change
      * so fallback strings like [R.string.media_default_title] reflect the active locale.
      */
-    fun refreshLocale() {
+    fun refreshLocale(refreshContext: Context = appContext) {
         scope.launch(mainDispatcher) {
-            syncMediaSession()
+            syncMediaSession(localeContext = refreshContext)
         }
     }
 

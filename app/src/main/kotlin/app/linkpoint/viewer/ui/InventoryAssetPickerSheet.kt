@@ -88,10 +88,13 @@ internal fun InventoryAssetPickerSheet(
     var searchQuery by remember(assetType) { mutableStateOf("") }
     var loadingFolder by remember { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
+    var handledRefreshNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(currentFolderId, refreshNonce) {
         val folderId = currentFolderId ?: return@LaunchedEffect
-        val shouldFetch = refreshNonce > 0 || folderId !in inv.loaded
+        val isManualRefresh = refreshNonce != handledRefreshNonce
+        handledRefreshNonce = refreshNonce
+        val shouldFetch = isManualRefresh || folderId !in inv.loaded
         if (!shouldFetch) return@LaunchedEffect
         loadingFolder = true
         try {
