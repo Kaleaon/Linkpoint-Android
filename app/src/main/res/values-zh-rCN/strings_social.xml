@@ -428,6 +428,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">解除 %1$s 的群组语音静音</string>
     <string name="social_chat_group_session_joined_empty">已加入群组会话。您在连接期间发送的消息将显示在此处。</string>
     <string name="social_chat_groups">组</string>
+    <string name="social_chat_history_next_cd">下一条已发送消息</string>
+    <string name="social_chat_history_prev_cd">上一条已发送消息</string>
+    <string name="social_chat_history_recalling">正在调出已发送消息</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · 传送</string>
     <string name="social_chat_is_typing">%1$s正在输入…</string>
     <string name="social_chat_landmark_save">保存</string>
@@ -441,6 +444,9 @@
     <string name="social_chat_logs_chip">日志</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
     <string name="social_chat_lure_from">从 %1$s</string>
+    <string name="social_chat_mention_chip_cd">提及 %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">提及 %1$s，距离 %2$d 米</string>
+    <string name="social_chat_mention_distance_short">· %1$d米</string>
     <string name="social_chat_message_actions">信件动作</string>
     <string name="social_chat_messages">信件</string>
     <string name="social_chat_model_download_body">在 %1$s 和 %2$s 之间翻译需要下载离线语言包（约 %3$d MB）。翻译将在你的设备上私密运行。</string>
@@ -1144,8 +1150,10 @@
     <string name="social_rlva_guard_touch_max">触摸 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">对象</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 限制生效中</string>
+    <string name="social_script_perm_block_object_cd">屏蔽对象 %1$s（所有者：%2$s）</string>
     <string name="social_script_perm_deny_cd">拒绝 %2$s 的 %1$s（所有者：%3$s）</string>
     <string name="social_script_perm_grant_cd">向 %2$s 授予 %1$s（所有者：%3$s）</string>
+    <string name="social_script_perm_ignore_cd">忽略来自 %2$s 的 %1$s 请求（所有者：%3$s）</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">现役RLVa 3.4+ 警卫:%1$s</string>
     <string name="social_social_and_rlva_deny">拒绝</string>
     <string name="social_social_and_rlva_grant">赠款</string>

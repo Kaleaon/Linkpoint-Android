@@ -470,6 +470,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">Rétablir la voix de groupe pour %1$s</string>
     <string name="social_chat_group_session_joined_empty">Session de groupe rejointe. Les messages envoyés pendant votre connexion apparaîtront ici.</string>
     <string name="social_chat_groups">Groupes</string>
+    <string name="social_chat_history_next_cd">Message envoyé suivant</string>
+    <string name="social_chat_history_prev_cd">Message envoyé précédent</string>
+    <string name="social_chat_history_recalling">Rappel du message envoyé</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s est en train de taper…</string>
     <string name="social_chat_landmark_save">Enregistrer</string>
@@ -483,6 +486,9 @@
     <string name="social_chat_logs_chip">Journaux</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
+    <string name="social_chat_mention_chip_cd">Mentionner %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Mentionner %1$s, à %2$d mètres</string>
+    <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Actions de message</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_model_download_body">La traduction entre %1$s et %2$s nécessite le téléchargement d\'un pack hors ligne (~%3$d Mo). Les traductions restent privées sur votre appareil.</string>
@@ -1240,8 +1246,10 @@
     <string name="social_rlva_guard_touch_max">Toucher ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objet</string>
     <string name="social_rlva_restriction_active_subtitle">Restriction RLVa active</string>
+    <string name="social_script_perm_block_object_cd">Bloquer l\'objet %1$s (Propriétaire : %2$s)</string>
     <string name="social_script_perm_deny_cd">Refuser %1$s pour %2$s (Propriétaire : %3$s)</string>
     <string name="social_script_perm_grant_cd">Accorder %1$s à %2$s (Propriétaire : %3$s)</string>
+    <string name="social_script_perm_ignore_cd">Ignorer la demande %1$s de %2$s (Propriétaire : %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Protections actives RLVa 3.4+: %1$s</string>
     <string name="social_social_and_rlva_deny">Refuser</string>
     <string name="social_social_and_rlva_grant">Subvention</string>

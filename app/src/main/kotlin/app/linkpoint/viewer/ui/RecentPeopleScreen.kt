@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -380,9 +382,10 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
         }
 
         if (isExpanded) {
-            Row(Modifier.fillMaxSize()) {
-                listContent(Modifier.weight(1f).fillMaxHeight())
-                selectedPerson?.let { activePerson ->
+            val activePerson = selectedPerson
+            if (activePerson != null) {
+                Row(Modifier.fillMaxSize()) {
+                    listContent(Modifier.weight(1f).fillMaxHeight())
                     Box(
                         modifier = Modifier
                             .weight(0.95f)
@@ -404,6 +407,13 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             onOpenProfile = { id, name -> profileOf = id to name },
                         )
                     }
+                }
+            } else {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    listContent(Modifier.fillMaxSize())
                 }
             }
         } else {

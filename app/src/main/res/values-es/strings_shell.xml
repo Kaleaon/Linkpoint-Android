@@ -374,6 +374,7 @@
     <string name="offline_outbox_action_queue">Encolar</string>
     <string name="offline_outbox_action_retry">Reintentar</string>
     <string name="offline_outbox_action_save">Guardar</string>
+    <string name="offline_outbox_action_undo">Deshacer</string>
     <string name="offline_outbox_banner_dismiss_cd">Ocultar aviso de bandeja de salida</string>
     <string name="offline_outbox_banner_review">Revisar</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -383,6 +384,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">Bandeja de salida lista</string>
     <string name="offline_outbox_compose_notecard">Nuevo borrador de nota</string>
+    <string name="offline_outbox_discard_confirm_body">Este elemento en cola se eliminará permanentemente de tu bandeja de salida sin conexión.</string>
+    <string name="offline_outbox_discard_confirm_title">¿Descartar elemento en cola?</string>
+    <string name="offline_outbox_discarded_snackbar">Elemento en cola descartado.</string>
     <string name="offline_outbox_empty">No hay acciones en cola para esta cuenta. Redacta una nota, encola una respuesta MI desde los registros de chat o elige un atuendo para usar en el próximo inicio.</string>
     <string name="offline_outbox_empty_content">Introduce contenido antes de guardar.</string>
     <string name="offline_outbox_encryption_unavailable">El cifrado seguro de Keystore no está disponible en este dispositivo. Los elementos sin conexión no se pueden guardar en texto plano.</string>
@@ -396,6 +400,7 @@
     <string name="offline_outbox_item_notecard_title">Nota · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Usar atuendo (añadir)</string>
     <string name="offline_outbox_item_outfit_replace">Usar atuendo (reemplazar)</string>
+    <string name="offline_outbox_more_title">Bandeja de salida sin conexión</string>
     <string name="offline_outbox_notecard_body_label">Contenido</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d bytes UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">Descripción (opcional)</string>
@@ -421,6 +426,39 @@
     <string name="offline_outbox_status_failed">Error</string>
     <string name="offline_outbox_status_pending">Pendiente</string>
     <string name="offline_outbox_status_syncing">Sincronizando…</string>
+    <string name="offline_outbox_sync_error_generic">Error al sincronizar. Inténtalo de nuevo cuando la conexión sea estable.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">Esta carpeta de atuendo ya no es válida.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">Este mensaje en cola tiene un destinatario no válido.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">El inventario aún se está cargando. Espera un momento y reintenta.</string>
+    <string name="offline_outbox_sync_error_network">Error de red al sincronizar. Comprueba tu conexión y reintenta.</string>
+    <string name="offline_outbox_sync_error_not_connected">No estás conectado a Second Life. Vuelve a conectarte y reintenta.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">No se pudo poner este atuendo ahora. Inténtalo de nuevo.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">No se puede quitar una parte corporal obligatoria sin reemplazo.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">Este elemento del atuendo no se lleva puesto actualmente.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">Este cambio de atuendo está restringido actualmente por RLVa.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">Este atuendo contiene un tipo de elemento no compatible.</string>
+    <string name="offline_outbox_sync_error_timeout">Se agotó el tiempo de espera del simulador. Pulsa Reintentar.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="one">Error al sincronizar %1$d elemento. Reintenta o descarta abajo.</item>
+        <item quantity="many">Error al sincronizar %1$d elementos. Reintenta o descarta abajo.</item>
+        <item quantity="other">Error al sincronizar %1$d elementos. Reintenta o descarta abajo.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s; %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="one">%1$d falló y permanece en la bandeja de salida.</item>
+        <item quantity="many">%1$d fallaron y permanecen en la bandeja de salida.</item>
+        <item quantity="other">%1$d fallaron y permanecen en la bandeja de salida.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="one">Se sincronizó %1$d elemento</item>
+        <item quantity="many">Se sincronizaron %1$d elementos</item>
+        <item quantity="other">Se sincronizaron %1$d elementos</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="one">Se sincronizó %1$d elemento en cola.</item>
+        <item quantity="many">Se sincronizaron %1$d elementos en cola.</item>
+        <item quantity="other">Se sincronizaron %1$d elementos en cola.</item>
+    </plurals>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Permitir audio de parcela en red con uso medido</string>
     <string name="parcel_audio_bar_badge_buffering">CARGANDO</string>
@@ -667,8 +705,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Notas: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Se abrió un issue de GitHub para %1$s (informe completo copiado al portapapeles).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Se abrió un issue de GitHub para %1$s (Markdown completo copiado).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Se abrió un issue de GitHub prellenado en Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Se abrió un issue de GitHub en Kaleaon/Linkpoint-Android (escena 3D completa copiada al portapapeles).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Se abrió un issue de GitHub prellenado en %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Se abrió un issue de GitHub en %1$s (escena 3D completa copiada al portapapeles).</string>
     <string name="shell_bug_report_pick_snapshot">Elegir captura</string>
     <string name="shell_bug_report_pick_snapshot_cd">Elegir imagen de captura desde la galería</string>
     <string name="shell_bug_report_preview_of_cd">Vista previa de %1$s</string>
