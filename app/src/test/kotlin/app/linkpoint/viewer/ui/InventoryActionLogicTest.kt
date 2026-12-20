@@ -3918,10 +3918,43 @@ class InventoryActionLogicTest {
             InventoryActionLogic.resolveFindOriginal(partialState, cycleA),
         )
 
-        // Purged folder link returns Broken.
+        val zeroUuidFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-00000000000c"),
+            parentId = cofId,
+            name = "Zero UUID Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = UUID(0L, 0L),
+        )
+        val nullAssetFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-00000000000d"),
+            parentId = cofId,
+            name = "Null Asset Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = null,
+        )
+
+        // Unloaded folder link returns NotYetLoaded while folders remain unloaded, and Broken once crawl finishes.
+        assertEquals(
+            FindOriginalResolution.NotYetLoaded(targetId = brokenFolderLink.assetId, isFolder = true),
+            InventoryActionLogic.resolveFindOriginal(partialState, brokenFolderLink),
+        )
         assertEquals(
             FindOriginalResolution.Broken(targetId = brokenFolderLink.assetId, isFolder = true),
-            InventoryActionLogic.resolveFindOriginal(partialState, brokenFolderLink),
+            InventoryActionLogic.resolveFindOriginal(fullyLoadedState, brokenFolderLink),
+        )
+
+        // Folder links with ZERO_UUID or null assetId always return Broken even when unloaded folders remain.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = UUID(0L, 0L), isFolder = true),
+            InventoryActionLogic.resolveFindOriginal(partialState, zeroUuidFolderLink),
+        )
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = null, isFolder = true),
+            InventoryActionLogic.resolveFindOriginal(partialState, nullAssetFolderLink),
         )
 
         // resolveRevealTargetById works for direct items, links, unloaded UUIDs, and purged UUIDs.

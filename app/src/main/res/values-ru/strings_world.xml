@@ -2377,6 +2377,8 @@
     <string name="world_sound_this_parcel_has_no_media">На этом участке нет медиапотока.</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
+    <string name="world_sound_video_playback_error">Ошибка воспроизведения видео: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Видеопоток недоступен (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Смотреть в приложении</string>
     <string name="world_sound_world_audio_master">Общий звук мира</string>
     <string name="world_sound_world_audio_muted">ЗВУК МИРА ОТКЛЮЧЁН</string>
