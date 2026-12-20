@@ -811,4 +811,191 @@ class GlesPlanetContextRecoveryTest {
         assertFalse("ADPF session must be closed after destroy()", adpfController.isActive)
         assertEquals(1, closeCount)
     }
+
+    @Test
+    fun `doFrame recovers from SURFACE_ERROR on makeCurrentWindowStatus and swapBuffersStatus without destroying GL resources`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val meshes = createMeshes()
+
+        try {
+            renderer.surfaceCreated(holder)
+            renderer.onMeshesLoaded(meshes)
+            assertEquals(1, glContext.attachStatusCalls)
+            assertEquals(0, glContext.detachCalls)
+            assertEquals(1, glOps.compileCalls)
+            assertEquals(listOf(24, 6, 3), glOps.uploadedIndexCounts)
+            assertFalse("vsyncDirty cleared by surfaceCreated sync", renderer.vsyncDirty)
+
+            // 1. SURFACE_ERROR on makeCurrentWindowStatus() in doFrame().
+            glContext.nextMakeCurrentStatus = GlesEglStatus.SURFACE_ERROR
+            renderer.doFrame(100_000_000L)
+
+            assertEquals("broken surface detached on makeCurrent SURFACE_ERROR", 1, glContext.detachCalls)
+            assertEquals("valid surface re-attached on makeCurrent SURFACE_ERROR", 2, glContext.attachStatusCalls)
+            assertEquals("EGL context must not be destroyed on SURFACE_ERROR", 0, glContext.destroyCalls)
+            assertEquals("shader program preserved across SURFACE_ERROR recovery", 1, glOps.compileCalls)
+            assertEquals("meshes preserved without re-upload", listOf(24, 6, 3), glOps.uploadedIndexCounts)
+            assertTrue("no glDeleteBuffers on SURFACE_ERROR", glOps.deletedBuffers.isEmpty())
+            assertTrue("no glDeleteProgram on SURFACE_ERROR", glOps.deletedPrograms.isEmpty())
+            assertTrue("window surface restored after recovery", glContext.hasWindowSurface)
+            assertSame(surface, glContext.lastAttachedSurface)
+            assertTrue("vsyncDirty flagged after surface recovery", renderer.vsyncDirty)
+            assertTrue("surfaceScaleDirty flagged after surface recovery", renderer.surfaceScaleDirty)
+
+            // Next frame renders normally without recreating resources.
+            renderer.doFrame(200_000_000L)
+            assertEquals(1, glContext.swapStatusCalls)
+            assertFalse("vsyncDirty cleared on subsequent healthy frame", renderer.vsyncDirty)
+
+            // 2. SURFACE_ERROR on swapBuffersStatus() in doFrame().
+            glContext.nextSwapStatus = GlesEglStatus.SURFACE_ERROR
+            renderer.doFrame(300_000_000L)
+
+            assertEquals("broken surface detached on swap SURFACE_ERROR", 2, glContext.detachCalls)
+            assertEquals("valid surface re-attached on swap SURFACE_ERROR", 3, glContext.attachStatusCalls)
+            assertEquals("EGL context must not be destroyed on swap SURFACE_ERROR", 0, glContext.destroyCalls)
+            assertEquals("shader program preserved across swap SURFACE_ERROR recovery", 1, glOps.compileCalls)
+            assertTrue("window surface restored after swap recovery", glContext.hasWindowSurface)
+            assertTrue("vsyncDirty flagged after swap surface recovery", renderer.vsyncDirty)
+            assertTrue("surfaceScaleDirty flagged after swap surface recovery", renderer.surfaceScaleDirty)
+
+            // Subsequent frame swaps cleanly again.
+            renderer.doFrame(400_000_000L)
+            assertEquals(3, glContext.swapStatusCalls)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `doFrame SURFACE_ERROR escalates to handleContextLost when reattach returns CONTEXT_LOST`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val meshes = createMeshes()
+
+        try {
+            renderer.surfaceCreated(holder)
+            renderer.onMeshesLoaded(meshes)
+            assertEquals(1, glOps.compileCalls)
+
+            glContext.nextMakeCurrentStatus = GlesEglStatus.SURFACE_ERROR
+            glContext.nextAttachStatus = GlesEglStatus.CONTEXT_LOST
+            renderer.doFrame(100_000_000L)
+
+            assertEquals("window surface detached before re-attach attempt", 1, glContext.detachCalls)
+            assertEquals("re-attach attempted once via attachWindowSurfaceStatus", 2, glContext.attachStatusCalls)
+            assertEquals("CONTEXT_LOST on re-attach escalates to glContext.destroy()", 1, glContext.destroyCalls)
+            assertEquals("handleContextLost re-attaches window surface", 1, glContext.attachWindowCalls)
+            assertTrue("window surface restored by context-loss recovery", glContext.hasWindowSurface)
+            assertEquals("shader recompiled on recreated context", 2, glOps.compileCalls)
+            assertEquals(
+                "retained meshes re-uploaded after escalation",
+                listOf(24, 6, 3, 24, 6, 3),
+                glOps.uploadedIndexCounts,
+            )
+            assertTrue("no glDeleteBuffers issued during context-loss escalation", glOps.deletedBuffers.isEmpty())
+            assertTrue("no glDeleteProgram issued during context-loss escalation", glOps.deletedPrograms.isEmpty())
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `doFrame SURFACE_ERROR stays cleanly detached when surface is invalid or immediate reattach fails`() {
+        // Case 1: Released (invalid) surface stays detached without attempting re-attach or spinning.
+        val invalidCtx = FakeGlesPlanetContext()
+        val invalidOps = RecordingGlOps()
+        val invalidRenderer = createRenderer(invalidCtx, invalidOps)
+        val (tex1, surface1) = createValidSurface()
+        val holder1 = FakeSurfaceHolder(surface1)
+
+        try {
+            invalidRenderer.surfaceCreated(holder1)
+            surface1.release()
+            assertFalse(surface1.isValid)
+
+            invalidCtx.nextMakeCurrentStatus = GlesEglStatus.SURFACE_ERROR
+            invalidRenderer.doFrame(100_000_000L)
+
+            assertEquals("broken surface detached", 1, invalidCtx.detachCalls)
+            assertEquals("no re-attach attempted for invalid surface", 1, invalidCtx.attachStatusCalls)
+            assertEquals("GL context preserved on pbuffer", 0, invalidCtx.destroyCalls)
+            assertFalse("window surface remains detached", invalidCtx.hasWindowSurface)
+
+            val makeCurrentBefore = invalidCtx.makeCurrentStatusCalls
+            invalidRenderer.doFrame(200_000_000L)
+            assertEquals(
+                "subsequent doFrame must skip cleanly while detached",
+                makeCurrentBefore,
+                invalidCtx.makeCurrentStatusCalls,
+            )
+        } finally {
+            invalidRenderer.destroy()
+            tex1.release()
+        }
+
+        // Case 2: Valid surface whose immediate re-attach fails stays detached to prevent tight retry loops.
+        val failingCtx = FakeGlesPlanetContext()
+        val failingOps = RecordingGlOps()
+        val failingRenderer = createRenderer(failingCtx, failingOps)
+        val (tex2, surface2) = createValidSurface()
+        val holder2 = FakeSurfaceHolder(surface2)
+
+        try {
+            failingRenderer.surfaceCreated(holder2)
+            failingCtx.nextSwapStatus = GlesEglStatus.SURFACE_ERROR
+            failingCtx.nextAttachStatus = GlesEglStatus.SURFACE_ERROR
+            failingRenderer.doFrame(100_000_000L)
+
+            assertEquals("broken surface detached", 1, failingCtx.detachCalls)
+            assertEquals("single immediate re-attach attempted", 2, failingCtx.attachStatusCalls)
+            assertEquals("GL context preserved on pbuffer", 0, failingCtx.destroyCalls)
+            assertFalse("window surface stays detached after failed immediate re-attach", failingCtx.hasWindowSurface)
+
+            val makeCurrentBefore = failingCtx.makeCurrentStatusCalls
+            val attachBefore = failingCtx.attachStatusCalls
+            failingRenderer.doFrame(200_000_000L)
+            assertEquals("no tight retry loop on subsequent frame", makeCurrentBefore, failingCtx.makeCurrentStatusCalls)
+            assertEquals("no repeated attach attempts until SurfaceHolder callback", attachBefore, failingCtx.attachStatusCalls)
+        } finally {
+            failingRenderer.destroy()
+            surface2.release()
+            tex2.release()
+        }
+    }
+
+    @Test
+    fun `handleSurfaceError is a no-op after destroy`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            renderer.surfaceCreated(holder)
+            renderer.destroy()
+            val detachBefore = glContext.detachCalls
+            val attachBefore = glContext.attachStatusCalls
+
+            renderer.handleSurfaceError(surface)
+
+            assertEquals("destroyed renderer must not detach surface", detachBefore, glContext.detachCalls)
+            assertEquals("destroyed renderer must not re-attach surface", attachBefore, glContext.attachStatusCalls)
+        } finally {
+            surface.release()
+            tex.release()
+        }
+    }
 }

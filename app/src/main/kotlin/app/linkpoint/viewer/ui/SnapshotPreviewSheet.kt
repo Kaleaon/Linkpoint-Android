@@ -155,6 +155,8 @@ internal data class SnapshotCaptureAnchor(
     val x: Int?,
     val y: Int?,
     val z: Int?,
+    val gridX: Int? = null,
+    val gridY: Int? = null,
     val capturedAt: Instant,
 )
 
@@ -162,13 +164,16 @@ internal fun captureSnapshotAnchor(
     session: ViewerSession,
     now: () -> Instant = Instant::now,
 ): SnapshotCaptureAnchor {
+    val region = session.region.value
     val pos = session.agentPosition.value
     return SnapshotCaptureAnchor(
-        regionName = session.region.value?.name,
+        regionName = region?.name,
         parcelName = session.parcel.value?.name,
         x = pos?.x?.roundToInt(),
         y = pos?.y?.roundToInt(),
         z = pos?.z?.roundToInt(),
+        gridX = region?.gridX,
+        gridY = region?.gridY,
         capturedAt = now(),
     )
 }
@@ -368,6 +373,8 @@ fun SnapshotPreviewSheet(
             x = captureAnchor.x,
             y = captureAnchor.y,
             z = captureAnchor.z,
+            gridX = captureAnchor.gridX,
+            gridY = captureAnchor.gridY,
             photographerName = host.session.selfName,
             description = snapshotDescription,
             includeLocation = includeLocationMetadata,
@@ -716,6 +723,8 @@ fun SnapshotPreviewSheet(
                                             animatedWebpExporter = animatedWebpExporter,
                                             chromaKeyConfig = activeChromaKeyConfig,
                                             exportStickerWebp = activeStickerWebp,
+                                            journalStore = host.snapshotJournalStore,
+                                            accountScope = host.activeAccountKey(),
                                         )
                                         if (saved != null) {
                                             val msg = ctx.getString(R.string.phototools_status_saved_2d, saved)
@@ -1710,6 +1719,8 @@ private suspend fun saveSnapshotPreviewToDevice(
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)?,
     chromaKeyConfig: ChromaKeyConfig? = null,
     exportStickerWebp: Boolean = false,
+    journalStore: app.linkpoint.viewer.data.SnapshotJournalStore? = null,
+    accountScope: String? = null,
 ): String? {
     if (exportStickerWebp) {
         return SnapshotCapture.saveStickerWebpToDevice(
@@ -1752,6 +1763,8 @@ private suspend fun saveSnapshotPreviewToDevice(
         severeThermalActive = severeThermalActive,
         customSize = customSize,
         chromaKeyConfig = chromaKeyConfig,
+        journalStore = journalStore,
+        accountScope = accountScope,
     )
 }
 

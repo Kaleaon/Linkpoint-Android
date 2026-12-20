@@ -47,6 +47,7 @@
     <string name="chat_conference_roster">Participantes</string>
     <string name="chat_conference_roster_empty">Nenhum participante listado ainda.</string>
     <string name="chat_conference_roster_title">Participantes da conferência</string>
+    <string name="chat_conference_session_ended">Esta sessão de conferência foi encerrada.</string>
     <string name="chat_conference_tap_to_open">Toque para abrir a conferência</string>
     <string name="chat_group_empty">Junte-se a um grupo ou espere a grade enviar sua lista de grupos.</string>
     <plurals name="chat_group_notice_count">

@@ -1028,4 +1028,177 @@ class GestureEditorComposeRobolectricTest {
             .assertIsEnabled()
             .assertTextContains("Preview")
     }
+
+    @Test
+    fun hotkeyControlsAssignClearShowNonBlockingConflictsAndRespectReadOnly() {
+        val folderId = UUID.randomUUID()
+        val otherGesture = ActiveGesture(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Other Cheer",
+            loaded = true,
+            key = app.linkpoint.core.tools.GestureEngine.KEY_F5,
+            mask = app.linkpoint.core.tools.GestureEngine.MASK_SHIFT,
+        )
+        val keyBindings = mapOf(
+            app.linkpoint.viewer.input.WorldAction.TOGGLE_FLY to listOf(
+                app.linkpoint.viewer.input.KeyChord(
+                    keyCode = android.view.KeyEvent.KEYCODE_F5,
+                    shift = true,
+                ),
+            ),
+        )
+        var savedAsset: GestureAsset? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Create(folderId = folderId),
+                    inventoryItems = emptyList(),
+                    activeGestures = listOf(otherGesture),
+                    keyBindings = keyBindings,
+                    filterDispatcher = filterDispatcher,
+                    onPreview = { _, _ -> },
+                    onSave = { _, _, asset, _ -> savedAsset = asset },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Modifier selector starts disabled when key is None
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_modifier").assertIsNotEnabled()
+
+        // Select F5 and Shift -> conflict banner displays both conflicts, Save stays enabled
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_key")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_key_f5").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_modifier")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_mod_shift").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_conflict")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Other Cheer", substring = true)
+            .assertTextContains("Toggle Fly", substring = true)
+
+        // Save is non-blocking and writes KEY_F5 + MASK_SHIFT
+        val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) { savedAsset != null }
+        val saved = requireNotNull(savedAsset)
+        assertEquals(app.linkpoint.core.tools.GestureEngine.KEY_F5, saved.key)
+        assertEquals(app.linkpoint.core.tools.GestureEngine.MASK_SHIFT, saved.mask)
+
+        // Clearing shortcut resets to None and removes conflict banner
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_clear")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            composeRule.onAllNodesWithTag("gesture_editor_hotkey_conflict")
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun readOnlyGestureDisablesHotkeyControls() {
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Library Wave",
+            assetType = 21,
+            invType = 20,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Edit(
+                        item = item,
+                        initialAsset = GestureAsset(
+                            key = app.linkpoint.core.tools.GestureEngine.KEY_F2,
+                            mask = app.linkpoint.core.tools.GestureEngine.MASK_CONTROL,
+                            trigger = "/wave",
+                        ),
+                        initiallyActive = true,
+                        readOnly = true,
+                        readOnlyReason = GestureReadOnlyReason.LIBRARY_ITEM,
+                    ),
+                    inventoryItems = emptyList(),
+                    filterDispatcher = filterDispatcher,
+                    onPreview = { _, _ -> },
+                    onSave = { _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_key")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_modifier").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_editor_hotkey_clear").assertIsNotEnabled()
+    }
+
+    @Test
+    fun activeFallbackLoaderPreservesKeyAndMaskWhenAssetFetchFails() {
+        val itemId = UUID.randomUUID()
+        val assetId = UUID.randomUUID()
+        val item = InventoryItem(
+            id = itemId,
+            parentId = UUID.randomUUID(),
+            name = "Cached Wave",
+            assetType = 21,
+            invType = 20,
+            description = "",
+            assetId = assetId,
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        var capturedMode: GestureEditMode.Edit? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorLoaderDialogContent(
+                    target = GestureEditorTarget.Item(item),
+                    inventory = InventoryState(),
+                    activeGestures = listOf(
+                        ActiveGesture(
+                            itemId = itemId,
+                            assetId = assetId,
+                            name = "Cached Wave",
+                            trigger = "/wave",
+                            steps = listOf(GestureStep.Chat("Hello!")),
+                            loaded = true,
+                            key = app.linkpoint.core.tools.GestureEngine.KEY_F4,
+                            mask = app.linkpoint.core.tools.GestureEngine.MASK_ALT,
+                        ),
+                    ),
+                    onFetchInventoryItem = { item },
+                    onFetchGestureAsset = { null },
+                    onDismiss = {},
+                    editorContent = { mode ->
+                        capturedMode = mode
+                    },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 3_000L) { capturedMode != null }
+        val mode = requireNotNull(capturedMode)
+        assertEquals(app.linkpoint.core.tools.GestureEngine.KEY_F4, mode.initialAsset.key)
+        assertEquals(app.linkpoint.core.tools.GestureEngine.MASK_ALT, mode.initialAsset.mask)
+    }
 }

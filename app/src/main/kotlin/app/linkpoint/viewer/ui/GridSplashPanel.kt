@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -74,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -901,6 +903,8 @@ internal fun SlurlWebView(
     appLanguageTag: String = "",
 ) {
     val context = LocalContext.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDark = !LocalLinkpoint.current.isLight
     val latestCallback by rememberUpdatedState(onSlurlSelected)
     val resolvedContentDescription = contentDescription?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.shell_slurl_webview_default_cd)
@@ -1000,6 +1004,7 @@ internal fun SlurlWebView(
                     WebViewLocaleGuard.createWebView(ctx).apply {
                         webViewRef = this
                         this.contentDescription = resolvedContentDescription
+                        applyThemedWebViewSurface(this, surfaceColor, isDark)
                         val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                         settings.javaScriptEnabled = true
@@ -1091,6 +1096,7 @@ internal fun SlurlWebView(
                 },
                 update = { webView ->
                     webView.contentDescription = resolvedContentDescription
+                    applyThemedWebViewSurface(webView, surfaceColor, isDark)
                     val loadKey = "$reloadKey|$url|$retryCount|$gridCacheKey|$appLanguageTag"
                     if (lastLoaded != loadKey && !shouldBlockSplashNavigation(url)) {
                         lastLoaded = loadKey

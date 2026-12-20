@@ -240,6 +240,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
         val inv = sampleInventoryState()
         val folderA = inv.folders[outfitAId]!!
         setSessionInventory(host.session, inv)
+        setConnectionState(host.session, ConnectionState.CONNECTED)
         setActiveOutfitOperation(host.session, outfitBId)
 
         var wearClicks = 0
@@ -304,6 +305,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
             assertEquals(1, removeClicks)
         } finally {
             setActiveOutfitOperation(host.session, null)
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
         }
     }
 

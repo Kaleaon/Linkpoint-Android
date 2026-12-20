@@ -173,18 +173,73 @@ class TerrainMaterialTest {
         val prepareIdx = offsetOf("prepareMaterial(material);")
         val useTriBranchIdx = offsetOf("if (useTriplanar)")
         val baseBranchIdx = offsetOf("if (base < 0.5)")
+        val sampleLowerBranchIdx = offsetOf("if (sampleLower)")
+        val sampleUpperBranchIdx = offsetOf("if (sampleUpper)")
         assertTrue("worldPos must be read before prepareMaterial", offsetOf("vec3 worldPos = getWorldPosition();") in 0 until prepareIdx)
         assertTrue("worldTbn must be read before prepareMaterial", offsetOf("mat3 worldTbn = getWorldTangentFrame();") in 0 until prepareIdx)
 
         for (deriv in listOf(
+            "vec2 ddx = dFdx(tiled);",
+            "vec2 ddy = dFdy(tiled);",
             "vec2 rawDdxXZ = dFdx(rawUvXZ);",
             "vec2 rawDdyXZ = dFdy(rawUvXZ);",
             "vec2 rawDdxYZ = dFdx(rawUvYZ);",
             "vec2 rawDdyYZ = dFdy(rawUvYZ);",
         )) {
             val derivIdx = offsetOf(deriv)
-            assertTrue("triplanar derivative '$deriv' must precede if (useTriplanar)", derivIdx in 0 until useTriBranchIdx)
-            assertTrue("triplanar derivative '$deriv' must precede if (base < 0.5)", derivIdx in 0 until baseBranchIdx)
+            assertTrue("derivative '$deriv' must precede if (useTriplanar)", derivIdx in 0 until useTriBranchIdx)
+            assertTrue("derivative '$deriv' must precede if (base < 0.5)", derivIdx in 0 until baseBranchIdx)
+            assertTrue("derivative '$deriv' must precede if (sampleLower)", derivIdx in 0 until sampleLowerBranchIdx)
+            assertTrue("derivative '$deriv' must precede if (sampleUpper)", derivIdx in 0 until sampleUpperBranchIdx)
+        }
+    }
+
+    @Test
+    fun terrainMaterialPrunesNearZeroTriplanarAxesAndZeroWeightLayers() {
+        val src = terrainMat()
+        val pruningSnippets = listOf(
+            "const float triWeightEps = 0.01;",
+            "triW *= step(vec3(triWeightEps), triW);",
+            "float prunedTriWSum = triW.x + triW.y + triW.z;",
+            "triW = prunedTriWSum > 1e-5 ? (triW / prunedTriWSum) : vec3(0.0, 0.0, 1.0);",
+            "if (triW.x <= 0.0 && triW.y <= 0.0)",
+            "useTriplanar = false;",
+            "const float layerWeightEps = 0.004;",
+            "bool sampleLower = f < (1.0 - layerWeightEps);",
+            "bool sampleUpper = f > layerWeightEps;",
+            "f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);",
+            "anyNormal = (sampleLower && materialParams.uNormalUse.x > 0.5)",
+            "|| (sampleUpper && materialParams.uNormalUse.y > 0.5);",
+            "anyNormal = (sampleLower && materialParams.uNormalUse.y > 0.5)",
+            "|| (sampleUpper && materialParams.uNormalUse.z > 0.5);",
+            "anyNormal = (sampleLower && materialParams.uNormalUse.z > 0.5)",
+            "|| (sampleUpper && materialParams.uNormalUse.w > 0.5);",
+            "upperNormal = lowerNormal;",
+            "lowerNormal = upperNormal;",
+            "upper = lower;",
+            "lower = upper;",
+            "upperMrAo = lowerMrAo;",
+            "lowerMrAo = upperMrAo;",
+            "upperEmissive = lowerEmissive;",
+            "lowerEmissive = upperEmissive;",
+        )
+        for (snippet in pruningSnippets) {
+            assertTrue("terrain.mat missing pruning snippet: $snippet", snippet in src)
+        }
+
+        val helperSpecs = listOf(
+            "vec3 sampleLayerDetail(" to "vec3 sampleLayerEmissive(",
+            "vec3 sampleLayerEmissive(" to "vec3 sampleLayerNormalPlane(",
+            "vec3 sampleLayerNormal(" to "vec3 sampleLayerMrPlane(",
+            "vec3 sampleLayerMr(" to "void material(",
+        )
+        for ((startToken, endToken) in helperSpecs) {
+            val afterStart = src.split(startToken, limit = 2)
+            assertEquals("Expected single definition of $startToken", 2, afterStart.size)
+            val body = afterStart[1].split(endToken, limit = 2)[0]
+            for (guard in listOf("if (!useTriplanar)", "if (triW.z > 0.0)", "if (triW.y > 0.0)", "if (triW.x > 0.0)")) {
+                assertTrue("Helper '$startToken' missing triplanar guard '$guard'", guard in body)
+            }
         }
     }
 
