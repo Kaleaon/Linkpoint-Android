@@ -1726,8 +1726,8 @@ class WorldRenderer(
         if (destroyed) return false
         val attached = materials.attachOptionalMaterial(name, payload)
         if (!attached) return false
-        when (name) {
-            "beacon" -> {
+        when {
+            name == "beacon" -> {
                 if (beaconEntity != 0 && !beaconUsesCustomFilamat) {
                     val customMi = materials.createBeaconInstance(0.15f, 0.92f, 1.0f, 0.78f)
                     if (customMi != null) {
@@ -1743,7 +1743,7 @@ class WorldRenderer(
                 }
             }
 
-            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> {
+            WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
                 forceSync = true
             }
         }
@@ -3797,7 +3797,7 @@ class WorldRenderer(
                     refractionPassActiveNow = false
                     monoRefractionFramesSinceRedraw = 0
                     monoRefractionLastWaterBoundsCount = waterBoundsCount
-                    if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)) {
+                    if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)) {
                         releaseRefractionTargets()
                     }
                 }
@@ -3814,13 +3814,28 @@ class WorldRenderer(
                         allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
                     )
                 if (allowLocalProbe) {
+                    val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
+                        deviceTier = deviceTier,
+                        presetLevel = currentGraphicsPreset().level,
+                        powerPolicy = powerPolicy,
+                        moderateLoad = moderateLoad,
+                    )
+                    val _ = localProbeCapturePass.updateResolution(
+                        size = probeResolution.size,
+                        levels = probeResolution.mipLevels,
+                        onBeforeRelease = {
+                            materials.unbindLocalBoxProbeToWhiteCubemap()
+                            detachLocalProbeFromIbl()
+                        },
+                    )
                     val probeObj = enclosingLocalProbeObj
                     val probeParams = probeObj?.reflectionProbe
-                    val probeCenter = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
-                        session.scene.worldTransform(probeObj)?.first
+                    val probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                        session.scene.worldTransform(probeObj)
                     } else {
                         null
                     }
+                    val probeCenter = probeTransform?.first
                     val nextLocalProbe = localProbeCapturePass.stepAndRender(
                         renderer = renderer,
                         probeLocalId = probeObj?.localId,
@@ -3836,6 +3851,11 @@ class WorldRenderer(
                     val nextLocalCubemap = nextLocalProbe?.texture
                     val nextLocalSh = nextLocalProbe?.shIrradiance
                     if (nextLocalCubemap !== activeLocalProbeTexture || nextLocalSh !== activeLocalProbeSh) {
+                        val transitionSec = if (localProbeCapturePass.hasPendingRetired) {
+                            0f
+                        } else {
+                            IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS
+                        }
                         activeLocalProbeTexture = nextLocalCubemap
                         activeLocalProbeSh = nextLocalSh
                         if (ibl.updateReflections(
@@ -3843,13 +3863,40 @@ class WorldRenderer(
                                 scene = scene,
                                 reflections = nextLocalCubemap ?: reflections.reflections,
                                 shOverride = nextLocalSh,
+                                transitionSeconds = transitionSec,
                             )
                         ) {
                             stats = stats.copy(iblRebuilds = ibl.rebuilds)
                         }
                     }
-                    localProbeCapturePass.destroyRetired()
+                    val activeBoxTexture = if (probeParams?.isBox == true) nextLocalCubemap else null
+                    if (activeBoxTexture != null && probeTransform != null && probeObj != null) {
+                        val boxUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+                            center = probeTransform.first,
+                            rotation = probeTransform.second,
+                            halfExtents = Vec3(
+                                probeObj.scale.x * 0.5f,
+                                probeObj.scale.y * 0.5f,
+                                probeObj.scale.z * 0.5f,
+                            ),
+                            maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat(),
+                            iblIntensity = ibl.currentIntensity,
+                            weight = ibl.specularCrossFadeWeight,
+                        )
+                        materials.bindLocalBoxProbe(activeBoxTexture, boxUniforms)
+                    } else {
+                        materials.bindLocalBoxProbe(null, null)
+                    }
+                    localProbeCapturePass.destroyRetired(
+                        onBeforeRetire = { retired ->
+                            materials.unbindLocalBoxProbeIfRetiring(retired)
+                            if (ibl.snapReflectionsIfRetiring(engine, scene, retired, reflections.reflections)) {
+                                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                            }
+                        },
+                    )
                 } else {
+                    materials.unbindLocalBoxProbeToWhiteCubemap()
                     detachLocalProbeFromIbl()
                     if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
                             dynamicSkyIbl = effectiveDynamicSkyIbl,
@@ -3859,7 +3906,9 @@ class WorldRenderer(
                         ) &&
                         localProbeCapturePass.hasAllocatedTargets
                     ) {
-                        localProbeCapturePass.releaseTargets()
+                        localProbeCapturePass.releaseTargets(
+                            onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                        )
                     }
                 }
             },
@@ -4459,7 +4508,9 @@ class WorldRenderer(
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
                     )
-                    if (!runStereoRefractionBase && FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)) {
+                    if (!runStereoRefractionBase &&
+                        FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)
+                    ) {
                         releaseRefractionTargets()
                     }
                     val waterHeight = environmentRenderer.currentRegionWaterHeight
@@ -5082,10 +5133,17 @@ class WorldRenderer(
             camPos[1],
             camPos[2],
             includeMirrors = false,
+            previousProbeLocalId = enclosingLocalProbeObj?.localId,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
         )
         enclosingLocalProbeObj = enclosingProbe
         if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
             val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
+        }
+        if (effectiveDynamicSkyIbl && ibl.isTransitioning) {
+            if (ibl.stepTransition(engine, scene, dt)) {
+                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            }
         }
         syncEnvironment(now)
         val waterH = session.region.value?.waterHeight ?: 20f
@@ -5583,7 +5641,7 @@ class WorldRenderer(
         val pbrMaterialVerForSync = materialFetcher.completionVersion
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
-        val allowTwoPassBlendForSync = isTwoPassBlendAllowed()
+        val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
         val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
         val highlightTransparentForSync = renderDebugFilter.highlightTransparent
         for (c in candidates) {
@@ -7914,13 +7972,17 @@ class WorldRenderer(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        primLitBlendReady = materials.isPrimLitBlendReady,
     )
 
-    private fun isTwoPassBlendAllowed(): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
+    private fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        primBlend2PassReady = materials.isPrimBlend2PassReady,
+        primLitBlend2PassReady = materials.isPrimLitBlend2PassReady,
+        litBlendAllowed = litBlendAllowed,
     )
 
     private fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
@@ -8278,7 +8340,7 @@ class WorldRenderer(
                 ) to "prim_lit"
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.faceLitBlend(
                     app, tex?.texture, effectivePbr, khr,
                     effectiveNormalTexture, normalKhr,
@@ -8317,7 +8379,7 @@ class WorldRenderer(
                 ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.face(
                     app,
                     tex?.texture,
@@ -9698,7 +9760,7 @@ class WorldRenderer(
             d.blendFaceIndices = splitPlan.blendFaceIndices
             d.localBoundingBox = localBoundingBox
             val initialLitBlendAllowed = isLitBlendAllowed()
-            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed()
+            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
             for (i in faces.indices) {
                 d.faceMaterials[i] = initialMaterials[i]
                 d.appliedShaderPath[i] = initialShaderPaths[i]
@@ -9762,7 +9824,7 @@ class WorldRenderer(
             renderDebugFilter.isolatedLocalId != o.localId &&
             avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
         val allowLitBlend = isLitBlendAllowed()
-        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val budgetSnapshot = currentBudget
         val splitDirty = BooleanArray(1)
@@ -11078,7 +11140,10 @@ class WorldRenderer(
                 )
             }
             if (localProbeCapturePass.hasAllocatedTargets) {
-                localProbeCapturePass.releaseTargets()
+                materials.unbindLocalBoxProbeToWhiteCubemap()
+                localProbeCapturePass.releaseTargets(
+                    onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                )
             }
         } else {
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
@@ -12351,7 +12416,12 @@ class WorldRenderer(
                 hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!dynamicSkyIbl && ibl.installed),
                 restoreOutdoorReflections = { detachLocalProbeFromIbl() },
                 hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
-                releaseLocalProbeTargets = { localProbeCapturePass.releaseTargets() },
+                releaseLocalProbeTargets = {
+                    materials.unbindLocalBoxProbeToWhiteCubemap()
+                    localProbeCapturePass.releaseTargets(
+                        onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                    )
+                },
             )
         }
         if (fromStoppedHandler) {
@@ -12402,10 +12472,16 @@ class WorldRenderer(
         lightSyncGate.invalidate()
         forceSync = true
         val powerPolicy = currentPowerLoadPolicy()
+        if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, nextTier)) {
+            releaseRefractionTargets()
+        }
         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(effectiveDynamicSkyIbl, nextTier, powerPolicy)) {
+            materials.unbindLocalBoxProbeToWhiteCubemap()
             detachLocalProbeFromIbl()
             if (localProbeCapturePass.hasAllocatedTargets) {
-                localProbeCapturePass.releaseTargets()
+                localProbeCapturePass.releaseTargets(
+                    onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                )
             }
         }
         if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(effectiveShadowDetail, nextTier, powerPolicy)) {
@@ -13023,6 +13099,7 @@ class WorldRenderer(
         ibl.destroy(engine, scene)
         activeLocalProbeTexture = null
         activeLocalProbeSh = null
+        materials.unbindLocalBoxProbeToWhiteCubemap()
         localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         cubemapGgxPrefilterPass.destroy()

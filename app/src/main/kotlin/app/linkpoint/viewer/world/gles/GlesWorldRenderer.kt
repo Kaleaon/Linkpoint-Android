@@ -59,6 +59,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LegacySurfaceMaterial
@@ -3597,13 +3598,21 @@ class GlesWorldRenderer(
 
         sharedPool.pumpAsyncStreams(textureFetcher)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
-        if (preUploaded.isNotEmpty()) {
-            hudPass?.markTexturesDirty()
-        }
+        val textureUpdateRequiresRebuild =
+            if (preUploaded.isNotEmpty()) {
+                hudPass?.markTexturesDirty()
+                retainedDrawCache.applyUploadedTextures(
+                    uploadedIds = preUploaded,
+                    resolveBinding = { id, slot -> resolveResidentTextureBinding(tex, id, slot) },
+                    onItemBecameTransparent = { id -> drawn[id]?.hasTransparentFace = true },
+                )
+            } else {
+                false
+            }
         val matVersion = materialFetcher?.completionVersion ?: 0L
         val legacyMatVersion = legacyMaterialFetcher?.completionVersion ?: 0L
         if (shouldInvalidateDrawCacheForTextures(
-                preUploadedCount = preUploaded.size,
+                textureUpdateRequiresRebuild = textureUpdateRequiresRebuild,
                 hasPendingDrawTextures = hasPendingDrawTextures,
                 materialVersion = matVersion,
                 lastMaterialVersion = lastMaterialCompletionVersion,
@@ -3648,14 +3657,19 @@ class GlesWorldRenderer(
         ) {
             isBuildingDrawItems = true
             try {
-                var pending = buildDrawItems(tex)
-                if (pending && tex.canAcceptForegroundUpload()) {
-                    sharedPool.pumpAsyncStreams(textureFetcher)
-                    val postUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
-                    if (postUploaded.isNotEmpty()) {
-                        pending = buildDrawItems(tex)
-                    }
-                }
+                val pending =
+                    buildDrawItemsSinglePassWithPostUploadPatch(
+                        scratchItems = scratchDrawItems,
+                        buildDrawItems = { buildDrawItems(tex) },
+                        canAcceptForegroundUpload = tex::canAcceptForegroundUpload,
+                        drainPostUploads = {
+                            sharedPool.pumpAsyncStreams(textureFetcher)
+                            tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+                        },
+                        resolveBinding = { id, slot -> resolveResidentTextureBinding(tex, id, slot) },
+                        onItemBecameTransparent = { id -> drawn[id]?.hasTransparentFace = true },
+                        onRequiresNextFrameRebuild = { retainedDrawCache.invalidate() },
+                    )
                 hasPendingDrawTextures = pending || tex.uploadsDeferredThisFrame
                 scratchDrawItems
             } finally {
@@ -4278,6 +4292,7 @@ class GlesWorldRenderer(
         var anyPending = false
         val faceCount = d.faces.size
         val faceTextures = arrayOfNulls<GlesTexture>(faceCount)
+        val faceTexIds = arrayOfNulls<UUID>(faceCount)
         val faceHidden = BooleanArray(faceCount)
         var anyPendingBodyTex = false
 
@@ -4319,6 +4334,7 @@ class GlesWorldRenderer(
             d.appliedHidden[i] = hidden
             d.appliedFaceAlpha[i] = if (hidden) 0f else 1f
             faceTextures[i] = glesTex
+            faceTexIds[i] = effectiveTexId
             faceHidden[i] = hidden
             if (!hidden && !isJelly && effectiveTexId != null && glesTex == null) {
                 anyPendingBodyTex = true
@@ -4369,6 +4385,7 @@ class GlesWorldRenderer(
                         silhouetteLightweight = revealSnap.useLightweightFallback,
                         silhouettePulsePhase = revealSnap.pulsePhase,
                         silhouetteNormalOffset = 0f,
+                        diffuseTextureId = faceTexIds[i],
                     )
             }
             return true
@@ -4424,6 +4441,9 @@ class GlesWorldRenderer(
                     skeletonGroupKey = if (canDrawRigged) localId else 0L,
                     textureFlipY = glesTex?.isTopDown == true,
                     worldBoundingRadius = shadowRadius,
+                    diffuseTextureId = faceTexIds[i],
+                    diffuseAlphaPolicy = if (!isJelly) GlesDiffuseAlphaPolicy.AVATAR_MASK_ON_ALPHA else GlesDiffuseAlphaPolicy.FIXED,
+                    usesAvatarPlaceholderTint = !isJelly && glesTex == null,
                 )
             if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
                 scratchDrawItems +=
@@ -4871,6 +4891,19 @@ class GlesWorldRenderer(
 
                 val highlightFace = highlightTransparent && (isTransparent || alpha < 0.99f)
                 if (highlightFace) d.hasTransparentFace = true
+                val diffuseAlphaPolicy =
+                    when {
+                        isJelly || highlightFace || isTransparent -> GlesDiffuseAlphaPolicy.FIXED
+
+                        effectivePbrAlphaMode != null -> GlesDiffuseAlphaPolicy.FIXED
+
+                        legacyMat?.diffuseAlphaMode != null && legacyMat.diffuseAlphaMode != LegacyAlphaMode.BLEND ->
+                            GlesDiffuseAlphaPolicy.FIXED
+
+                        highlightTransparent -> GlesDiffuseAlphaPolicy.REBUILD_ON_ALPHA
+
+                        else -> GlesDiffuseAlphaPolicy.BLEND_ON_ALPHA
+                    }
                 val shadowRadius =
                     if ((d.isAnimesh || d.isRiggedAttachment) && !canDrawRigged) {
                         radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
@@ -4970,6 +5003,11 @@ class GlesWorldRenderer(
                             faceIndex = buf.faceIndex,
                             baseRotation = rot,
                             worldBoundingRadius = shadowRadius,
+                            diffuseTextureId = if (!isJelly && !isInvisibleTex) effectiveTexId else null,
+                            normalTextureId = normalId,
+                            mrTextureId = mrId,
+                            emissiveTextureId = emissiveId,
+                            diffuseAlphaPolicy = diffuseAlphaPolicy,
                         )
                     }
                 d.appliedShaderPath[i] = if (highlightFace) "gles_highlight_transparent" else GlesDrawListPlanner.resolveShaderPathLabel(drawItem)
@@ -4977,6 +5015,27 @@ class GlesWorldRenderer(
             }
         }
         return anyPendingTextures
+    }
+
+    private fun resolveResidentTextureBinding(
+        tex: GlesTextureCache,
+        id: UUID,
+        slot: GlesTextureSlot,
+    ): GlesResolvedTextureBinding? {
+        val glesTex =
+            when (slot) {
+                GlesTextureSlot.DIFFUSE -> tex.peekResident(id)
+                GlesTextureSlot.NORMAL -> tex.peekResident(id, usage = TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false)
+                GlesTextureSlot.METALLIC_ROUGHNESS -> tex.peekResident(id, allowCompactRgb565 = false)
+                GlesTextureSlot.EMISSIVE -> tex.peekResident(id)
+            } ?: return null
+        if (glesTex.glId == 0) return null
+        return GlesResolvedTextureBinding(
+            glId = glesTex.glId,
+            isTopDown = glesTex.isTopDown,
+            hasAlpha = glesTex.hasAlpha,
+            isFullyTransparent = glesTex.isFullyTransparent,
+        )
     }
 
     private fun schedulePredictiveTexturePreloadAsync(
@@ -5015,7 +5074,16 @@ class GlesWorldRenderer(
                 recordPrefetchUsageHint = tex::recordPrefetchHint,
                 warmPreviewMipWithUsageHint = tex::warmPreviewMip,
             )
-        if (warmed > 0 && hasPendingDrawTextures) retainedDrawCache.invalidate()
+        if (warmed > 0 &&
+            hasPendingDrawTextures &&
+            retainedDrawCache.rebindPendingResidentTextures(
+                whiteTextureId = tex.whiteTextureId,
+                resolveBinding = { id, slot -> resolveResidentTextureBinding(tex, id, slot) },
+                onItemBecameTransparent = { id -> drawn[id]?.hasTransparentFace = true },
+            )
+        ) {
+            retainedDrawCache.invalidate()
+        }
     }
 
     private fun uploadKhrUniform(
@@ -6317,17 +6385,18 @@ internal fun glesDrawCacheHasPendingWork(
 
 /**
  * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
- * a frame based on actual texture uploads or newly completed materials rather than unconditionally
- * invalidating whenever pending textures remain in flight.
+ * a frame based on whether an incremental texture-binding update encountered a structural change
+ * (avatar loading silhouette reveal, fully transparent face hide, or debug highlight transition) or
+ * whether new PBR / legacy materials arrived, rather than invalidating on every texture upload.
  */
 internal fun shouldInvalidateDrawCacheForTextures(
-    preUploadedCount: Int,
+    textureUpdateRequiresRebuild: Boolean,
     hasPendingDrawTextures: Boolean,
     materialVersion: Long,
     lastMaterialVersion: Long,
     legacyMaterialVersion: Long = 0L,
     lastLegacyMaterialVersion: Long = 0L,
-): Boolean = preUploadedCount > 0 ||
+): Boolean = textureUpdateRequiresRebuild ||
     (hasPendingDrawTextures && materialVersion != lastMaterialVersion) ||
     legacyMaterialVersion != lastLegacyMaterialVersion
 
