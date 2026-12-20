@@ -483,7 +483,8 @@ if errors or drifted:
         sys.stderr.write(f"{err}\n")
     if drifted:
         sys.stderr.write(
-            "check_repo_guardrails hint: refresh gradle/verification-metadata.xml by commenting '/refresh-verification' on the PR "
+            "check_repo_guardrails hint: refresh gradle/verification-metadata.xml by running "
+            "'gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>' (or triggering workflow_dispatch from the Actions tab) "
             "or running the local '--write-verification-metadata pgp,sha256 --export-keys' command in AGENTS.md.\n"
         )
     sys.exit(1)
@@ -656,8 +657,7 @@ if updates.is_a?(Array)
       "org.jetbrains.kotlinx:kotlinx-serialization-json" => "kotlinx",
       "io.coil-kt.coil3:coil-compose" => "app-libraries",
       "io.getstream:stream-webrtc-android" => "app-libraries",
-      "junit:junit" => "app-libraries",
-      "org.json:json" => "app-libraries"
+      "junit:junit" => "app-libraries"
     }
     expected_grouped.each do |dep, expected_group|
       matched = matching_groups.call(dep)
@@ -1307,7 +1307,7 @@ workflow_paths.each do |wf_path|
                   else []
                   end
   if trigger_names.include?("pull_request_target")
-    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use issue_comment or workflow_dispatch)"
+    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use workflow_dispatch)"
   end
 
   (wf["jobs"] || {}).each do |job_id, job|
@@ -1973,10 +1973,28 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 7. Ensure refresh-verification-metadata.yml isolates read-only compute-refresh from privileged commit-and-comment and resolves/re-verifies required tasks.
+# 7. Ensure refresh-verification-metadata.yml declares only workflow_dispatch, isolates read-only compute-refresh from privileged commit-and-comment, and resolves/re-verifies required tasks.
 refresh_wf_path = File.join(repo_root, ".github", "workflows", "refresh-verification-metadata.yml")
 refresh_wf = YAML.safe_load(File.read(refresh_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 refresh_jobs = refresh_wf.is_a?(Hash) && refresh_wf["jobs"].is_a?(Hash) ? refresh_wf["jobs"] : {}
+
+refresh_triggers = if refresh_wf.is_a?(Hash)
+                     raw_triggers = refresh_wf.key?("on") ? refresh_wf["on"] : refresh_wf[true]
+                     case raw_triggers
+                     when Hash then raw_triggers.keys.map(&:to_s)
+                     when Array then raw_triggers.map(&:to_s)
+                     when String, Symbol then [raw_triggers.to_s]
+                     else []
+                     end
+                   else
+                     []
+                   end
+if refresh_triggers.include?("issue_comment")
+  errors << "refresh-verification-metadata.yml: must not use issue_comment trigger (use workflow_dispatch to avoid skipped runs on main)"
+end
+unless refresh_triggers == ["workflow_dispatch"]
+  errors << "refresh-verification-metadata.yml: must declare only workflow_dispatch under on (got #{refresh_triggers.inspect})"
+end
 
 gradlew_invocations = lambda do |script|
   uncommented = script.lines.reject { |line| line.lstrip.start_with?("#") }.join

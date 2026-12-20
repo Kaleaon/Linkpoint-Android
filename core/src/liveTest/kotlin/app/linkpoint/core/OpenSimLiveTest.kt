@@ -1,6 +1,10 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.inventory.AisClient
+import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
@@ -8,12 +12,17 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Runs the viewer core against a REAL OpenSim, not a fake. Skipped unless OPENSIM_LOGIN_URL is set:
@@ -97,26 +106,167 @@ class OpenSimLiveTest {
         val _ = recorder.finishAndEnforce()
     }
 
+    /**
+     * Awaits scene objects arriving via [SceneStore.structuralRevision] and settles once no new
+     * structural updates arrive within [quietWindowMs], without fixed multi-second sleeps.
+     */
+    private suspend fun awaitSceneSettled(
+        scene: SceneStore,
+        quietWindowMs: Long = 500L,
+        maxWaitMs: Long = 10_000L,
+    ) {
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        val _ = scene.awaitSceneValue(timeoutMs = maxWaitMs, what = "non-avatar objects streamed") {
+            it.snapshot().firstOrNull { obj -> !obj.isAvatar }
+        }
+        var lastRev = scene.structuralRevision.value
+        while (System.currentTimeMillis() < deadline) {
+            val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+            val nextRev = withTimeoutOrNull(minOf(quietWindowMs, remaining)) {
+                scene.structuralRevision.first { it != lastRev }
+            } ?: break
+            lastRev = nextRev
+        }
+    }
+
+    /** Lightweight [Http] wrapper recording per-request latency samples for live capabilities. */
+    private class CapabilityTimingHttp(
+        private val delegate: UrlConnectionHttp,
+    ) : Http {
+        val seedUrl = AtomicReference<String?>(null)
+        val eventQueueUrl = AtomicReference<String?>(null)
+        val getTextureUrl = AtomicReference<String?>(null)
+        val getMesh2Url = AtomicReference<String?>(null)
+        val ais3Url = AtomicReference<String?>(null)
+
+        val eventQueueSamplesMs = CopyOnWriteArrayList<Long>()
+        val getTextureSamplesMs = CopyOnWriteArrayList<Long>()
+        val getMesh2SamplesMs = CopyOnWriteArrayList<Long>()
+        val ais3SamplesMs = CopyOnWriteArrayList<Long>()
+
+        private fun recordIfMatched(url: String, elapsedMs: Long) {
+            val eq = eventQueueUrl.get()
+            if (eq != null && url.startsWith(eq)) {
+                eventQueueSamplesMs += elapsedMs
+                return
+            }
+            val tex = getTextureUrl.get()
+            if (tex != null && url.startsWith(tex)) {
+                getTextureSamplesMs += elapsedMs
+                return
+            }
+            val mesh = getMesh2Url.get()
+            if (mesh != null && url.startsWith(mesh)) {
+                getMesh2SamplesMs += elapsedMs
+                return
+            }
+            val ais = ais3Url.get()
+            if (ais != null && url.startsWith(ais)) {
+                ais3SamplesMs += elapsedMs
+            }
+        }
+
+        private fun captureCapabilitiesFromSeed(url: String, response: HttpResponse) {
+            if (!response.ok || url != seedUrl.get()) return
+            val map = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull() ?: return
+            (map["EventQueueGet"] as? String)?.takeIf { it.isNotBlank() }?.let { val _ = eventQueueUrl.compareAndSet(null, it) }
+            (map["GetTexture"] as? String)?.takeIf { it.isNotBlank() }?.let { val _ = getTextureUrl.compareAndSet(null, it) }
+            ((map["GetMesh2"] ?: map["GetMesh"]) as? String)?.takeIf { it.isNotBlank() }?.let { val _ = getMesh2Url.compareAndSet(null, it) }
+            (map["InventoryAPIv3"] as? String)?.takeIf { it.isNotBlank() }?.let { val _ = ais3Url.compareAndSet(null, it) }
+        }
+
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+            val startNs = System.nanoTime()
+            val response = delegate.get(url, headers, timeoutMs, maxResponseBytes)
+            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            return response
+        }
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            val startNs = System.nanoTime()
+            val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            captureCapabilitiesFromSeed(url, response)
+            // Exclude HTTP 499/502 idle EventQueueGet long-poll timeouts (~25-30s) from latency samples.
+            if (response.ok) {
+                recordIfMatched(url, elapsedMs)
+            }
+            return response
+        }
+
+        override suspend fun put(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            val startNs = System.nanoTime()
+            val response = delegate.put(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            return response
+        }
+
+        override suspend fun delete(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+            val startNs = System.nanoTime()
+            val response = delegate.delete(url, headers, timeoutMs, maxResponseBytes)
+            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            return response
+        }
+
+        override suspend fun request(
+            method: String,
+            url: String,
+            body: ByteArray?,
+            contentType: String?,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            val startNs = System.nanoTime()
+            val response = delegate.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            recordIfMatched(url, (System.nanoTime() - startNs) / 1_000_000L)
+            return response
+        }
+
+        override fun evictIdleConnections() = delegate.evictIdleConnections()
+    }
+
     /** Needs content in the region, e.g. the OAR from `./gradlew :mockgrid:runOar` or any downloaded one. */
     @Test fun streamsAndDecodesRegionContent() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL")
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveTest", testName = "streamsAndDecodesRegionContent")
-        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val rawHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val http = CapabilityTimingHttp(rawHttp)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val failures = ArrayList<String>()
         try {
             val _ = recorder.measure("login", recorder.budgets.loginMs) {
-                val result = loginPatiently(http, url!!)
+                val result = loginPatiently(rawHttp, url!!)
+                http.seedUrl.set(result.seedCapability)
                 s.connect(result)
                 result
             }
             val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
-                eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
+                s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") { it.takeIf { map -> "GetTexture" in map } }
             }
+            caps["EventQueueGet"]?.let { val _ = http.eventQueueUrl.compareAndSet(null, it) }
+            caps["GetTexture"]?.let { val _ = http.getTextureUrl.compareAndSet(null, it) }
+            (caps["GetMesh2"] ?: caps["GetMesh"])?.let { val _ = http.getMesh2Url.compareAndSet(null, it) }
+            caps["InventoryAPIv3"]?.let { val _ = http.ais3Url.compareAndSet(null, it) }
+
             val objStartNs = System.nanoTime()
-            delay(8000)
+            awaitSceneSettled(s.scene, quietWindowMs = 500L, maxWaitMs = recorder.budgets.objectStreamingMs)
             val objs = s.scene.snapshot().filter { !it.isAvatar }
             recorder.recordOperation("object_streaming", (System.nanoTime() - objStartNs) / 1_000_000L, recorder.budgets.objectStreamingMs)
             println("LIVE scene: ${objs.size} objects")
@@ -140,38 +290,49 @@ class OpenSimLiveTest {
             }
             recorder.recordOperation("prim_geometry", (System.nanoTime() - geoStartNs) / 1_000_000L, recorder.budgets.primGeometryMs)
             val assetStartNs = System.nanoTime()
-            val textures = TextureFetcher(http, scope, { caps["GetTexture"] })
+            val texScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default)
+            val textures = TextureFetcher(http, texScope, { caps["GetTexture"] })
             val wanted = texIds.filter { it != FaceAppearance.BLANK_ID && it != FaceAppearance.NULL_ID }
             val texStartNs = System.nanoTime()
             wanted.forEach { val _ = textures.request(it) }
-            val texDeadline = System.currentTimeMillis() + 8_000L
-            while (System.currentTimeMillis() < texDeadline && !wanted.all { textures.peek(it) != null || textures.failure(it) != null }) {
-                delay(50)
-            }
+            texScope.awaitIdle(timeoutMs = recorder.budgets.getTextureMs.coerceAtLeast(8_000L), what = "GetTexture fetches")
             val texElapsedMs = (System.nanoTime() - texStartNs) / 1_000_000L
-            recorder.recordOperation("get_texture", texElapsedMs, recorder.budgets.getTextureMs)
+            recorder.recordCapabilityLatency(
+                capability = "GetTexture",
+                elapsedMs = texElapsedMs,
+                samplesMs = http.getTextureSamplesMs.toList(),
+            )
             for (id in wanted) println("LIVE  texture $id -> ${textures.peek(id)?.let { "${it.width}x${it.height}, ${it.levels.size} mips" } ?: "NOT LOADED"}")
 
             val meshes = MeshFetcher(http, scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
-            val sculpts = SculptFetcher(http, scope, { caps["GetTexture"] })
+            val sculptScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default)
+            val sculpts = SculptFetcher(http, sculptScope, { caps["GetTexture"] })
             val meshAssetIds = objs.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind == SculptKind.MESH }?.assetId }.distinct()
             val sculptAssetIds = objs.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind != SculptKind.MESH }?.assetId }.distinct()
 
             val meshStartNs = System.nanoTime()
-            meshAssetIds.forEach { val _ = meshes.request(it) }
-            val meshDeadline = System.currentTimeMillis() + 8_000L
-            while (System.currentTimeMillis() < meshDeadline && !meshAssetIds.all { meshes.peek(it) != null || meshes.failure(it) != null }) {
-                delay(50)
+            val meshSampleTimes = CopyOnWriteArrayList<Long>()
+            val meshDeferreds = meshAssetIds.mapNotNull { id ->
+                val reqStart = System.nanoTime()
+                meshes.request(id)?.let { deferred ->
+                    scope.async {
+                        val _ = runCatching { deferred.await() }
+                        meshSampleTimes += (System.nanoTime() - reqStart) / 1_000_000L
+                    }
+                }
             }
+            val _ = withTimeoutOrNull(recorder.budgets.getMesh2Ms.coerceAtLeast(8_000L)) { meshDeferreds.awaitAll() }
             val meshElapsedMs = (System.nanoTime() - meshStartNs) / 1_000_000L
-            recorder.recordOperation("get_mesh2", meshElapsedMs, recorder.budgets.getMesh2Ms)
+            val meshSamples = if (http.getMesh2SamplesMs.isNotEmpty()) http.getMesh2SamplesMs.toList() else meshSampleTimes.toList()
+            recorder.recordCapabilityLatency(
+                capability = "GetMesh2",
+                elapsedMs = meshElapsedMs,
+                samplesMs = meshSamples,
+            )
 
             val sculptStartNs = System.nanoTime()
             sculptAssetIds.forEach { val _ = sculpts.request(it) }
-            val sculptDeadline = System.currentTimeMillis() + 8_000L
-            while (System.currentTimeMillis() < sculptDeadline && !sculptAssetIds.all { sculpts.peek(it) != null || sculpts.failure(it) != null }) {
-                delay(50)
-            }
+            sculptScope.awaitIdle(timeoutMs = recorder.budgets.sculptFetchMs.coerceAtLeast(8_000L), what = "sculpt fetches")
             val sculptElapsedMs = (System.nanoTime() - sculptStartNs) / 1_000_000L
             recorder.recordOperation("sculpt_fetch", sculptElapsedMs, recorder.budgets.sculptFetchMs)
 
@@ -184,6 +345,46 @@ class OpenSimLiveTest {
                 }
             }
             recorder.recordOperation("asset_fetch", (System.nanoTime() - assetStartNs) / 1_000_000L, recorder.budgets.assetFetchMs)
+
+            // Record EventQueueGet P50/P95 samples collected during the session.
+            val eqSamples = http.eventQueueSamplesMs.toList()
+            if (eqSamples.isNotEmpty()) {
+                recorder.recordCapabilityLatency(
+                    capability = "EventQueueGet",
+                    elapsedMs = eqSamples.last(),
+                    samplesMs = eqSamples,
+                )
+            } else {
+                recorder.recordUnsupportedOperation(
+                    name = "event_queue_get",
+                    reason = "No EventQueueGet poll completed during streamsAndDecodesRegionContent",
+                    status = "NO_POLL",
+                )
+            }
+
+            // Record AIS3 (InventoryAPIv3) P50/P95 when advertised, or mark UNSUPPORTED on stock OpenSim.
+            val aisUrl = caps["InventoryAPIv3"]
+            if (aisUrl.isNullOrBlank()) {
+                recorder.recordUnsupportedOperation(
+                    name = "ais3_cof",
+                    reason = "InventoryAPIv3 capability not advertised by simulator",
+                )
+            } else {
+                val rootId = s.inventory.value.rootId
+                if (rootId != null) {
+                    val ais = AisClient(HttpAisTransport(http), aisUrl)
+                    val aisStartNs = System.nanoTime()
+                    val createdFolderId = ais.createFolder(parentId = rootId.toString(), name = "LinkpointLiveAisProbe")
+                    val aisElapsedMs = (System.nanoTime() - aisStartNs) / 1_000_000L
+                    val _ = runCatching { ais.deleteFolder(createdFolderId) }
+                    recorder.recordCapabilityLatency(
+                        capability = "AIS3",
+                        elapsedMs = aisElapsedMs,
+                        samplesMs = http.ais3SamplesMs.toList(),
+                    )
+                }
+            }
+
             val texDecoded = wanted.count { textures.peek(it) != null }
             val texFailed = wanted.count { textures.failure(it) != null }
             val meshDecoded = meshAssetIds.count { meshes.peek(it) != null }

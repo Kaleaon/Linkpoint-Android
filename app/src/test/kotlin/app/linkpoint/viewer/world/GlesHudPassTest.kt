@@ -41,6 +41,8 @@ import app.linkpoint.viewer.world.gles.GlesHudPass
 import app.linkpoint.viewer.world.gles.GlesHudUniformUploader
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderCatalogTestFixtures
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
@@ -700,47 +702,75 @@ class GlesHudPassTest {
 
     private class RecordingUniformUploader : GlesHudUniformUploader {
         var bindTextureCalls = 0
+        var bindEmissiveTextureCalls = 0
         var modelMatrixCalls = 0
         var texFlipYCalls = 0
+        var emissiveFlipYCalls = 0
         var colorCalls = 0
         var uvTransformCalls = 0
         var uvRotCalls = 0
         var alphaCutoffCalls = 0
         var khrBaseXformCalls = 0
         var khrBaseRotCalls = 0
+        var emissiveFactorCalls = 0
+        var khrEmissiveXformCalls = 0
+        var khrEmissiveRotCalls = 0
+        var glowCalls = 0
 
+        var lastEmissiveGlTextureId = -1
         var lastModelLoc = -1
         var lastTexFlipYLoc = -1
+        var lastEmissiveFlipYLoc = -1
         var lastColorLoc = -1
         var lastUvTransformLoc = -1
         var lastUvRotLoc = -1
         var lastAlphaCutoffLoc = -1
         var lastKhrBaseXformLoc = -1
         var lastKhrBaseRotLoc = -1
+        var lastEmissiveFactorLoc = -1
+        var lastKhrEmissiveXformLoc = -1
+        var lastKhrEmissiveRotLoc = -1
+        var lastGlowLoc = -1
 
         var lastOffsetU = Float.NaN
         var lastOffsetV = Float.NaN
         var lastUvCos = Float.NaN
         var lastUvSin = Float.NaN
+        var lastEmissiveR = Float.NaN
+        var lastEmissiveG = Float.NaN
+        var lastEmissiveB = Float.NaN
+        var lastGlow = Float.NaN
 
         val totalUniformCalls: Int
-            get() = modelMatrixCalls + texFlipYCalls + colorCalls + uvTransformCalls +
-                uvRotCalls + alphaCutoffCalls + khrBaseXformCalls + khrBaseRotCalls
+            get() = modelMatrixCalls + texFlipYCalls + emissiveFlipYCalls + colorCalls + uvTransformCalls +
+                uvRotCalls + alphaCutoffCalls + khrBaseXformCalls + khrBaseRotCalls +
+                emissiveFactorCalls + khrEmissiveXformCalls + khrEmissiveRotCalls + glowCalls
 
         fun resetCounts() {
             bindTextureCalls = 0
+            bindEmissiveTextureCalls = 0
             modelMatrixCalls = 0
             texFlipYCalls = 0
+            emissiveFlipYCalls = 0
             colorCalls = 0
             uvTransformCalls = 0
             uvRotCalls = 0
             alphaCutoffCalls = 0
             khrBaseXformCalls = 0
             khrBaseRotCalls = 0
+            emissiveFactorCalls = 0
+            khrEmissiveXformCalls = 0
+            khrEmissiveRotCalls = 0
+            glowCalls = 0
         }
 
         override fun bindTexture2d(glTextureId: Int) {
             bindTextureCalls++
+        }
+
+        override fun bindEmissiveTexture2d(glTextureId: Int) {
+            lastEmissiveGlTextureId = glTextureId
+            bindEmissiveTextureCalls++
         }
 
         override fun uniformModelMatrix(loc: Int, matrix: FloatArray) {
@@ -751,6 +781,11 @@ class GlesHudPassTest {
         override fun uniformTexFlipY(loc: Int, value: Float) {
             lastTexFlipYLoc = loc
             texFlipYCalls++
+        }
+
+        override fun uniformEmissiveFlipY(loc: Int, value: Float) {
+            lastEmissiveFlipYLoc = loc
+            emissiveFlipYCalls++
         }
 
         override fun uniformColor(loc: Int, r: Float, g: Float, b: Float, a: Float) {
@@ -785,6 +820,30 @@ class GlesHudPassTest {
         override fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float) {
             lastKhrBaseRotLoc = loc
             khrBaseRotCalls++
+        }
+
+        override fun uniformEmissiveFactor(loc: Int, r: Float, g: Float, b: Float) {
+            lastEmissiveFactorLoc = loc
+            lastEmissiveR = r
+            lastEmissiveG = g
+            lastEmissiveB = b
+            emissiveFactorCalls++
+        }
+
+        override fun uniformKhrEmissiveXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) {
+            lastKhrEmissiveXformLoc = loc
+            khrEmissiveXformCalls++
+        }
+
+        override fun uniformKhrEmissiveRot(loc: Int, cosVal: Float, sinVal: Float) {
+            lastKhrEmissiveRotLoc = loc
+            khrEmissiveRotCalls++
+        }
+
+        override fun uniformGlow(loc: Int, value: Float) {
+            lastGlowLoc = loc
+            lastGlow = value
+            glowCalls++
         }
     }
 
@@ -2029,6 +2088,196 @@ class GlesHudPassTest {
             hudPass.destroy()
             pool.shutdown()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun plannerPreloadsEmissiveTexturePopulatesEmissiveAndGlowAndSkipsInvisibleSentinels() {
+        val baseTexId = UUID.randomUUID()
+        val emissiveTexId = UUID.randomUUID()
+        val emissiveKhr = TextureTransform(offsetU = 0.25f, offsetV = 0.5f, scaleU = 0.5f, scaleV = 0.5f, rotation = 0.5f)
+        val pbrWithEmissive = ResolvedPbr.resolve(null, null).copy(
+            emissive = floatArrayOf(0.8f, 0.4f, 0.2f),
+            textures = mapOf(TextureSlot.EMISSIVE to emissiveTexId),
+            transforms = mapOf(TextureSlot.EMISSIVE to emissiveKhr),
+        )
+        val pbrWithInvisibleEmissive = ResolvedPbr.resolve(null, null).copy(
+            emissive = floatArrayOf(0.5f, 0.5f, 0.5f),
+            textures = mapOf(TextureSlot.EMISSIVE to AvatarTextureSlots.IMG_INVISIBLE),
+            transforms = mapOf(TextureSlot.EMISSIVE to emissiveKhr),
+        )
+
+        assertEquals(emissiveTexId, GlesHudDrawPlanner.preloadEmissiveTextureId(pbrWithEmissive))
+        assertNull(GlesHudDrawPlanner.preloadEmissiveTextureId(pbrWithInvisibleEmissive))
+        assertNull(GlesHudDrawPlanner.preloadEmissiveTextureId(null))
+
+        val resolvedIds = ArrayList<UUID>()
+        val whiteTextureId = 999
+        val glowingApp = FaceAppearance(
+            textureId = baseTexId,
+            color = floatArrayOf(0.2f, 0.2f, 0.2f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0.35f,
+        )
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = listOf(
+                GlesHudFaceCandidate(0, 0f, identityMatrix, "pbr-emissive-button", glowingApp, pbr = pbrWithEmissive),
+                GlesHudFaceCandidate(0, 0.01f, identityMatrix, "invisible-emissive-sentinel", glowingApp, pbr = pbrWithInvisibleEmissive),
+            ),
+            whiteTextureId = whiteTextureId,
+            resolveTexture = { id ->
+                resolvedIds += id
+                when (id) {
+                    baseTexId -> GlesTexture(glId = 10, hasAlpha = false, width = 64, height = 64, isTopDown = false)
+                    emissiveTexId -> GlesTexture(glId = 20, hasAlpha = false, width = 64, height = 64, isTopDown = true)
+                    else -> null
+                }
+            },
+        )
+
+        // Invisible emissive sentinel must never be resolved.
+        assertFalse(AvatarTextureSlots.IMG_INVISIBLE in resolvedIds)
+        assertTrue(emissiveTexId in resolvedIds)
+        assertEquals(2, plan.opaque.size)
+
+        val emissiveCmd = plan.opaque[0]
+        assertEquals(20, emissiveCmd.emissiveGlTextureId)
+        assertTrue(emissiveCmd.emissiveFlipY)
+        assertEquals(0.8f, emissiveCmd.emissiveR, 1e-6f)
+        assertEquals(0.4f, emissiveCmd.emissiveG, 1e-6f)
+        assertEquals(0.2f, emissiveCmd.emissiveB, 1e-6f)
+        assertEquals(emissiveKhr, emissiveCmd.khrEmissive)
+        assertEquals(cos(0.5f), emissiveCmd.khrEmissiveCos, 1e-6f)
+        assertEquals(sin(0.5f), emissiveCmd.khrEmissiveSin, 1e-6f)
+        assertEquals(0.35f, emissiveCmd.glow, 1e-6f)
+
+        val sentinelCmd = plan.opaque[1]
+        assertEquals(whiteTextureId, sentinelCmd.emissiveGlTextureId)
+        assertFalse(sentinelCmd.emissiveFlipY)
+        assertNull(sentinelCmd.khrEmissive)
+        assertEquals(0.5f, sentinelCmd.emissiveR, 1e-6f)
+        assertEquals(0.35f, sentinelCmd.glow, 1e-6f)
+    }
+
+    @Test
+    fun stateTrackerDeduplicatesEmissiveAndGlowUniformUploads() {
+        val program = GlesProgram(
+            id = GlesShaderProgramId.HUD,
+            handle = 1,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val locations = mapOf(
+            "uOrthoProj" to 1,
+            "uTex" to 2,
+            "uModel" to 3,
+            "uTexFlipY" to 4,
+            "uColor" to 5,
+            "uUvTransform" to 6,
+            "uUvRot" to 7,
+            "uAlphaCutoff" to 8,
+            "uKhrBaseXform" to 9,
+            "uKhrBaseRot" to 10,
+            "uPbrMapFlipY" to 12,
+            "uEmissiveFactor" to 13,
+            "uKhrEmissiveXform" to 14,
+            "uKhrEmissiveRot" to 15,
+            "uGlow" to 16,
+        )
+        program.resolveDrawLocations(
+            uniformLookup = { name -> locations[name] ?: -1 },
+            attribLookup = { -1 },
+        )
+        assertEquals(12, program.uPbrMapFlipYLoc)
+        assertEquals(13, program.uEmissiveFactorLoc)
+        assertEquals(14, program.uKhrEmissiveXformLoc)
+        assertEquals(15, program.uKhrEmissiveRotLoc)
+        assertEquals(16, program.uGlowLoc)
+
+        val tracker = GlesHudDrawStateTracker()
+        val uploader = RecordingUniformUploader()
+        val cmd1 = GlesHudDrawCommand(
+            orderIndex = 0,
+            viewZ = 0f,
+            modelMatrix = identityMatrix,
+            mesh = "glow-button-0",
+            glTextureId = 42,
+            r = 1f,
+            g = 1f,
+            b = 1f,
+            a = 1f,
+            repeatU = 1f,
+            repeatV = 1f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+            alphaCutoff = 0f,
+            emissiveGlTextureId = 77,
+            emissiveFlipY = true,
+            emissiveR = 0.9f,
+            emissiveG = 0.2f,
+            emissiveB = 0.1f,
+            khrEmissive = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 0.5f, scaleV = 0.5f, rotation = 0.3f),
+            glow = 0.25f,
+        )
+
+        tracker.reset()
+        tracker.applyCommand(program, cmd1, uploader)
+        assertEquals(1, uploader.bindEmissiveTextureCalls)
+        assertEquals(77, uploader.lastEmissiveGlTextureId)
+        assertEquals(1, uploader.emissiveFlipYCalls)
+        assertEquals(1, uploader.emissiveFactorCalls)
+        assertEquals(1, uploader.khrEmissiveXformCalls)
+        assertEquals(1, uploader.khrEmissiveRotCalls)
+        assertEquals(1, uploader.glowCalls)
+        assertEquals(12, uploader.lastEmissiveFlipYLoc)
+        assertEquals(13, uploader.lastEmissiveFactorLoc)
+        assertEquals(14, uploader.lastKhrEmissiveXformLoc)
+        assertEquals(15, uploader.lastKhrEmissiveRotLoc)
+        assertEquals(16, uploader.lastGlowLoc)
+
+        // Identical command uploads nothing.
+        uploader.resetCounts()
+        tracker.applyCommand(program, cmd1.copy(mesh = "glow-button-1"), uploader)
+        assertEquals(0, uploader.bindEmissiveTextureCalls)
+        assertEquals(0, uploader.totalUniformCalls)
+
+        // Changing only emissive texture, emissive factor, and glow uploads only those deltas.
+        uploader.resetCounts()
+        tracker.applyCommand(
+            program,
+            cmd1.copy(mesh = "glow-button-2", emissiveGlTextureId = 88, emissiveG = 0.7f, glow = 0.6f),
+            uploader,
+        )
+        assertEquals(1, uploader.bindEmissiveTextureCalls)
+        assertEquals(88, uploader.lastEmissiveGlTextureId)
+        assertEquals(1, uploader.emissiveFactorCalls)
+        assertEquals(1, uploader.glowCalls)
+        assertEquals(0, uploader.emissiveFlipYCalls)
+        assertEquals(0, uploader.khrEmissiveXformCalls)
+        assertEquals(0, uploader.khrEmissiveRotCalls)
+        assertEquals(2, uploader.totalUniformCalls)
+    }
+
+    @Test
+    fun hudShaderDeclaresEmissiveAndGlowUniformsInBothEs3AndEs2() {
+        val required = GlesShaderCatalogTestFixtures.requiredUniforms(GlesShaderProgramId.HUD)
+        for (uniform in listOf("uEmissiveMap", "uPbrMapFlipY", "uEmissiveFactor", "uKhrEmissiveXform", "uKhrEmissiveRot", "uGlow")) {
+            assertTrue("HUD requiredUniforms must include $uniform", uniform in required)
+        }
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val pair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.HUD, useEs3 = useEs3)
+            val fs = pair.fragmentSource
+            assertTrue("$label HUD shader must declare uEmissiveMap", "uniform sampler2D uEmissiveMap;" in fs)
+            assertTrue("$label HUD shader must declare uPbrMapFlipY", "uniform vec4 uPbrMapFlipY;" in fs)
+            assertTrue("$label HUD shader must declare uEmissiveFactor", "uniform vec3 uEmissiveFactor;" in fs)
+            assertTrue("$label HUD shader must declare uKhrEmissiveXform", "uniform vec4 uKhrEmissiveXform;" in fs)
+            assertTrue("$label HUD shader must declare uKhrEmissiveRot", "uniform vec2 uKhrEmissiveRot;" in fs)
+            assertTrue("$label HUD shader must declare uGlow", "uniform float uGlow;" in fs)
+            assertTrue("$label HUD shader must add linear glow and emissive before linearToSrgb", "baseLinear + baseLinear * uGlow + emissiveLinear" in fs)
+            assertTrue("$label HUD shader must convert back via linearToSrgb", "linearToSrgb(finalLinear)" in fs)
         }
     }
 }
