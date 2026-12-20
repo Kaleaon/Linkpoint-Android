@@ -428,6 +428,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">%1$s 그룹 음성 음소거 해제</string>
     <string name="social_chat_group_session_joined_empty">그룹 세션에 참여했습니다. 연결되어 있는 동안 보낸 메시지가 여기에 표시됩니다.</string>
     <string name="social_chat_groups">그룹:</string>
+    <string name="social_chat_history_next_cd">다음 보낸 메시지</string>
+    <string name="social_chat_history_prev_cd">이전 보낸 메시지</string>
+    <string name="social_chat_history_recalling">보낸 메시지 불러오는 중</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s는 …</string>
     <string name="social_chat_landmark_save">저장</string>
@@ -441,6 +444,9 @@
     <string name="social_chat_logs_chip">로그</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
     <string name="social_chat_lure_from">%1$s에서</string>
+    <string name="social_chat_mention_chip_cd">%1$s 멘션</string>
+    <string name="social_chat_mention_chip_distance_cd">%1$s 멘션, %2$d미터 거리</string>
+    <string name="social_chat_mention_distance_short">· %1$d미터</string>
     <string name="social_chat_message_actions">메시지 활동</string>
     <string name="social_chat_messages">이름 *</string>
     <string name="social_chat_model_download_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB) 다운로드가 필요합니다. 번역은 기기에서 안전하게 실행됩니다.</string>
