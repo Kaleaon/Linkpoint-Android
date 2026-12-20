@@ -514,6 +514,8 @@ internal class BenchmarkWorkloadServer(
             } catch (_: SocketTimeoutException) {
             } catch (_: IOException) {
                 if (!running) return
+            } catch (_: Exception) {
+                if (!running) return
             }
         }
     }

@@ -59,6 +59,7 @@ internal object BenchmarkConfig {
 
     const val TAG_LOGIN_SCROLL_CONTAINER = "login_scroll_container"
     const val TAG_LOGIN_GRID_SELECTOR = "login_grid_selector"
+    const val TAG_LOGIN_PRESET_GRID_AGNI = "login_preset_grid_agni"
     const val TAG_LOGIN_PRESET_GRID_LOCAL = "login_preset_grid_local"
     const val TAG_LOGIN_ADD_CUSTOM_GRID = "login_add_custom_grid"
     const val TAG_LOGIN_NAME_INPUT = "login_name_input"
@@ -70,7 +71,9 @@ internal object BenchmarkConfig {
     const val TAG_UPDATE_AVAILABLE_DIALOG = "update_available_dialog"
     const val TAG_UPDATE_LATER_BUTTON = "update_later_button"
 
+    const val AGNI_GRID_LABEL = "Second Life"
     const val LOCAL_GRID_LABEL = "On-device Local Region"
+    const val ADD_CUSTOM_GRID_LABEL = "Add custom grid"
 
     const val EXTRA_BENCHMARK_MODE = "benchmark_mode"
     const val EXTRA_BENCHMARK_BACKEND = "benchmark_backend"
@@ -342,11 +345,97 @@ internal object BenchmarkConfig {
     }.getOrDefault(false)
 
     /**
-     * Dismisses the soft keyboard only when `mInputShown=true`, avoiding an unguarded
-     * Back press that could exit `MainActivity` to Home.
+     * Returns true when `app.linkpoint.viewer` is currently in the foreground and showing
+     * the login screen (`login_grid_selector` or `login_name_input`).
+     */
+    fun isLoginScreenReadyInForeground(device: UiDevice): Boolean = device.currentPackageName == TARGET_PACKAGE &&
+        (
+            device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
+                device.hasObject(By.res(TAG_LOGIN_NAME_INPUT))
+            )
+
+    /**
+     * Returns true when `app.linkpoint.viewer` is currently in the foreground and showing
+     * the 3D viewport (`world_surface_view`).
+     */
+    fun isViewportReadyInForeground(device: UiDevice): Boolean = device.currentPackageName == TARGET_PACKAGE &&
+        device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))
+
+    /**
+     * Returns true when the login grid selector dropdown popup is currently open.
+     * Checks top preset tags as well as `login_add_custom_grid` and text fallbacks.
+     */
+    fun isLoginGridMenuOpen(device: UiDevice): Boolean = device.hasObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI)) ||
+        device.hasObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL)) ||
+        device.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)) ||
+        device.hasObject(By.textContains(ADD_CUSTOM_GRID_LABEL))
+
+    /**
+     * Waits up to [timeoutMs] for the login grid selector dropdown popup to appear.
+     */
+    fun waitForLoginGridMenuOpen(device: UiDevice, timeoutMs: Long = 2_000L): Boolean {
+        if (isLoginGridMenuOpen(device)) return true
+        val deadlineMs = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadlineMs) {
+            val remainingMs = deadlineMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) break
+            val stepMs = minOf(500L, remainingMs)
+            if (device.wait(Until.hasObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI)), stepMs) ||
+                isLoginGridMenuOpen(device)
+            ) {
+                return true
+            }
+        }
+        return isLoginGridMenuOpen(device)
+    }
+
+    /**
+     * Deterministically closes the login grid selector dropdown if it is open.
+     * Prefers clicking an option inside the popup over `pressBack()` so a stray Back
+     * press can never exit `MainActivity` to the launcher.
+     */
+    fun closeLoginGridMenuIfOpen(device: UiDevice) {
+        if (!isLoginGridMenuOpen(device)) return
+        val presetOption =
+            device.findObject(By.res(TAG_LOGIN_PRESET_GRID_AGNI))
+                ?: device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
+                ?: device.findObjects(By.textContains(AGNI_GRID_LABEL)).lastOrNull()
+                ?: device.findObjects(By.textContains(LOCAL_GRID_LABEL)).lastOrNull()
+        if (presetOption != null) {
+            presetOption.click()
+            val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
+            device.waitForIdle()
+        }
+        if (isLoginGridMenuOpen(device) && device.currentPackageName == TARGET_PACKAGE) {
+            val _ = device.pressBack()
+            val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
+            device.waitForIdle()
+        }
+    }
+
+    /**
+     * Scrolls the login form back to the top so `login_grid_selector` is visibly clickable
+     * before a subsequent `startupMode = null` iteration starts.
+     */
+    fun ensureLoginTopVisible(device: UiDevice) {
+        var gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+        repeat(4) {
+            if (gridSelector != null && isObjectVisiblyClickable(device, gridSelector)) {
+                return
+            }
+            val scrollContainer = findLoginScrollContainer(device) ?: return
+            val _ = scrollContainer.scroll(Direction.UP, 0.8f)
+            device.waitForIdle()
+            gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+        }
+    }
+
+    /**
+     * Dismisses the soft keyboard only when `app.linkpoint.viewer` is in the foreground
+     * and `mInputShown=true`, avoiding an unguarded Back press that could exit `MainActivity`.
      */
     fun dismissImeIfOpen(device: UiDevice) {
-        if (isImeVisible(device)) {
+        if (device.currentPackageName == TARGET_PACKAGE && isImeVisible(device)) {
             val _ = device.pressBack()
             device.waitForIdle()
         }
@@ -432,9 +521,7 @@ internal object BenchmarkConfig {
 
         selector.click()
         device.waitForIdle()
-        val menuOpened =
-            device.wait(Until.hasObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL)), 3_000L) ||
-                device.wait(Until.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
+        val menuOpened = waitForLoginGridMenuOpen(device, timeoutMs = 3_000L)
         val localOption =
             device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
                 ?: device.findObjects(By.textContains(LOCAL_GRID_LABEL)).lastOrNull()
@@ -443,9 +530,8 @@ internal object BenchmarkConfig {
             localOption.click()
             val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
             device.waitForIdle()
-        } else if (device.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID))) {
-            val _ = device.pressBack()
-            device.waitForIdle()
+        } else {
+            closeLoginGridMenuIfOpen(device)
         }
     }
 
