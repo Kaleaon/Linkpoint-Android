@@ -314,6 +314,7 @@ internal fun InventoryClipboardBar(
                         icon = Icons.Filled.Link,
                         active = !canPaste,
                         enabled = pasteEnabled,
+                        stateDescription = null,
                         accessibilityLabel = stringResource(
                             R.string.inventory_clipboard_paste_link_cd,
                             clipboardSummary,

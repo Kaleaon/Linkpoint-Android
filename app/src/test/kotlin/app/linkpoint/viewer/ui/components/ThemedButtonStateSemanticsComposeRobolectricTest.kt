@@ -15,7 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -240,6 +242,78 @@ class ThemedButtonStateSemanticsComposeRobolectricTest {
         val _ = name.assertIsSelected()
         val _ = name.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Active sort"),
+        )
+    }
+
+    @Test
+    fun expandableSemanticsModifierAndThemedExpandableRowExposeLocalizedStateRoleAndOnClickLabel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                var rowExpanded by remember { mutableStateOf(false) }
+                var surfaceExpanded by remember { mutableStateOf(false) }
+                Column {
+                    ThemedExpandableRow(
+                        expanded = rowExpanded,
+                        onClick = { rowExpanded = !rowExpanded },
+                        role = Role.Button,
+                        onClickLabel = if (rowExpanded) "Collapse pick" else "Expand pick",
+                        contentDescription = "Coral Bay",
+                        modifier = Modifier.testTag("test_expandable_row"),
+                    ) {
+                        Text("Coral Bay")
+                    }
+
+                    ThemedClickableSurface(
+                        onClick = { surfaceExpanded = !surfaceExpanded },
+                        playInteractionSound = false,
+                        modifier = Modifier
+                            .linkpointExpandableSemantics(
+                                expanded = surfaceExpanded,
+                                role = Role.DropdownList,
+                                onClickLabel = if (surfaceExpanded) "Collapse landmarks" else "Expand landmarks",
+                            )
+                            .testTag("test_expandable_surface"),
+                    ) {
+                        Text("Safe Landmarks")
+                    }
+                }
+            }
+        }
+
+        val row = composeRule.onNodeWithTag("test_expandable_row")
+        val _ = row.assertHeightIsAtLeast(48.dp)
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        val _ = row.assert(
+            SemanticsMatcher("OnClick label is Expand pick") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == "Expand pick"
+            },
+        )
+        val _ = row.performClick()
+        composeRule.waitForIdle()
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        val _ = row.assert(
+            SemanticsMatcher("OnClick label is Collapse pick") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == "Collapse pick"
+            },
+        )
+
+        val surface = composeRule.onNodeWithTag("test_expandable_surface")
+        val _ = surface.assertHeightIsAtLeast(48.dp)
+        val _ = surface.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+        val _ = surface.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        val _ = surface.assert(
+            SemanticsMatcher("OnClick label is Expand landmarks") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == "Expand landmarks"
+            },
+        )
+        val _ = surface.performClick()
+        composeRule.waitForIdle()
+        val _ = surface.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        val _ = surface.assert(
+            SemanticsMatcher("OnClick label is Collapse landmarks") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == "Collapse landmarks"
+            },
         )
     }
 }

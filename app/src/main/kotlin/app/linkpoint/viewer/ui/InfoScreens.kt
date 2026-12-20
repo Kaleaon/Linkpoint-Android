@@ -2801,6 +2801,7 @@ private fun ColumnScope.InventoryContentListSection(
             }
         }
         if (selectionState.isMultiSelectMode && selectedTargets.isNotEmpty()) {
+            val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
             InventoryBulkActionBar(
                 capabilities = bulkCaps,
                 busy = mutationBusy,
@@ -2810,7 +2811,7 @@ private fun ColumnScope.InventoryContentListSection(
                 canCopySelection = InventoryClipboardPolicy.captureSelection(
                     inv,
                     selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
-                    gridCacheKey = host.activeGridCacheKey.value,
+                    gridCacheKey = activeGridCacheKey,
                     agentId = host.session.selfId,
                 ).isNotEmpty(),
                 onCopySelection = {

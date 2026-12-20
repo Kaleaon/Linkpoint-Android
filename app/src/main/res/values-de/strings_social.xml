@@ -766,8 +766,15 @@
         <item quantity="one">Warnung: \"%1$s\" mit %2$d verknüpft und %3$d fehlgeschlagen gespeichert; aktives Outfit unverändert (%4$s)</item>
         <item quantity="other">Warnung: \"%1$s\" mit %2$d verknüpft und %3$d fehlgeschlagen gespeichert; aktives Outfit unverändert (%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">Eingehend</string>
+    <string name="social_logs_author_outgoing">Ausgehend</string>
+    <string name="social_logs_author_you">Du</string>
+    <string name="social_logs_channel_all">Alle</string>
+    <string name="social_logs_channel_all_channels">Alle Kanäle</string>
+    <string name="social_logs_channel_all_count">Alle (%1$d)</string>
     <string name="social_logs_clear_cd">Chat-Protokolle löschen</string>
     <string name="social_logs_clear_search_cd">Protokollsuche löschen</string>
+    <string name="social_logs_export_open_failed">Zieldatei kann nicht geöffnet werden.</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Ältere Einträge laden (%1$d weitere)</item>
         <item quantity="other">Ältere Einträge laden (%1$d weitere)</item>
@@ -777,6 +784,8 @@
     <string name="social_logs_record_summary">Privat auf diesem Gerät pro Bewohnerkonto gespeichert</string>
     <string name="social_logs_record_title">Lokalen Chat, IMs &amp; Gruppenchat aufzeichnen</string>
     <string name="social_logs_save_text_cd">Protokolle als Textdatei speichern</string>
+    <string name="social_logs_share_chooser_title">Chatprotokolle teilen</string>
+    <string name="social_logs_share_subject">Linkpoint-Chatprotokoll — %1$s</string>
     <string name="social_logs_status_export_failed">Export fehlgeschlagen: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="one">%1$d Protokollzeile gespeichert.</item>

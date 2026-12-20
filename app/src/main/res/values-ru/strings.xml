@@ -1009,6 +1009,7 @@
     <string name="link_manager_error_unexpected_delete">Непредвиденная ошибка при удалении ссылок.</string>
     <string name="link_manager_error_unexpected_replace">Непредвиденная ошибка при замене ссылок.</string>
     <string name="link_manager_error_unknown_folder">неизвестная папка</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Ссылки на папки можно удалять, но нельзя заменять предметами. Включите «Удалять только ссылки», чтобы убрать их.</string>
     <string name="link_manager_hide_error_details">Скрыть подробности</string>
     <string name="link_manager_jump">Перейти</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1513,7 +1514,7 @@
         <item quantity="other">Восстановлено %1$d настройки</item>
     </plurals>
     <string name="settings_backup_restore_too_large">Файл резервной копии слишком большой (максимум %1$d МБ).</string>
-    <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства и отметки Условий никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
+    <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
     <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>

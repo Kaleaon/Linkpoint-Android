@@ -88,6 +88,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -139,6 +140,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -3145,6 +3147,10 @@ private fun LandmarkDestinationFolderPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .linkpointExpandableSemantics(
+                    expanded = expanded,
+                    role = Role.DropdownList,
+                )
                 .testTag(selectorTag),
         ) {
             Row(
@@ -3227,6 +3233,10 @@ private fun PlacesLandmarkFolderRow(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val toggleLabel = stringResource(
+        if (expanded) R.string.world_places_folder_collapse_cd else R.string.world_places_folder_expand_cd,
+        name,
+    )
     ThemedClickableSurface(
         onClick = onToggle,
         shape = LocalLinkpointLook.current.tileShape,
@@ -3236,6 +3246,11 @@ private fun PlacesLandmarkFolderRow(
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)
             .defaultMinSize(minHeight = 48.dp)
+            .linkpointExpandableSemantics(
+                expanded = expanded,
+                role = Role.Button,
+                onClickLabel = toggleLabel,
+            )
             .testTag(testTag),
     ) {
         Row(
@@ -3247,10 +3262,7 @@ private fun PlacesLandmarkFolderRow(
         ) {
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight,
-                contentDescription = stringResource(
-                    if (expanded) R.string.world_places_folder_collapse_cd else R.string.world_places_folder_expand_cd,
-                    name,
-                ),
+                contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )

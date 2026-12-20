@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -38,9 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -265,6 +267,7 @@ internal fun LocalTexturePickerSheet(
 
     if (showCameraDialog) {
         CameraTextureCaptureDialog(
+            maxDimension = host.session.localTextures.maxDimension,
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
                 statusNotice = null
@@ -304,11 +307,13 @@ private fun LocalTextureEntryRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val thumb = remember(entry.id) {
-        runCatching {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-            BitmapFactory.decodeByteArray(entry.pngBytes, 0, entry.pngBytes.size, opts)?.asImageBitmap()
-        }.getOrNull()
+    val thumbSizePx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id, key2 = thumbSizePx) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                LocalTextureBitmapHelper.createThumbnailBitmap(entry, thumbSizePx)?.asImageBitmap()
+            }.getOrNull()
+        }
     }
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
@@ -327,9 +332,9 @@ private fun LocalTextureEntryRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                if (thumb != null) {
+                thumb?.let { thumbBitmap ->
                     Image(
-                        bitmap = thumb,
+                        bitmap = thumbBitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),

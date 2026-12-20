@@ -3388,14 +3388,14 @@ private fun launchAppearanceTabShapeSync(
 private fun launchAppearanceTabWearableInPlaceSave(
     host: ViewerHost,
     context: Context,
+    selfId: UUID?,
     isConnected: Boolean,
     disconnectedMessage: String,
     slotToSave: WearableType,
     wearableToSave: LLWearable,
-    paramsToSave: ByteArray,
     itemIdToSave: UUID?,
     displayNameToSave: String,
-    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray, UUID?) -> UUID,
+    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray?, UUID?) -> UUID,
     onStatus: (String) -> Unit,
     onError: (String) -> Unit,
     onFailedIntent: (FailedWearableSaveIntent?) -> Unit,
@@ -3416,13 +3416,15 @@ private fun launchAppearanceTabWearableInPlaceSave(
                         saveWearableInPlaceAction(
                             slotToSave,
                             wearableToSave,
-                            paramsToSave,
+                            null,
                             itemIdToSave,
                         )
                 }
             if (outcome.saved) {
                 onFailedIntent(null)
-                host.appearanceDraft.onWearableSaved(
+                recordAppearanceWearableSaved(
+                    host = host,
+                    selfId = selfId,
                     slot = slotToSave,
                     savedWearable = wearableToSave,
                     itemId = itemIdToSave,
@@ -3452,9 +3454,8 @@ private fun launchAppearanceTabWearableCopySave(
     slotToCopy: WearableType,
     wearableToCopy: LLWearable,
     chosenName: String,
-    paramsToCopy: ByteArray,
     itemIdToCopy: UUID?,
-    saveWearableAsCopyAction: suspend (WearableType, LLWearable, String, ByteArray, UUID?) -> WornWearable,
+    saveWearableAsCopyAction: suspend (WearableType, LLWearable, String, ByteArray?, UUID?) -> WornWearable,
     onSelectNewLayer: (WearableType, UUID) -> Unit,
     onStatus: (String) -> Unit,
     onError: (String) -> Unit,
@@ -3476,7 +3477,7 @@ private fun launchAppearanceTabWearableCopySave(
                         slotToCopy,
                         wearableToCopy,
                         chosenName,
-                        paramsToCopy,
+                        null,
                         itemIdToCopy,
                     )
                 }
@@ -3488,7 +3489,9 @@ private fun launchAppearanceTabWearableCopySave(
                     ownerId = selfId ?: WearablePermissions.NULL_UUID,
                 )
                 onSelectNewLayer(slotToCopy, newWorn.itemId)
-                host.appearanceDraft.onWearableSaved(
+                recordAppearanceWearableSaved(
+                    host = host,
+                    selfId = selfId,
                     slot = slotToCopy,
                     savedWearable = savedCopy,
                     itemId = itemIdToCopy,
@@ -3557,7 +3560,7 @@ internal fun AppearanceEditorTab(
     focusShapeSlotNonce: Int = 0,
     canModifyWearableOverride: ((WearableType, UUID?) -> Boolean)? = null,
     canSaveWearableInPlaceOverride: ((WearableType, UUID?) -> Boolean)? = null,
-    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray, UUID?) -> UUID = { type, wearable, visualParams, itemId ->
+    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray?, UUID?) -> UUID = { type, wearable, visualParams, itemId ->
         host.session.saveWearableInPlace(
             wearableType = type,
             wearable = wearable,
@@ -3569,7 +3572,7 @@ internal fun AppearanceEditorTab(
         WearableType,
         LLWearable,
         String,
-        ByteArray,
+        ByteArray?,
         UUID?,
     ) -> app.linkpoint.core.model.WornWearable = { type, wearable, newName, visualParams, itemId ->
         host.session.saveWearableAsCopy(
@@ -3861,11 +3864,11 @@ internal fun AppearanceEditorTab(
         launchAppearanceTabWearableInPlaceSave(
             host = host,
             context = ctx,
+            selfId = selfId,
             isConnected = isConnected,
             disconnectedMessage = disconnectedMessage,
             slotToSave = selectedSlot,
             wearableToSave = wearableToSave,
-            paramsToSave = host.appearanceDraft.state.value.params.copyOf(),
             itemIdToSave = wornItemId,
             displayNameToSave = wearableDisplayName,
             saveWearableInPlaceAction = saveWearableInPlaceAction,
@@ -3891,7 +3894,6 @@ internal fun AppearanceEditorTab(
             slotToCopy = selectedSlot,
             wearableToCopy = wearableToCopy,
             chosenName = chosenName,
-            paramsToCopy = host.appearanceDraft.state.value.params.copyOf(),
             itemIdToCopy = wornItemId,
             saveWearableAsCopyAction = saveWearableAsCopyAction,
             onSelectNewLayer = { slot, newItemId ->
@@ -4870,6 +4872,28 @@ internal fun AppearanceEditorTab(
             onDismiss = { pickingTextureSlot = null },
         )
     }
+}
+
+private fun recordAppearanceWearableSaved(
+    host: ViewerHost,
+    selfId: UUID?,
+    slot: WearableType,
+    savedWearable: LLWearable,
+    itemId: UUID?,
+    newItemId: UUID? = null,
+) {
+    host.appearanceDraft.onWearableSaved(
+        slot = slot,
+        savedWearable = savedWearable,
+        itemId = itemId,
+        newItemId = newItemId,
+    )
+    applyShapePreviewToScene(
+        host = host,
+        selfId = selfId,
+        nextParams = host.appearanceDraft.state.value.previewParams,
+        authoritative = false,
+    )
 }
 
 @Composable
