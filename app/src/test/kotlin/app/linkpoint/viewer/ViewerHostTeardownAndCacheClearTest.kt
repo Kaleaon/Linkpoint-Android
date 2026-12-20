@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -44,11 +45,21 @@ import java.util.UUID
 @Config(sdk = [35], application = TestLinkpointApp::class)
 class ViewerHostTeardownAndCacheClearTest {
 
+    private val createdHosts = mutableListOf<ViewerHost>()
+
+    @After
+    fun tearDownHosts() {
+        for (host in createdHosts) {
+            host.close()
+        }
+        createdHosts.clear()
+    }
+
     private fun createHost(name: String): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("teardown_cache_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        return ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        return ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD)).also { createdHosts += it }
     }
 
     private fun landmarkCache(host: ViewerHost): Any {
@@ -409,6 +420,29 @@ class ViewerHostTeardownAndCacheClearTest {
         assertTrue(state.enabled)
         host.cancelLogin()
         assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    @Test
+    fun repeatedViewerHostCreationAndCloseUnderPausedLooperLeaksZeroAudioThreads() {
+        fun countLiveAudioThreads(): Int = Thread.getAllStackTraces().keys.count { thread ->
+            thread.isAlive && (thread.name == "BinauralAudioRender" || thread.name == "SoundBackendCallbacks")
+        }
+
+        val baseline = countLiveAudioThreads()
+        repeat(5) { idx ->
+            val host = createHost("audio_thread_leak_$idx")
+            assertEquals(
+                "Creating ViewerHost #$idx without playing audio must not spawn audio threads",
+                baseline,
+                countLiveAudioThreads(),
+            )
+            host.close()
+            assertEquals(
+                "Closing ViewerHost #$idx must leave zero leaked audio threads",
+                baseline,
+                countLiveAudioThreads(),
+            )
+        }
     }
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)

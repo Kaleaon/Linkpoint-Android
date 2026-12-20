@@ -317,6 +317,7 @@ class ObjectMediaTest {
         val seedCapUrl = "http://127.0.0.1:9199/cap/seed"
         val postedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
         var versionCounter = 1
+        var latestMediaData: Any? = null
         val fakeHttp = FakeHttp { url, body ->
             when (url) {
                 seedCapUrl -> HttpResponse(
@@ -328,17 +329,20 @@ class ObjectMediaTest {
                     val reqMap = Llsd.parseXml(body).asLlsdMap().orEmpty()
                     if (reqMap["verb"] == "UPDATE") {
                         val _ = postedPayloads.add(reqMap)
+                        latestMediaData = reqMap["object_media_data"]
+                        val nextVersion = "x-mv:${(++versionCounter).toString().padStart(10, '0')}/$updateId"
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "object_media_data" to latestMediaData,
+                                    "media_version" to nextVersion,
+                                ),
+                            ).toByteArray(Charsets.UTF_8),
+                        )
+                    } else {
+                        HttpResponse(404, ByteArray(0))
                     }
-                    val nextVersion = "x-mv:${(++versionCounter).toString().padStart(10, '0')}/$updateId"
-                    HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "object_media_data" to reqMap["object_media_data"],
-                                "media_version" to nextVersion,
-                            ),
-                        ).toByteArray(Charsets.UTF_8),
-                    )
                 }
 
                 else -> HttpResponse(404, ByteArray(0))

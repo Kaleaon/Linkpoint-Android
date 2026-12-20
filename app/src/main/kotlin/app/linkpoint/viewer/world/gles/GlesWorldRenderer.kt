@@ -153,8 +153,10 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
+import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -176,6 +178,9 @@ import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
+import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
+import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange
 import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnTrim
@@ -261,7 +266,7 @@ class GlesWorldRenderer(
         val detail: Int = 24,
         val planarKey: PlanarUvCacheKey? = null,
     )
-    private val legacyBumpCache = GlesLegacyBumpCache(sharedPool)
+    private val legacyBumpCache = GlesLegacyBumpCache()
 
     private data class MeshCacheKey(
         val assetId: UUID,
@@ -620,6 +625,25 @@ class GlesWorldRenderer(
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
     override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
 
+    @Volatile private var lastSelfAvatarLocalId: Long? = null
+
+    private val gizmoController = ViewportGizmoController(
+        scene = session.scene,
+        ownLocalIdProvider = { lastSelfAvatarLocalId },
+        avatarPoseProvider = { avatarTracker.poseFor(it) },
+    )
+    override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
+
+    override fun configureGizmo(config: ViewportGizmoConfig) {
+        gizmoController.configure(config)
+    }
+
+    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
+        gizmoController.setCallbacks(callbacks)
+    }
+
+    override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
+
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels
         set(value) {
@@ -774,6 +798,7 @@ class GlesWorldRenderer(
     private var isBuildingDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
+    private val pendingLuminanceBumpIds = HashSet<UUID>()
     private var lastMaterialCompletionVersion: Long = -1L
     private var lastLegacyMaterialCompletionVersion: Long = -1L
     private val renderScaleController = GlesRenderScaleController()
@@ -1259,6 +1284,7 @@ class GlesWorldRenderer(
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         presentationPacing.reset()
         projectedLabels.reset()
+        gizmoController.reset()
         frameMetricsBridge.detach()
         pssSampler.stop()
         displayPowerMonitor.stop()
@@ -1981,6 +2007,7 @@ class GlesWorldRenderer(
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
+        lastSelfAvatarLocalId = selfAv?.localId
         projectedLabels.update(
             session = session,
             pose = pose,
@@ -2001,6 +2028,19 @@ class GlesWorldRenderer(
             },
             avatarPoseProvider = { avatarTracker.poseFor(it) },
             hideSelfAttachments = cameraRig.mode == CameraMode.MOUSELOOK && renderDebugFilter.hideSelfInMouselook,
+        )
+        gizmoController.updateFrame(
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = effectiveDrawDistanceMeters(),
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = nowNanos,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
         )
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
@@ -3649,11 +3689,13 @@ class GlesWorldRenderer(
         val textureUpdateRequiresRebuild =
             if (preUploaded.isNotEmpty()) {
                 hudPass?.markTexturesDirty()
-                retainedDrawCache.applyUploadedTextures(
+                val luminanceBumpUploaded = pendingLuminanceBumpIds.any { it in preUploaded }
+                val rebindNeedsRebuild = retainedDrawCache.applyUploadedTextures(
                     uploadedIds = preUploaded,
                     resolveBinding = { id, slot -> resolveResidentTextureBinding(tex, id, slot) },
                     onItemBecameTransparent = { id -> drawn[id]?.hasTransparentFace = true },
                 )
+                luminanceBumpUploaded || rebindNeedsRebuild
             } else {
                 false
             }
@@ -3712,7 +3754,11 @@ class GlesWorldRenderer(
                         canAcceptForegroundUpload = tex::canAcceptForegroundUpload,
                         drainPostUploads = {
                             sharedPool.pumpAsyncStreams(textureFetcher)
-                            tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+                            val postUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+                            if (postUploaded.isNotEmpty() && pendingLuminanceBumpIds.any { it in postUploaded }) {
+                                retainedDrawCache.invalidate()
+                            }
+                            postUploaded
                         },
                         resolveBinding = { id, slot -> resolveResidentTextureBinding(tex, id, slot) },
                         onItemBecameTransparent = { id -> drawn[id]?.hasTransparentFace = true },
@@ -4525,6 +4571,7 @@ class GlesWorldRenderer(
 
     private fun buildDrawItems(tex: GlesTextureCache): Boolean {
         scratchDrawItems.clear()
+        pendingLuminanceBumpIds.clear()
         val fogEye = lastCameraPose.eye
         val budget = currentBudget
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -4918,10 +4965,44 @@ class GlesWorldRenderer(
                     } else {
                         LegacySurfaceMaterial.BUMP_NONE
                     }
+                val isMediaBase = mediaId != null && effectiveTexId == mediaId
                 val fallbackBumpEntry = if (effectiveLegacyBump != LegacySurfaceMaterial.BUMP_NONE) {
-                    legacyBumpCache.getOrCreate(effectiveLegacyBump, effectiveTexId)
+                    legacyBumpCache.getOrCreate(
+                        bumpiness = effectiveLegacyBump,
+                        diffuseTextureId = if (isMediaBase) null else effectiveTexId,
+                        textures = tex,
+                        priorityTier = prioTier,
+                        distanceSq = distSq,
+                    )
                 } else {
                     null
+                }
+                if (LegacySurfaceMaterial.isLuminanceBump(effectiveLegacyBump) &&
+                    !isMediaBase &&
+                    effectiveTexId != null &&
+                    fallbackBumpEntry == null &&
+                    !tex.failed(effectiveTexId)
+                ) {
+                    anyPendingTextures = true
+                    val _ = pendingLuminanceBumpIds.add(effectiveTexId)
+                }
+                if (textureDestroyEpoch != destroyEpochBeforeFace) {
+                    val hadDiffuse = glesTex != null
+                    val hadNormal = normalTex != null
+                    val hadMr = mrTex != null
+                    val hadEmissive = emissiveTex != null
+                    glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it) }
+                    normalTex = normalId?.let { tex.peekResident(it, usage = TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) }
+                    mrTex = mrId?.let { tex.peekResident(it, allowCompactRgb565 = false) }
+                    emissiveTex = emissiveId?.let { tex.peekResident(it) }
+                    if ((hadDiffuse && glesTex == null) ||
+                        (hadNormal && normalTex == null) ||
+                        (hadMr && mrTex == null) ||
+                        (hadEmissive && emissiveTex == null)
+                    ) {
+                        anyPendingTextures = true
+                        retainedDrawCache.invalidate()
+                    }
                 }
                 val effectiveNormalGlId = normalTex?.glId ?: fallbackBumpEntry?.glId ?: 0
                 val effectiveHasNormalMap = normalTex != null || fallbackBumpEntry != null
@@ -6101,6 +6182,10 @@ class GlesWorldRenderer(
             onHudGrabMove = hudControls::onHudGrabMove,
             onHudGrabUp = hudControls::onHudGrabUp,
             onHudGrabCancel = hudControls::onHudGrabCancel,
+            onGizmoGrabDown = { _, x, y, toolType -> gizmoController.onGizmoGrabDown(x, y, toolType) },
+            onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
+            onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
+            onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },

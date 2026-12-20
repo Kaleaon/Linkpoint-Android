@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Vertical</string>
     <string name="enum_snapshot_resolution_square_1080">Carré 1:1</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 Histoire</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Caméra transparente</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Vert chroma</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Ardoise douce</string>
     <string name="enum_studio_backdrop_mode_studio_black">Noir studio</string>
@@ -776,6 +777,8 @@
         <item quantity="many">Prendre %1$d d\'objets ?</item>
         <item quantity="other">Prendre %1$d objets ?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Connectez-vous à une région pour rechercher des objets et des résidents à proximité.</string>
+    <string name="world_area_search_empty_region">Aucun objet ni résident détecté dans cette région pour le moment.</string>
     <string name="world_area_search_empty_selection">Aucun objet sélectionné pour l’instant. Choisissez un objet dans À proximité ou inspectez le plus proche.</string>
     <string name="world_area_search_filter_click_action_any">Toutes</string>
     <string name="world_area_search_filter_creator_placeholder">Nom du créateur ou UUID…</string>
@@ -811,6 +814,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Région</string>
+    <string name="world_area_search_refresh">Actualiser</string>
     <string name="world_area_search_scripted">Scénario</string>
     <string name="world_area_search_search_name_hover_text_owner">Nom de la recherche, texte de survol, propriétaire, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Rechercher les objets et avatars à proximité</string>
@@ -2274,6 +2278,15 @@
     <string name="world_phototools_overwrite_preset">Écraser le préréglage</string>
     <string name="world_phototools_panel_subtitle">Éclairage EEP · Caméra · Captures 2D et 360°</string>
     <string name="world_phototools_panel_title">Studio Phototools</string>
+    <string name="world_phototools_passthrough_camera_error">Impossible de démarrer l’aperçu de la caméra.</string>
+    <string name="world_phototools_passthrough_hint">Inclinez pour cadrer, glissez pour tourner ou lever, pincez pour redimensionner, touchez pour recentrer.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Caméra transparente mise en pause en raison d’une température élevée.</string>
+    <string name="world_phototools_passthrough_recenter">Recentrer</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Caméra frontale</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Caméra arrière</string>
+    <string name="world_phototools_passthrough_unavailable_backend">La caméra transparente nécessite le rendu matériel Filament avec transparence.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">Aucune caméra n’est disponible sur cet appareil pour la caméra transparente.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">L’autorisation de la caméra est requise pour la caméra transparente.</string>
     <string name="world_phototools_precipitation_intensity">Intensité des précipitations</string>
     <string name="world_phototools_quality_aa_label">Lutte contre l\'aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, et SSR sont interrompus pendant que le programme d\'économie de batterie est actif.</string>
@@ -2334,7 +2347,10 @@
     <string name="world_places_action_share_qr">Partager QR</string>
     <string name="world_places_action_share_slurl">Afficher QR / Copier SLurl</string>
     <string name="world_places_action_show_on_map">Afficher sur la carte</string>
+    <string name="world_places_clear_filter">Effacer le filtre</string>
     <string name="world_places_clear_history">Effacer l\' historique</string>
+    <string name="world_places_clear_landmark_filter_cd">Effacer le filtre de repères</string>
+    <string name="world_places_clear_search">Effacer la recherche</string>
     <string name="world_places_close_cd">Fermer Lieux</string>
     <string name="world_places_create_folder_button">Nouveau dossier</string>
     <string name="world_places_create_folder_name_label">Nom du dossier</string>
@@ -2388,6 +2404,7 @@
     <string name="world_places_landmark_unresolved">Les coordonnées du repère ne sont pas encore disponibles.</string>
     <string name="world_places_landmark_update_failed">Impossible de mettre à jour le repère.</string>
     <string name="world_places_landmark_updated">Repère mis à jour</string>
+    <string name="world_places_landmarks_empty_filter">Aucun repère ne correspond à votre filtre.</string>
     <string name="world_places_move_landmark_title">Déplacer le repère</string>
     <string name="world_places_no_favorites_chip">Pin favorites dans Places</string>
     <string name="world_places_slurl_copied">SLurl copiée dans le presse-papiers</string>

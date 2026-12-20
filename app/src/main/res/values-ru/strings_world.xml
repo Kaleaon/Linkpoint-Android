@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Портрет</string>
     <string name="enum_snapshot_resolution_square_1080">Квадрат 1:1</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 История</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Сквозная камера</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Хромакей зелёный</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Мягкий сланец</string>
     <string name="enum_studio_backdrop_mode_studio_black">Студийный чёрный</string>
@@ -803,6 +804,8 @@
         <item quantity="many">Взять %1$d объектов?</item>
         <item quantity="other">Взять %1$d объекта?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Подключитесь к региону, чтобы искать ближайшие объекты и жителей.</string>
+    <string name="world_area_search_empty_region">В этом регионе пока не обнаружено объектов или жителей.</string>
     <string name="world_area_search_empty_selection">Объект ещё не выбран. Выберите объект в разделе «Рядом» или осмотрите ближайший.</string>
     <string name="world_area_search_filter_click_action_any">Любое</string>
     <string name="world_area_search_filter_creator_placeholder">Имя создателя или UUID…</string>
@@ -839,6 +842,7 @@
     <string name="world_area_search_range_256m">256 м</string>
     <string name="world_area_search_range_512m">512 м</string>
     <string name="world_area_search_range_region">Регион</string>
+    <string name="world_area_search_refresh">Обновить</string>
     <string name="world_area_search_scripted">Со скриптами</string>
     <string name="world_area_search_search_name_hover_text_owner">Поиск имени, парящего текста, владельца, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Поиск объектов и аватаров рядом</string>
@@ -2347,6 +2351,15 @@
     <string name="world_phototools_overwrite_preset">Перезаписать пресет</string>
     <string name="world_phototools_panel_subtitle">Освещение EEP · Камера · Снимки 2D и 360°</string>
     <string name="world_phototools_panel_title">Фотостудия</string>
+    <string name="world_phototools_passthrough_camera_error">Не удалось запустить предпросмотр камеры.</string>
+    <string name="world_phototools_passthrough_hint">Наклоняйте для кадрирования, тяните для поворота или подъёма, сводите пальцы для масштаба, коснитесь для центрирования.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Сквозная камера приостановлена из-за перегрева устройства.</string>
+    <string name="world_phototools_passthrough_recenter">По центру</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Фронтальная камера</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Основная камера</string>
+    <string name="world_phototools_passthrough_unavailable_backend">Для сквозной камеры требуется аппаратный рендер Filament с полупрозрачным смешиванием.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">На этом устройстве нет камеры для сквозной съёмки.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">Для сквозной камеры требуется разрешение на доступ к камере.</string>
     <string name="world_phototools_precipitation_intensity">Интенсивность осадков</string>
     <string name="world_phototools_quality_aa_label">Сглаживание</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>
@@ -2407,7 +2420,10 @@
     <string name="world_places_action_share_qr">Поделиться QR</string>
     <string name="world_places_action_share_slurl">Показать QR / Копировать SLurl</string>
     <string name="world_places_action_show_on_map">Показать на карте</string>
+    <string name="world_places_clear_filter">Сбросить фильтр</string>
     <string name="world_places_clear_history">Очистить историю</string>
+    <string name="world_places_clear_landmark_filter_cd">Очистить фильтр закладок</string>
+    <string name="world_places_clear_search">Очистить поиск</string>
     <string name="world_places_close_cd">Закрыть Места</string>
     <string name="world_places_create_folder_button">Новая папка</string>
     <string name="world_places_create_folder_name_label">Название папки</string>
@@ -2461,6 +2477,7 @@
     <string name="world_places_landmark_unresolved">Координаты закладки пока недоступны.</string>
     <string name="world_places_landmark_update_failed">Не удалось обновить закладку.</string>
     <string name="world_places_landmark_updated">Закладка обновлена</string>
+    <string name="world_places_landmarks_empty_filter">Нет закладок, соответствующих фильтру.</string>
     <string name="world_places_move_landmark_title">Переместить закладку</string>
     <string name="world_places_no_favorites_chip">Закрепите избранное в «Местах»</string>
     <string name="world_places_slurl_copied">SLurl скопирован в буфер обмена</string>

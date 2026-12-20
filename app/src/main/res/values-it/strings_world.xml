@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Ritratto</string>
     <string name="enum_snapshot_resolution_square_1080">Quadrato 1:1</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 Storia</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Fotocamera passthrough</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Verde chroma</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Ardesia morbida</string>
     <string name="enum_studio_backdrop_mode_studio_black">Nero studio</string>
@@ -776,6 +777,8 @@
         <item quantity="many">Prendere %1$d di oggetti?</item>
         <item quantity="other">Prendere %1$d oggetti?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Connettiti a una regione per cercare oggetti e residenti nelle vicinanze.</string>
+    <string name="world_area_search_empty_region">Nessun oggetto o residente rilevato ancora in questa regione.</string>
     <string name="world_area_search_empty_selection">Nessun oggetto selezionato. Scegli un oggetto in Vicini o ispeziona l’oggetto più vicino.</string>
     <string name="world_area_search_filter_click_action_any">Qualsiasi</string>
     <string name="world_area_search_filter_creator_placeholder">Nome del creatore o UUID…</string>
@@ -811,6 +814,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Regione</string>
+    <string name="world_area_search_refresh">Aggiorna</string>
     <string name="world_area_search_scripted">Con script</string>
     <string name="world_area_search_search_name_hover_text_owner">Cerca nome, testo fluttuante, proprietario, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Cerca oggetti e avatar vicini</string>
@@ -2274,6 +2278,15 @@
     <string name="world_phototools_overwrite_preset">Sovrascrivi preset</string>
     <string name="world_phototools_panel_subtitle">Illuminazione EEP · Fotocamera · Scatti 2D e 360°</string>
     <string name="world_phototools_panel_title">Studio Phototools</string>
+    <string name="world_phototools_passthrough_camera_error">Impossibile avviare l’anteprima della fotocamera.</string>
+    <string name="world_phototools_passthrough_hint">Inclina per inquadrare, trascina per ruotare o alzare, pizzica per ridimensionare, tocca per ricentrare.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Fotocamera passthrough in pausa per temperatura elevata del dispositivo.</string>
+    <string name="world_phototools_passthrough_recenter">Ricentra</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Fotocamera frontale</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Fotocamera posteriore</string>
+    <string name="world_phototools_passthrough_unavailable_backend">La fotocamera passthrough richiede il rendering hardware Filament con fusione traslucida.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">Nessuna fotocamera disponibile su questo dispositivo per il passthrough.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">L’autorizzazione alla fotocamera è necessaria per il passthrough.</string>
     <string name="world_phototools_precipitation_intensity">Intensità precipitazioni</string>
     <string name="world_phototools_quality_aa_label">Anti-aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e SSR sono in pausa mentre il Risparmio energetico è attivo.</string>
@@ -2334,7 +2347,10 @@
     <string name="world_places_action_share_qr">Condividi QR</string>
     <string name="world_places_action_share_slurl">Mostra QR / Copia SLurl</string>
     <string name="world_places_action_show_on_map">Mostra sulla mappa</string>
+    <string name="world_places_clear_filter">Cancella filtro</string>
     <string name="world_places_clear_history">Cancella cronologia</string>
+    <string name="world_places_clear_landmark_filter_cd">Cancella filtro segnaposti</string>
+    <string name="world_places_clear_search">Cancella ricerca</string>
     <string name="world_places_close_cd">Chiudi Luoghi</string>
     <string name="world_places_create_folder_button">Nuova cartella</string>
     <string name="world_places_create_folder_name_label">Nome cartella</string>
@@ -2388,6 +2404,7 @@
     <string name="world_places_landmark_unresolved">Le coordinate del segnaposto non sono ancora disponibili.</string>
     <string name="world_places_landmark_update_failed">Impossibile aggiornare il segnaposto.</string>
     <string name="world_places_landmark_updated">Segnaposto aggiornato</string>
+    <string name="world_places_landmarks_empty_filter">Nessun segnaposto corrisponde al filtro.</string>
     <string name="world_places_move_landmark_title">Sposta segnalibro</string>
     <string name="world_places_no_favorites_chip">Fissa preferiti in Luoghi</string>
     <string name="world_places_slurl_copied">SLurl copiato negli appunti</string>

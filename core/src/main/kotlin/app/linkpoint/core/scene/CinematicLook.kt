@@ -54,6 +54,12 @@ enum class StudioBackdropMode(
     STUDIO_WHITE("Studio White", true, 0.96f, 0.96f, 0.98f),
     CHROMA_GREEN("Chroma Green", true, 0.02f, 0.78f, 0.14f),
     SOFT_SLATE("Soft Slate", true, 0.14f, 0.17f, 0.22f),
+    CAMERA_PASSTHROUGH("Camera Passthrough", true, 0f, 0f, 0f),
+    ;
+
+    /** True when this backdrop renders a transparent 3D viewport over a live CameraX feed. */
+    val isTransparentPassthrough: Boolean
+        get() = this == CAMERA_PASSTHROUGH
 }
 
 /** Focus mode for Depth of Field (Bokeh) camera-target tracking and manual override. */

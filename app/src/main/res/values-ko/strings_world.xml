@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 세로</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 정사각형</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 스토리</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">카메라 패스스루</string>
     <string name="enum_studio_backdrop_mode_chroma_green">크로마 그린</string>
     <string name="enum_studio_backdrop_mode_soft_slate">소프트 슬레이트</string>
     <string name="enum_studio_backdrop_mode_studio_black">스튜디오 블랙</string>
@@ -722,6 +723,8 @@
     <plurals name="world_area_search_confirm_take_title">
         <item quantity="other">오브젝트 %1$d개를 가져올까요?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">근처 오브젝트와 주민을 검색하려면 리전에 연결하세요.</string>
+    <string name="world_area_search_empty_region">이 리전에서 아직 감지된 오브젝트나 주민이 없습니다.</string>
     <string name="world_area_search_empty_selection">아직 선택된 오브젝트가 없습니다. 주변 목록에서 선택하거나 가장 가까운 오브젝트를 검사하세요.</string>
     <string name="world_area_search_filter_click_action_any">모두</string>
     <string name="world_area_search_filter_creator_placeholder">제작자 이름 또는 UUID…</string>
@@ -755,6 +758,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">지역</string>
+    <string name="world_area_search_refresh">새로고침</string>
     <string name="world_area_search_scripted">스크립팅</string>
     <string name="world_area_search_search_name_hover_text_owner">검색 이름, 호버 텍스트, 소유자, UUID …</string>
     <string name="world_area_search_search_nearby_objects_avatars">인근 개체 및 avatars 검색</string>
@@ -2137,6 +2141,15 @@
     <string name="world_phototools_overwrite_preset">프리셋 덮어쓰기</string>
     <string name="world_phototools_panel_subtitle">EEP 조명 · 카메라 리그 · 2D 및 360° 스냅샷</string>
     <string name="world_phototools_panel_title">포토툴 스튜디오</string>
+    <string name="world_phototools_passthrough_camera_error">카메라 미리보기를 시작할 수 없습니다.</string>
+    <string name="world_phototools_passthrough_hint">기울여 구도 조정, 드래그로 회전·높이 조정, 핀치로 크기 조정, 탭으로 중앙 정렬.</string>
+    <string name="world_phototools_passthrough_paused_thermal">기기 온도가 높아 카메라 패스스루가 일시 중지되었습니다.</string>
+    <string name="world_phototools_passthrough_recenter">중앙 정렬</string>
+    <string name="world_phototools_passthrough_switch_camera_front">전면 카메라</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">후면 카메라</string>
+    <string name="world_phototools_passthrough_unavailable_backend">카메라 패스스루에는 반투명 합성을 지원하는 하드웨어 Filament 렌더링이 필요합니다.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">이 기기에는 카메라 패스스루용 카메라가 없습니다.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">카메라 패스스루를 사용하려면 카메라 권한이 필요합니다.</string>
     <string name="world_phototools_precipitation_intensity">감사의 인사</string>
     <string name="world_phototools_quality_aa_label">안티 - 알로이징</string>
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
@@ -2197,7 +2210,10 @@
     <string name="world_places_action_share_qr">QR 공유</string>
     <string name="world_places_action_share_slurl">QR 표시 / SLurl 복사</string>
     <string name="world_places_action_show_on_map">지도에 표시</string>
+    <string name="world_places_clear_filter">필터 지우기</string>
     <string name="world_places_clear_history">명확한 역사</string>
+    <string name="world_places_clear_landmark_filter_cd">랜드마크 필터 지우기</string>
+    <string name="world_places_clear_search">검색어 지우기</string>
     <string name="world_places_close_cd">장소 닫기</string>
     <string name="world_places_create_folder_button">새 폴더</string>
     <string name="world_places_create_folder_name_label">폴더 이름</string>
@@ -2251,6 +2267,7 @@
     <string name="world_places_landmark_unresolved">랜드마크 좌표를 아직 사용할 수 없습니다.</string>
     <string name="world_places_landmark_update_failed">랜드마크를 업데이트할 수 없습니다.</string>
     <string name="world_places_landmark_updated">랜드마크가 업데이트되었습니다</string>
+    <string name="world_places_landmarks_empty_filter">필터와 일치하는 랜드마크가 없습니다.</string>
     <string name="world_places_move_landmark_title">랜드마크 이동</string>
     <string name="world_places_no_favorites_chip">Pin 즐겨s 에 장소</string>
     <string name="world_places_slurl_copied">SLurl이 클립보드에 복사되었습니다</string>

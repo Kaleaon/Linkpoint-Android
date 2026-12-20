@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -292,6 +294,24 @@ internal fun ExperiencesScreen(
                     value = search,
                     onValueChange = { search = it },
                     label = { Text(stringResource(R.string.experiences_search_label)) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            ThemedIconButton(
+                                onClick = { search = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                        minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                    )
+                                    .testTag("experiences_search_clear_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Clear,
+                                    contentDescription = stringResource(R.string.experiences_clear_search_cd),
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -347,9 +367,8 @@ internal fun ExperiencesScreen(
 
                 !isConnected && allowedItems.isEmpty() && blockedItems.isEmpty() -> {
                     LinkpointStateBlock(
-                        kind = StateBlockKind.EMPTY,
+                        kind = StateBlockKind.OFFLINE,
                         message = stringResource(R.string.experiences_offline_empty),
-                        icon = Icons.Filled.Security,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("experiences_empty_state"),
@@ -362,10 +381,38 @@ internal fun ExperiencesScreen(
                         activeFilter == ExperienceListFilter.ALLOWED -> stringResource(R.string.experiences_empty_allowed)
                         else -> stringResource(R.string.experiences_empty_blocked)
                     }
+                    val actionLabel = when {
+                        search.isNotBlank() -> stringResource(R.string.experiences_clear_search)
+
+                        activeFilter == ExperienceListFilter.ALLOWED && blockedItems.isNotEmpty() ->
+                            stringResource(R.string.experiences_view_blocked)
+
+                        activeFilter == ExperienceListFilter.BLOCKED && allowedItems.isNotEmpty() ->
+                            stringResource(R.string.experiences_view_allowed)
+
+                        else -> null
+                    }
+                    val onAction: (() -> Unit)? = when {
+                        search.isNotBlank() -> {
+                            { search = "" }
+                        }
+
+                        activeFilter == ExperienceListFilter.ALLOWED && blockedItems.isNotEmpty() -> {
+                            { activeFilter = ExperienceListFilter.BLOCKED }
+                        }
+
+                        activeFilter == ExperienceListFilter.BLOCKED && allowedItems.isNotEmpty() -> {
+                            { activeFilter = ExperienceListFilter.ALLOWED }
+                        }
+
+                        else -> null
+                    }
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         message = emptyMessage,
                         icon = Icons.Filled.Security,
+                        actionLabel = actionLabel,
+                        onAction = onAction,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("experiences_empty_state"),

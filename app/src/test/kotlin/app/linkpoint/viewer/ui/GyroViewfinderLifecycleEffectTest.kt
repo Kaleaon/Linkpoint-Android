@@ -103,7 +103,7 @@ class GyroViewfinderLifecycleEffectTest {
             onStop = { unregisterCount++ },
         )
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             yaw = 0.25f
             pitch = 0.2f
             lockedYawOffset = 0.1f
@@ -207,7 +207,7 @@ class GyroViewfinderLifecycleEffectTest {
             onStop = { unregisterCount++ },
         )
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             yaw = 0.5f
             pitch = 0.25f
         }
@@ -288,7 +288,7 @@ class GyroViewfinderLifecycleEffectTest {
         var registerCount = 0
         val controller = createController(onStart = { registerCount++ })
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             yaw = 0.3f
             pitch = 0.2f
         }
@@ -366,7 +366,7 @@ class GyroViewfinderLifecycleEffectTest {
 
         val controller = createController()
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             yaw = 0.1f
             pitch = 0.2f
         }

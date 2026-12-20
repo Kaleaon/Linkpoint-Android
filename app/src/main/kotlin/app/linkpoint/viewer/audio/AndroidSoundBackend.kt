@@ -26,7 +26,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -277,15 +276,20 @@ class AndroidSoundBackend private constructor(
     private val renderSinkPaused = AtomicBoolean(false)
     private val pcmTapSink = AtomicReference<PcmTapSink?>(null)
     internal val renderThreadParked = AtomicBoolean(false)
+    internal val renderThreadIdleParked = AtomicBoolean(false)
     internal val renderLoopIterations = AtomicInteger(0)
 
     @Volatile internal var onRenderThreadParked: (() -> Unit)? = null
+
+    @Volatile internal var onRenderThreadIdleParked: (() -> Unit)? = null
 
     @Volatile private var binauralEnabled = pcmDecoder != null && audioSinkFactory != null
 
     @Volatile private var pool: PoolHandle? = null
     private var released = false
     private var suspended = false
+    private var binauralEngineStartAttempted = false
+    private var legacyPoolInitRequested = false
     private var gridGeneration = 0L
     private var pendingClearGeneration: Long? = null
 
@@ -425,9 +429,20 @@ class AndroidSoundBackend private constructor(
         spatializerMonitor.setOnActiveChanged(::onSpatializerActiveChanged)
         if (binauralEnabled && mixer != null) {
             mixer.onChannelFinished = ::onBinauralChannelFinished
+        }
+    }
+
+    private fun ensureBinauralEngineStarted() {
+        val shouldStart = synchronized(lock) {
+            if (released || !binauralEnabled || mixer == null || binauralEngineStartAttempted) {
+                false
+            } else {
+                binauralEngineStartAttempted = true
+                true
+            }
+        }
+        if (shouldStart) {
             startBinauralEngine()
-        } else {
-            initLegacySoundPoolAsync()
         }
     }
 
@@ -437,7 +452,7 @@ class AndroidSoundBackend private constructor(
         val sink = runCatching { sinkFactory() }.getOrElse { e ->
             Log.w(TAG, "AudioTrack binaural sink unavailable (${e.message}); falling back to SoundPool/MediaPlayer")
             binauralEnabled = false
-            initLegacySoundPoolAsync()
+            ensureLegacySoundPoolInitAsync()
             return
         }
 
@@ -531,11 +546,14 @@ class AndroidSoundBackend private constructor(
                     }
                     if (!playing) {
                         renderWakeLock.withLock {
-                            if (!renderStopped.get() && !renderSuspended.get() && activeMixer.activeSourceCount == 0) {
+                            while (!renderStopped.get() && !renderSuspended.get() && activeMixer.activeSourceCount == 0) {
+                                renderThreadIdleParked.set(true)
+                                onRenderThreadIdleParked?.invoke()
                                 val _ = runCatching {
-                                    renderWakeCondition.await(IDLE_WAIT_MS, TimeUnit.MILLISECONDS)
+                                    renderWakeCondition.await()
                                 }
                             }
+                            renderThreadIdleParked.set(false)
                         }
                         continue
                     }
@@ -558,6 +576,7 @@ class AndroidSoundBackend private constructor(
             }
         } finally {
             renderThreadParked.set(false)
+            renderThreadIdleParked.set(false)
             val _ = runCatching { sink.stopAndRelease() }
         }
     }
@@ -569,6 +588,7 @@ class AndroidSoundBackend private constructor(
      */
     fun attachPcmTap(sink: PcmTapSink): AutoCloseable {
         pcmTapSink.set(sink)
+        ensureBinauralEngineStarted()
         return AutoCloseable {
             val _ = pcmTapSink.compareAndSet(sink, null)
         }
@@ -616,6 +636,20 @@ class AndroidSoundBackend private constructor(
         renderSuspended.set(false)
         activeTracker?.let { val _ = runCatching { it.start() } }
         wakeRenderThread()
+    }
+
+    private fun ensureLegacySoundPoolInitAsync() {
+        val shouldInit = synchronized(lock) {
+            if (released || legacyPoolInitRequested || poolFactory == null) {
+                false
+            } else {
+                legacyPoolInitRequested = true
+                true
+            }
+        }
+        if (shouldInit) {
+            initLegacySoundPoolAsync()
+        }
     }
 
     private fun initLegacySoundPoolAsync() {
@@ -696,6 +730,12 @@ class AndroidSoundBackend private constructor(
         right: Float,
         nonSpatial: Boolean,
     ) {
+        if (synchronized(lock) { released || suspended }) return
+        ensureBinauralEngineStarted()
+        if (!binauralEnabled) {
+            playLegacy(channel, soundId, loop, left, right, nonSpatial)
+            return
+        }
         val detached = DetachedResources()
         var spatialStageRequest: SpatialStageRequest? = null
         var startReq: BinauralStartRequest? = null
@@ -935,6 +975,8 @@ class AndroidSoundBackend private constructor(
         right: Float,
         nonSpatial: Boolean,
     ) {
+        if (synchronized(lock) { released || suspended }) return
+        ensureLegacySoundPoolInitAsync()
         val finishedChannels = ArrayList<Int>(1)
         val detached = DetachedResources()
         var spatialStageRequest: SpatialStageRequest? = null
@@ -2392,26 +2434,48 @@ class AndroidSoundBackend private constructor(
     }
 
     private class HandlerThreadCallbackScheduler : CallbackScheduler {
-        private val thread = HandlerThread("SoundBackendCallbacks").apply {
-            isDaemon = true
-            start()
+        private val lock = Any()
+        private var thread: HandlerThread? = null
+        private var handler: Handler? = null
+        private var shutDown = false
+
+        private fun ensureHandler(): Handler? = synchronized(lock) {
+            if (shutDown) return null
+            handler ?: run {
+                val createdThread = HandlerThread("SoundBackendCallbacks").apply {
+                    isDaemon = true
+                    start()
+                }
+                val createdHandler = Handler(createdThread.looper)
+                thread = createdThread
+                handler = createdHandler
+                createdHandler
+            }
         }
-        private val handler = Handler(thread.looper)
 
         override fun post(action: Runnable) {
-            handler.post(action)
+            val _ = ensureHandler()?.post(action)
         }
 
         override fun postDelayed(action: Runnable, delayMs: Long) {
-            handler.postDelayed(action, delayMs)
+            val _ = ensureHandler()?.postDelayed(action, delayMs)
         }
 
         override fun removeCallbacks(action: Runnable) {
-            handler.removeCallbacks(action)
+            val currentHandler = synchronized(lock) { handler }
+            currentHandler?.removeCallbacks(action)
         }
 
         override fun shutdown() {
-            thread.quitSafely()
+            val currentThread = synchronized(lock) {
+                if (shutDown) return
+                shutDown = true
+                val existing = thread
+                thread = null
+                handler = null
+                existing
+            }
+            val _ = currentThread?.quitSafely()
         }
     }
 
@@ -2432,7 +2496,6 @@ class AndroidSoundBackend private constructor(
         private const val TARGET_BUFFER_FRAMES = BinauralHrtfMixer.BLOCK_FRAMES * 4 // 1024 frames ~= 23.2 ms (< 50 ms)
         private const val TARGET_BUFFER_BYTES = TARGET_BUFFER_FRAMES * STEREO_FRAME_BYTES
         private const val IDLE_PAUSE_NS = 200_000_000L
-        private const val IDLE_WAIT_MS = 50L
         private const val RENDER_JOIN_TIMEOUT_MS = 500L
 
         /**
