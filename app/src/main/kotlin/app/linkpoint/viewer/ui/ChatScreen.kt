@@ -4402,7 +4402,7 @@ internal fun TranscriptList(
                         )
                     }
 
-                    msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.90f)
+                    msg.isHistorical && msg.outgoing -> cs.onSurfaceVariant
 
                     msg.isHistorical -> cs.onSurfaceVariant
 
