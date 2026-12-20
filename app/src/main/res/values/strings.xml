@@ -810,7 +810,9 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">Could not paste as link</string>
     <string name="inventory_clipboard_paste_cd">Paste %1$s into %2$s</string>
+    <string name="inventory_clipboard_paste_failed">Could not paste</string>
     <string name="inventory_clipboard_paste_link_cd">Paste link to %1$s into %2$s</string>
     <string name="inventory_clipboard_pasted">Pasted \"%1$s\" into %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Pasted link to \"%1$s\" into %2$s.</string>
@@ -1772,6 +1774,12 @@
     <string name="uri_parcel_inspector_no_description">No description.</string>
     <string name="uri_parcel_inspector_title">Parcel Info</string>
     <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
+    <string name="uri_routine_confirm_body">Confirm before running this routine triggered from %1$s:</string>
+    <string name="uri_routine_confirm_run">Run Routine</string>
+    <string name="uri_routine_confirm_steps_header">Steps (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Source: %1$s</string>
+    <string name="uri_routine_confirm_title">Run routine?</string>
+    <string name="uri_routine_confirm_unknown_body">No saved routine matches \"%1$s\" (source: %2$s).</string>
     <string name="voice_action_busy_calling">Connecting voice call…</string>
     <string name="voice_action_busy_moderating">Updating voice moderation…</string>
     <string name="voice_action_busy_switching">Updating voice channel…</string>

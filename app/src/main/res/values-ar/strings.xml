@@ -922,7 +922,9 @@
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصرًا</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">تعذر اللصق كرابط</string>
     <string name="inventory_clipboard_paste_cd">لصق %1$s في %2$s</string>
+    <string name="inventory_clipboard_paste_failed">تعذر اللصق</string>
     <string name="inventory_clipboard_paste_link_cd">لصق رابط %1$s في %2$s</string>
     <string name="inventory_clipboard_pasted">تم لصق \"%1$s\" في %2$s.</string>
     <string name="inventory_clipboard_pasted_link">تم لصق رابط إلى \"%1$s\" في %2$s.</string>

@@ -2322,7 +2322,17 @@
     <string name="world_parcel_section_allowed_banned">Residentes permitidos y bloqueados</string>
     <string name="world_parcel_section_rights_flags">Derechos e indicadores de parcela</string>
     <string name="world_parcel_section_terraform_brush">Pincel de terraformación (alrededor del avatar)</string>
+    <string name="world_perf_overlay_asset_cache">Caché: RAM %1$s · Disco %2$s · Fallo %3$s · Err %4$s (%5$s act)</string>
+    <string name="world_perf_overlay_asset_decode">Decod.: tex %1$s · malla %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">Flujo: %1$s cola · %2$s act · %3$s GPU (%4$sMB) · %5$s err</string>
     <string name="world_perf_overlay_hide_cd">Ocultar superposición de monitor de rendimiento</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (prom %3$s, máx %4$s)</string>
+    <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Fís %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Pérd. %3$s · R:%4$s P:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">Canal de recursos</string>
+    <string name="world_perf_overlay_section_collapsed">Contraído</string>
+    <string name="world_perf_overlay_section_expanded">Expandido</string>
+    <string name="world_perf_overlay_section_network_sim">Red y simulador</string>
     <string name="world_phototools_aperture_label">Apertura (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmósfera y aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tiempo dinámico de Aurora</string>

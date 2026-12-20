@@ -433,7 +433,8 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
 
         crowded = live.resolve_profile_spec("crowded-avatars", udp_port=9100, neighbour_udp=9101)
         self.assertEqual(len(crowded["regions"]), 1)
-        self.assertGreater(len(crowded["accounts"]), 2)
+        self.assertGreater(len(crowded["accounts"]), 4)
+        self.assertEqual(len(crowded["accounts"]), 6)
 
         churn = live.resolve_profile_spec("teleport-churn", udp_port=9100, neighbour_udp=9101)
         self.assertEqual(len(churn["regions"]), 3)
@@ -539,17 +540,25 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             self.assertEqual(fake_sim.load_oar.call_count, 3)
             fake_sim.stop.assert_called_once()
             self.assertEqual(len(mock_sim_cls.call_args.kwargs["regions"]), 3)
-            self.assertNotIn("OPENSIM_BUDGET_MODE", test_env)
+            self.assertEqual(test_env["OPENSIM_BUDGET_MODE"], "strict")
 
     def test_strict_budgets_flag_and_env_passthrough(self):
-        # Local default remains warn (no strict env vars injected).
+        # Default exports OPENSIM_BUDGET_MODE=strict so regressions fail closed.
         default_env = live.apply_budget_env({}, strict_budgets=False, source_env={})
-        self.assertEqual(default_env, {})
+        self.assertEqual(default_env, {"OPENSIM_BUDGET_MODE": "strict"})
 
         # Explicit --strict-budgets sets OPENSIM_BUDGET_MODE=strict and OPENSIM_STRICT_BUDGETS=1.
         strict_env = live.apply_budget_env({}, strict_budgets=True, source_env={})
         self.assertEqual(strict_env["OPENSIM_BUDGET_MODE"], "strict")
         self.assertEqual(strict_env["OPENSIM_STRICT_BUDGETS"], "1")
+
+        # Environment pass-through preserves explicit warn override without --strict-budgets.
+        warn_env = live.apply_budget_env(
+            {},
+            strict_budgets=False,
+            source_env={"OPENSIM_BUDGET_MODE": "warn"},
+        )
+        self.assertEqual(warn_env, {"OPENSIM_BUDGET_MODE": "warn"})
 
         # Environment pass-through preserves OPENSIM_BUDGET_MODE without --strict-budgets.
         passed_env = live.apply_budget_env(
@@ -605,6 +614,7 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
                     "packetLossRatio": 0.0,
                     "operations": [
                         {"name": "capabilities", "elapsedMs": 15},
+                        {"name": "get_texture", "elapsedMs": 120, "p50Ms": 40, "p95Ms": 95},
                         {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED"},
                     ],
                     "assets": None,
@@ -612,7 +622,7 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
                 }
             ],
         )
-        self.assertIn("capabilities=15, ais3_cof=UNSUPPORTED", md)
+        self.assertIn("capabilities=15, get_texture=120 (p50=40, p95=95), ais3_cof=UNSUPPORTED", md)
 
 
 if __name__ == "__main__":

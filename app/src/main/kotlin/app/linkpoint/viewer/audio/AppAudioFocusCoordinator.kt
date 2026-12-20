@@ -29,20 +29,25 @@ enum class MediaFocusState {
  * `LocalUiSounds`), and parcel audio streams (`ParcelAudioPlayer` / `StreamPlayer`).
  *
  * Strict arbitration priority:
- * 1. Voice communication (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`) overrides ringtones, tone
- *    previews, UI chimes, and parcel media.
+ * 1. Voice communication (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`) overrides ringtones, mic capture,
+ *    dictation, tone previews, spoken readout, UI chimes, and parcel media.
  * 2. Foreground ringtone (`USAGE_NOTIFICATION_RINGTONE`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`)
- *    overrides tone previews, UI chimes, and parcel media.
- * 3. Notification tone preview (`USAGE_NOTIFICATION`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`)
- *    overrides parcel media and blocks UI chimes.
- * 4. Foreground UI chimes (`USAGE_ASSISTANCE_SONIFICATION`):
+ *    overrides mic capture, dictation, tone previews, spoken readout, UI chimes, and parcel media.
+ * 3. Microphone capture (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`) and speech dictation
+ *    (`USAGE_ASSISTANT`, `CONTENT_TYPE_SPEECH`, `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`) pause
+ *    parcel media and override tone previews, spoken readout, and UI chimes.
+ * 4. Notification tone preview (`USAGE_NOTIFICATION`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`)
+ *    overrides spoken readout, UI chimes, and parcel media.
+ * 5. Spoken readout (`USAGE_ASSISTANCE_ACCESSIBILITY`, `CONTENT_TYPE_SPEECH`,
+ *    `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`) overrides UI chimes and ducks parcel media.
+ * 6. Foreground UI chimes (`USAGE_ASSISTANCE_SONIFICATION`):
  *    - When parcel media holds focus (`isMediaFocusHeld`), grants an internal co-mixing lease
  *      without requesting raw Android `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, keeping parcel music
  *      at 100% volume (`MediaFocusState.GAINED`).
  *    - When parcel media is idle, acquires a reference-counted external
  *      `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` focus request so external music apps duck cleanly.
- * 5. Parcel media (`AUDIOFOCUS_GAIN`) shares a single grant across music and audio media when
- *    higher-priority lanes are idle, ducks while voice/ringtone/tone preview is active, and
+ * 7. Parcel media (`AUDIOFOCUS_GAIN`) shares a single grant across music and audio media when
+ *    higher-priority lanes are idle, ducks or pauses while higher-priority lanes are active, and
  *    respects external permanent `AUDIOFOCUS_LOSS`.
  */
 class AppAudioFocusCoordinator internal constructor(
@@ -69,6 +74,10 @@ class AppAudioFocusCoordinator internal constructor(
             mediaFocusStateWhenActive = MediaFocusState.DUCKED,
         ),
         MIC_CAPTURE(
+            notifyDisplacedSameLaneOwner = true,
+            mediaFocusStateWhenActive = MediaFocusState.PAUSED,
+        ),
+        DICTATION(
             notifyDisplacedSameLaneOwner = true,
             mediaFocusStateWhenActive = MediaFocusState.PAUSED,
         ),
@@ -143,6 +152,9 @@ class AppAudioFocusCoordinator internal constructor(
     val isMicCaptureFocusActive: Boolean
         get() = synchronized(lock) { laneStateLocked(TransientFocusLane.MIC_CAPTURE).active }
 
+    val isDictationFocusActive: Boolean
+        get() = synchronized(lock) { laneStateLocked(TransientFocusLane.DICTATION).active }
+
     val isTonePreviewFocusActive: Boolean
         get() = synchronized(lock) { laneStateLocked(TransientFocusLane.TONE_PREVIEW).active }
 
@@ -151,8 +163,8 @@ class AppAudioFocusCoordinator internal constructor(
 
     /**
      * Whether any focus lane with higher precedence than parcel media and UI audio (voice,
-     * telecom call, ringtone, mic capture, notification tone preview, or spoken readout) is
-     * currently active or transiently lost.
+     * telecom call, ringtone, mic capture, speech dictation, notification tone preview, or spoken
+     * readout) is currently active or transiently lost.
      */
     val hasHigherThanMediaFocus: Boolean
         get() = synchronized(lock) { hasHigherThanMediaFocusLocked() }
@@ -194,6 +206,7 @@ class AppAudioFocusCoordinator internal constructor(
     ): Int = when (lane) {
         TransientFocusLane.RINGTONE -> bridge.requestRingtoneFocus(token, onFocusChange)
         TransientFocusLane.MIC_CAPTURE -> bridge.requestMicCaptureFocus(token, onFocusChange)
+        TransientFocusLane.DICTATION -> bridge.requestDictationFocus(token, onFocusChange)
         TransientFocusLane.TONE_PREVIEW -> bridge.requestTonePreviewFocus(token, onFocusChange)
         TransientFocusLane.SPOKEN_READOUT -> bridge.requestSpokenReadoutFocus(token, onFocusChange)
     }
@@ -205,6 +218,7 @@ class AppAudioFocusCoordinator internal constructor(
         when (lane) {
             TransientFocusLane.RINGTONE -> bridge.abandonRingtoneFocus(token)
             TransientFocusLane.MIC_CAPTURE -> bridge.abandonMicCaptureFocus(token)
+            TransientFocusLane.DICTATION -> bridge.abandonDictationFocus(token)
             TransientFocusLane.TONE_PREVIEW -> bridge.abandonTonePreviewFocus(token)
             TransientFocusLane.SPOKEN_READOUT -> bridge.abandonSpokenReadoutFocus(token)
         }
@@ -591,6 +605,31 @@ class AppAudioFocusCoordinator internal constructor(
         transientExternalLoss: Boolean = false,
     ) {
         abandonTransientLaneFocus(TransientFocusLane.MIC_CAPTURE, owner, externalLoss, transientExternalLoss)
+    }
+
+    /**
+     * Request exclusive transient speech dictation focus (`USAGE_ASSISTANT`,
+     * `CONTENT_TYPE_SPEECH`, `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`) for chat voice dictation.
+     * Denied while voice communication, foreground ringtone, or mic capture focus is active;
+     * pauses parcel media (`MediaFocusState.PAUSED`) and preempts tone previews, spoken readouts,
+     * and UI chimes until [abandonDictationFocus] is called.
+     */
+    fun requestDictationFocus(
+        owner: Any,
+        onFocusChange: (Int) -> Unit = {},
+    ): Int = requestTransientLaneFocus(TransientFocusLane.DICTATION, owner, onFocusChange)
+
+    /**
+     * Abandon speech dictation focus for [owner] and restore parcel media focus when
+     * higher-priority lanes are idle and neither permanent nor transient external focus loss is
+     * active.
+     */
+    fun abandonDictationFocus(
+        owner: Any,
+        externalLoss: Boolean = false,
+        transientExternalLoss: Boolean = false,
+    ) {
+        abandonTransientLaneFocus(TransientFocusLane.DICTATION, owner, externalLoss, transientExternalLoss)
     }
 
     /**
@@ -1213,7 +1252,7 @@ class AppAudioFocusCoordinator internal constructor(
         return if (shouldRequest) requestMediaFocusIfIdle() else currentState
     }
 
-    /** Abandon all held voice, ringtone, mic capture, tone preview, spoken readout, UI chime, and media audio focus requests cleanly. Idempotent. */
+    /** Abandon all held voice, ringtone, mic capture, dictation, tone preview, spoken readout, UI chime, and media audio focus requests cleanly. Idempotent. */
     fun release() {
         val voiceTokenToAbandon: Long?
         val transientTokensToAbandon: List<Pair<TransientFocusLane, Long>>
@@ -1495,6 +1534,11 @@ class AppAudioFocusCoordinator internal constructor(
             onFocusChange: (Int) -> Unit,
         ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         fun abandonMicCaptureFocus(token: Long) = Unit
+        fun requestDictationFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        fun abandonDictationFocus(token: Long) = Unit
         fun requestTonePreviewFocus(
             token: Long,
             onFocusChange: (Int) -> Unit,
@@ -1524,6 +1568,7 @@ class AppAudioFocusCoordinator internal constructor(
         private val voiceRequests = LinkedHashMap<Long, AudioFocusRequest>()
         private val ringtoneRequests = LinkedHashMap<Long, AudioFocusRequest>()
         private val micCaptureRequests = LinkedHashMap<Long, AudioFocusRequest>()
+        private val dictationRequests = LinkedHashMap<Long, AudioFocusRequest>()
         private val tonePreviewRequests = LinkedHashMap<Long, AudioFocusRequest>()
         private val spokenReadoutRequests = LinkedHashMap<Long, AudioFocusRequest>()
         private val uiChimeRequests = LinkedHashMap<Long, AudioFocusRequest>()
@@ -1612,6 +1657,26 @@ class AppAudioFocusCoordinator internal constructor(
 
         override fun abandonMicCaptureFocus(token: Long) {
             abandonFocusForLane(micCaptureRequests, token)
+        }
+
+        override fun requestDictationFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener { change -> onFocusChange(change) }
+                .build()
+            return requestFocusForLane(dictationRequests, token, req)
+        }
+
+        override fun abandonDictationFocus(token: Long) {
+            abandonFocusForLane(dictationRequests, token)
         }
 
         override fun requestTonePreviewFocus(
