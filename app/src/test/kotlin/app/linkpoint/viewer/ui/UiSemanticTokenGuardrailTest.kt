@@ -211,7 +211,6 @@ class UiSemanticTokenGuardrailTest {
         "ErrorRecoveryComponents.kt",
         "EstateAdminTabs.kt",
         "EstateToolsSection.kt",
-        "EstateTopObjectsSheet.kt",
         "EventReminderDialog.kt",
         "ExperiencesScreen.kt",
         "GestureEditorDialog.kt",
