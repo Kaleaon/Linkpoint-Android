@@ -629,14 +629,20 @@
         <item quantity="other">%1$d 件のオブジェクトを取得しますか？</item>
     </plurals>
     <string name="world_area_search_empty_selection">オブジェクトが選択されていません。近くのリストから選ぶか、最も近いオブジェクトを確認してください。</string>
+    <string name="world_area_search_filter_click_action_any">すべて</string>
     <string name="world_area_search_filter_creator_placeholder">作成者名またはUUID…</string>
     <string name="world_area_search_filter_description_placeholder">説明テキストを含む…</string>
+    <string name="world_area_search_filter_distance_header">距離 (m)</string>
+    <string name="world_area_search_filter_exclude_header">除外</string>
     <string name="world_area_search_filter_group_placeholder">グループ名またはUUID…</string>
+    <string name="world_area_search_filter_max_distance">最大 (m)</string>
+    <string name="world_area_search_filter_min_distance">最小 (m)</string>
     <string name="world_area_search_filter_my_objects">自分のオブジェクト</string>
+    <string name="world_area_search_filter_object_flags_header">オブジェクトフラグ</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名またはUUID…</string>
     <string name="world_area_search_filter_permissions_header">権限</string>
     <string name="world_area_search_filter_reset">フィルターをリセット</string>
-    <string name="world_area_search_filters_subtitle">メタデータ、権限、販売価格で絞り込み</string>
+    <string name="world_area_search_filters_subtitle">フラグ、クリック動作、距離、メタデータ、販売で絞り込み</string>
     <string name="world_area_search_filters_title">エリア検索フィルター</string>
     <string name="world_area_search_freeze_order">凍結注文</string>
     <string name="world_area_search_hover_text">Hover テキスト</string>
@@ -1684,10 +1690,18 @@
     <string name="world_minimap_cd_with_location">ミニマップ（%1$d, %2$d）、ズーム%3$s、%4$s</string>
     <string name="world_minimap_cd_with_location_roles">ミニマップ（%1$d, %2$d）、ズーム%3$s、%4$s、%5$s</string>
     <string name="world_minimap_chat_rings">チャット距離リング</string>
+    <string name="world_minimap_clear_all_marks">すべてのマークをクリア</string>
     <string name="world_minimap_close_cd">ミニマップを閉じる</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="other">フレンド%1$d人</item>
     </plurals>
+    <string name="world_minimap_mark">マーク</string>
+    <string name="world_minimap_mark_clear">クリア</string>
+    <string name="world_minimap_mark_color_blue">青でマーク</string>
+    <string name="world_minimap_mark_color_green">緑でマーク</string>
+    <string name="world_minimap_mark_color_purple">紫でマーク</string>
+    <string name="world_minimap_mark_color_red">赤でマーク</string>
+    <string name="world_minimap_mark_color_yellow">黄でマーク</string>
     <string name="world_minimap_menu_cd">ミニマップオプション</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">近くのアバター%1$d人</item>

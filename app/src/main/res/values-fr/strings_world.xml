@@ -683,14 +683,20 @@
         <item quantity="other">Prendre %1$d objets ?</item>
     </plurals>
     <string name="world_area_search_empty_selection">Aucun objet sélectionné pour l’instant. Choisissez un objet dans À proximité ou inspectez le plus proche.</string>
+    <string name="world_area_search_filter_click_action_any">Toutes</string>
     <string name="world_area_search_filter_creator_placeholder">Nom du créateur ou UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contient le texte de description…</string>
+    <string name="world_area_search_filter_distance_header">Portée (m)</string>
+    <string name="world_area_search_filter_exclude_header">Exclure</string>
     <string name="world_area_search_filter_group_placeholder">Nom du groupe ou UUID…</string>
+    <string name="world_area_search_filter_max_distance">Maximum (m)</string>
+    <string name="world_area_search_filter_min_distance">Minimum (m)</string>
     <string name="world_area_search_filter_my_objects">Mes objets</string>
+    <string name="world_area_search_filter_object_flags_header">Indicateurs objet</string>
     <string name="world_area_search_filter_owner_placeholder">Nom du propriétaire ou UUID…</string>
     <string name="world_area_search_filter_permissions_header">Autorisations</string>
     <string name="world_area_search_filter_reset">Réinitialiser les filtres</string>
-    <string name="world_area_search_filters_subtitle">Filtrer par métadonnées, autorisations et prix de vente</string>
+    <string name="world_area_search_filters_subtitle">Filtrer par indicateurs, action au clic, portée, métadonnées et vente</string>
     <string name="world_area_search_filters_title">Filtres de recherche de zone</string>
     <string name="world_area_search_freeze_order">Ordre de blocage</string>
     <string name="world_area_search_hover_text">Texte de survol</string>
@@ -1810,12 +1816,20 @@
     <string name="world_minimap_cd_with_location">Minicarte à %1$d, %2$d, zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Minicarte à %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Anneaux de portée du chat</string>
+    <string name="world_minimap_clear_all_marks">Effacer tous les marqueurs</string>
     <string name="world_minimap_close_cd">Fermer la minicarte</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d ami</item>
         <item quantity="many">%1$d amis</item>
         <item quantity="other">%1$d amis</item>
     </plurals>
+    <string name="world_minimap_mark">Marquer</string>
+    <string name="world_minimap_mark_clear">Effacer</string>
+    <string name="world_minimap_mark_color_blue">Marquer en bleu</string>
+    <string name="world_minimap_mark_color_green">Marquer en vert</string>
+    <string name="world_minimap_mark_color_purple">Marquer en violet</string>
+    <string name="world_minimap_mark_color_red">Marquer en rouge</string>
+    <string name="world_minimap_mark_color_yellow">Marquer en jaune</string>
     <string name="world_minimap_menu_cd">Options de la minicarte</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d avatar proche</item>
