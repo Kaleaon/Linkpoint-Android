@@ -384,6 +384,20 @@
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 형식을 사용하세요.</string>
     <string name="social_calendar_error_title_required">이벤트 제목을 입력하세요.</string>
     <string name="social_chat_accept">수락</string>
+    <string name="social_chat_announce_incoming_conference_message_from">%1$s님의 회의 메시지 수신: %2$s</string>
+    <string name="social_chat_announce_incoming_from">%1$s님으로부터 수신: %2$s</string>
+    <string name="social_chat_announce_incoming_group_message_from">%1$s님의 그룹 메시지 수신: %2$s</string>
+    <string name="social_chat_announce_incoming_in_from">%1$s에서 %2$s님으로부터 수신: %3$s</string>
+    <string name="social_chat_announce_incoming_message_from">%1$s님의 메시지 수신: %2$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest">새 회의 메시지 %1$d개. 최신: %2$s님: %3$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest_in">새 회의 메시지 %1$d개. %2$s 최신: %3$s님: %4$s</string>
+    <string name="social_chat_announce_new_group_messages_latest">새 그룹 메시지 %1$d개. 최신: %2$s님: %3$s</string>
+    <string name="social_chat_announce_new_group_messages_latest_in">새 그룹 메시지 %1$d개. %2$s 최신: %3$s님: %4$s</string>
+    <string name="social_chat_announce_new_messages_latest">새 메시지 %1$d개. 최신: %2$s님: %3$s</string>
+    <string name="social_chat_announce_shouts_body">(외침) %1$s</string>
+    <string name="social_chat_announce_system_notice">시스템 알림: %1$s</string>
+    <string name="social_chat_announce_unknown_sender">알 수 없음</string>
+    <string name="social_chat_announce_whispers_body">(속삭임) %1$s</string>
     <string name="social_chat_auto_replace_banner_summary">“%1$s” → “%2$s” 확장됨</string>
     <string name="social_chat_auto_replace_undo">실행 취소</string>
     <string name="social_chat_auto_translate_cd">수신 메시지 자동 번역</string>

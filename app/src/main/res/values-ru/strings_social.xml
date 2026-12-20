@@ -441,6 +441,20 @@
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Используйте формат 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Введите название события.</string>
     <string name="social_chat_accept">Принять</string>
+    <string name="social_chat_announce_incoming_conference_message_from">Входящее сообщение конференции от %1$s: %2$s</string>
+    <string name="social_chat_announce_incoming_from">Входящее от %1$s: %2$s</string>
+    <string name="social_chat_announce_incoming_group_message_from">Входящее групповое сообщение от %1$s: %2$s</string>
+    <string name="social_chat_announce_incoming_in_from">Входящее в %1$s от %2$s: %3$s</string>
+    <string name="social_chat_announce_incoming_message_from">Входящее сообщение от %1$s: %2$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest">%1$d новых сообщений конференции. Последнее от %2$s: %3$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest_in">%1$d новых сообщений конференции. Последнее в %2$s от %3$s: %4$s</string>
+    <string name="social_chat_announce_new_group_messages_latest">%1$d новых групповых сообщений. Последнее от %2$s: %3$s</string>
+    <string name="social_chat_announce_new_group_messages_latest_in">%1$d новых групповых сообщений. Последнее в %2$s от %3$s: %4$s</string>
+    <string name="social_chat_announce_new_messages_latest">%1$d новых сообщений. Последнее от %2$s: %3$s</string>
+    <string name="social_chat_announce_shouts_body">(кричит) %1$s</string>
+    <string name="social_chat_announce_system_notice">Системное уведомление: %1$s</string>
+    <string name="social_chat_announce_unknown_sender">Неизвестно</string>
+    <string name="social_chat_announce_whispers_body">(шепчет) %1$s</string>
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
     <string name="social_chat_auto_translate_cd">Автоматически переводить входящие сообщения</string>

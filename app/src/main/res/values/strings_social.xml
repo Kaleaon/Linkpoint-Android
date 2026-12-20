@@ -405,6 +405,20 @@
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Use the form 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Enter an event title.</string>
     <string name="social_chat_accept">Accept</string>
+    <string name="social_chat_announce_incoming_conference_message_from">Incoming conference message from %1$s: %2$s</string>
+    <string name="social_chat_announce_incoming_from">Incoming from %1$s: %2$s</string>
+    <string name="social_chat_announce_incoming_group_message_from">Incoming group message from %1$s: %2$s</string>
+    <string name="social_chat_announce_incoming_in_from">Incoming in %1$s from %2$s: %3$s</string>
+    <string name="social_chat_announce_incoming_message_from">Incoming message from %1$s: %2$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest">%1$d new conference messages. Latest from %2$s: %3$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest_in">%1$d new conference messages. Latest in %2$s from %3$s: %4$s</string>
+    <string name="social_chat_announce_new_group_messages_latest">%1$d new group messages. Latest from %2$s: %3$s</string>
+    <string name="social_chat_announce_new_group_messages_latest_in">%1$d new group messages. Latest in %2$s from %3$s: %4$s</string>
+    <string name="social_chat_announce_new_messages_latest">%1$d new messages. Latest from %2$s: %3$s</string>
+    <string name="social_chat_announce_shouts_body">(shouts) %1$s</string>
+    <string name="social_chat_announce_system_notice">System notice: %1$s</string>
+    <string name="social_chat_announce_unknown_sender">Unknown</string>
+    <string name="social_chat_announce_whispers_body">(whispers) %1$s</string>
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
     <string name="social_chat_auto_translate_cd">Auto-translate incoming messages</string>

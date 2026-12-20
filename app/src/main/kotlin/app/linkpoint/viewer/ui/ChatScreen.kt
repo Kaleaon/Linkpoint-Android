@@ -117,6 +117,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ImInboxEmptyFilterState
 import app.linkpoint.viewer.ui.components.ImInboxFilterBar
@@ -264,7 +265,8 @@ fun ChatScreen(host: ViewerHost) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
     val chatTabTarget by host.chatTabTarget.collectAsState()
-    val coalescer = remember { ChatAnnouncementCoalescer() }
+    val chatAnnounceLabels = chatAnnouncementLabels()
+    val coalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
     var activeImThreadName by rememberSaveable { mutableStateOf(chatNavState.activeImPeer?.peerName) }
@@ -1455,7 +1457,8 @@ private fun Messages(
     // any pending burst and re-baselining scrollback silently; keeping
     // the same thread preserves the pending burst. The conference
     // announcer below is bound the same way to the open conference.
-    val imCoalescer = remember(id) { ChatAnnouncementCoalescer() }
+    val chatAnnounceLabels = chatAnnouncementLabels()
+    val imCoalescer = remember(id, chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var imLiveAnnouncement by remember(id) { mutableStateOf("") }
     var imPendingVersion by remember(id) { mutableIntStateOf(0) }
     val imSessionKey = if (id != null) {
@@ -1486,7 +1489,7 @@ private fun Messages(
         }
     }
 
-    val confCoalescer = remember(activeConfId) { ChatAnnouncementCoalescer() }
+    val confCoalescer = remember(activeConfId, chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var confLiveAnnouncement by remember(activeConfId) { mutableStateOf("") }
     var confPendingVersion by remember(activeConfId) { mutableIntStateOf(0) }
     val openConferenceLines = activeConfId?.let { conferenceChat[it] }.orEmpty()
@@ -2957,7 +2960,8 @@ private fun GroupsChat(
         }
     }
 
-    val groupCoalescer = remember { ChatAnnouncementCoalescer() }
+    val chatAnnounceLabels = chatAnnouncementLabels()
+    val groupCoalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var groupLiveAnnouncement by remember { mutableStateOf("") }
     var groupPendingVersion by remember { mutableIntStateOf(0) }
     val groupNames = remember(groups) { groups.associate { it.id to it.name } }
