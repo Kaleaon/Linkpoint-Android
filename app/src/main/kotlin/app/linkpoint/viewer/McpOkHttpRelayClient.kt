@@ -30,8 +30,8 @@ import javax.net.SocketFactory
 /**
  * Typed relay status so consumers can localize it; the relay client has no
  * Context. [englishText] preserves the historical English [McpRelayConnectionState.statusText]
- * seam for tests/logs. [Detail] carries an already-formatted message (core
- * validation reason, or a pre-localized off-scope label) shown as-is.
+ * seam for tests/logs. [Detail] carries an already-formatted, pre-localized
+ * message (the off-scope label) shown as-is.
  */
 sealed interface McpRelayStatus {
     fun englishText(): String
@@ -58,6 +58,19 @@ sealed interface McpRelayStatus {
 
     data class ReconnectingRetry(val detail: String, val delaySec: Long) : McpRelayStatus {
         override fun englishText(): String = "Reconnecting ($detail)\u2026 \u00b7 retry in ${delaySec}s"
+    }
+
+    data object TokenTooShort : McpRelayStatus {
+        override fun englishText(): String = "Relay registration token must be at least 16 characters."
+    }
+
+    data object TokenMatchesBearer : McpRelayStatus {
+        override fun englishText(): String =
+            "Relay registration token must be separate from the local MCP Bearer token."
+    }
+
+    data class Validation(val invalid: McpUrlValidation.Invalid) : McpRelayStatus {
+        override fun englishText(): String = invalid.reason
     }
 
     data class Detail(val text: String) : McpRelayStatus {
@@ -114,27 +127,27 @@ class McpOkHttpRelayClient(
     fun start() {
         val trimmedRelayToken = relayRegistrationToken.trim()
         if (trimmedRelayToken.length < 16) {
-            val reason = "Relay registration token must be at least 16 characters."
+            val reason = McpRelayStatus.TokenTooShort.englishText()
             onStateChanged(
                 McpRelayConnectionState(
                     active = false,
                     connected = false,
                     relayUrl = rawRelayUrl,
                     statusText = reason,
-                    status = McpRelayStatus.Detail(reason),
+                    status = McpRelayStatus.TokenTooShort,
                 ),
             )
             throw IllegalArgumentException(reason)
         }
         if (mcpServer.matchesBearerToken(trimmedRelayToken)) {
-            val reason = "Relay registration token must be separate from the local MCP Bearer token."
+            val reason = McpRelayStatus.TokenMatchesBearer.englishText()
             onStateChanged(
                 McpRelayConnectionState(
                     active = false,
                     connected = false,
                     relayUrl = rawRelayUrl,
                     statusText = reason,
-                    status = McpRelayStatus.Detail(reason),
+                    status = McpRelayStatus.TokenMatchesBearer,
                 ),
             )
             throw IllegalArgumentException(reason)
@@ -147,7 +160,7 @@ class McpOkHttpRelayClient(
                         connected = false,
                         relayUrl = rawRelayUrl,
                         statusText = validation.reason,
-                        status = McpRelayStatus.Detail(validation.reason),
+                        status = McpRelayStatus.Validation(validation),
                     ),
                 )
                 throw IllegalArgumentException(validation.reason)
