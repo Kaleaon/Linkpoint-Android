@@ -1597,7 +1597,15 @@ required_verification_tasks = %w[
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
+  :app:lintRelease
   :app:assembleDebugAndroidTest
+  :wear:testDebugUnitTest
+  :wear:checkDebugAarMetadata
+  :wear:checkReleaseAarMetadata
+  :wear:lintDebug
+  :wear:lintRelease
+  :wear:assembleDebug
+  :wear:assembleRelease
   :macrobenchmark:assembleBenchmark
 ]
 
