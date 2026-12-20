@@ -361,6 +361,8 @@
     <string name="planet_readout_grounded">A terra</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Seme %2$d · %3$s</string>
+    <string name="planet_viewport_content_description">Vista pianeta 3D</string>
+    <string name="planet_viewport_content_description_named">Vista pianeta 3D: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Messaggio nascosto mentre lo Scudo privacy è attivo</string>
     <string name="privacy_shield_redacted_chat_sender">Chat privata</string>
     <string name="quick_routines_cancelled_banner">%1$s fermata (%2$s)</string>

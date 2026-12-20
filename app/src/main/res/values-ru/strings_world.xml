@@ -361,6 +361,8 @@
     <string name="planet_readout_grounded">На земле</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f м · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Зерно %2$d · %3$s</string>
+    <string name="planet_viewport_content_description">3D-вид планеты</string>
+    <string name="planet_viewport_content_description_named">3D-вид планеты: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Сообщение скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_chat_sender">Личный чат</string>
     <string name="quick_routines_cancelled_banner">%1$s остановлен (%2$s)</string>
