@@ -1,6 +1,8 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.CapabilityAssetCache
@@ -10,6 +12,7 @@ import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.KeyframeAnim
+import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -421,6 +424,143 @@ class CapabilityAssetCacheTest {
             assertEquals("https://sim.example/GetTexture?texture_id=$sculptId", recorded.url)
             assertEquals(mapOf("Accept" to "image/x-j2c"), recorded.headers)
             assertEquals(60_000, recorded.timeoutMs)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun gradientSculptJ2k(width: Int, height: Int, levels: Int): ByteArray {
+        val pixels = ByteArray(width * height * 3)
+        for (y in 0 until height) {
+            val g = if (height > 1) (y * 255) / (height - 1) else 128
+            for (x in 0 until width) {
+                val r = if (width > 1) (x * 255) / (width - 1) else 128
+                val b = ((r + g) / 2) and 0xFF
+                val o = (y * width + x) * 3
+                pixels[o] = r.toByte()
+                pixels[o + 1] = g.toByte()
+                pixels[o + 2] = b.toByte()
+            }
+        }
+        return J2kEncoder.encodeCodestream(pixels, width, height, components = 3, levels = levels)
+    }
+
+    @Test
+    fun sculptFetcherDownsamplesLowDecompositionSquareAndNonSquareMapsAndBuildsValidGeometry() = runBlocking {
+        val squareDwt0 = gradientSculptJ2k(width = 1024, height = 1024, levels = 0)
+        val squareDwt1 = gradientSculptJ2k(width = 1024, height = 1024, levels = 1)
+        val wideDwt0 = gradientSculptJ2k(width = 512, height = 128, levels = 0)
+        val tallDwt1 = gradientSculptJ2k(width = 128, height = 512, levels = 1)
+
+        assertEquals(0, J2kHeader.decompositionLevels(squareDwt0))
+        assertEquals(1, J2kHeader.decompositionLevels(squareDwt1))
+        assertEquals(0, J2kHeader.decompositionLevels(wideDwt0))
+        assertEquals(1, J2kHeader.decompositionLevels(tallDwt1))
+
+        // Confirm raw J2K decode with discardLevelsFor(..., 64) still returns oversized images.
+        assertEquals(
+            1024,
+            J2kDecoder.decode(squareDwt0, discardLevels = J2kHeader.discardLevelsFor(squareDwt0, 64)).width,
+        )
+        assertEquals(
+            512,
+            J2kDecoder.decode(squareDwt1, discardLevels = J2kHeader.discardLevelsFor(squareDwt1, 64)).width,
+        )
+        assertEquals(
+            512,
+            J2kDecoder.decode(wideDwt0, discardLevels = J2kHeader.discardLevelsFor(wideDwt0, 64)).width,
+        )
+        assertEquals(
+            256,
+            J2kDecoder.decode(tallDwt1, discardLevels = J2kHeader.discardLevelsFor(tallDwt1, 64)).height,
+        )
+
+        val idSquare0 = UUID.randomUUID()
+        val idSquare1 = UUID.randomUUID()
+        val idWide0 = UUID.randomUUID()
+        val idTall1 = UUID.randomUUID()
+        val payloads = mapOf(
+            idSquare0 to squareDwt0,
+            idSquare1 to squareDwt1,
+            idWide0 to wideDwt0,
+            idTall1 to tallDwt1,
+        )
+        val http = RecordingHttp { req ->
+            val body = payloads.entries.first { (id, _) -> id.toString() in req.url }.value
+            HttpResponse(200, body)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = SculptFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 64)
+            for (id in payloads.keys) {
+                assertTrue(fetcher.request(id))
+            }
+            scope.awaitIdle(timeoutMs = 10_000L, what = "low-decomposition sculpt map fetches")
+
+            val expectedDims = mapOf(
+                idSquare0 to (64 to 64),
+                idSquare1 to (64 to 64),
+                idWide0 to (64 to 16),
+                idTall1 to (16 to 64),
+            )
+            for ((id, dims) in expectedDims) {
+                assertNull("sculpt fetch must not fail for $id (failure=${fetcher.failure(id)})", fetcher.failure(id))
+                val img = fetcher.peek(id)
+                assertNotNull("sculpt map must be cached for $id", img)
+                val cached = img!!
+                assertTrue("width must be <= 64, got ${cached.width}", cached.width <= 64)
+                assertTrue("height must be <= 64, got ${cached.height}", cached.height <= 64)
+                assertEquals(dims.first, cached.width)
+                assertEquals(dims.second, cached.height)
+                assertEquals(dims.first * dims.second * 3, cached.data.size)
+
+                val mesh = Sculpt.build(cached, sculptType = 1)
+                val vertexCount = mesh.positions.size / 3
+                assertTrue("sculpt mesh must have vertices for $id", vertexCount > 0)
+                assertTrue("sculpt mesh must have triangles for $id", mesh.indices.isNotEmpty() && mesh.indices.size % 3 == 0)
+                assertEquals(mesh.positions.size, mesh.normals.size)
+                assertTrue("all sculpt positions must be finite for $id", mesh.positions.all { it.isFinite() })
+                assertTrue("all sculpt normals must be finite for $id", mesh.normals.all { it.isFinite() })
+                assertTrue("all sculpt indices must be in bounds for $id", mesh.indices.all { it in 0 until vertexCount })
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun sculptFetcherKeepsMultipleLowDecompositionMapsCachedUnderSmallByteBudget() = runBlocking {
+        val mapDwt0 = gradientSculptJ2k(width = 1024, height = 1024, levels = 0)
+        val mapDwt1 = gradientSculptJ2k(width = 1024, height = 1024, levels = 1)
+        val ids = List(4) { UUID.randomUUID() }
+        val http = RecordingHttp { req ->
+            val index = ids.indexOfFirst { it.toString() in req.url }
+            HttpResponse(200, if (index % 2 == 0) mapDwt0 else mapDwt1)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // Four 64x64 RGB maps occupy 4 * 12,288 = 49,152 bytes (< 64 KiB).
+            // Without post-decode downsampling, a single 1024x1024 RGB map takes 3 MiB and evicts everything else.
+            val fetcher = SculptFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                maxDimension = 64,
+                maxCachedBytes = 64L * 1024L,
+            )
+            for (id in ids) {
+                assertTrue(fetcher.request(id))
+            }
+            scope.awaitIdle(timeoutMs = 10_000L, what = "low-decomposition sculpt cache budget fetches")
+
+            for (id in ids) {
+                assertNull("sculpt fetch must not fail for $id (failure=${fetcher.failure(id)})", fetcher.failure(id))
+                val img = fetcher.peek(id)
+                assertNotNull("all four downsampled sculpt maps must stay cached together under 64 KiB budget", img)
+                assertEquals(64, img!!.width)
+                assertEquals(64, img.height)
+                assertEquals(64 * 64 * 3, img.data.size)
+            }
         } finally {
             scope.cancel()
         }
