@@ -59,7 +59,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -1107,11 +1107,13 @@ private fun AoSelectedSlotPane(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val playingColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
             slotAnims.forEachIndexed { index, anim ->
                 val isPlaying = runtime.playingAssetId == anim.assetId
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    containerColor = if (isPlaying) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                    containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
+                    contentColor = if (isPlaying) playingColors.content else cs.onSurface,
                     useDefaultBorder = isPlaying,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1133,7 +1135,7 @@ private fun AoSelectedSlotPane(
                         Icon(
                             imageVector = if (isPlaying) Icons.Filled.PlayCircle else Icons.Filled.PlayArrow,
                             contentDescription = null,
-                            tint = if (isPlaying) cs.primary else cs.onSurfaceVariant,
+                            tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1147,7 +1149,7 @@ private fun AoSelectedSlotPane(
                                 Text(
                                     text = stringResource(R.string.world_world_ao_playing_now),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
+                                    color = playingColors.content,
                                 )
                             }
                         }

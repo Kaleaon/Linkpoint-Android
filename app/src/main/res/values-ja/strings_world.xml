@@ -446,10 +446,10 @@
     <plurals name="unpack_copied_into_folder">
         <item quantity="other">「%2$s」に%1$d件のアイテムをコピーしました。</item>
     </plurals>
-    <string name="unpack_copy_delivery_unverified">&quot;%1$s&quot; のインベントリへの配送を確認できませんでした。</string>
-    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; にはコピー権限がありません。</string>
-    <string name="unpack_copy_no_permission">このオブジェクトから &quot;%1$s&quot; をコピーする権限がありません。</string>
-    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; はタイムアウトまでにインベントリに届きませんでした。</string>
+    <string name="unpack_copy_delivery_unverified">\"%1$s\" のインベントリへの配送を確認できませんでした。</string>
+    <string name="unpack_copy_no_copy_permission">\"%1$s\" にはコピー権限がありません。</string>
+    <string name="unpack_copy_no_permission">このオブジェクトから \"%1$s\" をコピーする権限がありません。</string>
+    <string name="unpack_copy_not_arrived_timeout">\"%1$s\" はタイムアウトまでにインベントリに届きませんでした。</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
     </plurals>
@@ -1945,6 +1945,7 @@
     <string name="world_map_legend_layer_land_for_sale">販売中の土地</string>
     <string name="world_map_legend_layer_moderate_events">モデレートイベント</string>
     <string name="world_map_legend_layer_people">人々</string>
+    <string name="world_map_legend_layer_photo_memories">フォトメモリー</string>
     <string name="world_map_legend_reset">リセット</string>
     <string name="world_map_legend_title">マップ凡例とレイヤー</string>
     <string name="world_map_mini_bookmark">ブックマーク</string>
@@ -1963,6 +1964,21 @@
     <string name="world_map_pan_north_cd">北へ移動</string>
     <string name="world_map_pan_south_cd">南へ移動</string>
     <string name="world_map_pan_west_cd">西へ移動</string>
+    <string name="world_map_photo_memory_captured_at">撮影日時: %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">SLURLをコピー</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="other">%1$d枚の写真</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">元の写真はギャラリーから削除されました。キャッシュされたプレビューを表示しています。</string>
+    <string name="world_map_photo_memory_item_label">写真 %1$d</string>
+    <string name="world_map_photo_memory_open_action">フォトメモリーを開く</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="other">%1$s、%2$d件のフォトメモリー</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">ジャーナルから削除</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">テレポート</string>
+    <string name="world_map_photo_memory_title">フォトメモリー</string>
     <string name="world_map_places">開催場所</string>
     <string name="world_map_recenter_cd">マップを再中央配置</string>
     <string name="world_map_refresh">マップを更新</string>
@@ -2580,6 +2596,17 @@
     <string name="world_snapshot_360_stitching">360°パノラマを合成中…</string>
     <string name="world_sound_3d_ambient_summary">距離減衰と定電力ステレオパン対応。ハイブリッドエンジンで短い効果音と10～30秒の環境ループを再生します。</string>
     <string name="world_sound_3d_volume_label">3Dオブジェクトと環境音の音量</string>
+    <string name="world_sound_bookmark_delete_cd">%1$sを削除</string>
+    <string name="world_sound_bookmark_dialog_add_title">ストリームを保存</string>
+    <string name="world_sound_bookmark_dialog_rename_title">ブックマーク名を変更</string>
+    <string name="world_sound_bookmark_label_field">ブックマーク名</string>
+    <string name="world_sound_bookmark_label_placeholder">クラブネオンDJラジオ</string>
+    <string name="world_sound_bookmark_play_cd">%1$sを再生</string>
+    <string name="world_sound_bookmark_rename_cd">%1$sの名前を変更</string>
+    <string name="world_sound_bookmark_save_action">保存</string>
+    <string name="world_sound_bookmark_stream">ストリームを保存</string>
+    <string name="world_sound_bookmarks_empty">保存されたストリームはまだありません。区画ストリームやカスタムURLを保存していつでも再生できます。</string>
+    <string name="world_sound_bookmarks_title">保存済みストリーム</string>
     <string name="world_sound_clear_sounds">クリアなサウンド</string>
     <string name="world_sound_clear_streams">クリアストリーム</string>
     <string name="world_sound_close_player">プレイヤーを閉じる</string>
@@ -2640,8 +2667,14 @@
     <string name="world_sound_parcel_video_stream_title">区画ビデオストリーム</string>
     <string name="world_sound_play_media">メディアを再生</string>
     <string name="world_sound_play_stream">プレイストリーム</string>
+    <string name="world_sound_recent_tracks_clear">履歴を消去</string>
+    <string name="world_sound_recent_tracks_clear_message">この端末に保存されている曲履歴がすべて削除されます。</string>
+    <string name="world_sound_recent_tracks_clear_title">最近の再生曲を消去しますか？</string>
+    <string name="world_sound_recent_tracks_empty">記録された曲はまだありません。ライブストリームの曲名が自動的にここへ表示されます。</string>
+    <string name="world_sound_recent_tracks_title">最近の再生曲</string>
     <string name="world_sound_region_command">地域コマンド: %1$s</string>
     <string name="world_sound_region_command_at_seconds">%1$.0f s で \"</string>
+    <string name="world_sound_save_bookmark">ブックマーク保存</string>
     <string name="world_sound_spatial_status_active">有効 · ヘッドトラッキング対応イヤホン接続中（5.1 OS Spatializer）。</string>
     <string name="world_sound_spatial_status_disabled">オフ · 定電力ステレオパンを使用しています。</string>
     <string name="world_sound_spatial_status_disabled_earbuds_ready">オフ · ヘッドトラッキング対応イヤホンを検出しました。有効にすると3D HRTFになります。</string>
@@ -2663,6 +2696,13 @@
     <string name="world_sound_streaming_media">ストリーミングメディア: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(テクスチャのみ、URLなし)</string>
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
+    <string name="world_sound_track_copy">曲名をコピー</string>
+    <string name="world_sound_track_copy_cd">%1$sをコピー</string>
+    <string name="world_sound_track_search">曲名を検索</string>
+    <string name="world_sound_track_search_cd">%1$sを検索</string>
+    <string name="world_sound_track_share">曲名を共有</string>
+    <string name="world_sound_track_share_cd">%1$sを共有</string>
+    <string name="world_sound_track_share_chooser">曲名を共有</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream を使用する</string>
     <string name="world_sound_video_playback_error">動画再生エラー: %1$s</string>
