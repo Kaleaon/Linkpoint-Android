@@ -4793,6 +4793,7 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
+                            session.clearVoiceContinuity()
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
                                     clearSessionTransientState(userInitiated = false)
@@ -5329,6 +5330,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            session.clearVoiceContinuity()
                             chatTranslationController.resetSessionState()
                             voiceLiveCaptions.resetForDisconnect()
                             parcelAudio.resetMeteredAudioOverride()
@@ -6416,6 +6418,7 @@ class ViewerHost(
         loginJob = null
         loginUi.value = LoginUi.Idle
         session.clearReconnectSnapshot()
+        session.clearVoiceContinuity()
         if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
@@ -6440,6 +6443,7 @@ class ViewerHost(
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearReconnectSnapshot()
+        session.clearVoiceContinuity()
         chatTranslationController.resetSessionState()
         chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
@@ -7287,6 +7291,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            session.clearVoiceContinuity()
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
@@ -7299,6 +7304,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            session.clearVoiceContinuity()
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
@@ -7335,6 +7341,7 @@ class ViewerHost(
                     clearSessionNotifications()
                 }
                 session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 parcelAudio.resetMeteredAudioOverride()
@@ -9441,6 +9448,7 @@ class ViewerHost(
                 refreshActiveGrid()
                 val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                 session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 voiceLiveCaptions.resetForDisconnect()
@@ -9460,6 +9468,7 @@ class ViewerHost(
             } else {
                 autoReconnectController.cancel()
                 if (session.state.value == ConnectionState.DISCONNECTED) {
+                    session.clearVoiceContinuity()
                     chatTranslationController.resetSessionState()
                     chatIntelligenceController.resetSessionState()
                     stopSessionForegroundService()

@@ -4444,6 +4444,14 @@ class ViewerSession(
         _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
+    /** Clears preserved voice continuity, rejoin intent, and active call labels on terminal disconnect. */
+    fun clearVoiceContinuity() {
+        voice.onDisconnected(preserveIntent = false)
+        pendingOutgoingVoiceCall = null
+        _activeVoiceChannelLabel.value = null
+        _activeMultiagentCall.value = null
+    }
+
     /**
      * Agent ID retained from the last established session while auto-reconnect continuity state
      * is active, or `null` once cleared on logout, kick, or reconnect exhaustion.
@@ -7958,7 +7966,7 @@ class ViewerSession(
                     ),
                 )
                 scope.launch {
-                    teardown(preserveVoiceIntent = true, preserveReconnectState = false)
+                    teardown(preserveVoiceIntent = false, preserveReconnectState = false)
                 }
             }
 
@@ -33987,23 +33995,22 @@ class ViewerSession(
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
     suspend fun cancelConnection(preserveReconnectState: Boolean = false) {
         if (_state.value == ConnectionState.DISCONNECTED) {
-            voice.onDisconnected(preserveIntent = false)
-            if (!preserveReconnectState) clearReconnectSnapshot()
+            if (!preserveReconnectState) {
+                clearVoiceContinuity()
+                clearReconnectSnapshot()
+            }
             return
         }
         logoutDone?.cancel()
         logoutDone = null
-        teardown(preserveVoiceIntent = false, preserveReconnectState = preserveReconnectState)
+        teardown(preserveVoiceIntent = preserveReconnectState, preserveReconnectState = preserveReconnectState)
     }
 
     suspend fun logout() {
         lovense.onSafetyStop("Logout")
         flushPendingObjectMetadata()
         if (_state.value == ConnectionState.DISCONNECTED) {
-            voice.onDisconnected(preserveIntent = false)
-            pendingOutgoingVoiceCall = null
-            _activeVoiceChannelLabel.value = null
-            _activeMultiagentCall.value = null
+            clearVoiceContinuity()
             clearReconnectSnapshot()
             return
         }
