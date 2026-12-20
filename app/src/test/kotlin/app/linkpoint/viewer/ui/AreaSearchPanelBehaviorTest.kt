@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,7 +20,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.BuyObjectResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -32,6 +35,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -774,6 +778,79 @@ class AreaSearchPanelBehaviorTest {
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             requestedProps.any { it.first == 601L && it.second == objId && it.third }
+        }
+    }
+
+    @Test
+    fun emptyStateDistinguishesOfflineFilteredResetAndConnectedEmptyRegion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(session) as MutableStateFlow<ConnectionState>
+
+        // 1. Disconnected with empty scene -> StateBlockKind.OFFLINE
+        stateFlow.value = ConnectionState.DISCONNECTED
+        composeRule.setContent {
+            AreaSearchPanel(host = app.host)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_empty_state"))
+        val _ = composeRule.onNodeWithTag("area_search_empty_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_offline").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Connect to a region to search nearby objects and residents.").assertIsDisplayed()
+
+        // 2. Connected with empty scene -> connected empty-region copy and Refresh CTA
+        stateFlow.value = ConnectionState.CONNECTED
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("No objects or residents detected in this region yet.").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Refresh").assertIsDisplayed()
+
+        // 3. Connected with an object filtered out by search -> Reset Filters CTA restores results
+        session.scene.putForTest(
+            SimObject(
+                localId = 701L,
+                fullId = UUID(71L, 1L),
+                pcode = PCode.PRIM,
+                position = Vec3(130f, 128f, 30f),
+                text = "Crystal Fountain",
+            ),
+        )
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_row_701").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_input"))
+        composeRule.onNodeWithTag("area_search_input").performTextInput("NoMatchingTerm")
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_empty_state").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("area_search_input_clear")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_empty_state"))
+        val _ = composeRule.onNodeWithText("No matching objects or residents nearby.").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_primary_cta")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_row_701").assertExists()
+                true
+            }.getOrDefault(false)
         }
     }
 

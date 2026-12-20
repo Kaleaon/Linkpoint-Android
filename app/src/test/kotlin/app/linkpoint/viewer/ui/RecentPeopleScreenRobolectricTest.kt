@@ -211,6 +211,40 @@ class RecentPeopleScreenRobolectricTest {
     }
 
     @Test
+    fun filteredEmptyStateExposesResetFiltersActionThatRestoresAllResidents() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val now = System.currentTimeMillis()
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, now - 60_000L),
+                RecentPerson(soraId, "Sora Lin", RecentInteractionSource.IM, now - 180_000L),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RecentPeopleScreen(app.host)
+            }
+        }
+
+        // Apply both source filter and non-matching search query
+        val _ = composeRule.onNodeWithTag("recent_people_filter_im").performClick()
+        composeRule.onNodeWithTag("recent_people_search_input").performTextInput("NoSuchResident")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("recent_people_empty_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_primary_cta")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Both filter and search query are reset, restoring all residents
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$soraId").assertIsDisplayed()
+    }
+
+    @Test
     fun controlsExposeSearchLabelSelectableGroupAndSortDropdownSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val now = System.currentTimeMillis()
