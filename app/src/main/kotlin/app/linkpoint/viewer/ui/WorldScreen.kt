@@ -230,7 +230,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -4741,6 +4744,9 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         simTelemetry = simTelemetry,
                         regionName = currentRegion?.name,
                         onDisableLagMeter = { host.setShowLagMeter(false) },
+                        assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
+                        streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
+                        networkTelemetryProvider = host::networkTelemetrySnapshot,
                     )
                 }
             }
@@ -8072,6 +8078,9 @@ internal fun WorldStatsAndPerformanceOverlay(
     simTelemetry: SimTelemetry = SimTelemetry(),
     regionName: String? = null,
     onDisableLagMeter: () -> Unit = {},
+    assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
+    streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
+    networkTelemetryProvider: () -> NetworkTelemetry? = { null },
 ) {
     if (showLagMeter) {
         WorldScopedLagMeterOverlay(
@@ -8095,6 +8104,10 @@ internal fun WorldStatsAndPerformanceOverlay(
             onDisableOverlay = onDisablePerfMonitor,
             modifier = modifier,
             maxOverlayWidth = maxOverlayWidth,
+            assetTelemetryProvider = assetTelemetryProvider,
+            streamerStatsProvider = streamerStatsProvider,
+            networkTelemetryProvider = networkTelemetryProvider,
+            simTelemetry = simTelemetry,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
@@ -8171,8 +8184,15 @@ private fun WorldScopedPerformanceMonitorOverlay(
     onDisableOverlay: () -> Unit,
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
+    streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
+    networkTelemetryProvider: () -> NetworkTelemetry? = { null },
+    simTelemetry: SimTelemetry = SimTelemetry(),
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsState()
+    val assetTelemetry = remember(stats) { assetTelemetryProvider() }
+    val streamerStats = remember(stats) { streamerStatsProvider() }
+    val networkTelemetry = remember(stats) { networkTelemetryProvider() }
     WorldPerformanceMonitorOverlay(
         stats = stats,
         vramBudgetMb = vramBudgetMb,
@@ -8181,6 +8201,10 @@ private fun WorldScopedPerformanceMonitorOverlay(
         onDisableOverlay = onDisableOverlay,
         modifier = modifier,
         maxWidth = maxOverlayWidth,
+        assetTelemetry = assetTelemetry,
+        streamerStats = streamerStats,
+        networkTelemetry = networkTelemetry,
+        simTelemetry = simTelemetry,
     )
 }
 

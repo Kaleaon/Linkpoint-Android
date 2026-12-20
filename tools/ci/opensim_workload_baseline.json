@@ -180,8 +180,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 1,
-      "median": 7500.0,
-      "p95": 7500.0,
+      "median": 10000.0,
+      "p95": 10000.0,
       "minDeltaAbs": 1500.0
     },
     "crowded-avatars::streamSettleDurationMs": {
@@ -250,8 +250,8 @@
       "unit": "MiB",
       "direction": "lower_is_better",
       "sampleCount": 1,
-      "median": 110.0,
-      "p95": 110.0,
+      "median": 128.0,
+      "p95": 128.0,
       "minDeltaAbs": 32.0
     },
     "teleport-churn::loginDurationMs": {

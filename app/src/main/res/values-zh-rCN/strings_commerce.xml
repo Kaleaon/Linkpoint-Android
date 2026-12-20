@@ -301,6 +301,7 @@
     <string name="commerce_texture_dimensions_format">%1$d × %2$d 像素 · %3$s</string>
     <string name="commerce_texture_rgb_opaque">RGB 不透明</string>
     <string name="commerce_texture_rgba_alpha">RGBA（含透明通道）</string>
+    <string name="commerce_texture_uuid_clip_label">纹理 UUID</string>
     <string name="commerce_upload_animation_priority_range">动画优先级（0–6）</string>
     <string name="commerce_upload_balance_pill">余额:%1$s</string>
     <string name="commerce_upload_base_color_rgba">基础颜色 RGBA(%1$s, %2$s, %3$s, %4$s)</string>

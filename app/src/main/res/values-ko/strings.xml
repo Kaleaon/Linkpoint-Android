@@ -777,7 +777,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d개 항목</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">링크로 붙여넣을 수 없습니다</string>
     <string name="inventory_clipboard_paste_cd">%1$s을(를) %2$s에 붙여넣기</string>
+    <string name="inventory_clipboard_paste_failed">붙여넣을 수 없습니다</string>
     <string name="inventory_clipboard_paste_link_cd">%1$s 링크를 %2$s에 붙여넣기</string>
     <string name="inventory_clipboard_pasted">\"%1$s\"을(를) %2$s에 붙여넣었습니다.</string>
     <string name="inventory_clipboard_pasted_link">\"%1$s\" 링크를 %2$s에 붙여넣었습니다.</string>

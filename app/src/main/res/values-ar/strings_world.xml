@@ -2544,7 +2544,17 @@
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
+    <string name="world_perf_overlay_asset_cache">الذاكرة: RAM %1$s · قرص %2$s · فقد %3$s · خطأ %4$s (%5$s نشط)</string>
+    <string name="world_perf_overlay_asset_decode">فك التشفير: نسيج %1$s · شبكة %2$s · مادة %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">البث: %1$s صف · %2$s نشط · %3$s GPU (%4$sMB) · %5$s فشل</string>
     <string name="world_perf_overlay_hide_cd">إخفاء طبقة مراقب الأداء</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (متوسط %3$s، أقصى %4$s)</string>
+    <string name="world_perf_overlay_network_sim">المحاكي: %1$s FPS · TD %2$s · فيزياء %3$s · عم:%4$s نص:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · فقد %3$s · إ:%4$s ف:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">مسار الأصول</string>
+    <string name="world_perf_overlay_section_collapsed">مطوي</string>
+    <string name="world_perf_overlay_section_expanded">موسّع</string>
+    <string name="world_perf_overlay_section_network_sim">الشبكة والمحاكي</string>
     <string name="world_phototools_aperture_label">فتحة العدسة (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">الغلاف الجوي والشفق القطبي</string>
     <string name="world_phototools_aurora_dynamic_weather">الطقس الديناميكي للشفق</string>

@@ -777,7 +777,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">リンクとして貼り付けできませんでした</string>
     <string name="inventory_clipboard_paste_cd">%1$sを%2$sに貼り付け</string>
+    <string name="inventory_clipboard_paste_failed">貼り付けできませんでした</string>
     <string name="inventory_clipboard_paste_link_cd">%1$sへのリンクを%2$sに貼り付け</string>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
