@@ -690,62 +690,6 @@ internal class TerrainCompositionUploadBuffers {
 }
 
 /**
- * Leases isolated native-order direct [ByteBuffer]s for asynchronous Filament PBR slice uploads
- * and recycles them only after Filament invokes each upload's completion callback.
- */
-internal class TerrainSliceUploadBufferPool(
-    private val maxPooledBuffers: Int = 4,
-) {
-    private val lock = Any()
-    private val available = ArrayDeque<ByteBuffer>()
-    private var generation: Long = 0L
-
-    data class Lease(
-        val buffer: ByteBuffer,
-        val release: Runnable,
-    )
-
-    fun lease(byteCount: Int): Lease {
-        val safeBytes = byteCount.coerceAtLeast(1)
-        val gen: Long
-        val buf: ByteBuffer
-        synchronized(lock) {
-            gen = generation
-            var reused: ByteBuffer? = null
-            while (available.isNotEmpty()) {
-                val candidate = available.removeLast()
-                if (candidate.capacity() >= safeBytes) {
-                    reused = candidate
-                    break
-                }
-            }
-            buf = reused ?: ByteBuffer.allocateDirect(safeBytes).order(ByteOrder.nativeOrder())
-        }
-        buf.clear()
-        buf.limit(safeBytes)
-        val released = AtomicBoolean(false)
-        return Lease(
-            buffer = buf,
-            release = Runnable {
-                if (!released.compareAndSet(false, true)) return@Runnable
-                synchronized(lock) {
-                    if (generation == gen && available.size < maxPooledBuffers) {
-                        available.addLast(buf)
-                    }
-                }
-            },
-        )
-    }
-
-    fun clear() {
-        synchronized(lock) {
-            generation++
-            available.clear()
-        }
-    }
-}
-
-/**
  * Pure-Kotlin ownership holder for [TerrainRenderer]'s lit and chunk material instances.
  *
  * When [useLitMaterial] is `true`, [chunkInstance] aliases [litInstance] and [destroy] only
