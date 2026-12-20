@@ -383,7 +383,11 @@ object InventoryClipboardPolicy {
         folderName: String,
     ): UiText? {
         if (result.succeededCount == 0) return null
-        val folderLabel = folderName.ifBlank { "My Inventory" }
+        val folderLabel: Any = if (folderName.isBlank()) {
+            UiText.StringResource(R.string.inventory_picker_root_my_inventory)
+        } else {
+            folderName
+        }
         return when {
             !result.hasFailures && result.succeededCount == 1 -> UiText.StringResource(
                 R.string.inventory_clipboard_pasted_link,
