@@ -919,6 +919,8 @@
         <item quantity="other">" · %1$d preview mips preloaded, %2$d upgraded"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">Paused while Battery Saver is active to reduce background texture uploads</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">Disabled on constrained devices to keep background texture uploads within budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Off — textures load only after objects enter the active viewport</string>
     <string name="settings_graphics_preset_high">High</string>
     <string name="settings_graphics_preset_high_ultra">High-Ultra</string>
@@ -945,7 +947,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">Save Graphics Preset</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Switch between Filament PBR and Linkpoint\'s Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">Spot projector shadows are paused while Battery Saver is active</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">Spot projector shadows are disabled on constrained devices to protect framerate</string>
     <string name="settings_graphics_shadow_scale_label">Shadow Map Resolution Scale</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">OpenGL ES Sun/Moon shadows are paused while Battery Saver is active</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sun/Moon shadows are disabled on constrained devices to protect framerate</string>
     <string name="settings_graphics_shadows_title">Shadows</string>
     <string name="settings_graphics_sky_aurora">Night &amp; Twilight Sky Aurora</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Sky Aurora Intensity</string>

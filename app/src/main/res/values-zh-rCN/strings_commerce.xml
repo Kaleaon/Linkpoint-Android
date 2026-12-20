@@ -163,7 +163,13 @@
     <string name="commerce_inv_pan_up_cd">向上平移</string>
     <string name="commerce_inv_reset_view_cd">重置视图</string>
     <string name="commerce_inv_reset_zoom_pan_cd">重置缩放和平移</string>
+    <string name="commerce_inv_texture_buffer_empty">纹理图像缓冲区为空。</string>
+    <string name="commerce_inv_texture_download_failed">无法从区域下载或解码纹理。</string>
+    <string name="commerce_inv_texture_load_failed">加载纹理预览失败。</string>
+    <string name="commerce_inv_texture_no_asset_uuid">此纹理物品没有资产 UUID。</string>
     <string name="commerce_inv_texture_preview_cd">%1$s 的纹理预览</string>
+    <string name="commerce_inv_texture_zoom_panned_state">缩放 %1$s，已平移</string>
+    <string name="commerce_inv_texture_zoom_state">缩放 %1$s</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d 字节</string>

@@ -4495,14 +4495,13 @@ class ViewerSession(
                 sitOnGroundLatchUntilMs = 0L
             }
         }
-        synchronized(autoPilotLock) {
+        val keepFlying = synchronized(autoPilotLock) {
             if (_autoPilot.value !is AutoPilotState.Idle) {
                 _autoPilot.value = AutoPilotState.Idle
             }
+            _isFlying.value
         }
-        clearFlightState(clearPending = true)
-        clearReconciledPosture()
-        setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+        setMovement(0, 0, 0, fly = keepFlying, fromAutoPilot = true)
         teleportCancelled = false
         lastTeleportRequest = msg
         teleportRetriesLeft = 1
@@ -17574,7 +17573,7 @@ class ViewerSession(
                     return OutfitActionResult.Failed(msg)
                 }
                 try {
-                    createInventoryFolderAsync(personalParentId, sourceFolderName)
+                    createInventoryFolderAsync(personalParentId, sourceFolderName, folderType = 47)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -17599,6 +17598,22 @@ class ViewerSession(
                 lockedWearableSlots = lockedWearableSlots,
             )
             if (materialized.failureMessage != null) {
+                if (fixedDestinationFolderId != null) {
+                    try {
+                        try {
+                            purgeInventoryFolderAsync(fixedDestinationFolderId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Best-effort purge; still attempt folder removal below.
+                        }
+                        removeInventoryFolderAsync(fixedDestinationFolderId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Best-effort rollback; preserve original copy failure result.
+                    }
+                }
                 return OutfitActionResult.Failed(materialized.failureMessage)
             }
 
