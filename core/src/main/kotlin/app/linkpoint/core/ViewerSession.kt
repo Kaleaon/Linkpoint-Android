@@ -1614,7 +1614,7 @@ class ViewerSession(
         ensureLinkTargetsLoaded = { items -> ensureLinkTargetsLoaded(items) },
         resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
     )
-    private val cofCoordinator = CofSyncCoordinator(
+    internal val cofCoordinator = CofSyncCoordinator(
         currentCofId = ::currentOutfitFolderId,
         inventoryFlow = _inventory,
         fetchFolder = ::fetchInventoryFolder,
@@ -18941,6 +18941,19 @@ class ViewerSession(
                     }
                 }
             }
+            for (gesture in _activeGestures.value) {
+                val targetId = activeInv.findItem(gesture.itemId)?.let { activeInv.linkTargetId(it) } ?: gesture.itemId
+                if (gesture.itemId != Messages.NULL_UUID &&
+                    targetId != Messages.NULL_UUID &&
+                    targetId !in incomingTargetIds &&
+                    gesture.itemId !in incomingTargetIds
+                ) {
+                    gesturesToDeactivate += gesture.itemId
+                    if (targetId != gesture.itemId) {
+                        gesturesToDeactivate += targetId
+                    }
+                }
+            }
             for (attachedId in attachmentStateReconciler.snapshotAttachedItemIds()) {
                 val targetId = activeInv.findItem(attachedId)?.let { activeInv.linkTargetId(it) } ?: attachedId
                 if (targetId != Messages.NULL_UUID && targetId !in incomingTargetIds) {
@@ -27816,6 +27829,7 @@ class ViewerSession(
             cofId = cofId,
             wornWearables = _wornWearables.value,
             confirmedMissingItemIds = confirmedMissingInventoryItemIds,
+            activeGestures = _activeGestures.value,
             resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
         )
         val linkRequests = plan.linkRequests
@@ -27995,6 +28009,7 @@ class ViewerSession(
             cofId = cofId,
             wornWearables = _wornWearables.value,
             confirmedMissingItemIds = confirmedMissingInventoryItemIds,
+            activeGestures = _activeGestures.value,
             resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
         )
         val desiredLinksByTarget = plan.desiredLinksByTarget
