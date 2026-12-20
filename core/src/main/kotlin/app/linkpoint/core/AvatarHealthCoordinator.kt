@@ -19,6 +19,41 @@ data class AvatarHealthSnapshot(
 )
 
 /**
+ * Typed outcome for an Avatar Health recovery action, preserving structured counts for
+ * locale-aware plural formatting in the UI layer without Android dependencies in `:core`.
+ */
+sealed interface AvatarHealthOutcome {
+    data object Offline : AvatarHealthOutcome
+
+    data object OfflineLocalSkeletonReset : AvatarHealthOutcome
+
+    data object NoAnimationSelected : AvatarHealthOutcome
+
+    data class StoppedActiveAnimations(
+        val count: Int,
+    ) : AvatarHealthOutcome
+
+    data class StoppedAnimationsAndRevokedObjects(
+        val stoppedAnimations: Int,
+        val revokedObjects: Int,
+    ) : AvatarHealthOutcome
+
+    data object StoppedSingleAnimation : AvatarHealthOutcome
+
+    data class StoppedSingleAnimationAndRevokedSource(
+        val revokedSource: Boolean,
+    ) : AvatarHealthOutcome
+
+    data class RefreshedAttachments(
+        val count: Int,
+    ) : AvatarHealthOutcome
+
+    data object RequestedAppearanceUpdate : AvatarHealthOutcome
+
+    data object FullAvatarResetComplete : AvatarHealthOutcome
+}
+
+/**
  * Structured outcome of an Avatar Health recovery action.
  */
 data class AvatarHealthActionResult(
@@ -29,7 +64,7 @@ data class AvatarHealthActionResult(
     val releasedControls: Boolean = false,
     val refreshedAttachments: Int = 0,
     val rebakedAppearance: Boolean = false,
-    val message: String,
+    val outcome: AvatarHealthOutcome,
 )
 
 /**
@@ -92,7 +127,7 @@ class AvatarHealthCoordinator(
             return AvatarHealthActionResult(
                 success = false,
                 offline = true,
-                message = OFFLINE_MESSAGE,
+                outcome = AvatarHealthOutcome.Offline,
             )
         }
         val selfId = agentIdProvider()
@@ -100,18 +135,11 @@ class AvatarHealthCoordinator(
         if (activeAnims.isNotEmpty()) {
             sendAnimations(activeAnims.map { it to false })
         }
-        val msg = if (activeAnims.isEmpty()) {
-            "No active animations to stop"
-        } else if (activeAnims.size == 1) {
-            "Stopped 1 active animation on your avatar"
-        } else {
-            "Stopped ${activeAnims.size} active animations on your avatar"
-        }
-        logSystem("[Avatar Health] $msg")
+        logSystem("[Avatar Health] Stopped active animations (count=${activeAnims.size})")
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = activeAnims.size,
-            message = msg,
+            outcome = AvatarHealthOutcome.StoppedActiveAnimations(activeAnims.size),
         )
     }
 
@@ -126,7 +154,7 @@ class AvatarHealthCoordinator(
             return AvatarHealthActionResult(
                 success = false,
                 offline = true,
-                message = OFFLINE_MESSAGE,
+                outcome = AvatarHealthOutcome.Offline,
             )
         }
         val selfId = agentIdProvider()
@@ -156,16 +184,16 @@ class AvatarHealthCoordinator(
             clearFollowCam()
         }
 
-        val animLabel = if (activeAnims.size == 1) "1 animation" else "${activeAnims.size} animations"
-        val objLabel = if (targetObjects.size == 1) "1 object" else "${targetObjects.size} objects"
-        val msg = "Stopped $animLabel and revoked $objLabel"
-        logSystem("[Avatar Health] $msg")
+        logSystem("[Avatar Health] Stopped animations (count=${activeAnims.size}) and revoked objects (count=${targetObjects.size})")
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = activeAnims.size,
             revokedObjects = targetObjects.size,
             releasedControls = true,
-            message = msg,
+            outcome = AvatarHealthOutcome.StoppedAnimationsAndRevokedObjects(
+                stoppedAnimations = activeAnims.size,
+                revokedObjects = targetObjects.size,
+            ),
         )
     }
 
@@ -178,13 +206,13 @@ class AvatarHealthCoordinator(
             return AvatarHealthActionResult(
                 success = false,
                 offline = true,
-                message = OFFLINE_MESSAGE,
+                outcome = AvatarHealthOutcome.Offline,
             )
         }
         if (animationId == Messages.NULL_UUID) {
             return AvatarHealthActionResult(
                 success = false,
-                message = "No animation selected",
+                outcome = AvatarHealthOutcome.NoAnimationSelected,
             )
         }
         val selfId = agentIdProvider()
@@ -192,12 +220,11 @@ class AvatarHealthCoordinator(
         if (selfId != Messages.NULL_UUID) {
             scene.markAvatarAnimationStopped(selfId, animationId)
         }
-        val msg = "Stopped 1 animation on your avatar"
-        logSystem("[Animation Explorer] $msg ($animationId)")
+        logSystem("[Animation Explorer] Stopped 1 animation on your avatar ($animationId)")
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = 1,
-            message = msg,
+            outcome = AvatarHealthOutcome.StoppedSingleAnimation,
         )
     }
 
@@ -214,13 +241,13 @@ class AvatarHealthCoordinator(
             return AvatarHealthActionResult(
                 success = false,
                 offline = true,
-                message = OFFLINE_MESSAGE,
+                outcome = AvatarHealthOutcome.Offline,
             )
         }
         if (animationId == Messages.NULL_UUID) {
             return AvatarHealthActionResult(
                 success = false,
-                message = "No animation selected",
+                outcome = AvatarHealthOutcome.NoAnimationSelected,
             )
         }
         val selfId = agentIdProvider()
@@ -237,17 +264,12 @@ class AvatarHealthCoordinator(
         } else {
             0
         }
-        val msg = if (revokedCount == 1) {
-            "Stopped 1 animation and revoked 1 object"
-        } else {
-            "Stopped 1 animation (source object unknown)"
-        }
-        logSystem("[Animation Explorer] $msg ($animationId)")
+        logSystem("[Animation Explorer] Stopped animation ($animationId), revokedSource=${revokedCount == 1}")
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = 1,
             revokedObjects = revokedCount,
-            message = msg,
+            outcome = AvatarHealthOutcome.StoppedSingleAnimationAndRevokedSource(revokedSource = revokedCount == 1),
         )
     }
 
@@ -260,7 +282,7 @@ class AvatarHealthCoordinator(
             return AvatarHealthActionResult(
                 success = false,
                 offline = true,
-                message = OFFLINE_MESSAGE,
+                outcome = AvatarHealthOutcome.Offline,
             )
         }
         val selfId = agentIdProvider()
@@ -280,18 +302,11 @@ class AvatarHealthCoordinator(
             sendPacket(Messages.requestMultipleObjects(selfId, sessionId, chunk))
         }
         syncWornAttachments()
-        val msg = if (attachmentLocalIds.isEmpty()) {
-            "Requested attachment resync with the region"
-        } else if (attachmentLocalIds.size == 1) {
-            "Resynced 1 worn attachment with the region"
-        } else {
-            "Resynced ${attachmentLocalIds.size} worn attachments with the region"
-        }
-        logSystem("[Avatar Health] $msg")
+        logSystem("[Avatar Health] Requested attachment resync (count=${attachmentLocalIds.size})")
         return AvatarHealthActionResult(
             success = true,
             refreshedAttachments = attachmentLocalIds.size,
-            message = msg,
+            outcome = AvatarHealthOutcome.RefreshedAttachments(attachmentLocalIds.size),
         )
     }
 
@@ -302,15 +317,14 @@ class AvatarHealthCoordinator(
             return AvatarHealthActionResult(
                 success = false,
                 offline = true,
-                message = OFFLINE_MESSAGE,
+                outcome = AvatarHealthOutcome.Offline,
             )
         }
         rebakeAvatarTextures()
-        val msg = "Requested Bakes on Mesh and wearable appearance update"
         return AvatarHealthActionResult(
             success = true,
             rebakedAppearance = true,
-            message = msg,
+            outcome = AvatarHealthOutcome.RequestedAppearanceUpdate,
         )
     }
 
@@ -327,15 +341,14 @@ class AvatarHealthCoordinator(
             return AvatarHealthActionResult(
                 success = false,
                 offline = true,
-                message = "Offline — reset local skeleton; connect to revoke scripts or rebake",
+                outcome = AvatarHealthOutcome.OfflineLocalSkeletonReset,
             )
         }
         val revokeRes = stopAnimationsAndRevokePermissions()
         onResetSkeleton()
         val attachRes = refreshAttachments()
         val bakeRes = forceAppearanceUpdate()
-        val msg = "Full avatar reset complete — animations stopped, permissions revoked, skeleton reset, and rebake requested"
-        logSystem("[Avatar Health] $msg")
+        logSystem("[Avatar Health] Full avatar reset complete")
         return AvatarHealthActionResult(
             success = revokeRes.success && attachRes.success && bakeRes.success,
             stoppedAnimations = revokeRes.stoppedAnimations,
@@ -343,11 +356,7 @@ class AvatarHealthCoordinator(
             releasedControls = revokeRes.releasedControls,
             refreshedAttachments = attachRes.refreshedAttachments,
             rebakedAppearance = bakeRes.rebakedAppearance,
-            message = msg,
+            outcome = AvatarHealthOutcome.FullAvatarResetComplete,
         )
-    }
-
-    companion object {
-        const val OFFLINE_MESSAGE = "Not connected to a grid — connect before revoking scripts or rebaking."
     }
 }
