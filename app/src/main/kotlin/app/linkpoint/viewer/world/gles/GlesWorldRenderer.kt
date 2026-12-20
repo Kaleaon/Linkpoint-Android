@@ -2418,6 +2418,7 @@ class GlesWorldRenderer(
             readyAttachmentsVersion++
             drawSetMutated = true
         }
+        avatarRevealCoordinator.pruneAbsent(drawn.keys)
         if (drawSetMutated) {
             retainedDrawCache.invalidate()
             sunShadowSceneMotionDirty = true
