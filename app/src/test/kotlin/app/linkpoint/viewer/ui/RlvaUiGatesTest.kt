@@ -74,6 +74,7 @@ class RlvaUiGatesTest {
 
         val worldScreen = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue("WorldScreen quick-touch must check queryRlvaTouchReach(", worldScreen.contains("queryRlvaTouchReach("))
+        assertTrue("WorldScreen quick-touch must check queryRlvaSitReach(", "queryRlvaSitReach(" in worldScreen)
         assertTrue("WorldScreen must check canAlwaysRun()", worldScreen.contains("canAlwaysRun()"))
         assertTrue("WorldScreen must check canTempRun()", worldScreen.contains("canTempRun()"))
         assertTrue("WorldScreen must check canSitGround()", worldScreen.contains("canSitGround()"))

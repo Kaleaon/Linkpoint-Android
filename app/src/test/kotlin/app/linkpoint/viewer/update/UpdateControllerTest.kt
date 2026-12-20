@@ -6,8 +6,10 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -185,7 +187,10 @@ class UpdateControllerTest {
 
         controller.downloadAndInstall(release)
 
-        assertTrue(controller.state.value is UpdateUiState.Failed)
+        assertEquals(
+            UiText.StringResource(R.string.shell_update_failed_signer_mismatch),
+            (controller.state.value as UpdateUiState.Failed).message,
+        )
         assertTrue(launched.isEmpty())
         assertTrue(poster.postedReleases.isEmpty())
         val expectedFile = File(File(app.cacheDir, "updates"), release.apk!!.name)
@@ -395,7 +400,10 @@ class UpdateControllerTest {
         val escapedTarget = File(app.cacheDir, "escaped.apk")
         val _ = escapedTarget.delete()
         controller.downloadAndInstall(sampleRelease(assetName = "../escaped.apk"))
-        assertTrue(controller.state.value is UpdateUiState.Failed)
+        assertEquals(
+            UiText.StringResource(R.string.shell_update_failed_invalid_file_name),
+            (controller.state.value as UpdateUiState.Failed).message,
+        )
         assertFalse("Traversal must not create file outside updatesDir", escapedTarget.exists())
 
         val nestedTarget = File(File(app.cacheDir, "updates"), "sub/dir.apk")

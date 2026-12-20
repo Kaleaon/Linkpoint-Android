@@ -232,6 +232,12 @@
     <string name="mcp_bridge_notification_channel">Servidor de agentes MCP</string>
     <string name="mcp_bridge_notification_title">Servidor MCP do Linkpoint</string>
     <string name="mcp_bridge_relay_off">Desativado (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">Relay fechado (%1$d) · nova tentativa em %2$ds</string>
+    <string name="mcp_bridge_relay_status_connected">Conectado via relay WSS criptografado</string>
+    <string name="mcp_bridge_relay_status_connecting">Conectando ao relay pela Internet…</string>
+    <string name="mcp_bridge_relay_status_disconnected">Desconectado</string>
+    <string name="mcp_bridge_relay_status_off">Desativado</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">Reconectando (%1$s)… · nova tentativa em %2$ds</string>
     <string name="mcp_bridge_scope_internet_relay">Relay WSS de Internet</string>
     <string name="mcp_bridge_scope_lan">Wi-Fi / LAN privada</string>
     <string name="mcp_bridge_scope_loopback">Somente dispositivo (127.0.0.1)</string>
@@ -338,6 +344,24 @@
         <item quantity="other">%1$d linhas salvas</item>
     </plurals>
     <string name="offline_hub_chat_you">Você</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Limpar pesquisa do diário</string>
+    <string name="offline_hub_journal_empty">Nenhuma captura salva para esta conta ainda.</string>
+    <string name="offline_hub_journal_empty_search">Nenhuma captura corresponde à pesquisa.</string>
+    <string name="offline_hub_journal_entry_removed">Removido do diário de viagem.</string>
+    <string name="offline_hub_journal_file_missing">Foto original ausente na galeria. Exibindo prévia em cache.</string>
+    <string name="offline_hub_journal_location_hidden">Local oculto na captura</string>
+    <string name="offline_hub_journal_location_hidden_group">Local oculto</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d fotos</item>
+        <item quantity="other">%1$d fotos</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Remover do diário</string>
+    <string name="offline_hub_journal_search_label">Pesquisar diário</string>
+    <string name="offline_hub_journal_search_placeholder">Filtrar por região ou terreno</string>
+    <string name="offline_hub_journal_share_slurl">Compartilhar SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Limpar pesquisa de marcos</string>
     <string name="offline_hub_landmarks_connect_teleport">Conectar e teleportar</string>
     <string name="offline_hub_landmarks_copy_slurl">Copiar SLURL</string>
@@ -368,6 +392,7 @@
         <item quantity="other">Modo offline · %1$d itens na fila para o próximo login</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Registros de chat</string>
+    <string name="offline_hub_tab_journal">Diário de viagem</string>
     <string name="offline_hub_tab_landmarks">Marcos</string>
     <string name="offline_hub_tab_outbox">Caixa de saída</string>
     <string name="offline_hub_tab_outbox_count">Caixa de saída (%1$d)</string>
@@ -585,13 +610,20 @@
     <string name="report_abuse_summary_placeholder">Breve resumo da violação</string>
     <string name="report_abuse_target_section">Alvo reportado e localização</string>
     <string name="report_abuse_title">Relate Abuso</string>
+    <string name="service_action_evacuate">Evacuar</string>
     <string name="service_action_mute_audio">Silenciar áudio do mundo</string>
     <string name="service_action_unmute_audio">Reativar áudio do mundo</string>
+    <string name="service_live_update_chip_event">Evento</string>
+    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
     <string name="service_live_update_chip_teleport">Telep…</string>
+    <string name="service_live_update_chip_unpack">Abrir</string>
+    <string name="service_live_update_chip_upload">Enviar</string>
     <string name="service_live_update_chip_voice">Voz</string>
     <string name="service_live_update_chip_voice_connecting">Voz…</string>
     <string name="service_live_update_chip_voice_listen_only">Ouvir</string>
     <string name="service_live_update_chip_voice_muted">Mudo</string>
+    <string name="service_region_restart_content">Região reiniciando</string>
     <string name="service_status_audio_muted">Áudio do mundo silenciado</string>
     <string name="service_status_connected">Conectado</string>
     <string name="service_status_connecting_grid">Conectando à grade…</string>
@@ -612,6 +644,12 @@
     <string name="service_title_disconnecting">%1$s · Desconectando</string>
     <string name="service_title_reconnecting">%1$s · Reconectando</string>
     <string name="service_title_reconnecting_grid">%1$s · Reconectando (%2$s)</string>
+    <string name="service_unpack_stage_copy">Copiando para o inventário</string>
+    <string name="service_unpack_stage_inspect">Inspecionando caixa</string>
+    <string name="service_unpack_stage_rez">Posicionando caixa</string>
+    <string name="service_unpack_stage_verify">Verificando entrega</string>
+    <string name="service_upload_stage_preparing">Preparando envio</string>
+    <string name="service_upload_stage_uploading">Enviando recurso</string>
     <string name="shell_action_copy_link">Copiar link</string>
     <string name="shell_action_link_copied">Link copiado</string>
     <string name="shell_appearance_canonical_badge">Canônico</string>
@@ -1359,7 +1397,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_downloading_indeterminate">Baixando Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Baixando atualização</string>
+    <string name="shell_update_failed_check">Não foi possível verificar atualizações — o GitHub não respondeu. Verifique sua conexão e tente novamente.</string>
+    <string name="shell_update_failed_download">O download da atualização falhou.</string>
+    <string name="shell_update_failed_download_detail">O download da atualização falhou: %1$s</string>
+    <string name="shell_update_failed_file_missing">O arquivo de atualização baixado não está mais disponível. Baixe-o novamente.</string>
+    <string name="shell_update_failed_invalid_file_name">O nome do arquivo de atualização não é válido.</string>
+    <string name="shell_update_failed_no_apk">Essa versão não tem nenhum APK para instalar.</string>
+    <string name="shell_update_failed_open_installer">Não foi possível abrir o instalador: %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">A atualização baixada não está assinada com a chave do Linkpoint, por isso não foi instalada.</string>
     <string name="shell_update_failed_title">A atualização falhou.</string>
+    <string name="shell_update_failed_unknown_error">erro desconhecido</string>
     <string name="shell_update_install">Instalar</string>
     <string name="shell_update_later">Mais tarde.</string>
     <string name="shell_update_notification_body">Linkpoint %1$s foi baixado. Toque para instalar.</string>

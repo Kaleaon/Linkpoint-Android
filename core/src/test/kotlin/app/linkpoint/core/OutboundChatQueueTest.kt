@@ -588,4 +588,59 @@ class OutboundChatQueueTest {
         assertEquals(listOf("IM delivers immediately"), sent)
         assertTrue(queue.pendingMessages.value.isEmpty())
     }
+
+    @Test
+    fun conferenceChatEnqueuesFlushesInFifoOrderAndMarksFailedWhenSessionEnded() {
+        val queue = OutboundChatQueue(clock = { 8_000L })
+        val activeConfId = UUID.randomUUID()
+        val endedConfId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+
+        val activeFirst = queue.enqueue(
+            target = OutboundChatTarget.ConferenceChat(activeConfId, "Design Sync"),
+            text = "  First conference reply  ",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val endedMsg = queue.enqueue(
+            target = OutboundChatTarget.ConferenceChat(endedConfId, "Ended Conf"),
+            text = "Reply to ended conference",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val activeSecond = queue.enqueue(
+            target = OutboundChatTarget.ConferenceChat(activeConfId, "Design Sync"),
+            text = "Second conference reply",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+
+        assertEquals("First conference reply", activeFirst.text)
+        assertEquals(3, queue.pendingMessages.value.size)
+
+        val sent = mutableListOf<Pair<UUID, String>>()
+        val report = queue.flush(
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+        ) { queued ->
+            val target = queued.target as OutboundChatTarget.ConferenceChat
+            if (target.sessionId == endedConfId) {
+                throw NoSuchElementException("Conference session ended")
+            }
+            sent += target.sessionId to queued.text
+        }
+
+        assertEquals(listOf(activeFirst.clientId, activeSecond.clientId), report.sentIds)
+        assertEquals(listOf(endedMsg.clientId), report.failedIds)
+        assertEquals(
+            listOf(
+                activeConfId to "First conference reply",
+                activeConfId to "Second conference reply",
+            ),
+            sent,
+        )
+        assertEquals(1, queue.pendingMessages.value.size)
+        assertEquals(QueuedChatStatus.FAILED, queue.pendingMessages.value.single().status)
+        assertEquals(endedMsg.clientId, queue.pendingMessages.value.single().clientId)
+    }
 }

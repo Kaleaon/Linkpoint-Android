@@ -1747,8 +1747,9 @@ fun WorldChatBar(
                 if (ds.sequence != lastHandledDictationSeq) {
                     lastHandledDictationSeq = ds.sequence
                     performHaptic(HapticEffect.REJECT)
-                    commandError = ds.message
-                    slashErrorAnnouncement = ds.message
+                    val dictationError = ds.message.asString(context)
+                    commandError = dictationError
+                    slashErrorAnnouncement = dictationError
                     dictationController.acknowledgeOutcome()
                 }
             }

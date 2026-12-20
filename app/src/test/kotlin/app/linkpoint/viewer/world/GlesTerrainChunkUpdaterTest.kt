@@ -47,8 +47,10 @@ class GlesTerrainChunkUpdaterTest {
         val destroyedHandles = mutableListOf<Int>()
         val updatedChunks = mutableListOf<Int>()
         val uploadedChunks = mutableListOf<Int>()
+        val uploadAttemptedChunkIndices = mutableListOf<Int>()
         val compositionUploads = mutableListOf<CompositionUploadRecord>()
         var compositionUploadSucceeds = true
+        var failUploadForChunk: (Int) -> Boolean = { false }
         var totalVerticesUploaded = 0
         var totalVertexBytesUploaded = 0L
 
@@ -70,9 +72,16 @@ class GlesTerrainChunkUpdaterTest {
             return true
         }
 
-        override fun uploadChunk(face: MeshFace): FakeChunkHandle {
+        override fun uploadChunk(face: MeshFace): FakeChunkHandle? {
             require(face.vertexCount <= 65535) { "Chunk vertex count ${face.vertexCount} exceeds 16-bit USHORT limit" }
             require(face.indices.all { it in 0 until face.vertexCount }) { "Chunk indices out of bounds" }
+            val cx = face.positions[0].toInt() / TerrainChunkGrid.SAMPLES_PER_CHUNK
+            val cy = face.positions[1].toInt() / TerrainChunkGrid.SAMPLES_PER_CHUNK
+            val chunkIdx = TerrainChunkGrid.chunkIndex(cx, cy)
+            uploadAttemptedChunkIndices += chunkIdx
+            if (failUploadForChunk(chunkIdx)) {
+                return null
+            }
             val handle =
                 FakeChunkHandle(
                     id = nextId++,
@@ -113,6 +122,7 @@ class GlesTerrainChunkUpdaterTest {
         fun resetFrameCounters() {
             updatedChunks.clear()
             uploadedChunks.clear()
+            uploadAttemptedChunkIndices.clear()
             compositionUploads.clear()
             totalVerticesUploaded = 0
             totalVertexBytesUploaded = 0L
@@ -1017,5 +1027,187 @@ class GlesTerrainChunkUpdaterTest {
         assertEquals(0, updater.pendingChunkCount)
         assertEquals(rebuilt, updater.activeChunkCount)
         assertEquals(rebuilt, sink.liveHandles.size)
+    }
+
+    @Test
+    fun failingNearestChunkWithCameraIsSkippedWithinFrameAndRetriedNextFrame() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val nearestIdx = TerrainChunkGrid.chunkIndex(0, 0)
+        val sink = RecordingTerrainSink().apply {
+            failUploadForChunk = { idx -> idx == nearestIdx }
+        }
+        val budget = 4
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = budget,
+            )
+
+        val camX = 16f
+        val camY = 16f
+        val camZ = 25f
+        val frame1Rebuilt =
+            updater.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 0L,
+                maxChunksPerFrame = budget,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+            )
+        assertEquals("Other dirty chunks must still drain up to budget", budget, frame1Rebuilt)
+        assertEquals(
+            "Failing nearest chunk must be attempted only once in frame 1",
+            1,
+            sink.uploadAttemptedChunkIndices.count { it == nearestIdx },
+        )
+        assertEquals(
+            "Frame 1 must attempt the failing chunk once plus budget succeeding chunks",
+            budget + 1,
+            sink.uploadAttemptedChunkIndices.size,
+        )
+        assertEquals(nearestIdx, sink.uploadAttemptedChunkIndices.first())
+        assertEquals(0, updater.appliedStepForChunk(nearestIdx))
+        assertEquals(budget, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT - budget, updater.pendingChunkCount)
+
+        // Once upload recovers, the next frame retries the failed nearest chunk first and succeeds.
+        sink.failUploadForChunk = { false }
+        sink.resetFrameCounters()
+        val frame2Rebuilt =
+            updater.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 16_666_667L,
+                maxChunksPerFrame = budget,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+            )
+        assertEquals(budget, frame2Rebuilt)
+        assertEquals(
+            "Failed nearest chunk must remain dirty and be retried first on the next frame",
+            nearestIdx,
+            sink.uploadAttemptedChunkIndices.first(),
+        )
+        assertEquals(TerrainLodPolicy.STEP_FULL, updater.appliedStepForChunk(nearestIdx))
+        assertEquals(budget * 2, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT - budget * 2, updater.pendingChunkCount)
+    }
+
+    @Test
+    fun failingChunkWithoutCameraIsSkippedWithinFrameAndRetriedNextFrame() {
+        val h = Heightmap()
+        h.put(TerrainPatch(0, 0, FloatArray(256) { 24f }))
+        h.put(TerrainPatch(4, 0, FloatArray(256) { 26f }))
+        val expectedDirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(
+            BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE).apply {
+                this[0] = true
+                this[4] = true
+            },
+        )
+        val expectedDirtyCount = expectedDirtyChunks.count { it }
+        assertTrue("Expected at least 2 dirty chunks", expectedDirtyCount >= 2)
+
+        val failingIdx = TerrainChunkGrid.chunkIndex(0, 0)
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink().apply {
+            failUploadForChunk = { idx -> idx == failingIdx }
+        }
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        // Frame 1 without camera (round-robin): failing chunk is attempted once, other dirty chunks succeed.
+        val frame1Rebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L)
+        assertEquals(expectedDirtyCount - 1, frame1Rebuilt)
+        assertEquals(
+            "Failing chunk must be attempted only once in round-robin mode",
+            1,
+            sink.uploadAttemptedChunkIndices.count { it == failingIdx },
+        )
+        assertEquals(expectedDirtyCount, sink.uploadAttemptedChunkIndices.size)
+        assertEquals(1, updater.pendingChunkCount)
+        assertEquals(0, updater.appliedStepForChunk(failingIdx))
+
+        // Frame 2: once upload succeeds, the remaining dirty chunk retries and clears pendingDirtyCount.
+        sink.failUploadForChunk = { false }
+        sink.resetFrameCounters()
+        val frame2Rebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 16_666_667L)
+        assertEquals(1, frame2Rebuilt)
+        assertEquals(listOf(failingIdx), sink.uploadAttemptedChunkIndices)
+        assertEquals(0, updater.pendingChunkCount)
+        assertEquals(TerrainLodPolicy.STEP_FULL, updater.appliedStepForChunk(failingIdx))
+    }
+
+    @Test
+    fun allDirtyChunksFailingAttemptsEachChunkOnceAndRetriesNextFrame() {
+        val h = Heightmap()
+        h.put(TerrainPatch(5, 6, FloatArray(256) { 32f }))
+        val expectedDirtyPatches = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE)
+        expectedDirtyPatches[6 * Heightmap.PATCHES_PER_EDGE + 5] = true
+        val expectedDirtyCount = TerrainChunkGrid.dirtyChunksForPatches(expectedDirtyPatches).count { it }
+        assertTrue("Single patch must dirty 1..4 chunks", expectedDirtyCount in 1..4)
+
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink().apply {
+            failUploadForChunk = { true }
+        }
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        // Frame 1 with camera: all dirty chunks fail, each attempted exactly once (not 64 times).
+        val camRebuilt =
+            updater.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 0L,
+                camX = 80f,
+                camY = 96f,
+                camZ = 30f,
+            )
+        assertEquals(0, camRebuilt)
+        assertEquals(expectedDirtyCount, sink.uploadAttemptedChunkIndices.size)
+        assertEquals(expectedDirtyCount, sink.uploadAttemptedChunkIndices.distinct().size)
+        assertEquals(expectedDirtyCount, updater.pendingChunkCount)
+        assertFalse(updater.isReady)
+
+        // Frame 2 without camera: still failing, each dirty chunk attempted once again.
+        sink.resetFrameCounters()
+        val roundRobinRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 16_666_667L)
+        assertEquals(0, roundRobinRebuilt)
+        assertEquals(expectedDirtyCount, sink.uploadAttemptedChunkIndices.size)
+        assertEquals(expectedDirtyCount, sink.uploadAttemptedChunkIndices.distinct().size)
+        assertEquals(expectedDirtyCount, updater.pendingChunkCount)
+        assertFalse(updater.isReady)
+
+        // Frame 3: uploads recover; all previously failed chunks succeed on retry.
+        sink.failUploadForChunk = { false }
+        sink.resetFrameCounters()
+        val recoveredRebuilt = updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 33_333_334L)
+        assertEquals(expectedDirtyCount, recoveredRebuilt)
+        assertEquals(expectedDirtyCount, sink.uploadAttemptedChunkIndices.size)
+        assertEquals(0, updater.pendingChunkCount)
+        assertTrue(updater.isReady)
+        assertEquals(expectedDirtyCount, updater.activeChunkCount)
     }
 }
