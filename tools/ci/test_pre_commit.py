@@ -488,6 +488,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                         self.assertIn(wear_task, main_args)
                     else:
                         self.assertNotIn(wear_task, main_args)
+                self.assertNotIn("-PspotlessRatchetFrom=none", main_args)
                 self.assertIn(":mockgrid:runOar", gradle_calls[1].split())
 
     def test_python_tests_unset_git_local_env_vars_without_affecting_later_hook_steps(self) -> None:
@@ -546,6 +547,105 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         # ...and Step 5 must still have used the parent's GIT_INDEX_FILE to detect the staged filament bump.
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Filament 'matc' binary not found", result.stderr)
+
+    def test_formatter_config_staged_runs_unratcheted_spotless(self) -> None:
+        for rel_path in (
+            ".editorconfig",
+            "build.gradle.kts",
+            "build.gradle",
+            "gradle/libs.versions.toml",
+        ):
+            with self.subTest(formatter_config=rel_path):
+                repo = self._create_git_fixture()
+                target = repo / rel_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                existing = target.read_text(encoding="utf-8") if target.exists() else ""
+                target.write_text(existing + "\n# formatter config edit\n", encoding="utf-8")
+                self._git(repo, "add", rel_path)
+
+                result = self._run_pre_commit_without_matc(repo)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0 for {rel_path}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                self.assertIn("-PspotlessRatchetFrom=none", result.stdout)
+                gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(gradle_calls), 2)
+                self.assertIn("-PspotlessRatchetFrom=none", gradle_calls[0].split())
+                self.assertNotIn("-PspotlessRatchetFrom=none", gradle_calls[1].split())
+
+    def test_non_formatter_config_or_no_staged_files_omits_unratcheted_spotless(self) -> None:
+        for rel_path in (
+            None,
+            "app/build.gradle.kts",
+            "core/src/main/kotlin/Example.kt",
+        ):
+            with self.subTest(staged_path=rel_path):
+                repo = self._create_git_fixture()
+                if rel_path is not None:
+                    target = repo / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("// edit\n", encoding="utf-8")
+                    self._git(repo, "add", rel_path)
+
+                result = self._run_pre_commit_without_matc(repo)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0 for {rel_path}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(gradle_calls), 2)
+                self.assertNotIn("-PspotlessRatchetFrom=none", gradle_calls[0].split())
+
+    def test_unsorted_wear_string_catalog_fails_pre_commit_even_without_app_res(self) -> None:
+        repo = self._create_git_fixture()
+        sort_dest = repo / "tools/ci/sort_string_catalogs.py"
+        shutil.copy2(REPO_ROOT / "tools/ci/sort_string_catalogs.py", sort_dest)
+
+        wear_strings = repo / "wear/src/main/res/values/strings.xml"
+        wear_strings.parent.mkdir(parents=True, exist_ok=True)
+        wear_strings.write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="wear_z">Z</string>\n'
+            '    <string name="wear_a">A</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        self._git(repo, "add", "wear/src/main/res/values/strings.xml")
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not alphabetically sorted", result.stderr)
+        self.assertIn("wear/src/main/res/values/strings.xml", result.stderr)
+        self.assertFalse((repo / ".gradlew-calls.log").exists())
+
+    def test_sorted_wear_string_catalog_passes_pre_commit_without_app_res(self) -> None:
+        repo = self._create_git_fixture()
+        sort_dest = repo / "tools/ci/sort_string_catalogs.py"
+        shutil.copy2(REPO_ROOT / "tools/ci/sort_string_catalogs.py", sort_dest)
+
+        wear_strings = repo / "wear/src/main/res/values/strings.xml"
+        wear_strings.parent.mkdir(parents=True, exist_ok=True)
+        wear_strings.write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="wear_a">A</string>\n'
+            '    <string name="wear_z">Z</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        self._git(repo, "add", "wear/src/main/res/values/strings.xml")
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("all 1 string catalog(s) are alphabetically sorted", result.stdout)
 
 
 if __name__ == "__main__":
