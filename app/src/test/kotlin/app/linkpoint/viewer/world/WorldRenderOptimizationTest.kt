@@ -2020,8 +2020,8 @@ class WorldRenderOptimizationTest {
                 "WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(" in rendererSrc,
         )
         assertTrue(
-            "WorldRenderer must apply sRGB gamut mapping from ColorGradingOutputProfile regardless of grade.active",
-            rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
+            "WorldRenderer must always enable sRGB gamut mapping regardless of grade.active or display gamut",
+            rendererSrc.contains(".gamutMapping(true)"),
         )
         assertTrue(
             "WorldRenderer must keep planarMirrorPass and localProbeCapturePass at fixed baseline exposure",
@@ -2067,25 +2067,25 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `resolveColorGradingOutputProfile upgrades LUT precision and enables Display P3 with safe fallbacks`() {
-        // Wide-gamut OLED display with standard EEP rendering -> HIGH LUT + Display P3 + temporal dithering.
+    fun `resolveColorGradingOutputProfile upgrades LUT precision and enforces sRGB output with safe fallbacks`() {
+        // Wide-gamut OLED display with standard EEP rendering -> HIGH LUT + honest sRGB + temporal dithering.
         val wideDefault = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = false,
             displayWideColorGamut = true,
         )
         assertEquals(ColorGradingLutQuality.HIGH, wideDefault.lutQuality)
-        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, wideDefault.outputColorSpace)
-        assertTrue(wideDefault.wideColorGamutEnabled)
+        assertEquals(DisplayOutputColorSpace.SRGB, wideDefault.outputColorSpace)
+        assertFalse(wideDefault.wideColorGamutEnabled)
         assertTrue(wideDefault.temporalDitheringEnabled)
 
-        // Wide-gamut OLED display with Phototools grading active -> ULTRA LUT + Display P3.
+        // Wide-gamut OLED display with Phototools grading active -> ULTRA LUT + honest sRGB.
         val widePhototools = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = true,
             displayWideColorGamut = true,
         )
         assertEquals(ColorGradingLutQuality.ULTRA, widePhototools.lutQuality)
-        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, widePhototools.outputColorSpace)
-        assertTrue(widePhototools.wideColorGamutEnabled)
+        assertEquals(DisplayOutputColorSpace.SRGB, widePhototools.outputColorSpace)
+        assertFalse(widePhototools.wideColorGamutEnabled)
         assertTrue(widePhototools.temporalDitheringEnabled)
 
         // Non-wide-gamut display -> keeps HIGH/ULTRA LUT precision but falls back to sRGB.
@@ -2164,15 +2164,15 @@ class WorldRenderOptimizationTest {
         assertFalse(constrainedDevice.wideColorGamutEnabled)
         assertFalse(constrainedDevice.temporalDitheringEnabled)
 
-        // HIGH_END hardware tier -> keeps ULTRA/HIGH LUT and Display P3 unchanged.
+        // HIGH_END hardware tier -> keeps HIGH LUT and temporal dithering while staying on sRGB output.
         val highEndDevice = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = false,
             displayWideColorGamut = true,
             deviceTier = DeviceTier.HIGH_END,
         )
         assertEquals(ColorGradingLutQuality.HIGH, highEndDevice.lutQuality)
-        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, highEndDevice.outputColorSpace)
-        assertTrue(highEndDevice.wideColorGamutEnabled)
+        assertEquals(DisplayOutputColorSpace.SRGB, highEndDevice.outputColorSpace)
+        assertFalse(highEndDevice.wideColorGamutEnabled)
         assertTrue(highEndDevice.temporalDitheringEnabled)
     }
 

@@ -564,6 +564,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "terrain",
                 "sky",
                 "water",
+                "water_lit",
                 "clouds",
                 "prim_mirror",
             ),
