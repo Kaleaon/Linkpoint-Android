@@ -806,7 +806,9 @@
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">Als Link einfügen fehlgeschlagen</string>
     <string name="inventory_clipboard_paste_cd">%1$s in %2$s einfügen</string>
+    <string name="inventory_clipboard_paste_failed">Einfügen fehlgeschlagen</string>
     <string name="inventory_clipboard_paste_link_cd">Link zu %1$s in %2$s einfügen</string>
     <string name="inventory_clipboard_pasted">„%1$s“ in %2$s eingefügt.</string>
     <string name="inventory_clipboard_pasted_link">Link zu „%1$s“ in %2$s eingefügt.</string>

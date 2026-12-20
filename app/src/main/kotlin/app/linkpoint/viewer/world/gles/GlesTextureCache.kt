@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import java.nio.ByteBuffer
 import java.util.UUID
 
@@ -37,6 +38,8 @@ internal class GlesTexture(
     val isPreviewMip: Boolean = false,
     val targetMaxDimension: Int = maxOf(width, height),
     val isTopDown: Boolean = false,
+    val isSrgb: Boolean = false,
+    val isAnisotropicEligible: Boolean = false,
 )
 
 /** Pure-JVM upload plan for a compressed GLES 2D texture mip chain. */
@@ -178,6 +181,7 @@ internal interface GlesTextureGlOps {
     fun glActiveTexture(texture: Int)
     fun glBindTexture(target: Int, texture: Int)
     fun glTexParameteri(target: Int, pname: Int, param: Int)
+    fun glTexParameterf(target: Int, pname: Int, param: Float) = Unit
     fun glPixelStorei(pname: Int, param: Int)
     fun glTexImage2D(
         target: Int,
@@ -225,6 +229,10 @@ internal object DefaultGlesTextureGlOps : GlesTextureGlOps {
 
     override fun glTexParameteri(target: Int, pname: Int, param: Int) {
         GLES20.glTexParameteri(target, pname, param)
+    }
+
+    override fun glTexParameterf(target: Int, pname: Int, param: Float) {
+        GLES20.glTexParameterf(target, pname, param)
     }
 
     override fun glPixelStorei(pname: Int, param: Int) {
@@ -286,6 +294,9 @@ internal class GlesTextureCache(
     private val createMediaTextureIdOverride: ((width: Int, height: Int, backgroundColorArgb: Int) -> Int)? = null,
     private val uploadMediaSubRectOverride: ((GlesTexture, MediaFrame) -> Unit)? = null,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    val maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
+    private val uploadWithColorSpaceOverride: ((UUID, TextureData, TextureColorSpace, Boolean) -> GlesTexture)? = null,
+    private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
 ) {
     val maxTextureSize: Int =
@@ -314,6 +325,51 @@ internal class GlesTextureCache(
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
     private val topDownGlIds = HashSet<Int>()
+    private val srgbGlIds = HashSet<Int>()
+    private val anisotropicEligibleGlIds = HashSet<Int>()
+
+    /** Whether the active GLES context supports `GL_EXT_texture_filter_anisotropic` (> 1.0x). */
+    val supportsAnisotropy: Boolean
+        get() = maxTextureAnisotropy.isFinite() && maxTextureAnisotropy > GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+
+    /** Active hardware anisotropic filtering level applied to repeating mipmapped textures (`>= 1.0f`). */
+    var currentAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+        private set
+
+    /**
+     * Update hardware anisotropic filtering on all resident repeating mipmapped textures when the
+     * effective clamped level changes (matching Filament `Materials.setAnisotropy`), without
+     * reloading textures or recreating the GL context.
+     *
+     * Returns `true` when the active anisotropy level changed.
+     */
+    fun setAnisotropy(requestedLevel: Float): Boolean {
+        val clamped = GlesAnisotropyPolicy.clampAnisotropy(requestedLevel, maxTextureAnisotropy)
+        if (clamped == currentAnisotropy) return false
+        currentAnisotropy = clamped
+        if (!supportsAnisotropy || anisotropicEligibleGlIds.isEmpty()) return true
+        val override = applyAnisotropyOverride
+        if (override != null) {
+            for (glId in anisotropicEligibleGlIds) {
+                override(glId, clamped)
+            }
+            return true
+        }
+        glOps.glActiveTexture(GLES20.GL_TEXTURE0)
+        try {
+            for (glId in anisotropicEligibleGlIds) {
+                glOps.glBindTexture(GLES20.GL_TEXTURE_2D, glId)
+                glOps.glTexParameterf(
+                    GLES20.GL_TEXTURE_2D,
+                    GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    clamped,
+                )
+            }
+        } finally {
+            glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+        return true
+    }
 
     /**
      * Invoked immediately before [deleteGlTexture] is called for a live GL texture (preview-mip
@@ -342,6 +398,21 @@ internal class GlesTextureCache(
 
     internal fun isTopDownGlId(glId: Int): Boolean = glId != 0 && glId in topDownGlIds
 
+    internal fun isSrgbGlId(glId: Int): Boolean = glId != 0 && glId in srgbGlIds
+
+    private fun trackUploadedTextureMetadata(uploaded: GlesTexture) {
+        if (uploaded.glId == 0) return
+        if (uploaded.isTopDown) {
+            val _ = topDownGlIds.add(uploaded.glId)
+        }
+        if (uploaded.isSrgb) {
+            val _ = srgbGlIds.add(uploaded.glId)
+        }
+        if (uploaded.isAnisotropicEligible) {
+            val _ = anisotropicEligibleGlIds.add(uploaded.glId)
+        }
+    }
+
     private val backend = object : TextureCacheBackend<GlesTexture> {
         override fun isPreviewMip(texture: GlesTexture): Boolean = texture.isPreviewMip
         override fun targetMaxDimension(texture: GlesTexture): Int = texture.targetMaxDimension
@@ -355,10 +426,10 @@ internal class GlesTextureCache(
         ): Long = estimatedGlBytes(data, allowCompactRgb565)
 
         override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture {
-            val uploaded = uploadOverride?.invoke(id, data) ?: uploadTexture(id, data, allowCompactRgb565 = true)
-            if (uploaded.glId != 0 && uploaded.isTopDown) {
-                val _ = topDownGlIds.add(uploaded.glId)
-            }
+            val uploaded = uploadWithColorSpaceOverride?.invoke(id, data, TextureColorSpace.LINEAR, true)
+                ?: uploadOverride?.invoke(id, data)
+                ?: uploadTexture(id, data, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = true)
+            trackUploadedTextureMetadata(uploaded)
             return uploaded
         }
 
@@ -369,10 +440,10 @@ internal class GlesTextureCache(
             colorSpace: TextureColorSpace,
             allowCompactRgb565: Boolean,
         ): GlesTexture {
-            val uploaded = uploadOverride?.invoke(id, data) ?: uploadTexture(id, data, allowCompactRgb565)
-            if (uploaded.glId != 0 && uploaded.isTopDown) {
-                val _ = topDownGlIds.add(uploaded.glId)
-            }
+            val uploaded = uploadWithColorSpaceOverride?.invoke(id, data, colorSpace, allowCompactRgb565)
+                ?: uploadOverride?.invoke(id, data)
+                ?: uploadTexture(id, data, colorSpace = colorSpace, allowCompactRgb565 = allowCompactRgb565)
+            trackUploadedTextureMetadata(uploaded)
             return uploaded
         }
 
@@ -439,7 +510,7 @@ internal class GlesTextureCache(
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
         maxUploadBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
         clockNs = clockNs,
-        forceLinearColorSpace = true,
+        forceLinearColorSpace = !isEs3,
     )
     val uploadsDeferredThisFrame: Boolean
         get() = coordinator.uploadsDeferredThisFrame
@@ -525,8 +596,9 @@ internal class GlesTextureCache(
         distanceSq: Float,
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
-        usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
         coordinator.enqueuePriorityLocal(
             id = id,
@@ -534,6 +606,7 @@ internal class GlesTextureCache(
             distanceSq = distanceSq,
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
+            colorSpace = colorSpace,
             allowCompactRgb565 = allowCompactRgb565,
             usage = usage,
         )
@@ -560,25 +633,36 @@ internal class GlesTextureCache(
         maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
     ): Set<UUID> = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
 
-    /** Record a predictive preload hint on the GL render thread (GLES always samples in LINEAR). */
+    /** Record a predictive preload hint on the GL render thread (normalized to LINEAR on ES 2.0). */
     fun recordPrefetchHint(
         id: UUID,
-        @Suppress("UNUSED_PARAMETER") colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
-        usage: TextureUsage = TextureUsage.LINEAR_DATA,
-    ) = coordinator.recordHint(id, TextureColorSpace.LINEAR, allowCompactRgb565, usage)
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
+    ) = coordinator.recordHint(id, colorSpace, allowCompactRgb565, usage)
 
     /** Warm already-decoded predictive preview mipmaps onto GL strictly within spare preload budget. */
-    fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int = coordinator.warmReadyPrefetches(maxItems, TextureColorSpace.LINEAR)
+    fun warmReadyPrefetches(
+        maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME,
+        defaultColorSpace: TextureColorSpace = if (isEs3) TextureColorSpace.SRGB else TextureColorSpace.LINEAR,
+    ): Int = coordinator.warmReadyPrefetches(maxItems, defaultColorSpace)
 
     fun peekResident(
         id: UUID,
-        usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
         allowCompactRgb565: Boolean = true,
-    ): GlesTexture? = coordinator.peekResident(id, TextureColorSpace.LINEAR, usage, allowCompactRgb565)
+    ): GlesTexture? = coordinator.peekResident(id, colorSpace, usage, allowCompactRgb565)
 
     /** True when this texture is already resident on GL at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
+
+    fun isResidentFull(
+        id: UUID,
+        colorSpace: TextureColorSpace,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
+        allowCompactRgb565: Boolean = true,
+    ): Boolean = coordinator.isResidentFull(id, colorSpace, usage, allowCompactRgb565)
 
     /** Test helper for concurrent [isResidentFull] verification on JVM without an active GLES context. */
     internal fun markResidentFullForTest(
@@ -586,7 +670,7 @@ internal class GlesTextureCache(
         resident: Boolean,
     ) = coordinator.markResidentFullForTest(id, resident)
 
-    /** Record a predictive prefetch hint (normalized to [TextureColorSpace.LINEAR] on OpenGL ES). */
+    /** Record a predictive prefetch hint (normalized to [TextureColorSpace.LINEAR] on OpenGL ES 2.0). */
     fun recordPrefetchHint(
         id: UUID,
         usageHint: PredictiveTextureUsageHint,
@@ -603,12 +687,14 @@ internal class GlesTextureCache(
         id: UUID,
         highPriority: Boolean = false,
         targetMaxDimension: Int = fetcher.maxDimension,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
-        usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): GlesTexture? = coordinator.get(
         id = id,
         highPriority = highPriority,
         targetMaxDimension = targetMaxDimension,
+        colorSpace = colorSpace,
         allowCompactRgb565 = allowCompactRgb565,
         usage = usage,
     )
@@ -732,13 +818,14 @@ internal class GlesTextureCache(
     private fun uploadTexture(
         id: UUID,
         d: TextureData,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
     ): GlesTexture {
         if (d.width <= 0 || d.height <= 0 || d.levels.isEmpty()) {
             return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
         }
         if (d.pixelFormat.isCompressed) {
-            return uploadCompressedTexture(id, d)
+            return uploadCompressedTexture(id, d, colorSpace)
         }
         if (d.pixelFormat == TexturePixelFormat.RG8 || (d.usage.isTangentNormalMap && d.isTopDown)) {
             return uploadNormalMipChainTexture(id, d)
@@ -755,6 +842,13 @@ internal class GlesTextureCache(
         val canMipmap = (isEs3 || pot) && uploadW > 1 && uploadH > 1
         val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
         val useRgb565 = shouldUseCompactRgb565(d, allowCompactRgb565) && base.size == uploadW * uploadH * 4
+        val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !useRgb565
+        val internalFormat = when {
+            useRgb565 -> GLES20.GL_RGB
+            useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
+            else -> GLES20.GL_RGBA
+        }
+        val anisotropicEligible = canMipmap && wrapMode == GLES20.GL_REPEAT
         val payload = if (useRgb565) TextureOps.packRgb565(base, uploadW * uploadH) else base
 
         val uploadError = uploadPool.withScratch(payload.size) { buf ->
@@ -764,7 +858,7 @@ internal class GlesTextureCache(
                 glOps.glTexImage2D(
                     GLES20.GL_TEXTURE_2D,
                     0,
-                    if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
+                    internalFormat,
                     uploadW,
                     uploadH,
                     0,
@@ -780,6 +874,13 @@ internal class GlesTextureCache(
                     glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
                 } else {
                     glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                }
+                if (anisotropicEligible && supportsAnisotropy) {
+                    glOps.glTexParameterf(
+                        GLES20.GL_TEXTURE_2D,
+                        GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                        currentAnisotropy,
+                    )
                 }
             }
         }
@@ -799,6 +900,8 @@ internal class GlesTextureCache(
             isPreviewMip = d.isPreviewMip,
             targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
             isTopDown = false,
+            isSrgb = useHardwareSrgb,
+            isAnisotropicEligible = anisotropicEligible,
         )
     }
 
@@ -820,6 +923,7 @@ internal class GlesTextureCache(
             else -> GLES20.GL_RGBA
         }
         val pixelFormat = if (plan.isRg8) GLES30.GL_RG else GLES20.GL_RGBA
+        val anisotropicEligible = plan.useMipmapFilter && plan.wrapMode == GL_REPEAT_ENUM
 
         val uploadError = runCheckedTextureUpload(texId) {
             // Pre-renormalized top-down normal mip chain (RG8 for opaque normals, RGBA8 for
@@ -834,6 +938,13 @@ internal class GlesTextureCache(
                 GLES20.GL_TEXTURE_MIN_FILTER,
                 if (plan.useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
             )
+            if (anisotropicEligible && supportsAnisotropy) {
+                glOps.glTexParameterf(
+                    GLES20.GL_TEXTURE_2D,
+                    GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    currentAnisotropy,
+                )
+            }
             if (isEs3 && plan.maxLevelToSet != null) {
                 glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, plan.maxLevelToSet)
             }
@@ -878,17 +989,25 @@ internal class GlesTextureCache(
             isPreviewMip = d.isPreviewMip,
             targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
             isTopDown = d.isTopDown,
+            isSrgb = false,
+            isAnisotropicEligible = anisotropicEligible,
         )
     }
 
     private fun uploadCompressedTexture(
         id: UUID,
         d: TextureData,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
     ): GlesTexture {
         if (!supportsFormat(compressionProfile, d.pixelFormat, isEs3 = isEs3)) {
             return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
         }
-        val glFormat = GlesTextureCompressionPolicy.glCompressedInternalFormat(d.pixelFormat)
+        val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+        val glFormat = GlesTextureCompressionPolicy.glCompressedInternalFormat(
+            format = d.pixelFormat,
+            colorSpace = colorSpace,
+            isEs3 = isEs3,
+        )
             ?: return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
         val plan = planCompressedUpload(d.width, d.height, d.levels.size, isEs3, maxTextureSize)
             ?: return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
@@ -900,6 +1019,7 @@ internal class GlesTextureCache(
         val texId = glOps.glGenTexture()
         if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
 
+        val anisotropicEligible = plan.useMipmapFilter && plan.wrapMode == GL_REPEAT_ENUM
         val uploadError = runCheckedTextureUpload(texId) {
             glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, plan.wrapMode)
             glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, plan.wrapMode)
@@ -909,6 +1029,13 @@ internal class GlesTextureCache(
                 GLES20.GL_TEXTURE_MIN_FILTER,
                 if (plan.useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
             )
+            if (anisotropicEligible && supportsAnisotropy) {
+                glOps.glTexParameterf(
+                    GLES20.GL_TEXTURE_2D,
+                    GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    currentAnisotropy,
+                )
+            }
             if (isEs3 && plan.maxLevelToSet != null) {
                 glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, plan.maxLevelToSet)
             }
@@ -950,6 +1077,8 @@ internal class GlesTextureCache(
             isPreviewMip = d.isPreviewMip,
             targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
             isTopDown = true,
+            isSrgb = useHardwareSrgb,
+            isAnisotropicEligible = anisotropicEligible,
         )
     }
 
@@ -988,6 +1117,8 @@ internal class GlesTextureCache(
     private fun deleteGlTexture(glId: Int) {
         if (glId != 0) {
             val _ = topDownGlIds.remove(glId)
+            val _ = srgbGlIds.remove(glId)
+            val _ = anisotropicEligibleGlIds.remove(glId)
             val override = deleteOverride
             if (override != null) {
                 override(glId)
@@ -1004,6 +1135,8 @@ internal class GlesTextureCache(
         deleteGlTexture(transparentTextureId)
         transparentTextureId = 0
         topDownGlIds.clear()
+        srgbGlIds.clear()
+        anisotropicEligibleGlIds.clear()
         if (sharedPool == null) uploadPool.clear()
     }
 

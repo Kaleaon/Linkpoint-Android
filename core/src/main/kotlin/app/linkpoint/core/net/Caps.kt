@@ -201,6 +201,14 @@ class SimEvent(val message: String, val body: Map<String, Any?>)
 
 enum class EventQueueExit { CANCELLED, GONE_404, MAX_FAILURES }
 
+/** Immutable snapshot of [EventQueue] long-poll latency metrics. */
+data class EventQueuePollTelemetry(
+    val pollCount: Long = 0L,
+    val lastPollMs: Long? = null,
+    val avgPollMs: Float? = null,
+    val maxPollMs: Long? = null,
+)
+
 /**
  * Long-polls the EventQueueGet capability. Teleports, region crossings and many other messages
  * reach a viewer only this way.
@@ -243,6 +251,37 @@ class EventQueue(
         }
     }
 
+    private val pollCountCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val pollTotalMsCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val pollLastMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
+    private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
+
+    private fun recordPollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = pollCountCounter.incrementAndGet()
+        val _ = pollTotalMsCounter.addAndGet(clamped)
+        pollLastMsCounter.set(clamped)
+        var prev = pollMaxMsCounter.get()
+        while (clamped > prev && !pollMaxMsCounter.compareAndSet(prev, clamped)) {
+            prev = pollMaxMsCounter.get()
+        }
+    }
+
+    /** Compute an immutable snapshot of EventQueue poll count and last/avg/max latency in ms. */
+    fun pollLatencySnapshot(): EventQueuePollTelemetry {
+        val count = pollCountCounter.get()
+        if (count <= 0L) return EventQueuePollTelemetry()
+        val last = pollLastMsCounter.get().takeIf { it >= 0L }
+        val max = pollMaxMsCounter.get().takeIf { it >= 0L }
+        val avg = (pollTotalMsCounter.get().toDouble() / count.toDouble()).toFloat()
+        return EventQueuePollTelemetry(
+            pollCount = count,
+            lastPollMs = last,
+            avgPollMs = avg,
+            maxPollMs = max,
+        )
+    }
+
     private fun transientBackoffMs(failures: Int): Long {
         if (baseBackoffMs <= 0L) return 0L
         val exp = 1L shl (failures - 1).coerceIn(0, 10)
@@ -281,7 +320,6 @@ class EventQueue(
                     maxResponseBytes = maxResponseBytes,
                 )
                 val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
-                onPollElapsed(elapsedMs, r.status)
                 onStatus(r.status)
                 when {
                     r.status == 404 || r.status == 410 -> {
@@ -291,6 +329,8 @@ class EventQueue(
 
                     (r.status == 499 || r.status == 502) && elapsedMs >= minHeldPollMs -> {
                         // Held-poll timed out with no events; keep ack and continue.
+                        recordPollElapsed(elapsedMs)
+                        onPollElapsed(elapsedMs, r.status)
                         failures = 0
                         onPollSuccess()
                         continue
@@ -302,6 +342,8 @@ class EventQueue(
                             sanitizedErrorBodySuffix(r.body),
                     )
                 }
+                recordPollElapsed(elapsedMs)
+                onPollElapsed(elapsedMs, r.status)
                 failures = 0
                 onPollSuccess()
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue

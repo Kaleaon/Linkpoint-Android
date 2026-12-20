@@ -57,7 +57,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 15
+app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 17
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 29
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 3

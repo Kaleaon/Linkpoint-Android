@@ -4975,12 +4975,21 @@ private fun Composer(
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice, host.spokenReadout, testHooks) {
+    val dictationController = remember(
+        context,
+        host.session.voice,
+        host.spokenReadout,
+        host.audioFocusCoordinator,
+        host.systemAudioPolicyGate,
+        testHooks,
+    ) {
         testHooks?.controllerFactory?.invoke()
             ?: ChatVoiceDictationController(
                 context = context,
                 voiceController = host.session.voice,
                 onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+                audioFocusCoordinator = host.audioFocusCoordinator,
+                systemAudioPolicyGate = host.systemAudioPolicyGate,
             )
     }
     val dictationState by dictationController.state.collectAsStateWithLifecycle()
@@ -5190,6 +5199,7 @@ private fun Composer(
                                 )
                             }
                         },
+                        playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(
                                 minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

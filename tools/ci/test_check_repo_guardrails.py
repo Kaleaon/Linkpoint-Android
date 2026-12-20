@@ -490,6 +490,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
+    def test_fails_when_refresh_workflow_adds_issue_comment_trigger(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "on:\n  workflow_dispatch:\n"
+        replacement = "on:\n  issue_comment:\n    types: [created]\n  workflow_dispatch:\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refresh-verification-metadata.yml", result.stderr)
+        self.assertIn("must not use issue_comment trigger", result.stderr)
+
     def test_fails_when_refresh_write_step_omits_android_test_task(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
@@ -1312,6 +1326,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradlew",
             "gradlew.bat",
             "gradle/wrapper/",
+            "gradle/signing.gradle.kts",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "wear/build.gradle.kts",
@@ -1355,6 +1370,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('CODEOWNERS: missing pattern "/.revyl/"', result.stderr)
+
+    def test_fails_when_unprotected_gradle_script_is_added(self) -> None:
+        for rel_script in ("gradle/publishing.gradle.kts", "gradle/legacy.gradle"):
+            with self.subTest(fixture_type="working_tree", script=rel_script):
+                fixture = self._create_repo_fixture()
+                script_path = fixture / rel_script
+                script_path.parent.mkdir(parents=True, exist_ok=True)
+                script_path.write_text("// test gradle script\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"security category must protect Gradle script {rel_script!r}",
+                    result.stderr,
+                )
+
+        # Also verify git-tracked unprotected Gradle scripts fail in a git repository checkout.
+        fixture_git = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
+        unprotected = fixture_git / "subproject/build.gradle.kts"
+        unprotected.parent.mkdir(parents=True, exist_ok=True)
+        unprotected.write_text("// new module build script\n", encoding="utf-8")
+        subprocess.run(["git", "init"], cwd=fixture_git, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
+
+        result_git = self._run_guardrails(fixture_git)
+        self.assertNotEqual(result_git.returncode, 0)
+        self.assertIn(
+            "security category must protect Gradle script 'subproject/build.gradle.kts'",
+            result_git.stderr,
+        )
 
     def test_fails_when_audit_open_prs_reintroduces_hardcoded_protected_paths(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
@@ -3409,7 +3454,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verification-metadata drift", result.stderr)
         self.assertIn("io.getstream:stream-webrtc-android:1.3.99", result.stderr)
-        self.assertIn("/refresh-verification", result.stderr)
+        self.assertIn(
+            "gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>",
+            result.stderr,
+        )
+        self.assertNotIn("/refresh-verification", result.stderr)
 
     def test_fails_when_new_versioned_catalog_library_lacks_verification_coverage(self) -> None:
         fixture = self._create_repo_fixture()
