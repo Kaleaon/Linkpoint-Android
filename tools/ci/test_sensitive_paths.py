@@ -170,7 +170,10 @@ class GlobAndClassificationTest(unittest.TestCase):
             ".github/actions/setup-android-sdk/action.yml",
             ".github/actions/setup-android-gmd/action.yml",
             ".github/actions/setup-filament-matc/action.yml",
+            ".github/dependabot.yml",
             ".revyl/config.yaml",
+            ".githooks/pre-commit",
+            ".githooks/pre-push",
             "build.gradle.kts",
             "settings.gradle.kts",
             "gradlew",
@@ -179,6 +182,7 @@ class GlobAndClassificationTest(unittest.TestCase):
             "gradle/wrapper/gradle-wrapper.jar",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
+            "macrobenchmark/build.gradle.kts",
             "tools/opensim/install_libgdiplus.sh",
             "tools/opensim/live.py",
             "tools/compile_materials.sh",
@@ -190,6 +194,30 @@ class GlobAndClassificationTest(unittest.TestCase):
                 self.assertTrue(result["sensitive"])
                 self.assertEqual(result["sensitive_categories"], ["security"])
                 self.assertFalse(result["automerge_eligible"])
+
+    def test_tools_ci_scripts_and_checksum_are_protected_while_allowlist_is_not(self) -> None:
+        policy = sp.load_sensitive_path_policy(repo_root=REPO_ROOT)
+        protected_ci_paths = (
+            "tools/ci/audit_open_prs.py",
+            "tools/ci/detect_ci_changes.py",
+            "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/setup_filament_matc.sh",
+            "tools/ci/filament_matc.sha256",
+        )
+        for path in protected_ci_paths:
+            with self.subTest(protected=path):
+                result = sp.classify_sensitive_paths([path], policy=policy)
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["security"])
+                self.assertFalse(result["automerge_eligible"])
+
+        allowlist_result = sp.classify_sensitive_paths(
+            ["tools/ci/composable_size_allowlist.txt"],
+            policy=policy,
+        )
+        self.assertFalse(allowlist_result["sensitive"])
+        self.assertEqual(allowlist_result["sensitive_categories"], [])
+        self.assertTrue(allowlist_result["automerge_eligible"])
 
 
 if __name__ == "__main__":

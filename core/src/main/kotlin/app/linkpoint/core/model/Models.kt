@@ -6023,16 +6023,29 @@ data class TaskInventoryItem(
         when (assetType) {
             0 -> "Texture"
             1 -> "Sound"
+            2 -> "Calling Card"
             3 -> "Landmark"
+            4 -> "Legacy Script"
             5 -> "Clothing"
             6 -> "Object"
             7 -> "Notecard"
+            8 -> "Folder"
             10 -> "LSL Script"
+            11 -> "LSL Bytecode"
+            12 -> "Texture (TGA)"
             13 -> "Body Part"
+            15 -> "Snapshot"
+            17 -> "Sound (WAV)"
+            18 -> "Image (TGA)"
+            19 -> "Image (JPEG)"
             20 -> "Animation"
             21 -> "Gesture"
+            22 -> "Simstate"
+            24 -> "Link"
+            25 -> "Folder Link"
             49 -> "Mesh"
             56 -> "Settings"
+            57 -> "Material"
             else -> "Asset ($assetType)"
         }
 }
@@ -6122,15 +6135,25 @@ object TaskInventoryParser {
             "callcard" to 2,
             "landmark" to 3,
             "lndmrk" to 3,
+            "script" to 4,
             "clothing" to 5,
             "object" to 6,
             "notecard" to 7,
+            "category" to 8,
             "lsltext" to 10,
             "lslbyte" to 11,
+            "txtr_tga" to 12,
             "bodypart" to 13,
+            "snapshot" to 15,
+            "snd_wav" to 17,
+            "img_tga" to 18,
+            "jpeg" to 19,
             "animatn" to 20,
             "animation" to 20,
             "gesture" to 21,
+            "simstate" to 22,
+            "link" to 24,
+            "link_f" to 25,
             "mesh" to 49,
             "settings" to 56,
             "material" to 57,
