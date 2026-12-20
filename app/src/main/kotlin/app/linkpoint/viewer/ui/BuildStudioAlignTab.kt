@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +56,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioSelectable
 import java.util.UUID
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
@@ -369,10 +370,11 @@ private fun AlignModeChip(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(chipShape)
-            .selectable(
+            .audioSelectable(
                 selected = selected,
-                onClick = onClick,
                 role = Role.Tab,
+                sound = UiInteractionSound.TAB_SWITCH,
+                onClick = onClick,
             ),
     ) {
         Box(
@@ -410,10 +412,10 @@ private fun AlignAxisButton(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.medium)
-            .selectable(
+            .audioSelectable(
                 selected = selected,
-                onClick = onClick,
                 role = Role.RadioButton,
+                onClick = onClick,
             ),
     ) {
         Row(

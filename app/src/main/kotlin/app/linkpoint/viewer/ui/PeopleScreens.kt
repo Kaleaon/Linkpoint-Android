@@ -105,6 +105,7 @@ import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -118,6 +119,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
@@ -860,6 +862,8 @@ fun PeopleHubScreen(host: ViewerHost) {
     val nearby by host.session.nearby.collectAsState()
     val groups by host.session.groups.collectAsState()
     val recentPeople by host.session.recentPeople.collectAsState()
+    val offers by host.session.offers.collectAsState()
+    val pendingFriendOfferCount = remember(offers) { offers.count { it is PendingOffer.Friend } }
     val unreadNotices by host.session.unreadNoticeCount.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val requestedSubTab by host.peopleHubTab.collectAsState()
@@ -923,10 +927,18 @@ fun PeopleHubScreen(host: ViewerHost) {
                 "${entry.label}$countSuffix"
             },
             badgeCountProvider = { entry ->
-                if (entry.id == PeopleHubTab.GROUPS.name.lowercase()) unreadNotices else 0
+                when (entry.id) {
+                    PeopleHubTab.FRIENDS.name.lowercase() -> pendingFriendOfferCount
+                    PeopleHubTab.GROUPS.name.lowercase() -> unreadNotices
+                    else -> 0
+                }
             },
             badgeTagProvider = { entry ->
-                if (entry.id == PeopleHubTab.GROUPS.name.lowercase()) "people_tab_groups_badge" else null
+                when (entry.id) {
+                    PeopleHubTab.FRIENDS.name.lowercase() -> "people_tab_friends_badge"
+                    PeopleHubTab.GROUPS.name.lowercase() -> "people_tab_groups_badge"
+                    else -> null
+                }
             },
             testTagProvider = { entry -> "people_hub_tab_${entry.id}" },
         )
@@ -951,6 +963,8 @@ fun FriendsScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsState()
+    val offers by host.session.offers.collectAsState()
+    val pendingFriendOffers = remember(offers) { offers.filterIsInstance<PendingOffer.Friend>() }
     val contacts by host.contacts.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
@@ -1056,271 +1070,19 @@ fun FriendsScreen(host: ViewerHost) {
     }
 
     val friendDetailContent: @Composable (Friend, () -> Unit, Modifier) -> Unit = { f, onClose, panelModifier ->
-        val cs = MaterialTheme.colorScheme
-        val saved = contacts.any { it.id == f.id.toString() }
-        val blocked = f.id in mutedIds
-        val resolvedSetInfo = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
-        val statusLabel = when (f.online) {
-            true -> "Online"
-            false -> "Offline"
-            null -> "Status unknown"
-        } + if (blocked) " · Blocked" else ""
-        val detailSubtitle = if (resolvedSetInfo.hasAlias && !f.name.isNullOrBlank()) {
-            "${f.name} · $statusLabel"
-        } else {
-            statusLabel
-        }
-        var friendShareFeedback by remember(f.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-        val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
-        var lastShareFeedbackSeq by remember(f.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
-        LaunchedEffect(shareFeedbackEvent, f.id) {
-            val fb = shareFeedbackEvent
-            if (fb != null && fb.recipientId == f.id && fb.seq > lastShareFeedbackSeq) {
-                lastShareFeedbackSeq = fb.seq
-                friendShareFeedback = if (fb.isError) {
-                    AsyncActionFeedback.Error(fb.message)
-                } else {
-                    AsyncActionFeedback.Success(fb.message)
-                }
-            }
-        }
-
-        ThemedToolPanel(
-            title = resolvedSetInfo.displayName(f.name),
-            subtitle = detailSubtitle,
+        FriendDetailSheetContent(
+            host = host,
+            friend = f,
+            isConnected = isConnected,
+            contacts = contacts,
+            contactSetState = contactSetState,
+            mutedIds = mutedIds,
             onClose = onClose,
-            modifier = panelModifier
-                .fillMaxWidth()
-                .testTag("friend_detail_sheet"),
-        ) {
-            ThemedContentColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalSpacing = 10.dp,
-            ) {
-                LinkpointInlineStatusBanner(
-                    feedback = friendShareFeedback,
-                    onDismiss = { friendShareFeedback = AsyncActionFeedback.Idle },
-                    testTag = "friend_share_feedback_banner",
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val messageLabel = stringResource(R.string.social_people_message)
-                    ThemedHudChip(
-                        label = messageLabel,
-                        icon = Icons.AutoMirrored.Filled.Chat,
-                        active = true,
-                        enabled = f.name != null,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            messageLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = {
-                            onClose()
-                            host.imTarget.value = f.id to (f.name ?: "")
-                        },
-                        modifier = Modifier.testTag("friend_im_${f.id}"),
-                    )
-                    val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
-                    ThemedHudChip(
-                        label = offerTpLabel,
-                        icon = Icons.Filled.Place,
-                        enabled = isConnected && f.id != host.session.selfId,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            offerTpLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = {
-                            val _ = runConnectedSessionAction(host.session) {
-                                host.session.offerTeleport(f.id)
-                            }
-                        },
-                        modifier = Modifier.testTag("friend_offer_tp_${f.id}"),
-                    )
-                    val requestTpLabel = stringResource(R.string.social_people_request_teleport)
-                    ThemedHudChip(
-                        label = requestTpLabel,
-                        icon = Icons.AutoMirrored.Filled.Send,
-                        enabled = isConnected && f.id != host.session.selfId,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            requestTpLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = {
-                            val _ = runConnectedSessionAction(host.session) {
-                                host.session.requestTeleport(f.id)
-                            }
-                        },
-                        modifier = Modifier.testTag("friend_request_tp_${f.id}"),
-                    )
-                    val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
-                    ThemedHudChip(
-                        label = locateOnMapLabel,
-                        icon = Icons.Filled.MyLocation,
-                        enabled = canLocateFriendOnMap(f, host.session.selfId),
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            locateOnMapLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = {
-                            onClose()
-                            host.locateFriendOnMap(f.id)
-                        },
-                        modifier = Modifier.testTag("friend_locate_map_${f.id}"),
-                    )
-                    val payLabel = stringResource(R.string.social_people_pay_linden)
-                    ThemedHudChip(
-                        label = payLabel,
-                        icon = Icons.Filled.AttachMoney,
-                        enabled = f.id != host.session.selfId,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            payLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
-                        modifier = Modifier.testTag("friend_pay_${f.id}"),
-                    )
-                    val shareLabel = stringResource(R.string.inventory_share_action_short)
-                    ThemedHudChip(
-                        label = shareLabel,
-                        icon = Icons.Filled.Share,
-                        enabled = isConnected && f.id != host.session.selfId && f.id != Messages.NULL_UUID,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            shareLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = { host.openInventorySharePicker(f.id, f.name ?: "—") },
-                        modifier = Modifier.testTag("friend_share_${f.id}"),
-                    )
-                    val profileLabel = stringResource(R.string.social_people_profile)
-                    ThemedHudChip(
-                        label = profileLabel,
-                        icon = Icons.Filled.Info,
-                        enabled = f.name != null,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            profileLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = { profileOf = f.id to (f.name ?: "") },
-                        modifier = Modifier.testTag("friend_profile_${f.id}"),
-                    )
-                    val saveContactLabel = stringResource(
-                        if (saved) R.string.social_people_saved_contact else R.string.social_people_save_contact,
-                    )
-                    ThemedHudChip(
-                        label = saveContactLabel,
-                        icon = Icons.Filled.PersonAdd,
-                        enabled = !saved && f.name != null,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            saveContactLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = {
-                            val now = System.currentTimeMillis()
-                            val name = f.name ?: return@ThemedHudChip
-                            host.saveContact(Contact(f.id.toString(), name, savedAt = now, updatedAt = now))
-                        },
-                        modifier = Modifier.testTag("friend_save_contact_${f.id}"),
-                    )
-                    val blockLabel = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block)
-                    ThemedHudChip(
-                        label = blockLabel,
-                        icon = Icons.Filled.Block,
-                        accent = if (blocked) cs.primary else cs.error,
-                        checked = blocked,
-                        enabled = isConnected,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            blockLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = {
-                            val label = f.name.orEmpty()
-                            val _ = runConnectedSessionAction(host.session) {
-                                if (blocked) {
-                                    host.session.unmuteEntity(f.id, label)
-                                } else {
-                                    host.session.muteEntity(f.id, label, isObject = false)
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("friend_block_${f.id}"),
-                    )
-                    val reportFriendLabel = stringResource(R.string.report_abuse_title)
-                    ThemedHudChip(
-                        label = reportFriendLabel,
-                        icon = Icons.Filled.Flag,
-                        accent = cs.error,
-                        enabled = f.id != host.session.selfId,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            reportFriendLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = {
-                            host.openAbuseReport(
-                                ViewerHost.AbuseReportTarget(
-                                    abuserId = f.id,
-                                    abuserName = f.name,
-                                ),
-                            )
-                        },
-                        modifier = Modifier.testTag("friend_report_abuse_${f.id}"),
-                    )
-                    val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
-                    ThemedHudChip(
-                        label = removeFriendLabel,
-                        icon = Icons.Filled.PersonRemove,
-                        accent = cs.error,
-                        enabled = isConnected,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            removeFriendLabel,
-                            f.name,
-                            stringResource(R.string.social_people_resident_fallback),
-                        ),
-                        onClick = { confirmRemoveFriend = f },
-                        modifier = Modifier.testTag("friend_remove_${f.id}"),
-                    )
-                }
-
-                HorizontalDivider(color = cs.outlineVariant)
-                FriendPermissionsSection(
-                    friend = f,
-                    enabled = isConnected,
-                    onToggleRight = { updatedMask ->
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.grantFriendRights(f.id, updatedMask)
-                        }
-                    },
-                    onlineSwitchTestTag = "friend_right_online_${f.id}",
-                    mapSwitchTestTag = "friend_right_map_${f.id}",
-                    modifySwitchTestTag = "friend_right_modify_${f.id}",
-                )
-
-                FriendAliasAndSetsSection(
-                    friend = f,
-                    resolved = resolvedSetInfo,
-                    allSets = contactSetState.sets,
-                    onSaveAlias = { alias -> host.setContactAlias(f.id, alias) },
-                    onToggleSetMembership = { setId, isMember ->
-                        host.setContactSetMembership(setId, f.id, isMember)
-                    },
-                    onOpenSetsManager = { showSetsManager = true },
-                )
-            }
-        }
+            onOpenProfile = { id, name -> profileOf = id to name },
+            onRequestRemoveFriend = { confirmRemoveFriend = it },
+            onOpenSetsManager = { showSetsManager = true },
+            panelModifier = panelModifier,
+        )
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1334,131 +1096,41 @@ fun FriendsScreen(host: ViewerHost) {
                         testTag = "people_friends_reconnecting_banner",
                     )
                 }
-                // Stacked header: the name gets the full panel width on its own line and the
-                // actions flow underneath. A side-by-side row starved the weighted name text
-                // to ~1 character on narrow panels (rail + phone width), wrapping the own
-                // name one letter per line (Vince, 2.0.490).
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = host.session.selfName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.tab_friends),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("friends_self_name_header"),
-                    )
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                    ) {
-                        ThemedHudChip(
-                            label = stringResource(
-                                if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
-                            ),
-                            icon = Icons.Filled.Groups,
-                            checked = conferenceSelectMode,
-                            onClick = {
-                                conferenceSelectMode = !conferenceSelectMode
-                                selectedConferenceIds = emptySet()
-                                if (conferenceSelectMode) selectedFriendId = null
-                            },
-                            modifier = Modifier.testTag("friends_conference_select_toggle"),
-                        )
-                        Box {
-                            val currentSortLabel = stringResource(sortOrder.labelRes)
-                            ThemedHudChip(
-                                label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
-                                icon = Icons.AutoMirrored.Filled.Sort,
-                                active = sortOrder != FriendSortOrder.STATUS,
-                                stateDescription = currentSortLabel,
-                                onClick = { sortMenuExpanded = true },
-                                trailingContent = {
-                                    Icon(
-                                        imageVector = Icons.Filled.ArrowDropDown,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("friends_sort_button"),
-                            )
-                            ThemedDropdownMenu(
-                                expanded = sortMenuExpanded,
-                                onDismissRequest = { sortMenuExpanded = false },
-                            ) {
-                                FriendSortOrder.entries.forEach { order ->
-                                    ThemedDropdownMenuItem(
-                                        text = { Text(stringResource(order.labelRes)) },
-                                        selected = sortOrder == order,
-                                        leadingIcon = if (sortOrder == order) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        onClick = {
-                                            sortOrder = order
-                                            sortMenuExpanded = false
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("friends_sort_option_${order.name.lowercase(Locale.ROOT)}"),
-                                    )
-                                }
-                            }
-                        }
-                        ThemedButton(
-                            onClick = host::openOwnProfile,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("people_my_profile_button"),
-                            variant = ThemedButtonVariant.TONAL,
-                        ) {
-                            Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.social_people_my_profile))
-                        }
-                    }
-                    ThemedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        label = { Text(stringResource(R.string.social_people_friends_search_label)) },
-                        placeholder = { Text(stringResource(R.string.social_people_friends_search_placeholder)) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                ThemedIconButton(
-                                    onClick = { searchQuery = "" },
-                                    modifier = Modifier.testTag("friends_search_clear_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Clear,
-                                        contentDescription = stringResource(R.string.social_people_friends_search_clear),
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("friends_search_input"),
-                    )
-                }
+                FriendsHeaderSection(
+                    host = host,
+                    friends = friends,
+                    conferenceSelectMode = conferenceSelectMode,
+                    onToggleConferenceSelect = {
+                        conferenceSelectMode = !conferenceSelectMode
+                        selectedConferenceIds = emptySet()
+                        if (conferenceSelectMode) selectedFriendId = null
+                    },
+                    sortOrder = sortOrder,
+                    sortMenuExpanded = sortMenuExpanded,
+                    onSortMenuExpandedChange = { sortMenuExpanded = it },
+                    onSelectSortOrder = { sortOrder = it },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    onAddFriend = {
+                        host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
+                        host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
+                    },
+                )
                 HorizontalDivider(color = cs.outlineVariant)
+                PendingFriendRequestsBanner(
+                    pendingOffers = pendingFriendOffers,
+                    isConnected = isConnected,
+                    onAccept = { offer ->
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.acceptOffer(offer)
+                        }
+                    },
+                    onDecline = { offer ->
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.declineOffer(offer)
+                        }
+                    },
+                )
                 ContactSetFilterBar(
                     sets = contactSetState.sets,
                     selectedSetId = selectedSetId,
@@ -1549,147 +1221,44 @@ fun FriendsScreen(host: ViewerHost) {
                             items(visibleFriends, key = { it.id }) { f ->
                                 val blocked = f.id in mutedIds
                                 val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
-                                val displayName = resolvedSet.displayName(f.name)
                                 val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
                                 val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
-                                val presenceLabel = when (f.online) {
-                                    true -> "Online"
-                                    false -> "Offline"
-                                    null -> "Status unknown"
-                                }
-                                ThemedCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clip(look.cardShape)
-                                        .semantics { selected = isSelected }
-                                        .audioClickable(role = Role.Button) {
-                                            if (conferenceSelectMode) {
-                                                if (f.id != host.session.selfId) {
-                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) selectedConferenceIds - f.id else selectedConferenceIds + f.id
-                                                }
-                                            } else {
-                                                selectedFriendId = f.id
-                                            }
-                                        }
-                                        .testTag("friend_row_${f.id}"),
-                                    containerColor = when {
-                                        isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-                                        isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
-                                        else -> null
-                                    },
-                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
-                                ) {
-                                    SafeListItem(
-                                        headlineContent = {
-                                            Column {
-                                                Text(
-                                                    text = displayName,
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                if (resolvedSet.hasAlias && !f.name.isNullOrBlank()) {
-                                                    Text(
-                                                        text = f.name ?: "",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = cs.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        supportingContent = {
-                                            @OptIn(ExperimentalLayoutApi::class)
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                ThemedStatusBadge(
-                                                    label = presenceLabel,
-                                                    icon = if (f.online == true) Icons.Filled.Check else null,
-                                                    tone = if (f.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
-                                                    stateDescriptionText = presenceLabel,
-                                                )
-                                                if (blocked) {
-                                                    val blockedLabel = stringResource(R.string.social_people_badge_blocked)
-                                                    ThemedStatusBadge(
-                                                        label = blockedLabel,
-                                                        icon = Icons.Filled.Block,
-                                                        tone = StatusBadgeTone.ERROR,
-                                                        stateDescriptionText = blockedLabel,
-                                                    )
+                                FriendListCard(
+                                    friend = f,
+                                    selfId = host.session.selfId,
+                                    isConnected = isConnected,
+                                    blocked = blocked,
+                                    resolvedSet = resolvedSet,
+                                    conferenceSelectMode = conferenceSelectMode,
+                                    isConferenceSelected = isConferenceSelected,
+                                    isSelected = isSelected,
+                                    onRowClick = {
+                                        if (conferenceSelectMode) {
+                                            if (f.id != host.session.selfId) {
+                                                selectedConferenceIds = if (f.id in selectedConferenceIds) {
+                                                    selectedConferenceIds - f.id
                                                 } else {
-                                                    for (set in resolvedSet.sets.take(3)) {
-                                                        ContactSetBadge(
-                                                            set = set,
-                                                            modifier = Modifier.testTag("friend_set_badge_${f.id}_${set.id}"),
-                                                        )
-                                                    }
+                                                    selectedConferenceIds + f.id
                                                 }
                                             }
-                                        },
-                                        leadingContent = {
-                                            if (conferenceSelectMode) {
-                                                Icon(
-                                                    imageVector = if (isConferenceSelected) {
-                                                        Icons.Filled.CheckCircle
-                                                    } else {
-                                                        Icons.Filled.RadioButtonUnchecked
-                                                    },
-                                                    contentDescription = null,
-                                                    tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
-                                                )
-                                            } else {
-                                                Box(Modifier.size(40.dp)) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .clip(LocalLinkpointLook.current.badgeShape)
-                                                            .background(cs.surfaceContainerHigh),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Person,
-                                                            contentDescription = null,
-                                                            tint = cs.onSurfaceVariant,
-                                                            modifier = Modifier.size(22.dp),
-                                                        )
-                                                    }
-                                                    val markerColor = when {
-                                                        blocked -> cs.error
-
-                                                        resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
-                                                            colorArgb = resolvedSet.colorArgb!!,
-                                                            surface = cs.surfaceContainerHigh,
-                                                            minRatio = ColorContrast.WCAG_AA_CHROME,
-                                                        )
-
-                                                        f.online == true -> LocalLinkpoint.current.ok
-
-                                                        else -> cs.outlineVariant
-                                                    }
-                                                    RadarMarkerIcon(
-                                                        kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
-                                                        color = markerColor,
-                                                        outlineColor = cs.onSurfaceVariant,
-                                                        modifier = Modifier.align(Alignment.BottomEnd),
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        trailingContent = {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.testTag("friend_more_${f.id}"),
-                                            )
-                                        },
-                                        containerColor = Color.Transparent,
-                                    )
-                                }
+                                        } else {
+                                            selectedFriendId = f.id
+                                        }
+                                    },
+                                    onQuickMessage = {
+                                        host.imTarget.value = f.id to (f.name ?: "")
+                                    },
+                                    onQuickOfferTeleport = {
+                                        val _ = runConnectedSessionAction(host.session) {
+                                            host.session.offerTeleport(f.id)
+                                        }
+                                    },
+                                    onToggleRight = { updatedMask ->
+                                        val _ = runConnectedSessionAction(host.session) {
+                                            host.session.grantFriendRights(f.id, updatedMask)
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -1756,6 +1325,850 @@ fun FriendsScreen(host: ViewerHost) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FriendsHeaderSection(
+    host: ViewerHost,
+    friends: List<Friend>,
+    conferenceSelectMode: Boolean,
+    onToggleConferenceSelect: () -> Unit,
+    sortOrder: FriendSortOrder,
+    sortMenuExpanded: Boolean,
+    onSortMenuExpandedChange: (Boolean) -> Unit,
+    onSelectSortOrder: (FriendSortOrder) -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onAddFriend: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val onlineCount = remember(friends) { friends.count { it.online == true } }
+    // Stacked header: the name gets the full panel width on its own line and the
+    // actions flow underneath. A side-by-side row starved the weighted name text
+    // to ~1 character on narrow panels (rail + phone width), wrapping the own
+    // name one letter per line (Vince, 2.0.490).
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = host.session.selfName?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.tab_friends),
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("friends_self_name_header"),
+            )
+            Text(
+                text = pluralStringResource(
+                    R.plurals.social_people_friends_online_summary,
+                    friends.size,
+                    onlineCount,
+                    friends.size,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("friends_online_summary"),
+            )
+        }
+        ThemedFlowActionRow(
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+        ) {
+            ThemedButton(
+                onClick = onAddFriend,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("friends_add_friend_button"),
+                variant = ThemedButtonVariant.PRIMARY,
+            ) {
+                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.social_people_add_friend))
+            }
+            ThemedHudChip(
+                label = stringResource(
+                    if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
+                ),
+                icon = Icons.Filled.Groups,
+                checked = conferenceSelectMode,
+                onClick = onToggleConferenceSelect,
+                modifier = Modifier.testTag("friends_conference_select_toggle"),
+            )
+            Box {
+                val currentSortLabel = stringResource(sortOrder.labelRes)
+                ThemedHudChip(
+                    label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
+                    icon = Icons.AutoMirrored.Filled.Sort,
+                    active = sortOrder != FriendSortOrder.STATUS,
+                    stateDescription = currentSortLabel,
+                    onClick = { onSortMenuExpandedChange(true) },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowDropDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("friends_sort_button"),
+                )
+                ThemedDropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = { onSortMenuExpandedChange(false) },
+                ) {
+                    FriendSortOrder.entries.forEach { order ->
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(order.labelRes)) },
+                            selected = sortOrder == order,
+                            leadingIcon = if (sortOrder == order) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                onSelectSortOrder(order)
+                                onSortMenuExpandedChange(false)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("friends_sort_option_${order.name.lowercase(Locale.ROOT)}"),
+                        )
+                    }
+                }
+            }
+            ThemedButton(
+                onClick = host::openOwnProfile,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("people_my_profile_button"),
+                variant = ThemedButtonVariant.TONAL,
+            ) {
+                Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.social_people_my_profile))
+            }
+        }
+        ThemedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            label = { Text(stringResource(R.string.social_people_friends_search_label)) },
+            placeholder = { Text(stringResource(R.string.social_people_friends_search_placeholder)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    ThemedIconButton(
+                        onClick = { onSearchQueryChange("") },
+                        modifier = Modifier.testTag("friends_search_clear_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Clear,
+                            contentDescription = stringResource(R.string.social_people_friends_search_clear),
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("friends_search_input"),
+        )
+    }
+}
+
+@Composable
+private fun PendingFriendRequestsBanner(
+    pendingOffers: List<PendingOffer.Friend>,
+    isConnected: Boolean,
+    onAccept: (PendingOffer.Friend) -> Unit,
+    onDecline: (PendingOffer.Friend) -> Unit,
+) {
+    if (pendingOffers.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    val residentFallback = stringResource(R.string.social_people_resident_fallback)
+    val acceptLabel = stringResource(R.string.social_people_pending_requests_accept)
+    val declineLabel = stringResource(R.string.social_people_pending_requests_decline)
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("friends_pending_requests_banner"),
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedSectionTitle(
+                title = pluralStringResource(
+                    R.plurals.social_people_pending_requests_title,
+                    pendingOffers.size,
+                    pendingOffers.size,
+                ),
+            )
+            pendingOffers.forEachIndexed { index, offer ->
+                if (index > 0) {
+                    HorizontalDivider(color = cs.outlineVariant)
+                }
+                val senderName = offer.fromName.ifBlank { residentFallback }
+                val acceptCd = AccessibleControlsDefaults.formatEntityActionLabel(
+                    acceptLabel,
+                    senderName,
+                    residentFallback,
+                )
+                val declineCd = AccessibleControlsDefaults.formatEntityActionLabel(
+                    declineLabel,
+                    senderName,
+                    residentFallback,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("friends_pending_request_${offer.id}"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = senderName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (offer.text.isNotBlank()) {
+                        Text(
+                            text = offer.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = { onAccept(offer) },
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { contentDescription = acceptCd }
+                                .testTag("friends_pending_accept_${offer.id}"),
+                        ) {
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(acceptLabel)
+                        }
+                        ThemedButton(
+                            onClick = { onDecline(offer) },
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { contentDescription = declineCd }
+                                .testTag("friends_pending_decline_${offer.id}"),
+                        ) {
+                            Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(declineLabel)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FriendListCard(
+    friend: Friend,
+    selfId: UUID?,
+    isConnected: Boolean,
+    blocked: Boolean,
+    resolvedSet: ResolvedContactSetInfo,
+    conferenceSelectMode: Boolean,
+    isConferenceSelected: Boolean,
+    isSelected: Boolean,
+    onRowClick: () -> Unit,
+    onQuickMessage: () -> Unit,
+    onQuickOfferTeleport: () -> Unit,
+    onToggleRight: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val displayName = resolvedSet.displayName(friend.name)
+    val residentFallback = stringResource(R.string.social_people_resident_fallback)
+    val presenceLabel = when (friend.online) {
+        true -> "Online"
+        false -> "Offline"
+        null -> "Status unknown"
+    }
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(look.cardShape)
+            .semantics { selected = isSelected }
+            .audioClickable(role = Role.Button, onClick = onRowClick)
+            .testTag("friend_row_${friend.id}"),
+        containerColor = when {
+            isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+            isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            else -> null
+        },
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SafeListItem(
+                headlineContent = {
+                    Column {
+                        Text(
+                            text = displayName,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (resolvedSet.hasAlias && !friend.name.isNullOrBlank()) {
+                            Text(
+                                text = friend.name ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                supportingContent = {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ThemedStatusBadge(
+                            label = presenceLabel,
+                            icon = if (friend.online == true) Icons.Filled.Check else null,
+                            tone = if (friend.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = presenceLabel,
+                        )
+                        if (blocked) {
+                            val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                            ThemedStatusBadge(
+                                label = blockedLabel,
+                                icon = Icons.Filled.Block,
+                                tone = StatusBadgeTone.ERROR,
+                                stateDescriptionText = blockedLabel,
+                            )
+                        } else {
+                            for (set in resolvedSet.sets.take(3)) {
+                                ContactSetBadge(
+                                    set = set,
+                                    modifier = Modifier.testTag("friend_set_badge_${friend.id}_${set.id}"),
+                                )
+                            }
+                        }
+                    }
+                },
+                leadingContent = {
+                    if (conferenceSelectMode) {
+                        Icon(
+                            imageVector = if (isConferenceSelected) {
+                                Icons.Filled.CheckCircle
+                            } else {
+                                Icons.Filled.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
+                        )
+                    } else {
+                        Box(Modifier.size(40.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(LocalLinkpointLook.current.badgeShape)
+                                    .background(cs.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            val markerColor = when {
+                                blocked -> cs.error
+
+                                resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
+                                    colorArgb = resolvedSet.colorArgb!!,
+                                    surface = cs.surfaceContainerHigh,
+                                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                                )
+
+                                friend.online == true -> LocalLinkpoint.current.ok
+
+                                else -> cs.outlineVariant
+                            }
+                            RadarMarkerIcon(
+                                kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
+                                color = markerColor,
+                                outlineColor = cs.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                            )
+                        }
+                    }
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("friend_more_${friend.id}"),
+                    )
+                },
+                containerColor = Color.Transparent,
+            )
+            if (!conferenceSelectMode) {
+                val onlineGranted = (friend.rightsGiven and FriendRights.ONLINE) != 0
+                val mapGranted = (friend.rightsGiven and FriendRights.MAP) != 0
+                val modifyGranted = (friend.rightsGiven and FriendRights.MODIFY) != 0
+                val seeOnlineLabel = stringResource(R.string.social_people_see_online)
+                val mapLocationLabel = stringResource(R.string.social_people_map_location)
+                val modifyObjectsLabel = stringResource(R.string.social_people_modify_objects)
+                val messageLabel = stringResource(R.string.social_people_message)
+                val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
+
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_people_perm_short_online),
+                        checked = onlineGranted,
+                        enabled = isConnected,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            seeOnlineLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { onToggleRight(friend.rightsGiven xor FriendRights.ONLINE) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_perm_online_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_people_perm_short_map),
+                        checked = mapGranted,
+                        enabled = isConnected,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            mapLocationLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MAP) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_perm_map_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_people_perm_short_edit),
+                        checked = modifyGranted,
+                        enabled = isConnected,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            modifyObjectsLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MODIFY) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_perm_modify_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = messageLabel,
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        active = true,
+                        enabled = friend.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            messageLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = onQuickMessage,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_im_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = offerTpLabel,
+                        icon = Icons.Filled.Place,
+                        enabled = isConnected && friend.id != selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            offerTpLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = onQuickOfferTeleport,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_offer_tp_${friend.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FriendDetailSheetContent(
+    host: ViewerHost,
+    friend: Friend,
+    isConnected: Boolean,
+    contacts: List<Contact>,
+    contactSetState: ContactSetState,
+    mutedIds: Set<UUID>,
+    onClose: () -> Unit,
+    onOpenProfile: (UUID, String) -> Unit,
+    onRequestRemoveFriend: (Friend) -> Unit,
+    onOpenSetsManager: () -> Unit,
+    panelModifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val saved = contacts.any { it.id == friend.id.toString() }
+    val blocked = friend.id in mutedIds
+    val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
+    val residentFallback = stringResource(R.string.social_people_resident_fallback)
+    val statusLabel = when (friend.online) {
+        true -> "Online"
+        false -> "Offline"
+        null -> "Status unknown"
+    } + if (blocked) " · Blocked" else ""
+    val detailSubtitle = if (resolvedSetInfo.hasAlias && !friend.name.isNullOrBlank()) {
+        "${friend.name} · $statusLabel"
+    } else {
+        statusLabel
+    }
+    var friendShareFeedback by remember(friend.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+    var lastShareFeedbackSeq by remember(friend.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
+    LaunchedEffect(shareFeedbackEvent, friend.id) {
+        val fb = shareFeedbackEvent
+        if (fb != null && fb.recipientId == friend.id && fb.seq > lastShareFeedbackSeq) {
+            lastShareFeedbackSeq = fb.seq
+            friendShareFeedback = if (fb.isError) {
+                AsyncActionFeedback.Error(fb.message)
+            } else {
+                AsyncActionFeedback.Success(fb.message)
+            }
+        }
+    }
+
+    ThemedToolPanel(
+        title = resolvedSetInfo.displayName(friend.name),
+        subtitle = detailSubtitle,
+        onClose = onClose,
+        modifier = panelModifier
+            .fillMaxWidth()
+            .testTag("friend_detail_sheet"),
+    ) {
+        ThemedContentColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalSpacing = 10.dp,
+        ) {
+            LinkpointInlineStatusBanner(
+                feedback = friendShareFeedback,
+                onDismiss = { friendShareFeedback = AsyncActionFeedback.Idle },
+                testTag = "friend_share_feedback_banner",
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("friend_detail_section_social"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_social))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val messageLabel = stringResource(R.string.social_people_message)
+                    ThemedHudChip(
+                        label = messageLabel,
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        active = true,
+                        enabled = friend.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            messageLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = {
+                            onClose()
+                            host.imTarget.value = friend.id to (friend.name ?: "")
+                        },
+                        modifier = Modifier.testTag("friend_im_${friend.id}"),
+                    )
+                    val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
+                    ThemedHudChip(
+                        label = offerTpLabel,
+                        icon = Icons.Filled.Place,
+                        enabled = isConnected && friend.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            offerTpLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = {
+                            val _ = runConnectedSessionAction(host.session) {
+                                host.session.offerTeleport(friend.id)
+                            }
+                        },
+                        modifier = Modifier.testTag("friend_offer_tp_${friend.id}"),
+                    )
+                    val requestTpLabel = stringResource(R.string.social_people_request_teleport)
+                    ThemedHudChip(
+                        label = requestTpLabel,
+                        icon = Icons.AutoMirrored.Filled.Send,
+                        enabled = isConnected && friend.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            requestTpLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = {
+                            val _ = runConnectedSessionAction(host.session) {
+                                host.session.requestTeleport(friend.id)
+                            }
+                        },
+                        modifier = Modifier.testTag("friend_request_tp_${friend.id}"),
+                    )
+                    val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
+                    ThemedHudChip(
+                        label = locateOnMapLabel,
+                        icon = Icons.Filled.MyLocation,
+                        enabled = canLocateFriendOnMap(friend, host.session.selfId),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            locateOnMapLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = {
+                            onClose()
+                            host.locateFriendOnMap(friend.id)
+                        },
+                        modifier = Modifier.testTag("friend_locate_map_${friend.id}"),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("friend_detail_section_utilities"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_utilities))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val payLabel = stringResource(R.string.social_people_pay_linden)
+                    ThemedHudChip(
+                        label = payLabel,
+                        icon = Icons.Filled.AttachMoney,
+                        enabled = friend.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            payLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { host.openPaymentModal(PaymentTarget.Resident(friend.id, friend.name ?: "—")) },
+                        modifier = Modifier.testTag("friend_pay_${friend.id}"),
+                    )
+                    val shareLabel = stringResource(R.string.inventory_share_action_short)
+                    ThemedHudChip(
+                        label = shareLabel,
+                        icon = Icons.Filled.Share,
+                        enabled = isConnected && friend.id != host.session.selfId && friend.id != Messages.NULL_UUID,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            shareLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { host.openInventorySharePicker(friend.id, friend.name ?: "—") },
+                        modifier = Modifier.testTag("friend_share_${friend.id}"),
+                    )
+                    val profileLabel = stringResource(R.string.social_people_profile)
+                    ThemedHudChip(
+                        label = profileLabel,
+                        icon = Icons.Filled.Info,
+                        enabled = friend.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            profileLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { onOpenProfile(friend.id, friend.name ?: "") },
+                        modifier = Modifier.testTag("friend_profile_${friend.id}"),
+                    )
+                    val saveContactLabel = stringResource(
+                        if (saved) R.string.social_people_saved_contact else R.string.social_people_save_contact,
+                    )
+                    ThemedHudChip(
+                        label = saveContactLabel,
+                        icon = Icons.Filled.PersonAdd,
+                        enabled = !saved && friend.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            saveContactLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = {
+                            val now = System.currentTimeMillis()
+                            val name = friend.name ?: return@ThemedHudChip
+                            host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
+                        },
+                        modifier = Modifier.testTag("friend_save_contact_${friend.id}"),
+                    )
+                }
+            }
+
+            HorizontalDivider(
+                color = cs.outlineVariant,
+                modifier = Modifier.testTag("friend_detail_moderation_divider"),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("friend_detail_section_moderation"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_moderation))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val blockLabel = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block)
+                    ThemedHudChip(
+                        label = blockLabel,
+                        icon = Icons.Filled.Block,
+                        accent = if (blocked) cs.primary else cs.error,
+                        checked = blocked,
+                        enabled = isConnected,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            blockLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = {
+                            val label = friend.name.orEmpty()
+                            val _ = runConnectedSessionAction(host.session) {
+                                if (blocked) {
+                                    host.session.unmuteEntity(friend.id, label)
+                                } else {
+                                    host.session.muteEntity(friend.id, label, isObject = false)
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("friend_block_${friend.id}"),
+                    )
+                    val reportFriendLabel = stringResource(R.string.report_abuse_title)
+                    ThemedHudChip(
+                        label = reportFriendLabel,
+                        icon = Icons.Filled.Flag,
+                        accent = cs.error,
+                        enabled = friend.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            reportFriendLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = {
+                            host.openAbuseReport(
+                                ViewerHost.AbuseReportTarget(
+                                    abuserId = friend.id,
+                                    abuserName = friend.name,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.testTag("friend_report_abuse_${friend.id}"),
+                    )
+                    val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
+                    ThemedHudChip(
+                        label = removeFriendLabel,
+                        icon = Icons.Filled.PersonRemove,
+                        accent = cs.error,
+                        enabled = isConnected,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            removeFriendLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { onRequestRemoveFriend(friend) },
+                        modifier = Modifier.testTag("friend_remove_${friend.id}"),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = cs.outlineVariant)
+            FriendPermissionsSection(
+                friend = friend,
+                enabled = isConnected,
+                onToggleRight = { updatedMask ->
+                    val _ = runConnectedSessionAction(host.session) {
+                        host.session.grantFriendRights(friend.id, updatedMask)
+                    }
+                },
+                onlineSwitchTestTag = "friend_right_online_${friend.id}",
+                mapSwitchTestTag = "friend_right_map_${friend.id}",
+                modifySwitchTestTag = "friend_right_modify_${friend.id}",
+            )
+
+            FriendAliasAndSetsSection(
+                friend = friend,
+                resolved = resolvedSetInfo,
+                allSets = contactSetState.sets,
+                onSaveAlias = { alias -> host.setContactAlias(friend.id, alias) },
+                onToggleSetMembership = { setId, isMember ->
+                    host.setContactSetMembership(setId, friend.id, isMember)
+                },
+                onOpenSetsManager = onOpenSetsManager,
+            )
         }
     }
 }

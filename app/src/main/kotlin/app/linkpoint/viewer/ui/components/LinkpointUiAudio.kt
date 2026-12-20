@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
@@ -171,6 +173,35 @@ fun Modifier.audioClickable(
 }
 
 /**
+ * Audio-aware [clickable] modifier overload accepting explicit [interactionSource] and
+ * [indication] (for controls with custom ripples, focus rings, or suppressed indications).
+ */
+fun Modifier.audioClickable(
+    interactionSource: MutableInteractionSource?,
+    indication: Indication?,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val performUiAudio = LocalUiAudioFeedback.current
+    this.clickable(
+        interactionSource = interactionSource,
+        indication = indication,
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onClick = {
+            if (sound != null) {
+                performUiAudio(sound)
+            }
+            onClick()
+        },
+    )
+}
+
+/**
  * Audio-aware [combinedClickable] modifier that reads [LocalUiAudioFeedback] and dispatches
  * [sound] on click/double-click and [longClickSound] (defaulting to [sound]) on long-click when
  * [enabled] is `true`. Preserves `onLongClick = null` so drag-and-drop gestures are not
@@ -282,6 +313,44 @@ fun Modifier.audioSelectable(
     }
     base.selectable(
         selected = selected,
+        enabled = enabled,
+        role = role,
+        onClick = {
+            if (sound != null && (!suppressWhenSelected || !selected)) {
+                performUiAudio(sound)
+            }
+            onClick()
+        },
+    )
+}
+
+/**
+ * Audio-aware [selectable] modifier overload accepting explicit [interactionSource] and
+ * [indication] (for controls with custom ripples or focus rings such as shell tabs).
+ */
+fun Modifier.audioSelectable(
+    selected: Boolean,
+    interactionSource: MutableInteractionSource?,
+    indication: Indication?,
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
+    suppressWhenSelected: Boolean = true,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val base = if (onClickLabel != null) {
+        this.semantics {
+            onClick(label = onClickLabel, action = null)
+        }
+    } else {
+        this
+    }
+    base.selectable(
+        selected = selected,
+        interactionSource = interactionSource,
+        indication = indication,
         enabled = enabled,
         role = role,
         onClick = {
