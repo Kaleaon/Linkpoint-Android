@@ -1309,6 +1309,12 @@
     <string name="phototools_video_stop">Остановить запись</string>
     <string name="phototools_video_stopping">Сохранение клипа…</string>
     <string name="phototools_video_unsupported">Запись видео без HUD требует рендерер Filament PBR.</string>
+    <string name="picker_file_error_could_not_be_read">Выбранный файл прочитать не удалось.</string>
+    <string name="picker_file_error_invalid_uri">URI выбранного файла недействителен или не поддерживается.</string>
+    <string name="picker_file_error_not_found_offline">Выбранный файл не найден или недоступен офлайн.</string>
+    <string name="picker_file_error_permission_denied">Доступ запрещён при чтении выбранного файла.</string>
+    <string name="picker_file_error_read_failed">Не удалось прочитать выбранный файл.</string>
+    <string name="picker_file_error_unable_to_open">Не удалось открыть выбранный файл.</string>
     <string name="picker_file_unavailable">На этом устройстве нет приложения для выбора файлов.</string>
     <string name="picker_photo_unavailable">На этом устройстве нет приложения для выбора фото.</string>
     <string name="pip_action_fullscreen">На весь экран</string>

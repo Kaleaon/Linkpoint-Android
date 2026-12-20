@@ -393,6 +393,19 @@ class InventoryLinkManagerCoordinator(
     private val repository: InventoryRepository,
     private val onApplyCategoryVersions: (Map<String, Int>) -> Unit = {},
 ) {
+    private enum class FolderStepOutcome {
+        COMPLETED,
+        COMPLETED_WITHOUT_TRAILING_PROGRESS,
+        CANCELLED,
+    }
+
+    private class BulkOperationAccumulator {
+        var succeededCount: Int = 0
+        var failedCount: Int = 0
+        val affectedFolderIds: LinkedHashSet<UUID> = LinkedHashSet()
+        val errors: ArrayList<LinkBulkOperationError> = ArrayList()
+    }
+
     /**
      * Replace [links] across their parent folders with new links pointing to [replacementTarget].
      * Only `AT_LINK` (`ASSET_LINK`) item links are replaced; `AT_LINK_FOLDER` and other non-item
@@ -403,183 +416,79 @@ class InventoryLinkManagerCoordinator(
         links: List<InventoryItem>,
         replacementTarget: InventoryItem,
         onProgress: (LinkBulkProgress) -> Unit = {},
-    ): LinkBulkOperationResult {
-        var skippedCount = 0
-        val mutableLinks = ArrayList<InventoryItem>(links.size)
-        val seenIds = HashSet<UUID>()
-        for (link in links) {
-            if (!seenIds.add(link.id)) continue
-            if (shouldSkipInReplace(state, link)) {
-                skippedCount++
-            } else {
-                mutableLinks += link
-            }
+    ): LinkBulkOperationResult = runBulkByFolder(
+        state = state,
+        links = links,
+        onProgress = onProgress,
+        shouldSkip = ::shouldSkipInReplace,
+    ) { folderId, folderName, folderLinks ->
+        val requests = folderLinks.map { existingLink ->
+            InventoryLinkScanner.buildReplacementLinkRequest(existingLink, replacementTarget)
         }
 
-        if (mutableLinks.isEmpty()) {
-            return LinkBulkOperationResult(
-                succeededCount = 0,
-                skippedCount = skippedCount,
-                failedCount = 0,
-                cancelled = false,
-                affectedFolderIds = emptySet(),
-            )
-        }
-
-        val byFolder = mutableLinks.groupBy { it.parentId }
-        val totalFolders = byFolder.size
-        var completedFolders = 0
-        var succeededCount = 0
-        var failedCount = 0
-        var cancelled = false
-        val affectedFolderIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<LinkBulkOperationError>()
-
-        for ((folderId, folderLinks) in byFolder) {
-            if (!currentCoroutineContext().isActive) {
-                cancelled = true
-                break
+        // Step 1: Create replacement links BEFORE deleting old links in this folder.
+        val createdMask = BooleanArray(folderLinks.size)
+        try {
+            val createResult = repository.createLinksWithVersions(folderId.toString(), requests)
+            if (createResult.updatedCategoryVersions.isNotEmpty()) {
+                onApplyCategoryVersions(createResult.updatedCategoryVersions)
             }
-            val folderName = state.folders[folderId]?.name?.ifBlank { null }
-            onProgress(
-                LinkBulkProgress(
-                    completedFolders = completedFolders,
-                    totalFolders = totalFolders,
-                    succeededCount = succeededCount,
-                    skippedCount = skippedCount,
-                    failedCount = failedCount,
-                    currentFolderName = folderName,
-                ),
-            )
-
-            val requests = folderLinks.map { existingLink ->
-                InventoryLinkScanner.buildReplacementLinkRequest(existingLink, replacementTarget)
-            }
-
-            // Step 1: Create replacement links BEFORE deleting old links in this folder.
-            val createdMask = BooleanArray(folderLinks.size)
-            try {
-                val createResult = repository.createLinksWithVersions(folderId.toString(), requests)
-                if (createResult.updatedCategoryVersions.isNotEmpty()) {
-                    onApplyCategoryVersions(createResult.updatedCategoryVersions)
-                }
-                for (i in folderLinks.indices) {
-                    val createdId = createResult.value.getOrNull(i)
-                    // Over AIS, a non-blank ID confirms creation; over UDP fallback, a non-throwing
-                    // chunk succeeded even if the server didn't echo the ID synchronously.
-                    createdMask[i] = !createdId.isNullOrBlank() || !createResult.usedAis
-                }
-            } catch (e: CancellationException) {
-                cancelled = true
-                break
-            } catch (e: PartialBatchCreateLinksException) {
-                val partial = e.partialResult
-                if (partial.updatedCategoryVersions.isNotEmpty()) {
-                    onApplyCategoryVersions(partial.updatedCategoryVersions)
-                }
-                val limit = minOf(folderLinks.size, partial.value.size)
-                for (i in 0 until limit) {
-                    val createdId = partial.value[i]
-                    createdMask[i] = !createdId.isNullOrBlank() || !partial.usedAis
-                }
-                errors += LinkBulkOperationError(
-                    kind = LinkBulkFailureKind.PARTIAL_CREATE,
-                    folderId = folderId,
-                    folderName = folderName,
-                    detail = e.firstError.message?.takeIf { it.isNotBlank() },
-                )
-            } catch (e: Exception) {
-                failedCount += folderLinks.size
-                errors += LinkBulkOperationError(
-                    kind = LinkBulkFailureKind.CREATE_FAILED,
-                    folderId = folderId,
-                    folderName = folderName,
-                    detail = e.message?.takeIf { it.isNotBlank() },
-                )
-                completedFolders++
-                continue
-            }
-
-            val oldLinksToDelete = ArrayList<InventoryItem>(folderLinks.size)
             for (i in folderLinks.indices) {
-                if (createdMask[i]) {
-                    oldLinksToDelete += folderLinks[i]
-                } else {
-                    failedCount++
-                }
+                val createdId = createResult.value.getOrNull(i)
+                // Over AIS, a non-blank ID confirms creation; over UDP fallback, a non-throwing
+                // chunk succeeded even if the server didn't echo the ID synchronously.
+                createdMask[i] = !createdId.isNullOrBlank() || !createResult.usedAis
             }
-
-            if (oldLinksToDelete.isNotEmpty()) {
-                val _ = affectedFolderIds.add(folderId)
-                // Step 2: Delete only old links whose replacement link was created.
-                val deleteIds = oldLinksToDelete.map { it.id.toString() }
-                try {
-                    val deleteResult = repository.deleteItemsWithVersions(
-                        itemIds = deleteIds,
-                        parentFolderId = folderId.toString(),
-                    )
-                    if (deleteResult.updatedCategoryVersions.isNotEmpty()) {
-                        onApplyCategoryVersions(deleteResult.updatedCategoryVersions)
-                    }
-                    for (i in oldLinksToDelete.indices) {
-                        if (deleteResult.value.getOrNull(i) == true) {
-                            succeededCount++
-                        } else {
-                            failedCount++
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    cancelled = true
-                    break
-                } catch (e: PartialBatchDeleteException) {
-                    val partial = e.partialResult
-                    if (partial.updatedCategoryVersions.isNotEmpty()) {
-                        onApplyCategoryVersions(partial.updatedCategoryVersions)
-                    }
-                    for (i in oldLinksToDelete.indices) {
-                        if (partial.value.getOrNull(i) == true) {
-                            succeededCount++
-                        } else {
-                            failedCount++
-                        }
-                    }
-                    errors += LinkBulkOperationError(
-                        kind = LinkBulkFailureKind.PARTIAL_DELETE,
-                        folderId = folderId,
-                        folderName = folderName,
-                        detail = e.firstError.message?.takeIf { it.isNotBlank() },
-                    )
-                } catch (e: Exception) {
-                    failedCount += oldLinksToDelete.size
-                    errors += LinkBulkOperationError(
-                        kind = LinkBulkFailureKind.REMOVE_OLD_FAILED,
-                        folderId = folderId,
-                        folderName = folderName,
-                        detail = e.message?.takeIf { it.isNotBlank() },
-                    )
-                }
+        } catch (_: CancellationException) {
+            return@runBulkByFolder FolderStepOutcome.CANCELLED
+        } catch (e: PartialBatchCreateLinksException) {
+            val partial = e.partialResult
+            if (partial.updatedCategoryVersions.isNotEmpty()) {
+                onApplyCategoryVersions(partial.updatedCategoryVersions)
             }
-
-            completedFolders++
-            onProgress(
-                LinkBulkProgress(
-                    completedFolders = completedFolders,
-                    totalFolders = totalFolders,
-                    succeededCount = succeededCount,
-                    skippedCount = skippedCount,
-                    failedCount = failedCount,
-                    currentFolderName = folderName,
-                ),
+            val limit = minOf(folderLinks.size, partial.value.size)
+            for (i in 0 until limit) {
+                val createdId = partial.value[i]
+                createdMask[i] = !createdId.isNullOrBlank() || !partial.usedAis
+            }
+            errors += LinkBulkOperationError(
+                kind = LinkBulkFailureKind.PARTIAL_CREATE,
+                folderId = folderId,
+                folderName = folderName,
+                detail = e.firstError.message?.takeIf { it.isNotBlank() },
             )
+        } catch (e: Exception) {
+            failedCount += folderLinks.size
+            errors += LinkBulkOperationError(
+                kind = LinkBulkFailureKind.CREATE_FAILED,
+                folderId = folderId,
+                folderName = folderName,
+                detail = e.message?.takeIf { it.isNotBlank() },
+            )
+            return@runBulkByFolder FolderStepOutcome.COMPLETED_WITHOUT_TRAILING_PROGRESS
         }
 
-        return LinkBulkOperationResult(
-            succeededCount = succeededCount,
-            skippedCount = skippedCount,
-            failedCount = failedCount,
-            cancelled = cancelled,
-            affectedFolderIds = affectedFolderIds,
-            errors = errors,
+        val oldLinksToDelete = ArrayList<InventoryItem>(folderLinks.size)
+        for (i in folderLinks.indices) {
+            if (createdMask[i]) {
+                oldLinksToDelete += folderLinks[i]
+            } else {
+                failedCount++
+            }
+        }
+
+        if (oldLinksToDelete.isEmpty()) {
+            return@runBulkByFolder FolderStepOutcome.COMPLETED
+        }
+
+        val _ = affectedFolderIds.add(folderId)
+        // Step 2: Delete only old links whose replacement link was created.
+        deleteFolderBatch(
+            folderId = folderId,
+            folderName = folderName,
+            linksToDelete = oldLinksToDelete,
+            failureKind = LinkBulkFailureKind.REMOVE_OLD_FAILED,
+            markFolderAffectedOnDelete = false,
         )
     }
 
@@ -590,13 +499,37 @@ class InventoryLinkManagerCoordinator(
         state: InventoryState,
         links: List<InventoryItem>,
         onProgress: (LinkBulkProgress) -> Unit = {},
+    ): LinkBulkOperationResult = runBulkByFolder(
+        state = state,
+        links = links,
+        onProgress = onProgress,
+    ) { folderId, folderName, folderLinks ->
+        deleteFolderBatch(
+            folderId = folderId,
+            folderName = folderName,
+            linksToDelete = folderLinks,
+            failureKind = LinkBulkFailureKind.DELETE_FAILED,
+            markFolderAffectedOnDelete = true,
+        )
+    }
+
+    private suspend fun runBulkByFolder(
+        state: InventoryState,
+        links: List<InventoryItem>,
+        onProgress: (LinkBulkProgress) -> Unit,
+        shouldSkip: (InventoryState, InventoryItem) -> Boolean = ::shouldSkipInBulk,
+        processFolder: suspend BulkOperationAccumulator.(
+            folderId: UUID,
+            folderName: String?,
+            folderLinks: List<InventoryItem>,
+        ) -> FolderStepOutcome,
     ): LinkBulkOperationResult {
         var skippedCount = 0
         val mutableLinks = ArrayList<InventoryItem>(links.size)
         val seenIds = HashSet<UUID>()
         for (link in links) {
             if (!seenIds.add(link.id)) continue
-            if (shouldSkipInBulk(state, link)) {
+            if (shouldSkip(state, link)) {
                 skippedCount++
             } else {
                 mutableLinks += link
@@ -616,11 +549,8 @@ class InventoryLinkManagerCoordinator(
         val byFolder = mutableLinks.groupBy { it.parentId }
         val totalFolders = byFolder.size
         var completedFolders = 0
-        var succeededCount = 0
-        var failedCount = 0
         var cancelled = false
-        val affectedFolderIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<LinkBulkOperationError>()
+        val accumulator = BulkOperationAccumulator()
 
         for ((folderId, folderLinks) in byFolder) {
             if (!currentCoroutineContext().isActive) {
@@ -632,91 +562,112 @@ class InventoryLinkManagerCoordinator(
                 LinkBulkProgress(
                     completedFolders = completedFolders,
                     totalFolders = totalFolders,
-                    succeededCount = succeededCount,
+                    succeededCount = accumulator.succeededCount,
                     skippedCount = skippedCount,
-                    failedCount = failedCount,
+                    failedCount = accumulator.failedCount,
                     currentFolderName = folderName,
                 ),
             )
 
-            val deleteIds = folderLinks.map { it.id.toString() }
-            try {
-                val deleteResult = repository.deleteItemsWithVersions(
-                    itemIds = deleteIds,
-                    parentFolderId = folderId.toString(),
-                )
-                if (deleteResult.updatedCategoryVersions.isNotEmpty()) {
-                    onApplyCategoryVersions(deleteResult.updatedCategoryVersions)
+            when (accumulator.processFolder(folderId, folderName, folderLinks)) {
+                FolderStepOutcome.CANCELLED -> {
+                    cancelled = true
+                    break
                 }
-                var anyDeleted = false
-                for (i in folderLinks.indices) {
-                    if (deleteResult.value.getOrNull(i) == true) {
-                        succeededCount++
-                        anyDeleted = true
-                    } else {
-                        failedCount++
-                    }
+
+                FolderStepOutcome.COMPLETED_WITHOUT_TRAILING_PROGRESS -> {
+                    completedFolders++
                 }
-                if (anyDeleted) {
-                    val _ = affectedFolderIds.add(folderId)
+
+                FolderStepOutcome.COMPLETED -> {
+                    completedFolders++
+                    onProgress(
+                        LinkBulkProgress(
+                            completedFolders = completedFolders,
+                            totalFolders = totalFolders,
+                            succeededCount = accumulator.succeededCount,
+                            skippedCount = skippedCount,
+                            failedCount = accumulator.failedCount,
+                            currentFolderName = folderName,
+                        ),
+                    )
                 }
-            } catch (e: CancellationException) {
-                cancelled = true
-                break
-            } catch (e: PartialBatchDeleteException) {
-                val partial = e.partialResult
-                if (partial.updatedCategoryVersions.isNotEmpty()) {
-                    onApplyCategoryVersions(partial.updatedCategoryVersions)
-                }
-                var anyDeleted = false
-                for (i in folderLinks.indices) {
-                    if (partial.value.getOrNull(i) == true) {
-                        succeededCount++
-                        anyDeleted = true
-                    } else {
-                        failedCount++
-                    }
-                }
-                if (anyDeleted) {
-                    val _ = affectedFolderIds.add(folderId)
-                }
-                errors += LinkBulkOperationError(
-                    kind = LinkBulkFailureKind.PARTIAL_DELETE,
-                    folderId = folderId,
-                    folderName = folderName,
-                    detail = e.firstError.message?.takeIf { it.isNotBlank() },
-                )
-            } catch (e: Exception) {
-                failedCount += folderLinks.size
-                errors += LinkBulkOperationError(
-                    kind = LinkBulkFailureKind.DELETE_FAILED,
-                    folderId = folderId,
-                    folderName = folderName,
-                    detail = e.message?.takeIf { it.isNotBlank() },
-                )
             }
-
-            completedFolders++
-            onProgress(
-                LinkBulkProgress(
-                    completedFolders = completedFolders,
-                    totalFolders = totalFolders,
-                    succeededCount = succeededCount,
-                    skippedCount = skippedCount,
-                    failedCount = failedCount,
-                    currentFolderName = folderName,
-                ),
-            )
         }
 
         return LinkBulkOperationResult(
-            succeededCount = succeededCount,
+            succeededCount = accumulator.succeededCount,
             skippedCount = skippedCount,
-            failedCount = failedCount,
+            failedCount = accumulator.failedCount,
             cancelled = cancelled,
-            affectedFolderIds = affectedFolderIds,
-            errors = errors,
+            affectedFolderIds = accumulator.affectedFolderIds,
+            errors = accumulator.errors,
         )
+    }
+
+    private suspend fun BulkOperationAccumulator.deleteFolderBatch(
+        folderId: UUID,
+        folderName: String?,
+        linksToDelete: List<InventoryItem>,
+        failureKind: LinkBulkFailureKind,
+        markFolderAffectedOnDelete: Boolean,
+    ): FolderStepOutcome {
+        val deleteIds = linksToDelete.map { it.id.toString() }
+        try {
+            val deleteResult = repository.deleteItemsWithVersions(
+                itemIds = deleteIds,
+                parentFolderId = folderId.toString(),
+            )
+            if (deleteResult.updatedCategoryVersions.isNotEmpty()) {
+                onApplyCategoryVersions(deleteResult.updatedCategoryVersions)
+            }
+            var anyDeleted = false
+            for (i in linksToDelete.indices) {
+                if (deleteResult.value.getOrNull(i) == true) {
+                    succeededCount++
+                    anyDeleted = true
+                } else {
+                    failedCount++
+                }
+            }
+            if (markFolderAffectedOnDelete && anyDeleted) {
+                val _ = affectedFolderIds.add(folderId)
+            }
+        } catch (_: CancellationException) {
+            return FolderStepOutcome.CANCELLED
+        } catch (e: PartialBatchDeleteException) {
+            val partial = e.partialResult
+            if (partial.updatedCategoryVersions.isNotEmpty()) {
+                onApplyCategoryVersions(partial.updatedCategoryVersions)
+            }
+            var anyDeleted = false
+            for (i in linksToDelete.indices) {
+                if (partial.value.getOrNull(i) == true) {
+                    succeededCount++
+                    anyDeleted = true
+                } else {
+                    failedCount++
+                }
+            }
+            if (markFolderAffectedOnDelete && anyDeleted) {
+                val _ = affectedFolderIds.add(folderId)
+            }
+            errors += LinkBulkOperationError(
+                kind = LinkBulkFailureKind.PARTIAL_DELETE,
+                folderId = folderId,
+                folderName = folderName,
+                detail = e.firstError.message?.takeIf { it.isNotBlank() },
+            )
+        } catch (e: Exception) {
+            failedCount += linksToDelete.size
+            errors += LinkBulkOperationError(
+                kind = failureKind,
+                folderId = folderId,
+                folderName = folderName,
+                detail = e.message?.takeIf { it.isNotBlank() },
+            )
+        }
+        return FolderStepOutcome.COMPLETED
     }
 
     private fun shouldSkipInReplace(state: InventoryState, link: InventoryItem): Boolean = link.assetType != InventoryLinkScanner.ASSET_LINK || shouldSkipInBulk(state, link)
