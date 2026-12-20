@@ -1740,7 +1740,7 @@ class GlesWorldRenderer(
             bytes += scaled * scaled * 4L
         }
         val post = postBloomPass
-        if (post != null && !post.isFboBroken && viewportWidth > 0 && viewportHeight > 0 && (glowOn || appliedDynamicResolutionActive)) {
+        if (post != null && !post.isFboBroken && post.hasAllocatedTargets && viewportWidth > 0 && viewportHeight > 0 && (glowOn || appliedDynamicResolutionActive)) {
             bytes += viewportWidth.toLong() * viewportHeight.toLong() * 8L
         }
         return bytes
@@ -5899,7 +5899,36 @@ class GlesWorldRenderer(
             clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
             releasePostTargets = { postBloomPass?.releaseTargets() },
             releaseShadowTargets = { envPasses?.releaseShadowTargets() },
+            refreshGpuMemoryStats = ::refreshGpuMemoryStatsAfterTrim,
         )
+    }
+
+    private fun refreshGpuMemoryStatsAfterTrim() {
+        val tex = textures
+        val textureBytes = (tex?.textureBytesUsed ?: 0L) + (tex?.mediaTextureBytesUsed ?: 0L)
+        val geometryBytes =
+            primCache.totalEstimatedBytes +
+                foliageCache.totalEstimatedBytes +
+                meshCache.totalEstimatedBytes +
+                riggedMeshCache.totalEstimatedBytes +
+                sculptCache.totalEstimatedBytes
+        val shadowBufferBytes = estimateShadowAndPassBufferBytes()
+        frameTelemetry.recordGpuMemory(
+            textureBytes = textureBytes,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = shadowBufferBytes,
+        )
+        val snap = frameTelemetry.snapshot(System.nanoTime())
+        stats =
+            stats.copy(
+                vramUsedMb = snap.trackedGpuMemoryMb,
+                textureMemoryMb = snap.textureMemoryMb,
+                geometryMemoryMb = snap.geometryMemoryMb,
+                shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+                trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
+                predictivePreloadedMips = tex?.previewMipCount ?: 0,
+                predictiveUpgradedMips = tex?.upgradedOnGpuCount ?: 0,
+            )
     }
 
     internal fun drainPendingDeviceTier() {
@@ -7599,6 +7628,7 @@ internal fun runGlesMemoryTrim(
     clearSculptFaceCache: () -> Unit,
     releasePostTargets: () -> Unit,
     releaseShadowTargets: () -> Unit,
+    refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
     trimTextures(tier, protectActiveFrame)
@@ -7615,4 +7645,5 @@ internal fun runGlesMemoryTrim(
         releasePostTargets()
         releaseShadowTargets()
     }
+    refreshGpuMemoryStats()
 }

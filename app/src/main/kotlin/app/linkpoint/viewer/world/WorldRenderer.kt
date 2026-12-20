@@ -12989,6 +12989,7 @@ class WorldRenderer(
         materials.trimCaches(aggressive)
         preparedStaticCandidateCache.clear()
         geometryWorker.trimMemory(aggressive)
+        Geometry.releaseScratchBuffers()
         clearReadyFlexGeometry()
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
@@ -13013,6 +13014,9 @@ class WorldRenderer(
             }
             avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
+            view.isShadowingEnabled = false
+            sunShadowsDirty = true
+            stats = stats.copy(sunShadowsActive = false)
             runAggressiveOffscreenPassTeardown(
                 unbindAndReleaseProjectorShadow = {
                     materials.bindProjectorShadowMap(null, null)
@@ -13058,6 +13062,31 @@ class WorldRenderer(
                 },
             )
         }
+        refreshGpuMemoryStatsAfterTrim()
+    }
+
+    private fun refreshGpuMemoryStatsAfterTrim() {
+        val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed
+        val geometryBytes =
+            primCache.totalEstimatedBytes +
+                foliageCache.totalEstimatedBytes +
+                meshCache.totalEstimatedBytes +
+                riggedMeshCache.totalEstimatedBytes +
+                sculptCache.totalEstimatedBytes
+        val shadowBufferBytes = estimateShadowAndPassBufferBytes()
+        frameTelemetry.recordGpuMemory(
+            textureBytes = textureBytes,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = shadowBufferBytes,
+        )
+        val snap = frameTelemetry.snapshot(System.nanoTime())
+        stats = stats.copy(
+            vramUsedMb = snap.trackedGpuMemoryMb,
+            textureMemoryMb = snap.textureMemoryMb,
+            geometryMemoryMb = snap.geometryMemoryMb,
+            shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+            trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
+        )
     }
 
     internal fun drainPendingDeviceTier() {

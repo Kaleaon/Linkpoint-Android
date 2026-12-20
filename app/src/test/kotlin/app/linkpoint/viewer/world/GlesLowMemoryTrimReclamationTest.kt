@@ -10,6 +10,7 @@ import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
 import app.linkpoint.viewer.world.gles.runGlesStoppedTrimDrain
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -140,6 +141,7 @@ class GlesLowMemoryTrimReclamationTest {
             clearSculptFaceCache = { events += "clearSculptFaceCache" },
             releasePostTargets = { events += "releasePostTargets" },
             releaseShadowTargets = { events += "releaseShadowTargets" },
+            refreshGpuMemoryStats = { events += "refreshGpuMemoryStats" },
         )
 
         assertEquals(MemoryTrimTier.AGGRESSIVE, observedTier)
@@ -157,6 +159,7 @@ class GlesLowMemoryTrimReclamationTest {
                 "clearSculptFaceCache",
                 "releasePostTargets",
                 "releaseShadowTargets",
+                "refreshGpuMemoryStats",
             ),
             events,
         )
@@ -187,15 +190,54 @@ class GlesLowMemoryTrimReclamationTest {
             clearSculptFaceCache = { events += "clearSculptFaceCache" },
             releasePostTargets = { events += "releasePostTargets" },
             releaseShadowTargets = { events += "releaseShadowTargets" },
+            refreshGpuMemoryStats = { events += "refreshGpuMemoryStats" },
         )
 
         assertEquals(true, observedProtectActiveFrame)
         assertEquals(false, observedAggressiveGeometry)
         assertTrue("Expected terrain staging release on NORMAL trim", "releaseTerrainStagingBuffers" in events)
         assertTrue("Expected geometry scratch release on NORMAL trim", "releaseGeometryScratchBuffers" in events)
+        assertTrue("Expected GPU memory stats refresh on NORMAL trim", "refreshGpuMemoryStats" in events)
         assertFalse("NORMAL trim should keep offscreen post targets", "releasePostTargets" in events)
         assertFalse("NORMAL trim should keep shadow targets", "releaseShadowTargets" in events)
         assertFalse("NORMAL trim should keep sculpt face cache", "clearSculptFaceCache" in events)
+    }
+
+    @Test
+    fun recordGpuMemoryUpdatesTrackedVramAfterTrimWithoutMutatingFrameSamples() {
+        val telemetry = FramePacingTelemetry()
+        telemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            swapNanos = 2_000_000L,
+            drawCalls = 42,
+            triangleCount = 12_000,
+            textureBytes = 4L * 1024L * 1024L,
+            geometryBytes = 2L * 1024L * 1024L,
+            shadowBufferBytes = 16L * 1024L * 1024L,
+        )
+        val before = telemetry.snapshot(nowNanos = 100_000_000L)
+        assertEquals(1, before.sampleCount)
+        assertEquals(22, before.trackedGpuMemoryMb)
+        assertEquals(4, before.textureMemoryMb)
+        assertEquals(2, before.geometryMemoryMb)
+        assertEquals(16, before.shadowBufferMemoryMb)
+
+        // Simulate stopped aggressive trim evicting textures, geometry, and shadow/post targets.
+        telemetry.recordGpuMemory(
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+        )
+        val after = telemetry.snapshot(nowNanos = 200_000_000L)
+        assertEquals(1, after.sampleCount)
+        assertEquals(0, after.trackedGpuMemoryMb)
+        assertEquals(0, after.textureMemoryMb)
+        assertEquals(0, after.geometryMemoryMb)
+        assertEquals(0, after.shadowBufferMemoryMb)
     }
 
     @Test
@@ -231,6 +273,9 @@ class GlesLowMemoryTrimReclamationTest {
 
             GlesGeometryBuilder.releaseScratchBuffers()
             assertEquals(0L, GlesGeometryBuilder.scratchPoolPooledBytes)
+
+            Geometry.releaseScratchBuffers()
+            assertEquals(0L, Geometry.scratchPoolPooledBytes)
 
             cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
             assertEquals(0L, cache.localUploadPoolPooledBytes)
