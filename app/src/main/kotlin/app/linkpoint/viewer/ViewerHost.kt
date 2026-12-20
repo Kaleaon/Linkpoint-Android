@@ -3596,16 +3596,19 @@ class ViewerHost(
     /**
      * Non-null when a previous process died mid-Filament-attempt (leftover
      * render-attempt marker): the persisted backend is reverted to Lumiya GLES
-     * below so a native Filament crash cannot crash-loop every launch. The user
-     * can re-select Filament manually; a successful start clears the marker.
+     * below so a native Filament crash cannot crash-loop every launch, and a
+     * persistent crash-recovery notice is recorded in [Prefs.renderCrashRecoveryNotice]
+     * so the explanation survives subsequent restarts and device reboots until
+     * dismissed or retried.
      */
-    private val interruptedRenderAttemptDetail: String? =
-        RenderBackendProbe.interruptedRenderAttemptDetail(
+    private val interruptedRenderAttemptApi: FilamentGraphicsApi? =
+        RenderBackendProbe.interruptedRenderAttemptApi(
             marker = prefs.renderAttemptMarker,
             persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
-        ).also { detail ->
-            if (detail != null) {
+        ).also { attemptedApi ->
+            if (attemptedApi != null) {
                 prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
+                prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attemptedApi)
             }
             if (prefs.renderAttemptMarker.isNotEmpty()) {
                 prefs.renderAttemptMarker = ""
@@ -3614,7 +3617,11 @@ class ViewerHost(
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
-        RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
+        RenderEngineBackend.byKey(prefs.renderEngineBackendKey).also { backend ->
+            if (backend == RenderEngineBackend.FILAMENT && prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+                prefs.renderCrashRecoveryNotice = ""
+            }
+        },
     )
 
     /** Selected Filament graphics API preference (Auto, Vulkan, or OpenGL ES). */
@@ -3622,18 +3629,23 @@ class ViewerHost(
         FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey),
     )
 
+    /** Monotonic nonce incremented when the user explicitly retries Filament/Vulkan after a latch or revert. */
+    val renderEngineRetryNonce = MutableStateFlow(0)
+
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
     val renderBackendStatus = MutableStateFlow(
         RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
             val capability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false)
-            val detail = interruptedRenderAttemptDetail
-            if (detail != null) {
-                RenderBackendProbe.buildInitFailureFallback(
-                    requested = RenderEngineBackend.FILAMENT,
+            val recoveredApi = interruptedRenderAttemptApi ?: if (renderEngineBackend.value == RenderEngineBackend.OPENGL_ES) {
+                RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice)
+            } else {
+                null
+            }
+            if (recoveredApi != null) {
+                RenderBackendProbe.buildCrashRecoveryFallback(
+                    apiPreference = recoveredApi,
                     glesMajor = major,
                     glesMinor = minor,
-                    error = IllegalStateException(detail),
-                    filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
                 )
             } else {
@@ -10725,7 +10737,7 @@ class ViewerHost(
     /**
      * Record that a Filament engine attempt is starting, synchronously, so a
      * native crash during engine creation is detected at next launch and the
-     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptDetail]).
+     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptApi]).
      */
     fun beginRenderAttempt() {
         if (renderEngineBackend.value == RenderEngineBackend.FILAMENT) {
@@ -10745,6 +10757,9 @@ class ViewerHost(
         if (backend != RenderEngineBackend.FILAMENT) {
             completeRenderAttempt()
         }
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
         prefs.renderEngineBackendKey = backend.key
         renderEngineBackend.value = backend
         val cur = renderBackendStatus.value
@@ -10761,6 +10776,9 @@ class ViewerHost(
     }
 
     fun setFilamentGraphicsApi(api: FilamentGraphicsApi) {
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
         prefs.filamentGraphicsApiKey = api.key
         filamentGraphicsApi.value = api
         val cur = renderBackendStatus.value
@@ -10998,6 +11016,63 @@ class ViewerHost(
         if (!cur.noticeDismissed) {
             renderBackendStatus.value = cur.copy(noticeDismissed = true)
         }
+    }
+
+    /**
+     * Dismiss the fallback or crash-recovery notice from Graphics Settings, clearing any
+     * persisted crash-recovery revert notice so it does not reappear after restart/reboot.
+     */
+    fun dismissPersistedRenderFallbackNotice() {
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
+        val cur = renderBackendStatus.value
+        if (cur.crashRecoveryReverted) {
+            renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+                requested = renderEngineBackend.value,
+                glesMajor = cur.detectedGlesMajor,
+                glesMinor = cur.detectedGlesMinor,
+                filamentApiPreference = filamentGraphicsApi.value,
+                vulkanCapability = cur.vulkanCapability,
+                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                    prefs.vulkanAutoFallbackFingerprint,
+                ),
+            ).copy(noticeDismissed = true)
+        } else if (!cur.noticeDismissed) {
+            renderBackendStatus.value = cur.copy(noticeDismissed = true)
+        }
+    }
+
+    /**
+     * Explicitly retry Filament / Vulkan from Graphics Settings: clears any persisted
+     * crash-recovery revert notice and any per-fingerprint Vulkan Auto-mode crash latch,
+     * restores Filament (and the interrupted API preference when recovering from crash-revert),
+     * re-evaluates pre-flight status, and increments [renderEngineRetryNonce].
+     */
+    fun retryFilamentOrVulkanRenderer() {
+        val cur = renderBackendStatus.value
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
+        RenderBackendProbe.clearVulkanAutoFallback(prefs)
+        val targetApi = if (cur.crashRecoveryReverted) {
+            cur.requestedFilamentApi
+        } else {
+            filamentGraphicsApi.value
+        }
+        prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        prefs.filamentGraphicsApiKey = targetApi.key
+        filamentGraphicsApi.value = targetApi
+        renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = cur.detectedGlesMajor,
+            glesMinor = cur.detectedGlesMinor,
+            filamentApiPreference = targetApi,
+            vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = false,
+        )
+        renderEngineRetryNonce.update { it + 1 }
     }
 
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
