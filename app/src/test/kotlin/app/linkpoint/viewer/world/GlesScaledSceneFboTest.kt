@@ -224,16 +224,300 @@ class GlesScaledSceneFboTest {
             1e-4f,
         )
 
-        // Returning to FULL after cooldown restores 1.00f (100%).
+        // Returning to FULL holds during the shorter down-cooldown, then climbs one discrete step per scale-up cooldown.
+        val scaleUpCooldownNs = GlesRenderScaleController.DEFAULT_SCALE_UP_COOLDOWN_NANOS
+        val pipExitTime = t0 + cooldownNs + 16_000_000L
         assertEquals(
-            1.00f,
+            0.65f,
             controller.update(
                 profile = fullProfile,
                 isEs3 = true,
                 fboBroken = false,
                 emaFrameTimeMs = 14.0f,
                 targetFrameTimeMs = 16.67f,
-                nowNanos = t0 + cooldownNs * 2 + 16_000_000L,
+                nowNanos = pipExitTime + cooldownNs,
+            ),
+            1e-4f,
+        )
+        var stepTime = pipExitTime
+        for (expectedStep in floatArrayOf(0.72f, 0.80f, 0.90f, 1.00f)) {
+            stepTime += scaleUpCooldownNs
+            assertEquals(
+                expectedStep,
+                controller.update(
+                    profile = fullProfile,
+                    isEs3 = true,
+                    fboBroken = false,
+                    emaFrameTimeMs = 14.0f,
+                    targetFrameTimeMs = 16.67f,
+                    nowNanos = stepTime,
+                ),
+                1e-4f,
+            )
+        }
+    }
+
+    @Test
+    fun renderScaleControllerHoldsReducedScaleIndefinitelyInModerateLoadDeadband() {
+        val controller = GlesRenderScaleController()
+        val fullProfile =
+            WorldRenderOptimization.RenderResolutionProfile(
+                enabled = true,
+                maxScale = 1.00f,
+                minScale = 0.50f,
+                highQualityUpscaling = true,
+            )
+        val targetMs = 16.67f
+        var nowNs = 1_000_000_000L
+
+        // Initial overload steps down from 1.00f to 0.90f.
+        val reducedScale =
+            controller.update(
+                profile = fullProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 1.20f,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs,
+            )
+        assertEquals(0.90f, reducedScale, 1e-4f)
+
+        // Under sustained moderate load (0.95x target, inside [0.85x, 1.08x] deadband),
+        // scale holds indefinitely for 60+ seconds with zero transitions.
+        var transitions = 0
+        var lastScale = reducedScale
+        val frameStepNs = 16_666_667L
+        repeat(3600) {
+            nowNs += frameStepNs
+            val scale =
+                controller.update(
+                    profile = fullProfile,
+                    isEs3 = true,
+                    fboBroken = false,
+                    emaFrameTimeMs = targetMs * 0.95f,
+                    targetFrameTimeMs = targetMs,
+                    nowNanos = nowNs,
+                )
+            if (scale != lastScale) {
+                transitions++
+                lastScale = scale
+            }
+        }
+        assertEquals(0, transitions)
+        assertEquals(0.90f, controller.activeScale, 1e-4f)
+
+        // Boundary ratios 0.85x and 1.08x also remain in the deadband without transitioning.
+        nowNs += GlesRenderScaleController.DEFAULT_SCALE_UP_COOLDOWN_NANOS * 2
+        assertEquals(
+            0.90f,
+            controller.update(
+                profile = fullProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * GlesRenderScaleController.LOAD_RECOVERY_RATIO,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs,
+            ),
+            1e-4f,
+        )
+        nowNs += GlesRenderScaleController.DEFAULT_SCALE_UP_COOLDOWN_NANOS * 2
+        assertEquals(
+            0.90f,
+            controller.update(
+                profile = fullProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * GlesRenderScaleController.LOAD_PRESSURE_RATIO,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs,
+            ),
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun renderScaleControllerScalesDownMonotonicallyRelativeToCurrentScaleUnderContinuedOverload() {
+        val fullProfile =
+            WorldRenderOptimization.RenderResolutionProfile(
+                enabled = true,
+                maxScale = 1.00f,
+                minScale = 0.50f,
+                highQualityUpscaling = true,
+            )
+        val targetMs = 16.67f
+
+        // At currentScale = 0.72f with 1.20x target frame time, resolveTargetScale must compute
+        // a lower scale (0.65f) instead of scaling upward to 0.90f.
+        val resolvedFrom72 =
+            GlesRenderScaleController.resolveTargetScale(
+                profile = fullProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 1.20f,
+                targetFrameTimeMs = targetMs,
+                currentScale = 0.72f,
+            )
+        assertTrue(
+            "Expected scale below 0.72f under continued overload, got $resolvedFrom72",
+            resolvedFrom72 < 0.72f,
+        )
+        assertEquals(0.65f, GlesRenderScaleController.quantizeScale(resolvedFrom72), 1e-4f)
+
+        // Repeated overload at each reduced rung steps monotonically downward every 500ms down to 0.50f.
+        val controller = GlesRenderScaleController()
+        var nowNs = 1_000_000_000L
+        val expectedDownSteps = floatArrayOf(0.90f, 0.80f, 0.72f, 0.65f, 0.50f)
+        for (expected in expectedDownSteps) {
+            val actual =
+                controller.update(
+                    profile = fullProfile,
+                    isEs3 = true,
+                    fboBroken = false,
+                    emaFrameTimeMs = targetMs * 1.15f,
+                    targetFrameTimeMs = targetMs,
+                    nowNanos = nowNs,
+                )
+            assertEquals(expected, actual, 1e-4f)
+            nowNs += GlesRenderScaleController.DEFAULT_TRANSITION_COOLDOWN_NANOS
+        }
+        // Further overload at minScale holds at 0.50f.
+        assertEquals(
+            0.50f,
+            controller.update(
+                profile = fullProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 1.30f,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs,
+            ),
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun renderScaleControllerClimbsSingleStepPerAsymmetricUpCooldownAndRespectsImmediateCeiling() {
+        val downCooldownNs = 500_000_000L
+        val upCooldownNs = 1_500_000_000L
+        val controller =
+            GlesRenderScaleController(
+                minTransitionCooldownNanos = downCooldownNs,
+                minScaleUpCooldownNanos = upCooldownNs,
+            )
+        val cappedProfile =
+            WorldRenderOptimization.RenderResolutionProfile(
+                enabled = true,
+                maxScale = 0.90f,
+                minScale = 0.50f,
+                highQualityUpscaling = true,
+            )
+        val fullProfile =
+            WorldRenderOptimization.RenderResolutionProfile(
+                enabled = true,
+                maxScale = 1.00f,
+                minScale = 0.50f,
+                highQualityUpscaling = true,
+            )
+        val targetMs = 16.67f
+        var nowNs = 1_000_000_000L
+
+        // Drop sharply under severe overload (4.0x target -> 0.50f).
+        assertEquals(
+            0.50f,
+            controller.update(
+                profile = fullProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 4.0f,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs,
+            ),
+            1e-4f,
+        )
+
+        // Under light load (< 0.85x target), 500ms down-cooldown is not enough to scale up.
+        assertEquals(
+            0.50f,
+            controller.update(
+                profile = cappedProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 0.70f,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs + downCooldownNs,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            0.50f,
+            controller.update(
+                profile = cappedProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 0.70f,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs + upCooldownNs - 1L,
+            ),
+            1e-4f,
+        )
+
+        // Climbs one discrete rung per upCooldownNs until reaching cappedProfile.maxScale (0.90f).
+        for (expected in floatArrayOf(0.65f, 0.72f, 0.80f, 0.90f, 0.90f)) {
+            nowNs += upCooldownNs
+            assertEquals(
+                expected,
+                controller.update(
+                    profile = cappedProfile,
+                    isEs3 = true,
+                    fboBroken = false,
+                    emaFrameTimeMs = targetMs * 0.70f,
+                    targetFrameTimeMs = targetMs,
+                    nowNanos = nowNs,
+                ),
+                1e-4f,
+            )
+        }
+
+        // Immediate profile ceiling drop with forceImmediate applies even within cooldown.
+        val conserveProfile =
+            WorldRenderOptimization.RenderResolutionProfile(
+                enabled = true,
+                maxScale = 0.72f,
+                minScale = 0.50f,
+                highQualityUpscaling = false,
+            )
+        assertEquals(
+            0.72f,
+            controller.update(
+                profile = conserveProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 0.70f,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs + 16_000_000L,
+                forceImmediate = true,
+            ),
+            1e-4f,
+        )
+
+        // Disabling dynamic resolution with forceImmediate immediately restores 1.00f.
+        val disabledProfile =
+            WorldRenderOptimization.RenderResolutionProfile(
+                enabled = false,
+                maxScale = 1.00f,
+                minScale = 1.00f,
+                highQualityUpscaling = false,
+            )
+        assertEquals(
+            1.00f,
+            controller.update(
+                profile = disabledProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = targetMs * 0.95f,
+                targetFrameTimeMs = targetMs,
+                nowNanos = nowNs + 32_000_000L,
+                forceImmediate = true,
             ),
             1e-4f,
         )

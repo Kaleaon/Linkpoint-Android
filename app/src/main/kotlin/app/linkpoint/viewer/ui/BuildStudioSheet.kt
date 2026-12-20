@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -5044,23 +5045,12 @@ internal fun BuildStudioContentsTab(
                                                 true,
                                             )
                                         } else {
-                                            when (val outcome = copyResult.getOrThrow()) {
-                                                is TaskItemCopyResult.Verified -> {
-                                                    onStatus(resources.getString(R.string.world_build_studio_status_copied_to_inventory, item.name), false)
-                                                }
-
-                                                is TaskItemCopyResult.PermissionDenied -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Unconfirmed -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Error -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-                                            }
+                                            handleTaskItemCopyOutcome(
+                                                outcome = copyResult.getOrThrow(),
+                                                itemName = item.name,
+                                                context = context,
+                                                onStatus = onStatus,
+                                            )
                                         }
                                     }
                                 },
@@ -5202,6 +5192,31 @@ private fun BuildStudioBulkScriptConfirmDialog(
             confirmTestTag = "contents_scripts_confirm_action",
             dismissTestTag = "contents_scripts_dismiss_action",
         )
+    }
+}
+
+private fun handleTaskItemCopyOutcome(
+    outcome: TaskItemCopyResult,
+    itemName: String,
+    context: Context,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    when (outcome) {
+        is TaskItemCopyResult.Verified -> {
+            onStatus(context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName), false)
+        }
+
+        is TaskItemCopyResult.PermissionDenied -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Unconfirmed -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Error -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
     }
 }
 

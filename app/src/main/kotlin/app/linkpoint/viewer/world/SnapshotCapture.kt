@@ -42,6 +42,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,12 @@ data class CapturedSnapshot(
     val sourceLabel: String = "3D Viewport Snapshot",
 )
 
+/** Result of persisting a rendered snapshot into `Pictures/Linkpoint` via MediaStore. */
+data class SavedMediaStoreSnapshot(
+    val fileName: String,
+    val contentUri: Uri,
+)
+
 /**
  * Attribution and location metadata attached to an exported or shared snapshot.
  * Location and photographer fields are gated behind [includeLocation] and
@@ -131,6 +138,8 @@ data class SnapshotMetadata(
     val x: Int? = null,
     val y: Int? = null,
     val z: Int? = null,
+    val gridX: Int? = null,
+    val gridY: Int? = null,
     val photographerName: String? = null,
     val description: String? = null,
     val includeLocation: Boolean = true,
@@ -140,6 +149,16 @@ data class SnapshotMetadata(
     fun effectiveRegionName(): String? = if (includeLocation) regionName?.trim()?.takeIf { it.isNotEmpty() } else null
 
     fun effectiveParcelName(): String? = if (includeLocation) parcelName?.trim()?.takeIf { it.isNotEmpty() } else null
+
+    fun effectiveX(): Int? = if (includeLocation) x else null
+
+    fun effectiveY(): Int? = if (includeLocation) y else null
+
+    fun effectiveZ(): Int? = if (includeLocation) z else null
+
+    fun effectiveGridX(): Int? = if (includeLocation) gridX else null
+
+    fun effectiveGridY(): Int? = if (includeLocation) gridY else null
 
     fun effectivePhotographerName(): String? = if (includePhotographer) photographerName?.trim()?.takeIf { it.isNotEmpty() } else null
 
@@ -1042,7 +1061,7 @@ object SnapshotCapture {
                 imageBytes = webpBytes,
                 fileName = "$safePrefix.${AnimatedWebpEncoder.FILE_EXTENSION}",
                 mimeType = AnimatedWebpEncoder.MIME_WEBP,
-            )
+            )?.fileName
         }
     }
 
@@ -2061,6 +2080,8 @@ object SnapshotCapture {
         severeThermalActive: Boolean = false,
         customSize: CustomSnapshotSize? = null,
         chromaKeyConfig: ChromaKeyConfig? = null,
+        journalStore: SnapshotJournalStore? = null,
+        accountScope: String? = null,
     ): String? {
         val effectiveFormat = when {
             is360Panorama -> SnapshotFormat.JPEG
@@ -2084,12 +2105,25 @@ object SnapshotCapture {
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
-            saveImageToMediaStore(
+            val saved = saveImageToMediaStore(
                 context = context,
                 imageBytes = bytes,
                 fileName = "$safePrefix.${effectiveFormat.ext}",
                 mimeType = effectiveFormat.mime,
-            )
+            ) ?: return@withContext null
+            if (journalStore != null && !accountScope.isNullOrBlank()) {
+                val _ = runCatching {
+                    val _ = journalStore.recordSnapshot(
+                        accountScope = accountScope,
+                        saved = saved,
+                        format = effectiveFormat,
+                        is360Panorama = is360Panorama,
+                        metadata = metadata,
+                        thumbnailBitmap = bitmap,
+                    )
+                }
+            }
+            saved.fileName
         }
     }
 
@@ -2107,7 +2141,7 @@ object SnapshotCapture {
                 imageBytes = webpBytes,
                 fileName = "$safePrefix.${AnimatedWebpEncoder.FILE_EXTENSION}",
                 mimeType = AnimatedWebpEncoder.MIME_WEBP,
-            )
+            )?.fileName
         }
     }
 
@@ -2466,7 +2500,7 @@ object SnapshotCapture {
             imageBytes = imageBytes,
             fileName = fileName,
             mimeType = format.mime,
-        )
+        )?.fileName
     }
 
     /** Save a 2D JPEG, Ultra HDR, or PNG snapshot to `Pictures/Linkpoint` via MediaStore. Returns display filename or null. */
@@ -2481,6 +2515,8 @@ object SnapshotCapture {
         preferredColorSpace: ColorSpace? = null,
         hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
         customSize: CustomSnapshotSize? = null,
+        journalStore: SnapshotJournalStore? = null,
+        accountScope: String? = null,
     ): String? {
         val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
         val rawBytes = capture2dBytes(
@@ -2501,12 +2537,25 @@ object SnapshotCapture {
             rawBytes
         }
         return withContext(Dispatchers.IO) {
-            saveImageToMediaStore(
+            val saved = saveImageToMediaStore(
                 context = context,
                 imageBytes = bytes,
                 fileName = "Linkpoint_${timestamp()}.${effectiveFormat.ext}",
                 mimeType = effectiveFormat.mime,
-            )
+            ) ?: return@withContext null
+            if (journalStore != null && !accountScope.isNullOrBlank()) {
+                val _ = runCatching {
+                    val _ = journalStore.recordSnapshotFromEncodedBytes(
+                        accountScope = accountScope,
+                        saved = saved,
+                        format = effectiveFormat,
+                        is360Panorama = false,
+                        metadata = metadata,
+                        encodedImageBytes = bytes,
+                    )
+                }
+            }
+            saved.fileName
         }
     }
 
@@ -2606,7 +2655,7 @@ object SnapshotCapture {
         imageBytes: ByteArray,
         fileName: String,
         mimeType: String,
-    ): String? {
+    ): SavedMediaStoreSnapshot? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
@@ -2625,7 +2674,7 @@ object SnapshotCapture {
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
-            return fileName
+            return SavedMediaStoreSnapshot(fileName = fileName, contentUri = uri)
         } catch (_: Exception) {
             deleteMediaStoreUriQuietly(resolver, uri)
             return null

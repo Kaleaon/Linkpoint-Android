@@ -1146,6 +1146,10 @@ internal sealed interface AppearanceEditorRetryAction {
 
     data object RetryShapeInPlace : AppearanceEditorRetryAction
 
+    data class RetryShapeSaveAsNew(
+        val newShapeName: String?,
+    ) : AppearanceEditorRetryAction
+
     data object RetryWearableInPlace : AppearanceEditorRetryAction
 
     data class RetryWearableCopy(
@@ -1164,13 +1168,18 @@ internal fun resolveAppearanceEditorRetryAction(
     hasActiveWearable: Boolean,
     savingWearable: Boolean,
     isSyncActive: Boolean,
+    shapeSyncRetryRequest: ShapeSyncRetryRequest? = null,
 ): AppearanceEditorRetryAction {
     val rebakeOnly = (syncState as? AppearanceSyncState.Failed)?.persisted == true
     if (rebakeOnly) {
         return AppearanceEditorRetryAction.Rebake
     }
     if (selectedSlot == WearableType.SHAPE) {
-        return AppearanceEditorRetryAction.RetryShapeInPlace
+        return if (shapeSyncRetryRequest?.saveAsNew == true) {
+            AppearanceEditorRetryAction.RetryShapeSaveAsNew(shapeSyncRetryRequest.newShapeName)
+        } else {
+            AppearanceEditorRetryAction.RetryShapeInPlace
+        }
     }
     if (savingWearable || isSyncActive || !hasActiveWearable) {
         return AppearanceEditorRetryAction.Ignore
@@ -3330,7 +3339,10 @@ private fun launchAppearanceTabShapeSync(
     onError: (String) -> Unit,
     onFinished: () -> Unit,
 ) {
-    host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
+    host.appearanceDraft.onSyncStarted(
+        saveAsNew = saveAsNew,
+        newShapeName = newName,
+    )
     val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
         try {
             val outcome =
@@ -4161,6 +4173,7 @@ internal fun AppearanceEditorTab(
                                             hasActiveWearable = activeWearable != null,
                                             savingWearable = savingWearable,
                                             isSyncActive = isSyncActive,
+                                            shapeSyncRetryRequest = host.appearanceDraft.state.value.shapeSyncRetryRequest,
                                         )
                                 ) {
                                     AppearanceEditorRetryAction.Ignore -> Unit
@@ -4182,6 +4195,15 @@ internal fun AppearanceEditorTab(
                                         errorMessage = null
                                         statusMessage = null
                                         launchShapeSync(saveAsNew = false)
+                                    }
+
+                                    is AppearanceEditorRetryAction.RetryShapeSaveAsNew -> {
+                                        errorMessage = null
+                                        statusMessage = null
+                                        launchShapeSync(
+                                            saveAsNew = true,
+                                            newName = action.newShapeName,
+                                        )
                                     }
 
                                     AppearanceEditorRetryAction.RetryWearableInPlace -> {
