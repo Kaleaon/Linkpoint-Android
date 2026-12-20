@@ -10,6 +10,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -425,6 +427,27 @@ object AccessibleControlsDefaults {
         collapsedStateLabel: String = "Collapsed",
     ): SemanticsPropertyReceiver.() -> Unit = {
         stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+    }
+
+    /**
+     * Exposes expanded/collapsed `stateDescription`, semantic [role], and optional [onClickLabel]
+     * for expandable triggers such as accordion rows, disclosure buttons, and dropdown selectors
+     * (WCAG 2.2 SC 4.1.2, SC 1.3.1, Techniques G10 & G135, avoiding Failure F15).
+     */
+    fun buildExpandableSemantics(
+        expanded: Boolean,
+        expandedStateLabel: String = "Expanded",
+        collapsedStateLabel: String = "Collapsed",
+        role: Role? = Role.Button,
+        onClickLabel: String? = null,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+        if (role != null) {
+            this.role = role
+        }
+        if (!onClickLabel.isNullOrBlank()) {
+            onClick(label = onClickLabel, action = null)
+        }
     }
 
     /**
@@ -1483,6 +1506,30 @@ fun Modifier.linkpointExpandableState(
 )
 
 /**
+ * Composable modifier that exposes localized expanded/collapsed `stateDescription` (using
+ * `R.string.a11y_state_expanded` and `R.string.a11y_state_collapsed`), semantic [role], and
+ * optional [onClickLabel] on an expandable trigger (WCAG 2.2 SC 4.1.2, SC 1.3.1).
+ */
+@Composable
+fun Modifier.linkpointExpandableSemantics(
+    expanded: Boolean,
+    role: Role? = Role.Button,
+    onClickLabel: String? = null,
+    expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
+    collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
+    mergeDescendants: Boolean = false,
+): Modifier = semantics(
+    mergeDescendants = mergeDescendants,
+    properties = AccessibleControlsDefaults.buildExpandableSemantics(
+        expanded = expanded,
+        expandedStateLabel = expandedStateLabel,
+        collapsedStateLabel = collapsedStateLabel,
+        role = role,
+        onClickLabel = onClickLabel,
+    ),
+)
+
+/**
  * Pure key-event predicate for dismissing a modal overlay hosted in [AccessibleModalOverlayHost]
  * on hardware Escape when dismissal is permitted (WCAG 2.2 SC 2.1.2, Technique G21).
  */
@@ -2284,6 +2331,65 @@ fun ThemedDropdownSelector(
             content = menuContent,
         )
     }
+}
+
+/**
+ * Accessible >= 48.dp expandable disclosure row that merges descendant semantics, exposes
+ * localized expanded/collapsed `stateDescription` (`R.string.a11y_state_expanded` /
+ * `R.string.a11y_state_collapsed`), semantic [role], optional [onClickLabel], and a theme-aligned
+ * focus ring indicator (WCAG 2.2 SC 4.1.2, SC 1.3.1, SC 2.4.7, SC 2.5.8).
+ */
+@Composable
+fun ThemedExpandableRow(
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    onClickLabel: String? = null,
+    contentDescription: String? = null,
+    expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
+    collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val rowShape = look.tileShape
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .linkpointFocusRingIndicator(resolvedInteractionSource, shape = rowShape)
+            .semantics(mergeDescendants = true) {
+                if (!contentDescription.isNullOrBlank()) {
+                    this.contentDescription = contentDescription
+                }
+            }
+            .linkpointExpandableSemantics(
+                expanded = expanded,
+                role = role,
+                onClickLabel = onClickLabel,
+                expandedStateLabel = expandedStateLabel,
+                collapsedStateLabel = collapsedStateLabel,
+                mergeDescendants = true,
+            )
+            .clickable(
+                enabled = enabled,
+                role = role,
+                onClickLabel = onClickLabel,
+                interactionSource = resolvedInteractionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+            .padding(contentPadding),
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+        content = content,
+    )
 }
 
 /**

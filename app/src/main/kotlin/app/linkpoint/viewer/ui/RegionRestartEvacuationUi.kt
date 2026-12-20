@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -217,6 +218,10 @@ internal fun RegionRestartLandmarkPicker(
                     .semantics {
                         contentDescription = "$selectorCd: ${effectiveSelected.name}"
                     }
+                    .linkpointExpandableSemantics(
+                        expanded = expanded,
+                        role = Role.DropdownList,
+                    )
                     .clickable(role = Role.DropdownList) { expanded = !expanded }
                     .testTag(selectorTestTag),
                 shape = MaterialTheme.shapes.medium,

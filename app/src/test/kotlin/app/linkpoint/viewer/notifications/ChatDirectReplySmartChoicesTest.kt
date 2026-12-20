@@ -7,6 +7,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -158,7 +161,9 @@ class ChatDirectReplySmartChoicesTest {
 
         composeRule.onNodeWithTag("chat_digest_card").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_digest_card_bullet_0").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_digest_card_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("chat_digest_card_toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+            .performClick()
         composeRule.onNodeWithTag("chat_digest_card_dismiss").performClick()
 
         composeRule.onNodeWithTag("chat_smart_reply_strip").assertIsDisplayed()

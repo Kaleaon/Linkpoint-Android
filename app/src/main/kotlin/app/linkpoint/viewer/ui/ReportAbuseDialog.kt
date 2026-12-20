@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -238,6 +239,10 @@ fun ReportAbuseDialog(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .themedEnabledState(canSelectCategory)
+                        .linkpointExpandableSemantics(
+                            expanded = categoryMenuOpen,
+                            role = Role.DropdownList,
+                        )
                         .clickable(
                             enabled = canSelectCategory,
                             role = Role.DropdownList,

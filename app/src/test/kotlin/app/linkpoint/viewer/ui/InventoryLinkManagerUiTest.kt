@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -470,8 +473,12 @@ class InventoryLinkManagerUiTest {
 
         val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
             .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
             .assertTextContains("Show details (2)")
             .performClick()
+
+        val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
 
         val _ = composeRule.onNodeWithTag("link_manager_result_errors_list").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("link_manager_result_error_0")
