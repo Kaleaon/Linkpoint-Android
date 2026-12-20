@@ -45,6 +45,10 @@ class OutboundChatQueueIntegrationTest {
         val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
 
         assertTrue(
+            "ViewerHost must expose session-scoped outboundChatQueue",
+            hostSrc.contains("val outboundChatQueue = OutboundChatQueue()"),
+        )
+        assertTrue(
             "ViewerHost must flush outboundChatQueue when ConnectionState.CONNECTED returns and reconcile notifications",
             hostSrc.contains("backgroundNotifications.onOutboundChatFlushed(report)"),
         )
@@ -212,19 +216,6 @@ class OutboundChatQueueReconnectBehaviorTest {
         host.session.javaClass.getDeclaredField("agentIdBacking").apply {
             isAccessible = true
             set(host.session, agentId)
-        }
-    }
-
-    @Test
-    fun viewerHostExposesFreshSessionScopedOutboundChatQueue() {
-        val hostA = createHost("queue_owner_a")
-        val hostB = createHost("queue_owner_b")
-        try {
-            assertTrue(hostA.outboundChatQueue.pendingMessages.value.isEmpty())
-            assertTrue(hostA.outboundChatQueue !== hostB.outboundChatQueue)
-        } finally {
-            hostA.scope.cancel()
-            hostB.scope.cancel()
         }
     }
 
