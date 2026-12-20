@@ -351,6 +351,104 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveEffectiveMaxAvatarComplexity clamps constrained tier floors minimum and preserves unlimited`() {
+        // STANDARD tier scales across FULL (1.0f), BALANCED (0.75f), CONSERVE (0.50f)
+        assertEquals(120_000, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, 1.0f, DeviceTier.STANDARD))
+        assertEquals(90_000, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, 0.75f, DeviceTier.STANDARD))
+        assertEquals(60_000, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, 0.50f, DeviceTier.STANDARD))
+
+        // CONSTRAINED tier caps high user ceilings (120k, 350k) at DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity (35k)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, 1.0f, DeviceTier.CONSTRAINED),
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(350_000, 1.0f, DeviceTier.CONSTRAINED),
+        )
+        assertEquals(26_250, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, 0.75f, DeviceTier.CONSTRAINED))
+        assertEquals(17_500, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(350_000, 0.50f, DeviceTier.CONSTRAINED))
+
+        // Floors any positive scaled ceiling at AvatarComplexity.MIN_COMPLEXITY_LIMIT (15,000)
+        assertEquals(
+            app.linkpoint.core.scene.AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(20_000, 0.50f, DeviceTier.CONSTRAINED),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(15_000, 0.50f, DeviceTier.STANDARD),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(10_000, 1.0f, DeviceTier.STANDARD),
+        )
+
+        // Preserves 0 (unlimited) across all tiers and scales
+        assertEquals(0, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(0, 1.0f, DeviceTier.STANDARD))
+        assertEquals(0, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(0, 0.50f, DeviceTier.CONSTRAINED))
+        assertEquals(0, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(-1, 0.75f, DeviceTier.CONSTRAINED))
+
+        // Handles NaN and out-of-range scales safely
+        assertEquals(120_000, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, Float.NaN, DeviceTier.STANDARD))
+        assertEquals(120_000, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, 1.5f, DeviceTier.STANDARD))
+        assertEquals(120_000, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, Float.POSITIVE_INFINITY, DeviceTier.STANDARD))
+        assertEquals(
+            app.linkpoint.core.scene.AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, 0.0f, DeviceTier.STANDARD),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, Float.NEGATIVE_INFINITY, DeviceTier.STANDARD),
+        )
+    }
+
+    @Test
+    fun `reconcileEffectiveMaxAvatarComplexity notifies only when effective ceiling changes`() {
+        var notifications = 0
+        var lastNotified = -1
+
+        // Initial sentinel does not fire a spurious change notification
+        val initial = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = Int.MIN_VALUE,
+            userMaxAvatarComplexity = 120_000,
+            avatarComplexityScale = 1.0f,
+            deviceTier = DeviceTier.STANDARD,
+        ) {
+            notifications++
+            lastNotified = it
+        }
+        assertEquals(120_000, initial)
+        assertEquals(0, notifications)
+
+        // Same inputs do not notify
+        val unchanged = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = initial,
+            userMaxAvatarComplexity = 120_000,
+            avatarComplexityScale = 1.0f,
+            deviceTier = DeviceTier.STANDARD,
+        ) {
+            notifications++
+            lastNotified = it
+        }
+        assertEquals(120_000, unchanged)
+        assertEquals(0, notifications)
+
+        // Runtime downgrade to CONSTRAINED + BALANCED changes effective ceiling and notifies
+        val constrainedBalanced = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = unchanged,
+            userMaxAvatarComplexity = 120_000,
+            avatarComplexityScale = 0.75f,
+            deviceTier = DeviceTier.CONSTRAINED,
+        ) {
+            notifications++
+            lastNotified = it
+        }
+        assertEquals(26_250, constrainedBalanced)
+        assertEquals(1, notifications)
+        assertEquals(26_250, lastNotified)
+    }
+
+    @Test
     fun `battery saver caps Choreographer frame pacing to 30 FPS on 60Hz 90Hz and 120Hz displays`() {
         for (refreshHz in listOf(60, 90, 120)) {
             val vsyncNs = 1_000_000_000L / refreshHz
