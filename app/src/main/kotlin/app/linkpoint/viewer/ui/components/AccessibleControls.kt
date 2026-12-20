@@ -1064,27 +1064,27 @@ fun <T, K> rememberFrozenOrderList(
 /** Localized TalkBack chat-announcement templates; English defaults preserve tests. */
 data class ChatAnnouncementLabels(
     val unknownSender: String = "Unknown",
-    val whispersBody: String = "(whispers) %1$s",
-    val shoutsBody: String = "(shouts) %1$s",
-    val incomingMessageFrom: String = "Incoming message from %1$s: %2$s",
-    val systemNotice: String = "System notice: %1$s",
-    val incomingFrom: String = "Incoming from %1$s: %2$s",
-    val newMessagesLatest: String = "%1$d new messages. Latest from %2$s: %3$s",
-    val incomingInFrom: String = "Incoming in %1$s from %2$s: %3$s",
-    val incomingGroupMessageFrom: String = "Incoming group message from %1$s: %2$s",
+    val whispersBody: String = "(whispers) %1\$s",
+    val shoutsBody: String = "(shouts) %1\$s",
+    val incomingMessageFrom: String = "Incoming message from %1\$s: %2\$s",
+    val systemNotice: String = "System notice: %1\$s",
+    val incomingFrom: String = "Incoming from %1\$s: %2\$s",
+    val newMessagesLatest: String = "%1\$d new messages. Latest from %2\$s: %3\$s",
+    val incomingInFrom: String = "Incoming in %1\$s from %2\$s: %3\$s",
+    val incomingGroupMessageFrom: String = "Incoming group message from %1\$s: %2\$s",
     val newGroupMessagesLatestIn: String =
-        "%1$d new group messages. Latest in %2$s from %3$s: %4$s",
-    val newGroupMessagesLatest: String = "%1$d new group messages. Latest from %2$s: %3$s",
+        "%1\$d new group messages. Latest in %2\$s from %3\$s: %4\$s",
+    val newGroupMessagesLatest: String = "%1\$d new group messages. Latest from %2\$s: %3\$s",
     val incomingConferenceMessageFrom: String =
-        "Incoming conference message from %1$s: %2$s",
+        "Incoming conference message from %1\$s: %2\$s",
     val newConferenceMessagesLatestIn: String =
-        "%1$d new conference messages. Latest in %2$s from %3$s: %4$s",
+        "%1\$d new conference messages. Latest in %2\$s from %3\$s: %4\$s",
     val newConferenceMessagesLatest: String =
-        "%1$d new conference messages. Latest from %2$s: %3$s",
+        "%1\$d new conference messages. Latest from %2\$s: %3\$s",
     val youSender: String = "You",
     val incomingSender: String = "Incoming",
-    val senderHeader: String = "%1$s · %2$s",
-    val rowAnnouncement: String = "%1$s, %2$s: %3$s",
+    val senderHeader: String = "%1\$s · %2\$s",
+    val rowAnnouncement: String = "%1\$s, %2\$s: %3\$s",
 )
 
 /** Production announcement labels from string resources. */
@@ -1339,10 +1339,10 @@ class ChatAnnouncementCoalescer(
 /** Localized Auto-Pilot TalkBack announcement templates; English defaults preserve tests. */
 data class AutoPilotAnnouncementLabels(
     val stopped: String = "Auto-Pilot stopped",
-    val following: String = "Following %1$s",
-    val walkingTo: String = "Walking to %1$s",
-    val arrived: String = "Arrived at %1$s",
-    val walkingToWaypoint: String = "Walking to waypoint %1$s",
+    val following: String = "Following %1\$s",
+    val walkingTo: String = "Walking to %1\$s",
+    val arrived: String = "Arrived at %1\$s",
+    val walkingToWaypoint: String = "Walking to waypoint %1\$s",
     val waypointEnded: String = "Waypoint navigation ended",
 )
 
