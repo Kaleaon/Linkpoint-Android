@@ -153,6 +153,7 @@
     <string name="core_notice_editable_no_modify">您没有修改此项目的权限。</string>
     <string name="core_notice_event_queue_error">事件队列错误：%1$s</string>
     <string name="core_notice_event_queue_gone">区域事件队列已不再可用</string>
+    <string name="core_notice_gestures_disabled">手势当前已停用。请在手势中启用后再播放。</string>
     <string name="core_notice_group_ban_failed">无法更新群组封禁列表。</string>
     <string name="core_notice_group_ban_failed_detail">无法更新群组封禁列表：%1$s</string>
     <string name="core_notice_group_ban_http_failed">群组封禁请求失败（HTTP %1$d）。</string>
@@ -623,7 +624,11 @@
     <string name="inventory_action_cleanup_broken_links">清理损坏的链接…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">检查并移除悬空的装扮或物品栏链接</string>
     <string name="inventory_action_copy">复制</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">保留在剪贴板中以粘贴为链接</string>
+    <string name="inventory_action_copy_clipboard_subtitle">保留在剪贴板中以粘贴到任意文件夹</string>
+    <string name="inventory_action_copy_to_folder_subtitle">立即选择目标文件夹</string>
     <string name="inventory_action_copy_to_my_inventory">复制到我的物品栏…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">立即在“我的物品栏”中选择文件夹</string>
     <string name="inventory_action_find_all_links">查找所有链接</string>
     <string name="inventory_action_find_all_links_subtitle">列出链接到此物品的每个装扮和文件夹</string>
     <string name="inventory_action_find_original">查找原件</string>
@@ -683,13 +688,22 @@
     <string name="inventory_bulk_verb_sharing">共享</string>
     <string name="inventory_bulk_verb_wearing">穿着</string>
     <string name="inventory_bulk_wear_add">穿着/ 添加</string>
+    <string name="inventory_clipboard_bar_item">剪贴板：%1$s</string>
+    <string name="inventory_clipboard_clear">清空</string>
+    <string name="inventory_clipboard_clear_cd">清空物品栏剪贴板</string>
     <string name="inventory_clipboard_copied">已复制“%1$s”——打开文件夹并选择粘贴。</string>
+    <string name="inventory_clipboard_copied_link_only">已复制“%1$s”——打开文件夹并选择粘贴为链接。</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="other">已复制%1$d件物品——打开文件夹并选择粘贴为链接。</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="other">已复制%1$d件物品——打开文件夹并选择粘贴。</item>
     </plurals>
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件物品</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">将%1$s粘贴到%2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">将指向%1$s的链接粘贴到%2$s</string>
     <string name="inventory_clipboard_pasted">已将“%1$s”粘贴到%2$s。</string>
     <string name="inventory_clipboard_pasted_link">已将指向“%1$s”的链接粘贴到%2$s。</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -698,6 +712,7 @@
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">已将%1$d件物品粘贴到%2$s。</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">此文件夹无法接收粘贴</string>
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
     <string name="inventory_empty_inbox">尚未收到任何物品。</string>
     <string name="inventory_empty_library">此网格未提供库。</string>
@@ -1222,7 +1237,14 @@
     <string name="qs_tile_voice_mic_live">麦克风开启</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 语音</string>
     <string name="qs_tile_voice_off">语音关闭</string>
+    <string name="quick_reply_channel_conference_im">会议</string>
+    <string name="quick_reply_channel_group_im">群组</string>
+    <string name="quick_reply_channel_private_im">私聊</string>
     <string name="quick_reply_dismiss">关闭</string>
+    <string name="quick_reply_error_missing_target">回复目标不可用。</string>
+    <string name="quick_reply_error_offline">离线 — 重新连接后即可发送。</string>
+    <string name="quick_reply_error_rlva_sendim">受 RLVa @sendim 限制而无法发送。</string>
+    <string name="quick_reply_error_transport">无法发送回复，请重试。</string>
     <string name="quick_reply_hint">回复…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="other">%1$d 条新消息</item>
@@ -1346,6 +1368,10 @@
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
     <string name="snapshot_preview_confirm_upload_free">确认上传( 自由)</string>
+    <string name="snapshot_preview_cutout_label">透明抠图</string>
+    <string name="snapshot_preview_cutout_summary">抠除绿幕背景并抑制边缘绿边溢色</string>
+    <string name="snapshot_preview_cutout_tolerance_label">抠像灵敏度</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">调低以保留绿色瞳孔或服饰点缀</string>
     <string name="snapshot_preview_default_folder">相册</string>
     <string name="snapshot_preview_description_label">说明</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
@@ -1378,6 +1404,10 @@
     <string name="snapshot_preview_share_chooser_title">分享快照</string>
     <string name="snapshot_preview_share_failed">无法准备要分享的快照。</string>
     <string name="snapshot_preview_sharing">正在分享…</string>
+    <string name="snapshot_preview_sticker_webp_failed">无法导出透明 WebP 贴纸</string>
+    <string name="snapshot_preview_sticker_webp_format">贴纸 WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">贴纸 WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">导出 512×512 透明 WebP 聊天贴纸</string>
     <string name="snapshot_preview_title">快照预览</string>
     <string name="snapshot_preview_unavailable_disconnected">签名到一个区域上传快照 。</string>
     <string name="snapshot_preview_unavailable_region">区域无法上传网格资产 。</string>

@@ -145,6 +145,51 @@ class UpdateInfoTest {
         assertNull(selectApkAsset(emptyList()))
     }
 
+    @Test
+    fun `selectApkAsset skips Wear OS apks even when listed before phone apk`() {
+        val mixedAssets = listOf(
+            asset("Linkpoint-Wear-2.0.586.apk"),
+            asset("Linkpoint-Wear-2.0.586.apk.sha256"),
+            asset("Linkpoint-2.0.586-wear.apk"),
+            asset("wear-release.apk"),
+            asset("LINKPOINT-WEAR-2.0.586.APK"),
+            asset("Linkpoint-2.0.586.apk"),
+            asset("Linkpoint-2.0.586.apk.sha256"),
+        )
+        assertEquals("Linkpoint-2.0.586.apk", selectApkAsset(mixedAssets)?.name)
+        assertTrue(isWearApkAssetName("Linkpoint-Wear-2.0.586.apk"))
+        assertTrue(isWearApkAssetName("Linkpoint-2.0.586-wear.apk"))
+        assertTrue(isWearApkAssetName("wear-release.apk"))
+        assertFalse(isWearApkAssetName("Linkpoint-2.0.586.apk"))
+
+        val wearOnlyAssets = listOf(
+            asset("Linkpoint-Wear-2.0.586.apk"),
+            asset("Linkpoint-Wear-2.0.586.apk.sha256"),
+            asset("Linkpoint-2.0.586-wear.apk"),
+        )
+        assertNull(selectApkAsset(wearOnlyAssets))
+    }
+
+    @Test
+    fun `parseReleaseJson ignores Wear OS apk listed first and picks phone apk`() {
+        val json = """
+            {"tag_name":"v2.0.0.689","name":"Linkpoint 2.0.587","assets":[
+              {"name":"Linkpoint-Wear-2.0.587.apk","size":1234567,
+               "browser_download_url":"https://github.com/Kaleaon/Linkpoint-Android/releases/download/v2.0.0.689/Linkpoint-Wear-2.0.587.apk"},
+              {"name":"Linkpoint-Wear-2.0.587.apk.sha256","size":96,
+               "browser_download_url":"https://github.com/Kaleaon/Linkpoint-Android/releases/download/v2.0.0.689/Linkpoint-Wear-2.0.587.apk.sha256"},
+              {"name":"Linkpoint-2.0.587.apk","size":45927654,
+               "browser_download_url":"https://github.com/Kaleaon/Linkpoint-Android/releases/download/v2.0.0.689/Linkpoint-2.0.587.apk"},
+              {"name":"Linkpoint-2.0.587.apk.sha256","size":91,
+               "browser_download_url":"https://github.com/Kaleaon/Linkpoint-Android/releases/download/v2.0.0.689/Linkpoint-2.0.587.apk.sha256"}
+            ]}
+        """.trimIndent()
+        val info = parseReleaseJson(json)
+        assertNotNull(info)
+        assertEquals("Linkpoint-2.0.587.apk", info?.apk?.name)
+        assertEquals(45_927_654L, info?.apk?.sizeBytes)
+    }
+
     // ---- isUpdateAvailable ----------------------------------------------
 
     private fun release(tag: String, apk: ReleaseAsset? = asset("Linkpoint.apk")) = ReleaseInfo(

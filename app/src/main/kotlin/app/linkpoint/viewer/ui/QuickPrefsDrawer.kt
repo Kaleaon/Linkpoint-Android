@@ -258,6 +258,12 @@ fun QuickPrefsDrawer(
                 invertAudioCue = true,
                 modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
             )
+            SoundRadarModeSelector(
+                selectedMode = audioCfg.soundRadarMode,
+                onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },
+                tagPrefix = "quick_prefs_sound_radar",
+                showSummary = false,
+            )
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_audio_ui_chimes),
                 checked = audioCfg.uiSoundsOn,

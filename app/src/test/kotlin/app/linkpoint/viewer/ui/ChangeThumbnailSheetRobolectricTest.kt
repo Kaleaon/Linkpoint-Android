@@ -27,6 +27,7 @@ import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.OutfitThumbnailProvenance
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -816,5 +817,64 @@ class ChangeThumbnailSheetRobolectricTest {
         val _ = composeRule.onNodeWithText(
             app.getString(R.string.thumbnail_status_upload_cap_unavailable),
         ).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun saveLocalPreviewOnlyRecordsLocalOverrideForActiveRemoteThumbnailWithoutAisCall() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val localOverrideOutfitId = UUID.fromString("00000000-0000-4000-8000-000000002099")
+        val outfit = InventoryFolder(
+            id = localOverrideOutfitId,
+            parentId = myOutfitsId,
+            name = "Local Override Outfit",
+            typeDefault = 47,
+            version = 1,
+            thumbnailId = syncedThumbId,
+        )
+        val captured = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.CYAN)
+        }
+        val remoteUpdateCalls = AtomicInteger(0)
+        val dismissed = AtomicBoolean(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ChangeThumbnailSheet(
+                        host = app.host,
+                        target = ChangeThumbnailTarget.OutfitFolder(outfit),
+                        onDismiss = { dismissed.set(true) },
+                        onStatusMessage = { _, _ -> },
+                        aisSupportedOverride = true,
+                        onCaptureViewportBitmap = { captured },
+                        onUpdateThumbnail = {
+                            remoteUpdateCalls.incrementAndGet()
+                            true
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("change_thumbnail_save_local")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+
+            composeRule.waitUntil(timeoutMillis = 5_000) { dismissed.get() }
+            assertEquals(0, remoteUpdateCalls.get())
+            assertTrue(app.host.outfitLookbookStore.hasThumbnail(app.host.activeAccountKey(), localOverrideOutfitId))
+            assertEquals(
+                OutfitThumbnailProvenance.LocalOverride(overriddenRemoteAssetId = syncedThumbId),
+                app.host.outfitLookbookStore.loadThumbnailProvenance(
+                    app.host.activeAccountKey(),
+                    localOverrideOutfitId,
+                ),
+            )
+        } finally {
+            val _ = app.host.deleteOutfitThumbnail(localOverrideOutfitId)
+            if (!captured.isRecycled) {
+                captured.recycle()
+            }
+        }
     }
 }
