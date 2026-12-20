@@ -7,25 +7,37 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.AvatarHealthActionResult
+import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.login.LoginFailureReason
+import app.linkpoint.core.model.AppearanceBakeStage
+import app.linkpoint.core.model.AppearanceSyncFailureReason
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AppearanceSyncSuccessReason
+import app.linkpoint.core.model.AppearanceUploadStage
+import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.EditableInventoryItemIssue
+import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.LibraryItemAction
 import app.linkpoint.core.model.OutfitFolderAction
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
+import app.linkpoint.core.tools.LinkResult
+import app.linkpoint.core.tools.LinkValidationError
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.TimeoutCancellationException
@@ -55,19 +67,46 @@ private data class LocalizedPluralSpec(
 
 private fun LocalizedMessageSpec.resolve(context: Context): String = when (this) {
     is LocalizedStringSpec ->
-        if (args.isEmpty()) context.getString(resId) else context.getString(resId, *args.toTypedArray())
+        if (args.isEmpty()) {
+            context.getString(resId)
+        } else {
+            val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolve(context) else arg }
+            context.getString(resId, *resolved.toTypedArray())
+        }
 
-    is LocalizedPluralSpec ->
-        context.resources.getQuantityString(resId, quantity, *args.toTypedArray())
+    is LocalizedPluralSpec -> {
+        val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolve(context) else arg }
+        context.resources.getQuantityString(resId, quantity, *resolved.toTypedArray())
+    }
 }
 
 @Composable
 private fun LocalizedMessageSpec.resolveComposable(): String = when (this) {
     is LocalizedStringSpec ->
-        if (args.isEmpty()) stringResource(resId) else stringResource(resId, *args.toTypedArray())
+        if (args.isEmpty()) {
+            stringResource(resId)
+        } else {
+            val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolveComposable() else arg }
+            stringResource(resId, *resolved.toTypedArray())
+        }
 
-    is LocalizedPluralSpec ->
-        pluralStringResource(resId, quantity, *args.toTypedArray())
+    is LocalizedPluralSpec -> {
+        val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolveComposable() else arg }
+        pluralStringResource(resId, quantity, *resolved.toTypedArray())
+    }
+}
+
+private fun LocalizedMessageSpec.toUiText(): UiText = when (this) {
+    is LocalizedStringSpec -> UiText.StringResource(
+        resId = resId,
+        args = args.map { arg -> if (arg is LocalizedMessageSpec) arg.toUiText() else arg },
+    )
+
+    is LocalizedPluralSpec -> UiText.PluralResource(
+        resId = resId,
+        quantity = quantity,
+        args = args.map { arg -> if (arg is LocalizedMessageSpec) arg.toUiText() else arg },
+    )
 }
 
 private fun LoginFailureReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedStringSpec = when (this) {
@@ -1145,3 +1184,270 @@ internal fun CapabilityResourceResult.Error.toUserFacingError(
     }
     return context.getString(classifyRawErrorMessageResId(message, fallbackResId))
 }
+
+private fun AppearanceUploadStage.toSpec(): LocalizedMessageSpec = when (this) {
+    AppearanceUploadStage.UploadingShape ->
+        LocalizedStringSpec(R.string.core_appearance_upload_shape)
+
+    AppearanceUploadStage.SavingNewShape ->
+        LocalizedStringSpec(R.string.core_appearance_save_new_shape)
+
+    is AppearanceUploadStage.UploadingWearable ->
+        LocalizedStringSpec(
+            R.string.core_appearance_upload_wearable,
+            listOf(LocalizedStringSpec(wearableType.labelRes())),
+        )
+
+    is AppearanceUploadStage.SavingNewWearable ->
+        LocalizedStringSpec(
+            R.string.core_appearance_save_new_wearable,
+            listOf(LocalizedStringSpec(wearableType.labelRes())),
+        )
+}
+
+private fun AppearanceBakeStage.toSpec(): LocalizedMessageSpec = when (this) {
+    AppearanceBakeStage.REQUESTING_GRID_BAKE ->
+        LocalizedStringSpec(R.string.core_appearance_bake_requesting)
+
+    AppearanceBakeStage.SYNCING_BODY_SHAPE ->
+        LocalizedStringSpec(R.string.core_appearance_bake_syncing_shape)
+
+    AppearanceBakeStage.BAKING_APPEARANCE ->
+        LocalizedStringSpec(R.string.core_appearance_bake_in_progress)
+}
+
+private fun AppearanceSyncSuccessReason.toSpec(): LocalizedMessageSpec = when (this) {
+    AppearanceSyncSuccessReason.SyncedToGrid ->
+        LocalizedStringSpec(R.string.core_appearance_success_synced_to_grid)
+
+    AppearanceSyncSuccessReason.BakedOnGrid ->
+        LocalizedStringSpec(R.string.core_appearance_success_baked_on_grid)
+
+    AppearanceSyncSuccessReason.SyncedBodyShape ->
+        LocalizedStringSpec(R.string.core_appearance_success_synced_body_shape)
+
+    AppearanceSyncSuccessReason.SavedAndSyncedShape ->
+        LocalizedStringSpec(R.string.core_appearance_success_saved_and_synced_shape)
+
+    is AppearanceSyncSuccessReason.SavedNewShapeBaked ->
+        LocalizedStringSpec(R.string.core_appearance_success_saved_new_shape_baked, listOf(shapeName))
+
+    is AppearanceSyncSuccessReason.SavedNewShapeSynced ->
+        LocalizedStringSpec(R.string.core_appearance_success_saved_new_shape_synced, listOf(shapeName))
+
+    is AppearanceSyncSuccessReason.SavedBodyShape ->
+        LocalizedStringSpec(R.string.core_appearance_success_saved_body_shape, listOf(shapeName))
+
+    is AppearanceSyncSuccessReason.SavedAndEquippedNewShape ->
+        LocalizedStringSpec(R.string.core_appearance_success_saved_and_equipped_new_shape, listOf(shapeName))
+
+    is AppearanceSyncSuccessReason.SavedWearable ->
+        LocalizedStringSpec(
+            R.string.core_appearance_success_saved_wearable,
+            listOf(LocalizedStringSpec(wearableType.labelRes()), wearableName),
+        )
+
+    is AppearanceSyncSuccessReason.SavedWearableCopyBaked ->
+        LocalizedStringSpec(R.string.core_appearance_success_saved_wearable_copy_baked, listOf(wearableName))
+}
+
+private fun AppearanceSyncFailureReason.toSpec(): LocalizedMessageSpec = when (this) {
+    AppearanceSyncFailureReason.NotConnected ->
+        LocalizedStringSpec(R.string.core_appearance_failed_not_connected)
+
+    AppearanceSyncFailureReason.RlvaShapeRestricted ->
+        LocalizedStringSpec(R.string.core_appearance_failed_rlva_shape_restricted)
+
+    AppearanceSyncFailureReason.WornShapeMetadataUnavailable ->
+        LocalizedStringSpec(R.string.core_appearance_failed_worn_shape_metadata_unavailable)
+
+    AppearanceSyncFailureReason.WornShapeNoModify ->
+        LocalizedStringSpec(R.string.core_appearance_failed_worn_shape_no_modify)
+
+    AppearanceSyncFailureReason.ShapeUploadedBakeFailed ->
+        LocalizedStringSpec(R.string.core_appearance_failed_shape_uploaded_bake_failed)
+
+    AppearanceSyncFailureReason.WearableUploadedBakeFailed ->
+        LocalizedStringSpec(R.string.core_appearance_failed_wearable_uploaded_bake_failed)
+
+    is AppearanceSyncFailureReason.GridBakeHttpError ->
+        LocalizedStringSpec(R.string.core_appearance_failed_grid_bake_http, listOf(statusCode))
+
+    is AppearanceSyncFailureReason.GridBakeRequestFailed -> {
+        val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != null) {
+            LocalizedStringSpec(R.string.core_appearance_failed_grid_bake_request_detail, listOf(clean))
+        } else {
+            LocalizedStringSpec(R.string.core_appearance_failed_grid_bake_request)
+        }
+    }
+
+    is AppearanceSyncFailureReason.LegacyBakeFailed -> {
+        val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != null) {
+            LocalizedStringSpec(R.string.core_appearance_failed_legacy_bake_detail, listOf(clean))
+        } else {
+            LocalizedStringSpec(R.string.core_appearance_failed_legacy_bake)
+        }
+    }
+
+    is AppearanceSyncFailureReason.ShapeSyncFailed -> {
+        val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != null) {
+            LocalizedStringSpec(R.string.core_appearance_failed_shape_sync_detail, listOf(clean))
+        } else {
+            LocalizedStringSpec(R.string.core_appearance_failed_shape_sync)
+        }
+    }
+
+    is AppearanceSyncFailureReason.SaveShapeFailed -> {
+        val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
+        when {
+            isNewShape && clean != null ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_new_shape_detail, listOf(clean))
+
+            isNewShape ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_new_shape)
+
+            clean != null ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_shape_detail, listOf(clean))
+
+            else ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_shape)
+        }
+    }
+
+    is AppearanceSyncFailureReason.SaveWearableFailed -> {
+        val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
+        when {
+            isCopy && clean != null ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_wearable_copy_detail, listOf(clean))
+
+            isCopy ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_wearable_copy)
+
+            clean != null ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_wearable_detail, listOf(clean))
+
+            else ->
+                LocalizedStringSpec(R.string.core_appearance_failed_save_wearable)
+        }
+    }
+}
+
+private fun AppearanceSyncState.toSpec(): LocalizedMessageSpec? = when (this) {
+    AppearanceSyncState.Idle -> null
+    is AppearanceSyncState.Uploading -> stage.toSpec()
+    is AppearanceSyncState.Baking -> stage.toSpec()
+    is AppearanceSyncState.Succeeded -> outcome.toSpec()
+    is AppearanceSyncState.Failed -> failureReason.toSpec()
+}
+
+internal fun AppearanceSyncState.formatLocalized(context: Context): String = toSpec()?.resolve(context).orEmpty()
+
+@Composable
+internal fun AppearanceSyncState.formatLocalized(): String = toSpec()?.resolveComposable().orEmpty()
+
+private fun AvatarHealthOutcome.toSpec(): LocalizedMessageSpec = when (this) {
+    AvatarHealthOutcome.Offline ->
+        LocalizedStringSpec(R.string.core_avatar_health_offline)
+
+    AvatarHealthOutcome.OfflineLocalSkeletonReset ->
+        LocalizedStringSpec(R.string.core_avatar_health_offline_local_reset)
+
+    AvatarHealthOutcome.NoAnimationSelected ->
+        LocalizedStringSpec(R.string.core_avatar_health_no_animation_selected)
+
+    is AvatarHealthOutcome.StoppedActiveAnimations ->
+        LocalizedPluralSpec(R.plurals.core_avatar_health_stopped_active_animations, count)
+
+    is AvatarHealthOutcome.StoppedAnimationsAndRevokedObjects ->
+        LocalizedStringSpec(
+            R.string.core_avatar_health_stopped_and_revoked,
+            listOf(
+                LocalizedPluralSpec(R.plurals.core_avatar_health_stopped_animations_clause, stoppedAnimations),
+                LocalizedPluralSpec(R.plurals.core_avatar_health_revoked_objects_clause, revokedObjects),
+            ),
+        )
+
+    AvatarHealthOutcome.StoppedSingleAnimation ->
+        LocalizedStringSpec(R.string.core_avatar_health_stopped_single_animation)
+
+    is AvatarHealthOutcome.StoppedSingleAnimationAndRevokedSource ->
+        if (revokedSource) {
+            LocalizedStringSpec(R.string.core_avatar_health_stopped_single_animation_revoked)
+        } else {
+            LocalizedStringSpec(R.string.core_avatar_health_stopped_single_animation)
+        }
+
+    is AvatarHealthOutcome.RefreshedAttachments ->
+        LocalizedPluralSpec(R.plurals.core_avatar_health_refreshed_attachments, count)
+
+    AvatarHealthOutcome.RequestedAppearanceUpdate ->
+        LocalizedStringSpec(R.string.core_avatar_health_requested_appearance_update)
+
+    AvatarHealthOutcome.FullAvatarResetComplete ->
+        LocalizedStringSpec(R.string.core_avatar_health_full_reset_complete)
+}
+
+internal fun AvatarHealthOutcome.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun AvatarHealthOutcome.formatLocalized(): String = toSpec().resolveComposable()
+
+internal fun AvatarHealthActionResult.formatLocalized(context: Context): String = outcome.formatLocalized(context)
+
+@Composable
+internal fun AvatarHealthActionResult.formatLocalized(): String = outcome.formatLocalized()
+
+private fun LinkValidationError.toSpec(): LocalizedStringSpec = when (this) {
+    LinkValidationError.EMPTY_VALUE ->
+        LocalizedStringSpec(R.string.core_contact_link_error_empty_value)
+
+    LinkValidationError.INVALID_TELEGRAM_USERNAME ->
+        LocalizedStringSpec(R.string.core_contact_link_error_invalid_telegram)
+
+    LinkValidationError.INVALID_DISCORD_IDENTIFIER ->
+        LocalizedStringSpec(R.string.core_contact_link_error_invalid_discord)
+
+    LinkValidationError.INVALID_WEB_ADDRESS ->
+        LocalizedStringSpec(R.string.core_contact_link_error_invalid_web_address)
+
+    LinkValidationError.UNSUPPORTED_WEB_SCHEME ->
+        LocalizedStringSpec(R.string.core_contact_link_error_unsupported_web_scheme)
+
+    LinkValidationError.URL_CREDENTIALS_NOT_ALLOWED ->
+        LocalizedStringSpec(R.string.core_contact_link_error_url_credentials_not_allowed)
+}
+
+internal fun LinkValidationError.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun LinkValidationError.formatLocalized(): String = toSpec().resolveComposable()
+
+internal fun LinkResult.Error.formatLocalized(context: Context): String = error.formatLocalized(context)
+
+@Composable
+internal fun LinkResult.Error.formatLocalized(): String = error.formatLocalized()
+
+internal fun SaveOutfitResult.Failed.formatLocalized(context: Context): String = failureReason.formatLocalized(context)
+
+@Composable
+internal fun SaveOutfitResult.Failed.formatLocalized(): String = failureReason.formatLocalized()
+
+internal fun SaveOutfitResult.Failed.toUiText(): UiText = failureReason.toSpec().toUiText()
+
+private fun InvalidObjectSaleReason.toSpec(): LocalizedStringSpec = when (this) {
+    InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE ->
+        LocalizedStringSpec(R.string.core_buy_object_invalid_sale)
+}
+
+internal fun InvalidObjectSaleReason.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun InvalidObjectSaleReason.formatLocalized(): String = toSpec().resolveComposable()
+
+internal fun BuyObjectResult.InvalidSale.formatLocalized(context: Context): String = saleReason.formatLocalized(context)
+
+@Composable
+internal fun BuyObjectResult.InvalidSale.formatLocalized(): String = saleReason.formatLocalized()

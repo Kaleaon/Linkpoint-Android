@@ -3392,17 +3392,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         catalog_path = fixture / "gradle/libs.versions.toml"
         content = catalog_path.read_text(encoding="utf-8")
-        target = 'orgJson = "20261213"'
+        target = 'webrtc = "1.3.10"'
         self.assertIn(target, content)
         catalog_path.write_text(
-            content.replace(target, 'orgJson = "20261299"', 1),
+            content.replace(target, 'webrtc = "1.3.99"', 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verification-metadata drift", result.stderr)
-        self.assertIn("org.json:json:20261299", result.stderr)
+        self.assertIn("io.getstream:stream-webrtc-android:1.3.99", result.stderr)
         self.assertIn("/refresh-verification", result.stderr)
 
     def test_fails_when_new_versioned_catalog_library_lacks_verification_coverage(self) -> None:
@@ -3427,7 +3427,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         metadata_path = fixture / "gradle/verification-metadata.xml"
         content = metadata_path.read_text(encoding="utf-8")
         updated, count = re.subn(
-            r'\s*<component group="org\.json" name="json" version="20261213">.*?</component>',
+            r'\s*<component group="io\.getstream" name="stream-webrtc-android" version="1\.3\.10">.*?</component>',
             "",
             content,
             count=1,
@@ -3439,7 +3439,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verification-metadata drift", result.stderr)
-        self.assertIn("org.json:json:20261213", result.stderr)
+        self.assertIn("io.getstream:stream-webrtc-android:1.3.10", result.stderr)
 
     def test_passes_when_catalog_bump_is_covered_by_unpinned_trusted_key_and_skips_bom_entries(self) -> None:
         fixture = self._create_repo_fixture()
@@ -3505,6 +3505,89 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_docs_refresh_command_omits_settings_test_or_macrobenchmark_tasks(self) -> None:
         for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
             for task in (":core:settingsTest", ":macrobenchmark:assembleBenchmark"):
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture()
+                    doc_path = fixture / rel_path
+                    content = doc_path.read_text(encoding="utf-8")
+                    target = f" {task} "
+                    idx = content.index("--write-verification-metadata")
+                    line_start = content.rfind("\n", 0, idx) + 1
+                    line_end = content.find("\n", idx)
+                    if line_end == -1:
+                        line_end = len(content)
+                    refresh_line = content[line_start:line_end]
+                    self.assertIn(target, refresh_line)
+                    updated_line = refresh_line.replace(target, " ", 1)
+                    doc_path.write_text(
+                        content[:line_start] + updated_line + content[line_end:],
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"{rel_path}: local --write-verification-metadata command must include {task}",
+                        result.stderr,
+                    )
+
+    def test_fails_when_refresh_steps_omit_app_lint_release_or_wear_tasks(self) -> None:
+        tasks = (
+            ":app:lintRelease",
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+            ":wear:assembleDebug",
+            ":wear:assembleRelease",
+        )
+        for task in tasks:
+            with self.subTest(step="write", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"write-verification-metadata step must include {task}",
+                    result.stderr,
+                )
+
+            with self.subTest(step="strict", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                first_idx = content.index(target)
+                second_idx = content.index(target, first_idx + len(target))
+                updated = content[:second_idx] + content[second_idx + len(target) :]
+                workflow_path.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"strict re-verification step must include {task}",
+                    result.stderr,
+                )
+
+    def test_fails_when_docs_refresh_command_omits_app_lint_release_or_wear_tasks(self) -> None:
+        tasks = (
+            ":app:lintRelease",
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+            ":wear:assembleDebug",
+            ":wear:assembleRelease",
+        )
+        for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+            for task in tasks:
                 with self.subTest(file=rel_path, task=task):
                     fixture = self._create_repo_fixture()
                     doc_path = fixture / rel_path

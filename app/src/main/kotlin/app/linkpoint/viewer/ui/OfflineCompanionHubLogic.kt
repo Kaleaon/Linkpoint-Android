@@ -18,6 +18,8 @@ import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.SnapshotJournalEntry
+import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.security.GateDecision
@@ -62,6 +64,11 @@ internal data class OfflineLandmarkItem(
 internal data class ResolvedOfflineImPeer(
     val peerId: UUID,
     val displayName: String,
+)
+
+internal data class OfflineJournalRegionGroup(
+    val regionName: String?,
+    val entries: List<SnapshotJournalEntry>,
 )
 
 /**
@@ -126,6 +133,7 @@ internal object OfflineCompanionHubLogic {
         chatLogStore: ChatLogStore,
         outfitLookbookStore: OutfitLookbookStore,
         offlineOutboxStore: OfflineOutboxStore? = null,
+        snapshotJournalStore: SnapshotJournalStore? = null,
     ): Boolean {
         if (chatLogStore.totalBytesOnDisk(account.canonicalScope) > 0L) return true
         if (account.legacyAccountKey != account.canonicalScope &&
@@ -136,6 +144,7 @@ internal object OfflineCompanionHubLogic {
         if (prefs.loadCachedFavoriteLandmarks(account.gridKey, account.residentName).isNotEmpty()) return true
         if (prefs.loadRecentTeleportLocations(account.gridKey).isNotEmpty()) return true
         if (outfitLookbookStore.hasAnyOfflineOutfits(account.canonicalScope)) return true
+        if (snapshotJournalStore?.hasAnyEntries(account.canonicalScope) == true) return true
         return offlineOutboxStore?.hasPendingItems(account.canonicalScope) == true
     }
 
@@ -145,8 +154,16 @@ internal object OfflineCompanionHubLogic {
         chatLogStore: ChatLogStore,
         outfitLookbookStore: OutfitLookbookStore,
         offlineOutboxStore: OfflineOutboxStore? = null,
+        snapshotJournalStore: SnapshotJournalStore? = null,
     ): Boolean = accounts.any { account ->
-        hasOfflineDataForAccount(account, prefs, chatLogStore, outfitLookbookStore, offlineOutboxStore)
+        hasOfflineDataForAccount(
+            account = account,
+            prefs = prefs,
+            chatLogStore = chatLogStore,
+            outfitLookbookStore = outfitLookbookStore,
+            offlineOutboxStore = offlineOutboxStore,
+            snapshotJournalStore = snapshotJournalStore,
+        )
     }
 
     /**
@@ -295,6 +312,69 @@ internal object OfflineCompanionHubLogic {
             if (q.isEmpty()) return@filter true
             val effectiveTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
             effectiveTitle.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    /**
+     * Converts a geo-tagged [SnapshotJournalEntry] into an [OfflineLandmarkItem] ready for
+     * `Connect & Teleport` handoff back to [LoginScreen]. Returns `null` for location-redacted entries.
+     */
+    fun journalEntryToOfflineLandmarkItem(entry: SnapshotJournalEntry): OfflineLandmarkItem? {
+        val cleanRegion = entry.regionName?.trim().orEmpty()
+        if (cleanRegion.isEmpty()) return null
+        val x = (entry.x ?: SlurlParser.DEFAULT_X).coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val y = (entry.y ?: SlurlParser.DEFAULT_Y).coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val z = (entry.z ?: 25).coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
+        val title = entry.parcelName?.trim()?.takeIf { it.isNotEmpty() } ?: cleanRegion
+        val asCached = CachedFavoriteLandmark(
+            name = title,
+            regionName = cleanRegion,
+            x = x,
+            y = y,
+            z = z,
+        )
+        val startUri = runCatching { asCached.toStartLocationUri() }.getOrNull() ?: return null
+        val slurl = entry.slurl?.trim()?.takeIf { it.isNotEmpty() }
+            ?: PairingPayloadCodec.encodeSlurl(cleanRegion, x, y, z)
+            ?: return null
+        return OfflineLandmarkItem(
+            title = title,
+            regionName = cleanRegion,
+            x = x,
+            y = y,
+            z = z,
+            isFavorite = false,
+            startLocationUri = startUri,
+            slurl = slurl,
+            destination = SlurlDestination(region = cleanRegion, x = x, y = y, z = z),
+        )
+    }
+
+    fun filterJournalEntries(
+        entries: List<SnapshotJournalEntry>,
+        query: String,
+    ): List<SnapshotJournalEntry> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return entries
+        return entries.filter { entry ->
+            entry.regionName?.lowercase(Locale.ROOT)?.contains(q) == true ||
+                entry.parcelName?.lowercase(Locale.ROOT)?.contains(q) == true ||
+                entry.fileName.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    fun groupJournalEntriesByRegion(
+        entries: List<SnapshotJournalEntry>,
+    ): List<OfflineJournalRegionGroup> {
+        if (entries.isEmpty()) return emptyList()
+        val grouped = LinkedHashMap<String?, MutableList<SnapshotJournalEntry>>()
+        for (entry in entries.sortedByDescending { it.capturedAtEpochMs }) {
+            val key = entry.regionName?.trim()?.takeIf { it.isNotEmpty() }
+            val list = grouped.getOrPut(key) { ArrayList() }
+            list += entry
+        }
+        return grouped.map { (region, items) ->
+            OfflineJournalRegionGroup(regionName = region, entries = items)
         }
     }
 

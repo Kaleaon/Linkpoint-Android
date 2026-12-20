@@ -307,6 +307,8 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF 2.0 파이프라인</string>
     <string name="commerce_upload_copied">복사됨</string>
     <string name="commerce_upload_copy_uuid">UUID 복사</string>
+    <string name="commerce_upload_default_asset_description">Linkpoint에서 업로드됨</string>
+    <string name="commerce_upload_default_asset_name">업로드된 에셋</string>
     <string name="commerce_upload_default_shared_note">공유 노트</string>
     <string name="commerce_upload_error_audio_transcode_failed">Ogg Vorbis 오디오 트랜스코딩에 실패했습니다.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0 변환에 실패했습니다.</string>

@@ -25,7 +25,11 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AppearanceBakeStage
+import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AppearanceSyncSuccessReason
+import app.linkpoint.core.model.AppearanceUploadStage
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -250,7 +254,7 @@ class BodyShapeStudioTest {
         assertTrue(state.syncPending)
 
         // Failure -> no longer pending, but edits remain dirty and unsaved.
-        state = state.onSyncStateChanged(AppearanceSyncState.Failed("Bake timed out"))
+        state = state.onSyncStateChanged(AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeRequestFailed("Bake timed out")))
         assertFalse(state.syncPending)
         assertTrue("Failed sync must preserve dirty state", state.dirty)
         assertEquals(editedByte, state.params[VisualParams.IDX_HEIGHT])
@@ -472,7 +476,7 @@ class BodyShapeStudioTest {
         assertFalse(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Baking()))
         assertTrue(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Idle))
         assertTrue(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Succeeded()))
-        assertTrue(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Failed("Bake failed")))
+        assertTrue(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeRequestFailed())))
     }
 
     @Test
@@ -755,12 +759,12 @@ class BodyShapeStudioTest {
         assertEquals(listOf(true, false, true), dirtyTransitions)
 
         controller.onSyncStarted()
-        controller.onSyncStateChanged(AppearanceSyncState.Failed("Bake timed out"))
+        controller.onSyncStateChanged(AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeRequestFailed("Bake timed out")))
         assertTrue("Failed sync must preserve dirty state", controller.state.value.hasAnyDirty)
         assertEquals(listOf(true, false, true), dirtyTransitions)
 
         controller.onSyncStarted()
-        controller.onSyncStateChanged(AppearanceSyncState.Succeeded("Saved"))
+        controller.onSyncStateChanged(AppearanceSyncState.Succeeded())
         assertFalse("Succeeded sync must clear dirty state", controller.state.value.hasAnyDirty)
         assertFalse(controller.state.value.isSlotDirty(WearableType.SHAPE))
         assertEquals(syncEdited[VisualParams.IDX_HEIGHT], controller.state.value.baselineParams!![VisualParams.IDX_HEIGHT])
@@ -1528,7 +1532,7 @@ class BodyShapeStudioTest {
         assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE, newShapeId))
         assertFalse(controller.state.value.isSlotDirty(WearableType.SHAPE, oldShapeId))
         controller.onSyncStarted()
-        controller.onSyncStateChanged(AppearanceSyncState.Succeeded("Saved new shape"), shapeItemId = studioNewShapeId)
+        controller.onSyncStateChanged(AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedNewShapeSynced("My Shape")), shapeItemId = studioNewShapeId)
 
         val afterStudioSaveAs = controller.state.value
         assertFalse(afterStudioSaveAs.hasAnyDirty)
@@ -2237,7 +2241,7 @@ class BodyShapeStudioTest {
         val _ = controller.onSliderCommitted(heightSpec, 0.75f, oldShapeId)
         controller.onSyncStarted(saveAsNew = true)
         controller.onSyncStateChanged(
-            syncState = AppearanceSyncState.Succeeded("Saved"),
+            syncState = AppearanceSyncState.Succeeded(),
             shapeItemId = newShapeId,
             shapeName = "Starter Shape (Edited)",
             ownerId = avatarId,
@@ -2281,7 +2285,7 @@ class BodyShapeStudioTest {
         val _ = nullIdController.onSliderCommitted(heightSpec, 0.7f, itemId = null)
         nullIdController.onSyncStarted(saveAsNew = true)
         nullIdController.onSyncStateChanged(
-            syncState = AppearanceSyncState.Succeeded("Saved"),
+            syncState = AppearanceSyncState.Succeeded(),
             shapeItemId = newShapeId,
             shapeName = "Starter Shape (Edited)",
             ownerId = avatarId,
@@ -2328,7 +2332,7 @@ class BodyShapeStudioTest {
         val _ = controller.onSliderCommitted(heightSpec, 0.65f, shapeId)
         controller.onSyncStarted(saveAsNew = false)
         controller.onSyncStateChanged(
-            syncState = AppearanceSyncState.Succeeded("Saved"),
+            syncState = AppearanceSyncState.Succeeded(),
             shapeItemId = shapeId,
             shapeName = "Ignored Different Name",
             ownerId = avatarId,
@@ -2597,7 +2601,7 @@ class BodyShapeStudioTest {
             // Active Uploading sync disables both horizontal slot chips and stacked layer chips.
             // Disable autoAdvance while the indeterminate sync spinner is visible so waitForIdle does not spin.
             composeRule.mainClock.autoAdvance = false
-            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Uploading("Saving wearable"))
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingWearable(WearableType.SKIN)))
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
             val _ = composeRule.onNodeWithTag("appearance_slot_shape").assertIsNotEnabled()
@@ -2607,7 +2611,7 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithTag("appearance_layer_shirt_1").assertIsNotEnabled()
 
             // Active Baking sync keeps them disabled.
-            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Baking("Baking appearance"))
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Baking(AppearanceBakeStage.BAKING_APPEARANCE))
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
             val _ = composeRule.onNodeWithTag("appearance_slot_shape").assertIsNotEnabled()
@@ -2919,7 +2923,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(
                 host.session,
                 "_appearanceSyncState",
-                AppearanceSyncState.Failed("Stale sync failure"),
+                AppearanceSyncState.Failed(AppearanceSyncFailureReason.ShapeSyncFailed("Stale sync failure")),
             )
 
             host.appearanceDraft.reset(
@@ -2963,7 +2967,7 @@ class BodyShapeStudioTest {
                             setSessionStateFlow<AppearanceSyncState>(
                                 host.session,
                                 "_appearanceSyncState",
-                                AppearanceSyncState.Failed("Bake timed out", retryable = true),
+                                AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeRequestFailed("Bake timed out"), retryable = true),
                             )
                             copiedWorn
                         },
@@ -3060,7 +3064,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(
                 host.session,
                 "_appearanceSyncState",
-                AppearanceSyncState.Uploading("Saving wearable"),
+                AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingWearable(WearableType.SKIN)),
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
@@ -3135,7 +3139,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(
                 host.session,
                 "_appearanceSyncState",
-                AppearanceSyncState.Baking("Baking appearance"),
+                AppearanceSyncState.Baking(AppearanceBakeStage.BAKING_APPEARANCE),
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
@@ -3314,7 +3318,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(
                 host.session,
                 "_appearanceSyncState",
-                AppearanceSyncState.Uploading("Saving shape"),
+                AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingShape),
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
@@ -3378,7 +3382,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(
                 host.session,
                 "_appearanceSyncState",
-                AppearanceSyncState.Uploading("Saving shape"),
+                AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingShape),
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
@@ -3392,7 +3396,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(
                 host.session,
                 "_appearanceSyncState",
-                AppearanceSyncState.Baking("Baking shape"),
+                AppearanceSyncState.Baking(AppearanceBakeStage.SYNCING_BODY_SHAPE),
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
@@ -3433,7 +3437,7 @@ class BodyShapeStudioTest {
         assertTrue(state.syncSaveAsNewPending)
         assertTrue(state.dirty)
 
-        state = state.onSyncStateChanged(AppearanceSyncState.Uploading("Saving"))
+        state = state.onSyncStateChanged(AppearanceSyncState.Uploading())
         assertTrue(state.syncPending)
         assertTrue(state.syncSaveAsNewPending)
 
@@ -3479,7 +3483,7 @@ class BodyShapeStudioTest {
                                 setSessionStateFlow<AppearanceSyncState>(
                                     host.session,
                                     "_appearanceSyncState",
-                                    AppearanceSyncState.Uploading("Uploading shape…"),
+                                    AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingShape),
                                 )
                                 val _ = saveStarted.complete(Unit)
                                 try {
@@ -3487,7 +3491,7 @@ class BodyShapeStudioTest {
                                     setSessionStateFlow<AppearanceSyncState>(
                                         host.session,
                                         "_appearanceSyncState",
-                                        AppearanceSyncState.Succeeded("Saved shape"),
+                                        AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
                                     )
                                     completed = true
                                     true
@@ -3613,7 +3617,7 @@ class BodyShapeStudioTest {
                                 setSessionStateFlow<AppearanceSyncState>(
                                     host.session,
                                     "_appearanceSyncState",
-                                    AppearanceSyncState.Uploading("Uploading skin…"),
+                                    AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingWearable(WearableType.SKIN)),
                                 )
                                 val _ = inPlaceStarted.complete(Unit)
                                 try {
@@ -3621,7 +3625,7 @@ class BodyShapeStudioTest {
                                     setSessionStateFlow<AppearanceSyncState>(
                                         host.session,
                                         "_appearanceSyncState",
-                                        AppearanceSyncState.Succeeded("Saved skin"),
+                                        AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedWearable(WearableType.SKIN, "My Skin")),
                                     )
                                     UUID.randomUUID()
                                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -3633,7 +3637,7 @@ class BodyShapeStudioTest {
                                 setSessionStateFlow<AppearanceSyncState>(
                                     host.session,
                                     "_appearanceSyncState",
-                                    AppearanceSyncState.Uploading("Saving skin copy…"),
+                                    AppearanceSyncState.Uploading(AppearanceUploadStage.SavingNewWearable(WearableType.SKIN)),
                                 )
                                 val _ = copyStarted.complete(Unit)
                                 try {
@@ -3652,7 +3656,7 @@ class BodyShapeStudioTest {
                                     setSessionStateFlow<AppearanceSyncState>(
                                         host.session,
                                         "_appearanceSyncState",
-                                        AppearanceSyncState.Succeeded("Saved copy"),
+                                        AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedWearableCopyBaked("Saved copy")),
                                     )
                                     worn
                                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -3782,7 +3786,7 @@ class BodyShapeStudioTest {
                             setSessionStateFlow<AppearanceSyncState>(
                                 host.session,
                                 "_appearanceSyncState",
-                                AppearanceSyncState.Uploading("Uploading shape…"),
+                                AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingShape),
                             )
                             val _ = saveStarted.complete(Unit)
                             neverComplete.await()
@@ -3864,7 +3868,7 @@ class BodyShapeStudioTest {
                             setSessionStateFlow<AppearanceSyncState>(
                                 host.session,
                                 "_appearanceSyncState",
-                                AppearanceSyncState.Failed("   "),
+                                AppearanceSyncState.Failed(AppearanceSyncFailureReason.ShapeSyncFailed()),
                             )
                             false
                         },
@@ -3876,7 +3880,7 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithTag("shape_sync_grid").assertIsEnabled().performClick()
             composeRule.waitForIdle()
 
-            val expectedFallback = app.getString(R.string.settings_outfits_appearance_shape_save_failed)
+            val expectedFallback = app.getString(R.string.core_appearance_failed_shape_sync)
             val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
             val _ = composeRule.onNodeWithText(expectedFallback).assertIsDisplayed()
         } finally {
@@ -3924,7 +3928,7 @@ class BodyShapeStudioTest {
         state = state.onSyncStarted(saveAsNew = true)
         state = state.onSyncStateChanged(
             syncState = AppearanceSyncState.Failed(
-                message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                failureReason = AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
                 retryable = true,
                 persisted = true,
             ),
@@ -4043,7 +4047,7 @@ class BodyShapeStudioTest {
                                 host.session,
                                 "_appearanceSyncState",
                                 AppearanceSyncState.Failed(
-                                    message = rebakeErrorMsg,
+                                    failureReason = AppearanceSyncFailureReason.GridBakeRequestFailed(rebakeErrorMsg),
                                     retryable = true,
                                     persisted = true,
                                 ),
@@ -4055,7 +4059,7 @@ class BodyShapeStudioTest {
                             setSessionStateFlow<AppearanceSyncState>(
                                 host.session,
                                 "_appearanceSyncState",
-                                AppearanceSyncState.Succeeded("Appearance baked on grid"),
+                                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.BakedOnGrid),
                             )
                         },
                     )
@@ -4163,7 +4167,7 @@ class BodyShapeStudioTest {
                                 host.session,
                                 "_appearanceSyncState",
                                 AppearanceSyncState.Failed(
-                                    message = rebakeErrorMsg,
+                                    failureReason = AppearanceSyncFailureReason.GridBakeRequestFailed(rebakeErrorMsg),
                                     retryable = true,
                                     persisted = true,
                                 ),
@@ -4175,7 +4179,7 @@ class BodyShapeStudioTest {
                             setSessionStateFlow<AppearanceSyncState>(
                                 host.session,
                                 "_appearanceSyncState",
-                                AppearanceSyncState.Succeeded("Appearance baked on grid"),
+                                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.BakedOnGrid),
                             )
                         },
                     )
@@ -4504,7 +4508,7 @@ class BodyShapeStudioTest {
                                     host.session,
                                     "_appearanceSyncState",
                                     AppearanceSyncState.Failed(
-                                        message = uploadErrorMsg,
+                                        failureReason = AppearanceSyncFailureReason.SaveWearableFailed(isCopy = false, detail = uploadErrorMsg),
                                         retryable = true,
                                         persisted = false,
                                     ),
@@ -4513,7 +4517,7 @@ class BodyShapeStudioTest {
                                 setSessionStateFlow<AppearanceSyncState>(
                                     host.session,
                                     "_appearanceSyncState",
-                                    AppearanceSyncState.Succeeded("Saved My Skin"),
+                                    AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedWearable(WearableType.SKIN, "My Skin")),
                                 )
                             }
                             UUID.randomUUID()
@@ -4609,7 +4613,7 @@ class BodyShapeStudioTest {
                                     host.session,
                                     "_appearanceSyncState",
                                     AppearanceSyncState.Failed(
-                                        message = "Copy upload failed",
+                                        failureReason = AppearanceSyncFailureReason.SaveWearableFailed(isCopy = true, detail = "Copy upload failed"),
                                         retryable = true,
                                         persisted = false,
                                     ),
@@ -4619,7 +4623,7 @@ class BodyShapeStudioTest {
                             setSessionStateFlow<AppearanceSyncState>(
                                 host.session,
                                 "_appearanceSyncState",
-                                AppearanceSyncState.Succeeded("Saved copy"),
+                                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedWearableCopyBaked("Saved copy")),
                             )
                             WornWearable(WearableType.SKIN, newSkinItemId, newSkinAssetId, newName)
                         },
@@ -4656,6 +4660,273 @@ class BodyShapeStudioTest {
             setSessionStateFlow(host.session, "_wornWearables", previousWorn)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSaveAsNewPrePersistenceAndOfflineRetryReplaysSaveAsNewAndCustomName() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId ?: UUID.fromString("12121212-1111-4111-8111-111111111100")
+        val wornShapeId = UUID.fromString("12121212-1111-4111-8111-111111111101")
+        val newShapeId = UUID.fromString("12121212-1111-4111-8111-111111111102")
+        val customShapeName = "Studio Custom Copy"
+        val modifiableShape = LLWearable.createDefault(WearableType.SHAPE, "Original Modifiable Shape")
+        val recordedCalls = mutableListOf<Pair<Boolean, String?>>()
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, wornShapeId, UUID.randomUUID(), "Original Modifiable Shape"))),
+            )
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = host.session.selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId,
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, modifiableShape, wornShapeId)
+            val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHAPE,
+                modifiableShape.withSliderNormalized(heightSpec, 0.78f),
+                VisualParams.writeSlider(host.appearanceDraft.state.value.params, heightSpec, 0.78f),
+                wornShapeId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(
+                        host = host,
+                        saveAndSyncShapeAction = { _, saveAsNew, newName ->
+                            recordedCalls += saveAsNew to newName
+                            when (recordedCalls.size) {
+                                1 -> {
+                                    setSessionStateFlow<AppearanceSyncState>(
+                                        host.session,
+                                        "_appearanceSyncState",
+                                        AppearanceSyncState.Failed(
+                                            failureReason = AppearanceSyncFailureReason.SaveShapeFailed(
+                                                isNewShape = true,
+                                                detail = "Transient upload error",
+                                            ),
+                                            retryable = true,
+                                            persisted = false,
+                                        ),
+                                    )
+                                    false
+                                }
+
+                                2 -> {
+                                    // Simulate an offline/network exception without a persisted upload.
+                                    throw java.io.IOException("Offline while uploading shape")
+                                }
+
+                                else -> {
+                                    setSessionStateFlow(
+                                        host.session,
+                                        "_wornWearables",
+                                        mapOf(
+                                            WearableType.SHAPE to listOf(
+                                                WornWearable(
+                                                    WearableType.SHAPE,
+                                                    newShapeId,
+                                                    UUID.randomUUID(),
+                                                    newName ?: customShapeName,
+                                                ),
+                                            ),
+                                        ),
+                                    )
+                                    setSessionStateFlow<AppearanceSyncState>(
+                                        host.session,
+                                        "_appearanceSyncState",
+                                        AppearanceSyncState.Succeeded(
+                                            AppearanceSyncSuccessReason.SavedAndEquippedNewShape(customShapeName),
+                                        ),
+                                    )
+                                    true
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Open Save as New dialog, enter custom name, and confirm.
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("save_shape_name_input").performTextReplacement(customShapeName)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("save_shape_confirm").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(listOf(true to customShapeName), recordedCalls)
+            assertFalse("syncSaveAsNewPending must be cleared after pre-persistence failure", host.appearanceDraft.state.value.syncSaveAsNewPending)
+            assertEquals(
+                ShapeSyncRetryRequest(saveAsNew = true, newShapeName = customShapeName),
+                host.appearanceDraft.state.value.shapeSyncRetryRequest,
+            )
+
+            // First retry hits offline/IO exception; must still send saveAsNew = true and customShapeName.
+            val _ = composeRule.onNodeWithTag("shape_sync_retry_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                listOf(true to customShapeName, true to customShapeName),
+                recordedCalls,
+            )
+            assertEquals(
+                ShapeSyncRetryRequest(saveAsNew = true, newShapeName = customShapeName),
+                host.appearanceDraft.state.value.shapeSyncRetryRequest,
+            )
+
+            // Second retry succeeds and clears stored retry intent.
+            val _ = composeRule.onNodeWithTag("shape_sync_retry_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                listOf(true to customShapeName, true to customShapeName, true to customShapeName),
+                recordedCalls,
+            )
+            assertNull(
+                "Successful retry must clear stored shapeSyncRetryRequest",
+                host.appearanceDraft.state.value.shapeSyncRetryRequest,
+            )
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = host.session.selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeAppearanceEditorTabSaveAsNewRetryWorksWhenShapeNotLoadedAndPreservesCustomName() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId ?: UUID.fromString("34343434-1111-4111-8111-111111111100")
+        val wornShapeId = UUID.fromString("34343434-1111-4111-8111-111111111101")
+        val newShapeId = UUID.fromString("34343434-1111-4111-8111-111111111102")
+        val customShapeName = "Unloaded Shape Recovery"
+        val recordedCalls = mutableListOf<Pair<Boolean, String?>>()
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, wornShapeId, UUID.randomUUID(), "Unloaded Shape"))),
+            )
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = host.session.selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId,
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            // Simulate worn shape failing to load so slotLoadState is not WearableLoadState.Loaded.
+            host.appearanceDraft.onWearableLoadFailed(WearableType.SHAPE, "Asset fetch timed out", wornShapeId)
+            val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+            val _ = host.appearanceDraft.onSliderChanged(heightSpec, 0.72f, wornShapeId)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        saveAndSyncShapeAction = { _, saveAsNew, newName ->
+                            recordedCalls += saveAsNew to newName
+                            if (recordedCalls.size == 1) {
+                                setSessionStateFlow<AppearanceSyncState>(
+                                    host.session,
+                                    "_appearanceSyncState",
+                                    AppearanceSyncState.Failed(
+                                        failureReason = AppearanceSyncFailureReason.SaveShapeFailed(
+                                            isNewShape = true,
+                                            detail = "Upload failed before persistence",
+                                        ),
+                                        retryable = true,
+                                        persisted = false,
+                                    ),
+                                )
+                                false
+                            } else {
+                                setSessionStateFlow(
+                                    host.session,
+                                    "_wornWearables",
+                                    mapOf(
+                                        WearableType.SHAPE to listOf(
+                                            WornWearable(
+                                                WearableType.SHAPE,
+                                                newShapeId,
+                                                UUID.randomUUID(),
+                                                newName ?: customShapeName,
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                setSessionStateFlow<AppearanceSyncState>(
+                                    host.session,
+                                    "_appearanceSyncState",
+                                    AppearanceSyncState.Succeeded(
+                                        AppearanceSyncSuccessReason.SavedAndEquippedNewShape(customShapeName),
+                                    ),
+                                )
+                                true
+                            }
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Confirm Save as New dialog with custom name.
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("save_shape_name_input").performTextReplacement(customShapeName)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("save_shape_confirm").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(listOf(true to customShapeName), recordedCalls)
+            assertEquals(
+                ShapeSyncRetryRequest(saveAsNew = true, newShapeName = customShapeName),
+                host.appearanceDraft.state.value.shapeSyncRetryRequest,
+            )
+
+            // Retry must replay saveAsNew = true with customShapeName even though slotLoadState is LoadFailed.
+            val _ = composeRule.onNodeWithTag("shape_sync_retry_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Retry must invoke saveAndSyncShapeAction with saveAsNew = true and original custom name",
+                listOf(true to customShapeName, true to customShapeName),
+                recordedCalls,
+            )
+            assertNull(
+                "Successful retry must clear stored shapeSyncRetryRequest",
+                host.appearanceDraft.state.value.shapeSyncRetryRequest,
+            )
+            composeRule.onNodeWithTag("shape_sync_error_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shape_sync_success_banner").assertIsDisplayed()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = host.session.selfId, appearance = null)
             ShadowLooper.idleMainLooper()
         }
     }

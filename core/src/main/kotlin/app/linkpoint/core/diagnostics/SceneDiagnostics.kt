@@ -1345,6 +1345,25 @@ object SceneDiagnosticsFormatter {
                 appendLine()
             }
 
+            val selfParts = snapshot.objects
+                .filter { it.category == SceneObjectCategory.SELF_AVATAR || it.category == SceneObjectCategory.SELF_ATTACHMENT }
+                .sortedWith(compareBy<SceneObjectDiagnostics> { it.category != SceneObjectCategory.SELF_AVATAR }.thenBy { it.distanceMeters })
+            appendLine("## Self Avatar & Worn Attachments (${selfParts.size})")
+            if (selfParts.isEmpty()) {
+                appendLine("_No self avatar or worn attachments captured._")
+            } else {
+                for ((idx, obj) in selfParts.withIndex()) {
+                    val shaders = obj.faces.map { it.shaderPath }.distinct().joinToString(", ").ifEmpty { "none" }
+                    val tagStr = obj.labels.joinToString(", ") { it.tag }
+                    appendLine(
+                        "${idx + 1}. **${obj.displayName}** (`localId=${obj.localId}`, point=`${obj.attachmentPointName ?: "Body"}`, " +
+                            "state=`${obj.renderState}`, skin=`${obj.skinningMode}`) · dist=`${f2(obj.distanceMeters)}m`, " +
+                            "scale=`(${f2(obj.scale.x)}, ${f2(obj.scale.y)}, ${f2(obj.scale.z)})`, shaders=`[$shaders]` · Labels: `[$tagStr]`",
+                    )
+                }
+            }
+            appendLine()
+
             val allSuspects = snapshot.objects.filter { obj -> obj.labels.any { it.isSuspect } }
             val topSuspects = allSuspects.take(suspectLimit)
             appendLine("## Top Viewport-Blocker & Anomaly Suspects (${topSuspects.size})")
@@ -1413,25 +1432,6 @@ object SceneDiagnosticsFormatter {
                 }
                 if (anomalies.size > visibleAnomalies.size) {
                     appendLine("_… ${anomalies.size - visibleAnomalies.size} more anomalous objects omitted_")
-                }
-            }
-            appendLine()
-
-            val selfParts = snapshot.objects
-                .filter { it.category == SceneObjectCategory.SELF_AVATAR || it.category == SceneObjectCategory.SELF_ATTACHMENT }
-                .sortedWith(compareBy<SceneObjectDiagnostics> { it.category != SceneObjectCategory.SELF_AVATAR }.thenBy { it.distanceMeters })
-            appendLine("## Self Avatar & Worn Attachments (${selfParts.size})")
-            if (selfParts.isEmpty()) {
-                appendLine("_No self avatar or worn attachments captured._")
-            } else {
-                for ((idx, obj) in selfParts.withIndex()) {
-                    val shaders = obj.faces.map { it.shaderPath }.distinct().joinToString(", ").ifEmpty { "none" }
-                    val tagStr = obj.labels.joinToString(", ") { it.tag }
-                    appendLine(
-                        "${idx + 1}. **${obj.displayName}** (`localId=${obj.localId}`, point=`${obj.attachmentPointName ?: "Body"}`, " +
-                            "state=`${obj.renderState}`, skin=`${obj.skinningMode}`) · dist=`${f2(obj.distanceMeters)}m`, " +
-                            "scale=`(${f2(obj.scale.x)}, ${f2(obj.scale.y)}, ${f2(obj.scale.z)})`, shaders=`[$shaders]` · Labels: `[$tagStr]`",
-                    )
                 }
             }
             appendLine()
