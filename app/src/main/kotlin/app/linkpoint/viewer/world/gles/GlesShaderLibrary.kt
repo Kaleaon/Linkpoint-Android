@@ -44,6 +44,7 @@ data class GlesShaderPair(
  */
 object GlesShaderCatalog {
     const val MAX_POINT_LIGHTS: Int = 8
+    const val MAX_SPOT_PROJECTORS: Int = 2
     const val MAX_GPU_BONES_ES3: Int = 56
     const val MAX_GPU_BONES_ES2: Int = 24
 
@@ -264,6 +265,159 @@ object GlesShaderCatalog {
         indent,
     )
 
+    private fun spotProjectorDeclsSnippet(indent: String): String = indentBlock(
+        """
+            uniform int uProjCount;
+            uniform highp vec4 uProjOriginNear[$MAX_SPOT_PROJECTORS];
+            uniform highp vec4 uProjAxisTanHalf[$MAX_SPOT_PROJECTORS];
+            uniform highp vec4 uProjRightAspect[$MAX_SPOT_PROJECTORS];
+            uniform highp vec4 uProjUpRange[$MAX_SPOT_PROJECTORS];
+            uniform highp vec4 uProjCenterSize[$MAX_SPOT_PROJECTORS];
+            uniform highp vec4 uProjColorFalloff[$MAX_SPOT_PROJECTORS];
+            uniform highp vec4 uProjFocusAmbLodFlip[$MAX_SPOT_PROJECTORS];
+            uniform sampler2D uProjMap0;
+            uniform sampler2D uProjMap1;
+            """,
+        indent,
+    )
+
+    private fun spotProjectorDiffuseHelperSnippet(indent: String): String = indentBlock(
+        """
+            vec4 sampleProjectorMap(int idx, vec2 tc, float lod) {
+                if (idx == 0) return textureLod(uProjMap0, tc, lod);
+                return textureLod(uProjMap1, tc, lod);
+            }
+
+            vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin) {
+                if (uProjCount <= 0) return vec3(0.0);
+                vec3 total = vec3(0.0);
+                for (int i = 0; i < $MAX_SPOT_PROJECTORS; i++) {
+                    if (i >= uProjCount) break;
+                    highp vec3 origin = uProjOriginNear[i].xyz;
+                    highp float nearPlane = uProjOriginNear[i].w;
+                    highp vec3 axis = uProjAxisTanHalf[i].xyz;
+                    highp float tanHalf = uProjAxisTanHalf[i].w;
+                    highp vec3 rightAxis = uProjRightAspect[i].xyz;
+                    highp float aspect = uProjRightAspect[i].w;
+                    highp vec3 upAxis = uProjUpRange[i].xyz;
+                    highp float projRange = max(uProjUpRange[i].w, 1e-3);
+                    highp vec3 center = uProjCenterSize[i].xyz;
+                    highp float size = max(uProjCenterSize[i].w, 1e-3);
+                    highp float centerDist = length(worldPos - center);
+                    highp vec3 rel = worldPos - origin;
+                    highp float projZ = dot(rel, axis);
+                    if (centerDist >= size || projZ < nearPlane) continue;
+                    highp float projU = 0.5 + 0.5 * (dot(rel, rightAxis) / max(projZ * tanHalf * aspect, 1e-5));
+                    highp float projV = 0.5 + 0.5 * (dot(rel, upAxis) / max(projZ * tanHalf, 1e-5));
+                    if (projU <= 0.0 || projU >= 1.0 || projV <= 0.0 || projV >= 1.0) continue;
+                    float focus = uProjFocusAmbLodFlip[i].x;
+                    float ambiance = uProjFocusAmbLodFlip[i].y;
+                    float maxLod = uProjFocusAmbLodFlip[i].z;
+                    float flipY = uProjFocusAmbLodFlip[i].w;
+                    vec2 projTc = vec2(projU, mix(projV, 1.0 - projV, flipY));
+                    highp float lDist = dot(worldPos - center, axis);
+                    float diff = clamp((lDist - focus) / projRange, 0.0, 1.0);
+                    float lod = diff * maxLod;
+                    vec4 plcol = sampleProjectorMap(i, projTc, lod);
+                    plcol.rgb = srgbToLinear(plcol.rgb);
+                    float det = maxLod > 0.0 ? min(lod / (maxLod * 0.5), 1.0) : 1.0;
+                    float edge = 0.25 * det;
+                    float dmin = min(0.5 - abs(projU - 0.5), 0.5 - abs(projV - 0.5));
+                    float edgeFade = edge > 0.0 ? clamp(dmin / edge, 0.0, 1.0) : 1.0;
+                    float falloff = uProjColorFalloff[i].w;
+                    float distN = centerDist / size;
+                    float atten = 1.0 - clamp((distN + falloff) / (1.0 + falloff), 0.0, 1.0);
+                    float distAtten = atten * atten * 2.0;
+                    vec3 projL = normalize(origin - worldPos);
+                    float projNl = max(dot(n, projL), 0.0);
+                    vec3 projColor = uProjColorFalloff[i].xyz;
+                    vec3 dlit = projColor * plcol.rgb * plcol.a * edgeFade;
+                    vec3 projDiffuse = dlit * (3.25 * distAtten * projNl) * (albedoLin / 3.14159265);
+                    vec4 ambTex = sampleProjectorMap(i, projTc, maxLod);
+                    ambTex.rgb = srgbToLinear(ambTex.rgb);
+                    vec2 ambOff = vec2(projU, projV) - vec2(0.5);
+                    float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
+                    float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
+                    vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265);
+                    total += projDiffuse + projAmb;
+                }
+                return total;
+            }
+            """,
+        indent,
+    )
+
+    private fun spotProjectorPbrHelperSnippet(indent: String): String = indentBlock(
+        """
+            vec3 evalSpotProjectorsPbr(
+                highp vec3 worldPos,
+                vec3 n,
+                vec3 viewDir,
+                vec3 albedoLin,
+                float metallic,
+                float roughness,
+                vec3 F0,
+                float ao
+            ) {
+                if (uProjCount <= 0) return vec3(0.0);
+                vec3 total = vec3(0.0);
+                for (int i = 0; i < $MAX_SPOT_PROJECTORS; i++) {
+                    if (i >= uProjCount) break;
+                    highp vec3 origin = uProjOriginNear[i].xyz;
+                    highp float nearPlane = uProjOriginNear[i].w;
+                    highp vec3 axis = uProjAxisTanHalf[i].xyz;
+                    highp float tanHalf = uProjAxisTanHalf[i].w;
+                    highp vec3 rightAxis = uProjRightAspect[i].xyz;
+                    highp float aspect = uProjRightAspect[i].w;
+                    highp vec3 upAxis = uProjUpRange[i].xyz;
+                    highp float projRange = max(uProjUpRange[i].w, 1e-3);
+                    highp vec3 center = uProjCenterSize[i].xyz;
+                    highp float size = max(uProjCenterSize[i].w, 1e-3);
+                    highp float centerDist = length(worldPos - center);
+                    highp vec3 rel = worldPos - origin;
+                    highp float projZ = dot(rel, axis);
+                    if (centerDist >= size || projZ < nearPlane) continue;
+                    highp float projU = 0.5 + 0.5 * (dot(rel, rightAxis) / max(projZ * tanHalf * aspect, 1e-5));
+                    highp float projV = 0.5 + 0.5 * (dot(rel, upAxis) / max(projZ * tanHalf, 1e-5));
+                    if (projU <= 0.0 || projU >= 1.0 || projV <= 0.0 || projV >= 1.0) continue;
+                    float focus = uProjFocusAmbLodFlip[i].x;
+                    float ambiance = uProjFocusAmbLodFlip[i].y;
+                    float maxLod = uProjFocusAmbLodFlip[i].z;
+                    float flipY = uProjFocusAmbLodFlip[i].w;
+                    vec2 projTc = vec2(projU, mix(projV, 1.0 - projV, flipY));
+                    highp float lDist = dot(worldPos - center, axis);
+                    float diff = clamp((lDist - focus) / projRange, 0.0, 1.0);
+                    float lod = diff * maxLod;
+                    vec4 plcol = sampleProjectorMap(i, projTc, lod);
+                    plcol.rgb = srgbToLinear(plcol.rgb);
+                    float det = maxLod > 0.0 ? min(lod / (maxLod * 0.5), 1.0) : 1.0;
+                    float edge = 0.25 * det;
+                    float dmin = min(0.5 - abs(projU - 0.5), 0.5 - abs(projV - 0.5));
+                    float edgeFade = edge > 0.0 ? clamp(dmin / edge, 0.0, 1.0) : 1.0;
+                    float falloff = uProjColorFalloff[i].w;
+                    float distN = centerDist / size;
+                    float atten = 1.0 - clamp((distN + falloff) / (1.0 + falloff), 0.0, 1.0);
+                    float distAtten = atten * atten * 2.0;
+                    vec3 projL = normalize(origin - worldPos);
+                    float projNl = max(dot(n, projL), 0.0);
+                    vec3 projColor = uProjColorFalloff[i].xyz;
+                    vec3 dlit = projColor * plcol.rgb * plcol.a * edgeFade;
+                    vec3 projRadiance = dlit * (3.25 * distAtten);
+                    vec3 projDirect = evalPbrLightF0(n, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0);
+                    vec4 ambTex = sampleProjectorMap(i, projTc, maxLod);
+                    ambTex.rgb = srgbToLinear(ambTex.rgb);
+                    vec2 ambOff = vec2(projU, projV) - vec2(0.5);
+                    float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
+                    float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
+                    vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265) * (1.0 - metallic) * ao;
+                    total += projDirect + projAmb;
+                }
+                return total;
+            }
+            """,
+        indent,
+    )
+
     private fun applyWaterFogSnippet(
         highpQualifier: String,
         indent: String,
@@ -397,6 +551,7 @@ object GlesShaderCatalog {
                 "uLightDir",
                 "uLightColor",
                 "uAmbientColor",
+                "uLightCount",
                 "uFogColor",
                 "uFogDensity",
                 "uFogHeightFalloff",
@@ -647,7 +802,7 @@ object GlesShaderCatalog {
         }
 
         GlesShaderProgramId.TERRAIN -> {
-            listOf("uLightViewProj", "uShadowMap", "uShadowParams", "uLinearOutput")
+            listOf("uLightViewProj", "uShadowMap", "uShadowParams", "uLinearOutput", "uProjCount", "uProjMap0", "uProjMap1")
         }
 
         GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH -> {
@@ -676,6 +831,9 @@ object GlesShaderCatalog {
                 "uLightViewProj",
                 "uShadowMap",
                 "uShadowParams",
+                "uProjCount",
+                "uProjMap0",
+                "uProjMap1",
             )
         }
 
@@ -883,19 +1041,41 @@ object GlesShaderCatalog {
 
     private fun terrainShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
-        val shadowDecls =
+        val viewProjDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
+        val frameDecls =
             if (isEs3) {
                 indentBlock(
                     """
+                    ${frameUniformsBlock("                    ")}
                     uniform highp mat4 uLightViewProj;
                     uniform highp sampler2D uShadowMap;
                     uniform highp vec4 uShadowParams;
                     uniform float uLinearOutput;
+                    ${spotProjectorDeclsSnippet("                    ")}
                     """,
                     "                ",
                 )
             } else {
-                ""
+                indentBlock(
+                    """
+                    uniform vec3 uLightDir;
+                    uniform vec3 uLightColor;
+                    uniform vec3 uAmbientColor;
+                    uniform int uLightCount;
+                    uniform ${d.highp} vec4 uLightPosRange[$MAX_POINT_LIGHTS];
+                    uniform vec4 uLightColorInt[$MAX_POINT_LIGHTS];
+                    uniform vec3 uFogColor;
+                    uniform float uFogDensity;
+                    uniform float uFogHeightFalloff;
+                    uniform vec3 uFogInscatterColor;
+                    uniform ${d.highp} float uWaterHeight;
+                    uniform vec3 uWaterFogColor;
+                    uniform float uWaterFogDensity;
+                    uniform float uWaterFogKS;
+                    uniform ${d.highp} vec3 uCameraPos;
+                    """,
+                    "                ",
+                )
             }
         val shadowHelper =
             if (isEs3) {
@@ -905,6 +1085,7 @@ object GlesShaderCatalog {
                     ${srgbToLinearSnippet("                    ")}
                     ${linearToSrgbSnippet("                    ")}
                     ${sampleShadowPcfSnippet("                    ")}
+                    ${spotProjectorDiffuseHelperSnippet("                    ")}
                     """,
                     "                ",
                 )
@@ -921,16 +1102,21 @@ object GlesShaderCatalog {
                     float ndl = max(dot(n, lDir), 0.0);
                     float shadow = sampleShadowPcf(vWorldPos, ndl);
                     float hemi = 0.5 + 0.5 * n.z;
-                    vec3 lit = albedoLin * (uAmbientColor * mix(0.78, 1.12, hemi) + uLightColor * (ndl * shadow));
+                    vec3 accum = uAmbientColor * mix(0.78, 1.12, hemi) + uLightColor * (ndl * shadow);
+                    ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
+                    vec3 lit = albedoLin * accum + evalSpotProjectorsDiffuse(vWorldPos, n, albedoLin);
                     """,
                     "                    ",
                 )
             } else {
                 indentBlock(
                     """
+                    vec3 n = normalize(vNormal);
                     vec3 lDir = normalize(uLightDir);
-                    float ndl = max(dot(normalize(vNormal), lDir), 0.0);
-                    vec3 lit = albedo * (uAmbientColor + uLightColor * ndl);
+                    float ndl = max(dot(n, lDir), 0.0);
+                    vec3 accum = uAmbientColor + uLightColor * ndl;
+                    ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
+                    vec3 lit = albedo * accum;
                     """,
                     "                    ",
                 )
@@ -956,7 +1142,7 @@ object GlesShaderCatalog {
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec3 aNormal;
                 ${d.attr} vec2 aUv;
-                uniform mat4 uViewProj;
+                $viewProjDecl
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec3 vNormal;
                 ${d.vOut} vec2 vUv;
@@ -986,19 +1172,7 @@ object GlesShaderCatalog {
                 uniform vec3 uFallback2;
                 uniform vec3 uFallback3;
                 uniform float uTileScale;
-                uniform vec3 uLightDir;
-                uniform vec3 uLightColor;
-                uniform vec3 uAmbientColor;
-                uniform vec3 uFogColor;
-                uniform float uFogDensity;
-                uniform float uFogHeightFalloff;
-                uniform vec3 uFogInscatterColor;
-                uniform ${d.highp} float uWaterHeight;
-                uniform vec3 uWaterFogColor;
-                uniform float uWaterFogDensity;
-                uniform float uWaterFogKS;
-                uniform ${d.highp} vec3 uCameraPos;
-                $shadowDecls
+                $frameDecls
                 ${d.outDecl}
                 $shadowHelper
                 ${applyWaterFogSnippet(d.highp, "                ", linearSpace = isEs3)}
@@ -2212,12 +2386,9 @@ object GlesShaderCatalog {
                     vec3 viewDir = toCam / max(dist, 0.001);
                     float ndl = max(dot(n, lDir), 0.0);
                     float hemi = 0.5 + 0.5 * n.z;
-                    vec3 halfVec = normalize(lDir + viewDir);
-                    float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl);
-                    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * ndl;
                     ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
-                    vec3 shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+                    vec3 shaded = base.rgb * accum;
                     vec3 emissive = uEmissiveFactor;
                     if (uEmissiveMask > 0.5) {
                         emissive += base.rgb * tex.a;
@@ -2267,6 +2438,7 @@ object GlesShaderCatalog {
             uniform vec2 uKhrMrRot;
             uniform vec4 uKhrEmissiveXform;
             uniform vec2 uKhrEmissiveRot;
+            ${spotProjectorDeclsSnippet("            ")}
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
@@ -2326,6 +2498,10 @@ object GlesShaderCatalog {
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
             }
+
+            ${spotProjectorDiffuseHelperSnippet("            ")}
+
+            ${spotProjectorPbrHelperSnippet("            ")}
 
             void main() {
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
@@ -2417,11 +2593,27 @@ object GlesShaderCatalog {
                             direct += evalPbrLightF0(n, viewDir, pDir, uLightColorInt[i].rgb * (uLightColorInt[i].a * att * 2.2), albedoLin, metallic, roughness, F0);
                         }
                     }
+                    direct += evalSpotProjectorsPbr(vWorldPos, n, viewDir, albedoLin, metallic, roughness, F0, ao);
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                     vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
-                    vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;
+                    vec3 reflDir = reflect(-viewDir, n);
+                    float reflUp = clamp(reflDir.z, -1.0, 1.0);
+                    vec3 skyHorizon = mix(fogLin, uAmbientColor, 0.35);
+                    vec3 skyZenith = max(uAmbientColor * 1.45, fogLin * 0.75);
+                    vec3 groundBounce = uAmbientColor * 0.42;
+                    float skyT = pow(clamp(reflUp, 0.0, 1.0), 0.55);
+                    float groundT = clamp(-reflUp, 0.0, 1.0);
+                    vec3 sharpEnv = mix(skyHorizon, skyZenith, skyT);
+                    sharpEnv = mix(sharpEnv, groundBounce, smoothstep(0.0, 0.65, groundT));
+                    float sunSpecDot = max(dot(reflDir, lDir), 0.0);
+                    float sunPower = mix(96.0, 4.0, roughness * roughness);
+                    float sunSheenWeight = (1.0 - roughness * 0.85) * (0.28 * shadow + 0.06);
+                    vec3 sunSheen = uLightColor * (pow(sunSpecDot, sunPower) * sunSheenWeight);
+                    vec3 roughEnv = mix(uAmbientColor, skyHorizon, 0.5);
+                    vec3 envColor = mix(sharpEnv, roughEnv, roughness * roughness) + sunSheen;
+                    vec3 envSpec = Fenv * envColor * (1.0 - roughness * 0.55) * ao;
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
@@ -2429,12 +2621,9 @@ object GlesShaderCatalog {
                     if (uEmissiveMask > 0.5) {
                         emissive += base.rgb * tex.a;
                     }
-                    vec3 halfVec = normalize(lDir + viewDir);
-                    float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl) * shadow;
-                    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
-                    vec3 shaded = base.rgb * accum + uLightColor * spec + fogLin * rim;
+                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
                 ${litFogAndToneMapTailSnippet(d.outAssign, "                ", linearSpace = true)}

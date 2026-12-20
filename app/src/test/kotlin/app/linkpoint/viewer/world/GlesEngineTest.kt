@@ -280,7 +280,7 @@ class GlesEngineTest {
                 }
             }
         }
-        assertEquals("Expected PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS", 4, sharedBlockChecks)
+        assertEquals("Expected TERRAIN, PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS", 5, sharedBlockChecks)
         assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, SHADOW_RIGGED_MASKED, and AVATAR_SILHOUETTE to declare BoneUniforms", 4, boneBlockChecks)
     }
 
@@ -1104,14 +1104,31 @@ class GlesEngineTest {
             val label = if (useEs3) "ES3" else "ES2"
             val terrainFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = useEs3).fragmentSource
             assertTrue("$label TERRAIN must qualify vWorldPos", terrainFs.contains("$vIn $q vec3 vWorldPos;"))
-            assertTrue("$label TERRAIN must qualify uCameraPos", terrainFs.contains("uniform $q vec3 uCameraPos;"))
             if (useEs3) {
+                val expectedUboFields = listOf(
+                    "highp mat4 uViewProj;",
+                    "highp vec4 uCameraPosCount;",
+                    "highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                )
+                assertTrue(
+                    "ES3 TERRAIN FrameUniforms must qualify world-space fields",
+                    expectedUboFields.all { it in terrainFs },
+                )
                 assertTrue(
                     "ES3 TERRAIN must qualify shadow uniforms and sampleShadowPcf in highp",
                     terrainFs.contains("uniform highp mat4 uLightViewProj;") &&
                         terrainFs.contains("uniform highp sampler2D uShadowMap;") &&
                         terrainFs.contains("uniform highp vec4 uShadowParams;") &&
                         terrainFs.contains("float sampleShadowPcf(highp vec3 worldPos, float ndl)"),
+                )
+            } else {
+                val expectedEs2Uniforms = listOf(
+                    "uniform HIGHP vec3 uCameraPos;",
+                    "uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                )
+                assertTrue(
+                    "ES2 TERRAIN must qualify uCameraPos and uLightPosRange",
+                    expectedEs2Uniforms.all { it in terrainFs },
                 )
             }
         }
@@ -1669,15 +1686,11 @@ class GlesEngineTest {
                         "$label must linearize uWaterFogColor via srgbToLinear",
                         "vec3 waterFogRgb = srgbToLinear(fogColor);" in fs,
                     )
-                    if (program != GlesShaderProgramId.TERRAIN) {
-                        assertTrue(
-                            "$label FrameUniforms must carry uFogInscatterWaterKS and uWaterFogColorDensity",
-                            "highp vec4 uFogInscatterWaterKS;" in fs &&
-                                "highp vec4 uWaterFogColorDensity;" in fs,
-                        )
-                    } else {
-                        assertTrue("$label must qualify uWaterHeight as highp", "uniform highp float uWaterHeight;" in fs)
-                    }
+                    assertTrue(
+                        "$label FrameUniforms must carry uFogInscatterWaterKS and uWaterFogColorDensity",
+                        "highp vec4 uFogInscatterWaterKS;" in fs &&
+                            "highp vec4 uWaterFogColorDensity;" in fs,
+                    )
                 } else {
                     assertTrue(
                         "$label must keep sRGB waterFogRgb without srgbToLinear",

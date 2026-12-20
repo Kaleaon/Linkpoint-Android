@@ -612,24 +612,47 @@ internal class GlesEnvironmentPasses(
         linearOutput: Boolean = false,
         frustumCuller: FrustumCuller? = null,
         maxDrawDistance: Float = Float.POSITIVE_INFINITY,
+        uboReady: Boolean = false,
+        lightCount: Int = 0,
+        lightPosRange: FloatArray? = null,
+        lightColorInt: FloatArray? = null,
+        projectors: List<GlesActiveProjector> = emptyList(),
+        projectorBuffers: GlesProjectorUniformBuffers? = null,
     ) {
         if (!isTerrainReady || program == null) return
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         program.use()
-        GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
         GLES20.glUniform1f(program.uniform("uTileScale"), 256f / TerrainComposition.DETAIL_TILE_METRES)
-        GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
-        GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
-        GLES20.glUniform3fv(program.uniform("uAmbientColor"), 1, lighting.ambient, 0)
-        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, aurora.skyFogHorizonColor, 0)
-        GLES20.glUniform1f(program.uniform("uFogDensity"), aurora.skyFogDensity)
-        GLES20.glUniform1f(program.uniform("uFogHeightFalloff"), aurora.skyFogHeightFalloff)
-        GLES20.glUniform3fv(program.uniform("uFogInscatterColor"), 1, aurora.fogInscatterColor, 0)
-        GLES20.glUniform1f(program.uniform("uWaterHeight"), lighting.waterHeight)
-        GLES20.glUniform3fv(program.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
-        GLES20.glUniform1f(program.uniform("uWaterFogDensity"), lighting.fogDensity)
-        GLES20.glUniform1f(program.uniform("uWaterFogKS"), lighting.fogKS)
-        GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
+        if (!program.usesFrameUbo || !uboReady) {
+            GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
+            GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
+            GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
+            GLES20.glUniform3fv(program.uniform("uAmbientColor"), 1, lighting.ambient, 0)
+            GLES20.glUniform3fv(program.uniform("uFogColor"), 1, aurora.skyFogHorizonColor, 0)
+            GLES20.glUniform1f(program.uniform("uFogDensity"), aurora.skyFogDensity)
+            GLES20.glUniform1f(program.uniform("uFogHeightFalloff"), aurora.skyFogHeightFalloff)
+            GLES20.glUniform3fv(program.uniform("uFogInscatterColor"), 1, aurora.fogInscatterColor, 0)
+            GLES20.glUniform1f(program.uniform("uWaterHeight"), lighting.waterHeight)
+            GLES20.glUniform3fv(program.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
+            GLES20.glUniform1f(program.uniform("uWaterFogDensity"), lighting.fogDensity)
+            GLES20.glUniform1f(program.uniform("uWaterFogKS"), lighting.fogKS)
+            GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
+            val clampedLights = lightCount.coerceIn(0, GlesShaderCatalog.MAX_POINT_LIGHTS)
+            val lightCountLoc = program.uniform("uLightCount")
+            if (lightCountLoc >= 0) {
+                GLES20.glUniform1i(lightCountLoc, clampedLights)
+            }
+            if (clampedLights > 0 && lightPosRange != null && lightColorInt != null) {
+                val posRangeLoc = program.uniform("uLightPosRange")
+                if (posRangeLoc >= 0) {
+                    GLES20.glUniform4fv(posRangeLoc, clampedLights, lightPosRange, 0)
+                }
+                val colorIntLoc = program.uniform("uLightColorInt")
+                if (colorIntLoc >= 0) {
+                    GLES20.glUniform4fv(colorIntLoc, clampedLights, lightColorInt, 0)
+                }
+            }
+        }
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (terrainCompTex != 0) terrainCompTex else textures.whiteTextureId)
@@ -685,6 +708,18 @@ internal class GlesEnvironmentPasses(
             val linearOutLoc = program.uniform("uLinearOutput")
             if (linearOutLoc >= 0) {
                 GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
+            }
+            if (projectorBuffers != null) {
+                uploadGlesProjectorUniforms(
+                    program = program,
+                    projectors = projectors,
+                    buffers = projectorBuffers,
+                    firstTextureUnit = 6,
+                    whiteTextureId = textures.whiteTextureId,
+                )
+            } else {
+                val projCountLoc = program.uniform("uProjCount")
+                if (projCountLoc >= 0) GLES20.glUniform1i(projCountLoc, 0)
             }
         }
         val camX = if (cameraPos.size >= 3) cameraPos[0] else Float.NaN
