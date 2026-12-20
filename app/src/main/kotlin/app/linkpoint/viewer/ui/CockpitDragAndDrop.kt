@@ -419,6 +419,7 @@ internal object CockpitDropRouter {
         InventoryShareBlockedReason.LINK_ITEM -> "Inventory links cannot be shared."
         InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM -> "This item is no-transfer and cannot be shared."
         InventoryShareBlockedReason.ITEM_CANNOT_BE_SHARED -> "This item cannot be shared."
+        InventoryShareBlockedReason.RLVA_RESTRICTED -> RLVA_SHARE_RESTRICTED_REASON
     }
 
     /** Appends [slurl] to [existingDraft] with clean whitespace separation. */

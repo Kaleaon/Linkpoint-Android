@@ -149,6 +149,15 @@ internal fun computePrimUsageFraction(totalPrims: Int?, maxPrims: Int?): Float {
     return (totalPrims.toFloat() / maxPrims.toFloat()).coerceIn(0f, 1f)
 }
 
+/**
+ * Pure helper computing remaining prim capacity clamped at zero for [ParcelAdminScreen],
+ * or `null` when either [totalPrims] or [maxPrims] is unavailable.
+ */
+internal fun computeRemainingPrims(totalPrims: Int?, maxPrims: Int?): Int? {
+    if (totalPrims == null || maxPrims == null) return null
+    return (maxPrims - totalPrims).coerceAtLeast(0)
+}
+
 internal fun filterTransactionNotices(
     notices: List<PaymentNotice>,
     subViewId: String,
