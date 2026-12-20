@@ -594,6 +594,7 @@
     <string name="service_title_reconnecting_grid">%1$s · جارٍ إعادة الاتصال (%2$s)</string>
     <string name="shell_action_copy_link">نسخ الرابط</string>
     <string name="shell_action_link_copied">تم نسخ الرابط</string>
+    <string name="shell_appearance_canonical_badge">الأساسي</string>
     <string name="shell_apply_action">تطبيق</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="zero">جارٍ تحليل %1$d اسم كائن…</item>
@@ -865,11 +866,13 @@
     <string name="shell_error_recovery_send_report_cd">إرسال تقرير خطأ الاسترداد إلى نقطة نهاية التقارير</string>
     <string name="shell_error_recovery_share_bug_report">مشاركة تقرير الخطأ</string>
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
+    <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
+    <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
@@ -1132,6 +1135,7 @@
     <string name="shell_notification_center_response">الرد</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
+    <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
@@ -1203,6 +1207,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
     <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
+    <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
     <string name="shell_skin_switch_metro_off">إيقاف</string>
     <string name="shell_skin_switch_metro_on">تشغيل</string>
     <string name="shell_skin_switch_off">إيقاف</string>

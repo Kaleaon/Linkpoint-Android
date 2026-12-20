@@ -1159,6 +1159,7 @@
     <string name="world_build_studio_local_texture_load_failed">تعذر تحميل الصورة المحددة كنسيج محلي.</string>
     <string name="world_build_studio_local_texture_pick_photo">اختيار صورة</string>
     <string name="world_build_studio_local_texture_remove">إزالة</string>
+    <string name="world_build_studio_local_texture_removed_status">تمت إزالة النسيج المحلي "%1$s".</string>
     <string name="world_build_studio_local_texture_revert">استعادة</string>
     <string name="world_build_studio_local_texture_reverted_status">تمت استعادة نسيج الخادم بدل معاينة النسيج المحلي.</string>
     <string name="world_build_studio_local_texture_subtitle">عاين الصور من جهازك أو الكاميرا على هذا الوجه محلياً بدون تكلفة L$. أنت فقط ترى الأنسجة المحلية حتى ترفعها.</string>
@@ -2669,6 +2670,19 @@
     <string name="world_upload_selected_image_preview_cd">معاينة الصورة المحددة</string>
     <string name="world_upload_step_choose_file">2. اختر ملفاً محلياً</string>
     <string name="world_upload_step_select_category">1. اختر فئة الأصل</string>
+    <string name="world_video_error_encoder_drain_failed">فشل تفريغ مُرمِّز الفيديو</string>
+    <string name="world_video_error_encoder_failed">فشل مُرمِّز الفيديو</string>
+    <string name="world_video_error_encoder_init_failed">فشلت تهيئة مُرمِّز الفيديو</string>
+    <string name="world_video_error_encoder_worker_unavailable">عامل مُرمِّز الفيديو غير متاح</string>
+    <string name="world_video_error_finalize_failed">فشل إنهاء الفيديو</string>
+    <string name="world_video_error_replay_encoder_init_failed">فشلت تهيئة مُرمِّز الإعادة</string>
+    <string name="world_video_error_replay_save_worker_unavailable">عامل حفظ الإعادة غير متاح</string>
+    <string name="world_video_error_save_failed">تعذّر حفظ مقطع الفيديو</string>
+    <string name="world_video_error_save_failed_movies">تعذّر حفظ مقطع الفيديو في Movies/Linkpoint</string>
+    <string name="world_video_error_save_replay_failed">تعذّر حفظ مقطع الإعادة</string>
+    <string name="world_video_error_save_replay_failed_movies">تعذّر حفظ مقطع الإعادة في Movies/Linkpoint</string>
+    <string name="world_video_error_storage_record">لا توجد مساحة تخزين حرة كافية لتسجيل الفيديو (يلزم %1$d ميغابايت حرة على الأقل)</string>
+    <string name="world_video_error_storage_save_replay">لا توجد مساحة تخزين حرة كافية لحفظ الإعادة (يلزم %1$d ميغابايت حرة على الأقل)</string>
     <string name="world_viewport_3d_cd">منفذ عرض العالم ثلاثي الأبعاد</string>
     <string name="world_world_action_beacon">منارة</string>
     <string name="world_world_action_cancel">إلغاء</string>

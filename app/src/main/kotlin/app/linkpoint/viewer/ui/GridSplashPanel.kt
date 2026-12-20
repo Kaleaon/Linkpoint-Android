@@ -864,7 +864,7 @@ internal fun SlurlWebViewErrorFallback(
                         ThemedButton(
                             onClick = {
                                 val cm = context.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(ClipData.newPlainText("Grid Link", url))
+                                cm?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.shell_grid_splash_link_clipboard_label), url))
                                 linkCopied = true
                             },
                             modifier = Modifier

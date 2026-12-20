@@ -121,9 +121,14 @@ class TextureLifecycleGuardTest {
         )
 
         val destroyBody = src.substring(destroyStart)
-        val destroyInstAt = destroyBody.indexOf("engine.destroyMaterialInstance(instance)")
+        val destroyInstMatch = Regex(
+            """materialOwnership\.destroy\([\s\S]*?destroyInstance\s*=\s*\{\s*engine\.destroyMaterialInstance\(""",
+        ).find(destroyBody)
         val destroyCompAt = destroyBody.indexOf("composition?.let { engine.destroyTexture(it) }")
-        assertTrue("Terrain destroys MaterialInstance before composition texture", destroyInstAt in 0 until destroyCompAt)
+        assertTrue(
+            "Terrain destroys MaterialInstance before composition texture",
+            destroyInstMatch != null && destroyInstMatch.range.last < destroyCompAt,
+        )
     }
 
     @Test

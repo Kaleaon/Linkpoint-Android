@@ -14,6 +14,7 @@ import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
@@ -407,5 +408,158 @@ class ViewerHostTeardownAndCacheClearTest {
         assertTrue(state.enabled)
         host.cancelLogin()
         assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    private fun seedTransientClipboardsAndTargets(host: ViewerHost) {
+        val sampleId = UUID.randomUUID()
+        seedAllSixTransientUiFlows(host)
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem(
+                itemId = sampleId,
+                assetType = 7,
+                invType = 7,
+                name = "Grid A Notecard",
+                description = "Scoped item",
+                canOwnerCopy = true,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = UUID.randomUUID(),
+            ),
+        )
+        host.buildTransformClipboard.value = BuildTransformClipboard(
+            position = Vec3(10f, 20f, 30f),
+            size = Vec3(1f, 2f, 3f),
+        )
+        host.profileTarget.value = sampleId to "Grid A Resident"
+    }
+
+    private fun assertTransientClipboardsAndTargetsCleared(host: ViewerHost) {
+        assertAllSixTransientUiFlowsCleared(host)
+        assertTrue("inventoryClipboard must be cleared", host.inventoryClipboard.value.isEmpty())
+        assertEquals(
+            "buildTransformClipboard must be cleared",
+            BuildTransformClipboard(),
+            host.buildTransformClipboard.value,
+        )
+        assertNull("profileTarget must be cleared", host.profileTarget.value)
+    }
+
+    @Test
+    fun nonReconnectingDisconnectClearsClipboardsAndTargetsPreservingDisconnectNotice() {
+        val host = createHost("disconnect_clears_clipboards_preserving_notice")
+        host.setAutoReconnect(false)
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        sessionStateFlow.value = ConnectionState.CONNECTING
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.bugReporter.breadcrumbRevision.first {
+                    host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                        crumb.category == "session"
+                    }?.message == "Connection state -> CONNECTING"
+                }
+            }
+        }
+        seedTransientClipboardsAndTargets(host)
+        val expectedNotice = DisconnectNotice(
+            reason = "Simulator stopped responding",
+            regionName = "Sandbox",
+        )
+        host.lastDisconnectNotice.value = expectedNotice
+
+        sessionStateFlow.value = ConnectionState.DISCONNECTED
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.inventoryClipboard.first { it.isEmpty() }
+            }
+        }
+
+        assertTransientClipboardsAndTargetsCleared(host)
+        assertEquals(
+            "Unexpected disconnect must preserve lastDisconnectNotice",
+            expectedNotice,
+            host.lastDisconnectNotice.value,
+        )
+    }
+
+    @Test
+    fun autoReconnectingDisconnectPreservesClipboards() {
+        val host = createHost("auto_reconnect_preserves_clipboards")
+        host.setAutoReconnect(true)
+        val userWantsField = ViewerHost::class.java.getDeclaredField("_userWantsConnected").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val userWantsFlow = userWantsField.get(host) as MutableStateFlow<Boolean>
+        userWantsFlow.value = true
+        ViewerHost::class.java.getDeclaredField("retainedGrid").apply { isAccessible = true }.set(host, Grid.AGNI)
+        ViewerHost::class.java.getDeclaredField("retainedName").apply { isAccessible = true }.set(host, "Test Resident")
+        ViewerHost::class.java.getDeclaredField("retainedSecret").apply { isAccessible = true }.set(host, "secret")
+
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        sessionStateFlow.value = ConnectionState.CONNECTED
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.bugReporter.breadcrumbRevision.first {
+                    host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                        crumb.category == "session"
+                    }?.message == "Connection state -> CONNECTED"
+                }
+            }
+        }
+        seedTransientClipboardsAndTargets(host)
+        val expectedClipboard = host.inventoryClipboard.value
+        val expectedBuildClipboard = host.buildTransformClipboard.value
+
+        sessionStateFlow.value = ConnectionState.DISCONNECTED
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.bugReporter.breadcrumbRevision.first {
+                    host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                        crumb.category == "session"
+                    }?.message == "Connection state -> DISCONNECTED"
+                }
+            }
+        }
+
+        assertEquals(expectedClipboard, host.inventoryClipboard.value)
+        assertEquals(expectedBuildClipboard, host.buildTransformClipboard.value)
+        host.cancelLogin()
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCacheClearsClipboardsAndTargets() {
+        val host = createHost("grid_switch_clears_clipboards")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            val targetGrid = if (host.caches.activeGridKey() == Grid.OSGRID.key) Grid.ADITI else Grid.OSGRID
+            seedTransientClipboardsAndTargets(host)
+
+            val done = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(targetGrid)
+                done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+
+            assertTransientClipboardsAndTargetsCleared(host)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun enterWorldClearsClipboardsAndTargets() {
+        val host = createHost("enter_world_clears_clipboards")
+        seedTransientClipboardsAndTargets(host)
+
+        host.enterWorld(Grid.MY_WORLD, displayName = "Explorer")
+
+        assertTransientClipboardsAndTargetsCleared(host)
     }
 }

@@ -1148,7 +1148,7 @@ private fun LiveDesignPreviewCard(
                                     ) {
                                         SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = cs.secondary)
                                         if (LayoutPacks.isCanonical(activeLayout.key)) {
-                                            SettingsAccentBadge(text = "Canonical", accent = cs.primary)
+                                            SettingsAccentBadge(text = stringResource(R.string.shell_appearance_canonical_badge), accent = cs.primary)
                                         }
                                         if (largeTypeEnabled) {
                                             SettingsAccentBadge(
