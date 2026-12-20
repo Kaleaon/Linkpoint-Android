@@ -117,6 +117,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ImInboxEmptyFilterState
@@ -890,6 +891,7 @@ private fun LocalChat(
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
     val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val chatAnnounceLabels = chatAnnouncementLabels()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
@@ -966,12 +968,13 @@ private fun LocalChat(
     }
     val persistedList = rememberPersistedChatListState(host.chatNavigationState, ChatConversationKey.Local)
     val listState = persistedList.listState
-    val transcriptMessages = remember(lines, hideNearbyNames, hiddenSenderFallback) {
+    val transcriptMessages = remember(lines, hideNearbyNames, hiddenSenderFallback, chatAnnounceLabels) {
         lines.map {
             it.toTranscriptMessage(
                 hideNames = hideNearbyNames,
                 localizedFallback = hiddenSenderFallback,
                 selfId = host.session.selfId,
+                labels = chatAnnounceLabels,
             )
         }
     }
@@ -2167,7 +2170,9 @@ private fun Messages(
                 }
                 val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                 ChatThreadDigestHeader(host = host, threadKey = imAiThreadKey)
-                val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
+                val transcriptMessages = remember(lines, chatAnnounceLabels) {
+                    lines.map { it.toTranscriptMessage(labels = chatAnnounceLabels) }
+                }
                 val imSearchMatches = rememberTranscriptSearchMatchesForMessages(
                     messages = transcriptMessages,
                     translationStates = translationStates,
@@ -2961,6 +2966,7 @@ private fun GroupsChat(
     }
 
     val chatAnnounceLabels = chatAnnouncementLabels()
+    val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
     val groupCoalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var groupLiveAnnouncement by remember { mutableStateOf("") }
     var groupPendingVersion by remember { mutableIntStateOf(0) }
@@ -3351,7 +3357,14 @@ private fun GroupsChat(
                 val groupSearchState = rememberPersistedTranscriptSearchState(host.chatNavigationState, ChatConversationKey.Group(gid))
                 val persistedGroupList = rememberPersistedChatListState(host.chatNavigationState, ChatConversationKey.Group(gid))
                 val groupListState = persistedGroupList.listState
-                val transcriptMessages = remember(lines) { lines.map(GroupChatEntry::toTranscriptMessage) }
+                val transcriptMessages = remember(lines, chatAnnounceLabels, residentFallback) {
+                    lines.map {
+                        it.toTranscriptMessage(
+                            labels = chatAnnounceLabels,
+                            residentFallback = residentFallback,
+                        )
+                    }
+                }
                 val groupSearchMatches = rememberTranscriptSearchMatchesForMessages(
                     messages = transcriptMessages,
                     translationStates = translationStates,
@@ -4181,6 +4194,7 @@ internal fun ChatEntry.toTranscriptMessage(
     hideNames: Boolean = false,
     localizedFallback: String = "Resident",
     selfId: UUID? = null,
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
 ): TranscriptMessage {
     val sanitizedSenderId =
         if (kind == ChatKind.SYSTEM) {
@@ -4200,13 +4214,14 @@ internal fun ChatEntry.toTranscriptMessage(
     val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
         fromName = displaySender,
         outgoing = outgoing,
+        labels = labels,
     )
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
         outgoing = outgoing,
         senderHeader = senderHeader,
-        bodyText = AccessibleControlsDefaults.formatChatBodyText(this),
+        bodyText = AccessibleControlsDefaults.formatChatBodyText(this, labels),
         senderId = sanitizedSenderId,
         actionSenderName = displaySender,
         isObject = isObject,
@@ -4217,31 +4232,49 @@ internal fun ChatEntry.toTranscriptMessage(
     )
 }
 
-internal fun GroupChatEntry.toTranscriptMessage(): TranscriptMessage {
+internal fun GroupChatEntry.toTranscriptMessage(
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    residentFallback: String = "Resident",
+): TranscriptMessage {
     val trimmedSender = fromName.trim()
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
         outgoing = outgoing,
-        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(fromName = fromName, outgoing = outgoing),
+        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
+            fromName = fromName,
+            outgoing = outgoing,
+            labels = labels,
+        ),
         bodyText = text,
         senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
-        actionSenderName = trimmedSender.ifBlank { if (outgoing) "You" else "Resident" },
+        actionSenderName = trimmedSender.ifBlank {
+            if (outgoing) labels.youSender else residentFallback
+        },
         isObject = false,
         isHistorical = isHistorical,
     )
 }
 
-internal fun ConferenceChatEntry.toTranscriptMessage(): TranscriptMessage {
+internal fun ConferenceChatEntry.toTranscriptMessage(
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    residentFallback: String = "Resident",
+): TranscriptMessage {
     val trimmedSender = fromName.trim()
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
         outgoing = outgoing,
-        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(fromName = fromName, outgoing = outgoing),
+        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
+            fromName = fromName,
+            outgoing = outgoing,
+            labels = labels,
+        ),
         bodyText = text,
         senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
-        actionSenderName = trimmedSender.ifBlank { if (outgoing) "You" else "Resident" },
+        actionSenderName = trimmedSender.ifBlank {
+            if (outgoing) labels.youSender else residentFallback
+        },
         isObject = false,
         isHistorical = false,
     )

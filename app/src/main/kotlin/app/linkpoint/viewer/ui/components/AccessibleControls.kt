@@ -717,7 +717,10 @@ object AccessibleControlsDefaults {
      * Non-color authorship prefix (`"You"` vs `"Incoming"`) so sender identity is never conveyed
      * by color alone (WCAG 1.4.1 / 1.3.1).
      */
-    fun chatAuthorshipPrefix(entry: ChatEntry): String = if (entry.outgoing) "You" else "Incoming"
+    fun chatAuthorshipPrefix(
+        entry: ChatEntry,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    ): String = if (entry.outgoing) labels.youSender else labels.incomingSender
 
     const val MASTER_AUDIO_MUTE_LABEL: String = "Mute world audio"
 
@@ -787,17 +790,28 @@ object AccessibleControlsDefaults {
         )
     }
 
-    fun formatChatSenderHeader(fromName: String, outgoing: Boolean): String {
-        val prefix = if (outgoing) "You" else "Incoming"
+    fun formatChatSenderHeader(
+        fromName: String,
+        outgoing: Boolean,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    ): String {
+        val prefix = if (outgoing) labels.youSender else labels.incomingSender
         val sender = fromName.trim()
         return if (sender.isEmpty() || sender.equals(prefix, ignoreCase = true)) {
             prefix
         } else {
-            "$prefix · $sender"
+            labels.senderHeader.announceFormat(prefix, sender)
         }
     }
 
-    fun formatChatSenderHeader(entry: ChatEntry): String = formatChatSenderHeader(fromName = entry.fromName, outgoing = entry.outgoing)
+    fun formatChatSenderHeader(
+        entry: ChatEntry,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    ): String = formatChatSenderHeader(
+        fromName = entry.fromName,
+        outgoing = entry.outgoing,
+        labels = labels,
+    )
 
     fun formatChatBodyText(
         entry: ChatEntry,
@@ -814,10 +828,14 @@ object AccessibleControlsDefaults {
      * Full single-stop spoken description for a 3-part chat message row (`authorship + sender`,
      * `timestamp`, `message body`).
      */
-    fun formatChatRowAnnouncement(entry: ChatEntry, formattedTime: String): String {
-        val header = formatChatSenderHeader(entry)
-        val body = formatChatBodyText(entry)
-        return "$header, $formattedTime: $body"
+    fun formatChatRowAnnouncement(
+        entry: ChatEntry,
+        formattedTime: String,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    ): String {
+        val header = formatChatSenderHeader(entry, labels)
+        val body = formatChatBodyText(entry, labels)
+        return labels.rowAnnouncement.announceFormat(header, formattedTime, body)
     }
 
     /**
@@ -1063,6 +1081,10 @@ data class ChatAnnouncementLabels(
         "%1$d new conference messages. Latest in %2$s from %3$s: %4$s",
     val newConferenceMessagesLatest: String =
         "%1$d new conference messages. Latest from %2$s: %3$s",
+    val youSender: String = "You",
+    val incomingSender: String = "Incoming",
+    val senderHeader: String = "%1$s · %2$s",
+    val rowAnnouncement: String = "%1$s, %2$s: %3$s",
 )
 
 /** Production announcement labels from string resources. */
@@ -1088,6 +1110,10 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels = ChatAnnouncementLabels(
         stringResource(R.string.social_chat_announce_new_conference_messages_latest_in),
     newConferenceMessagesLatest =
         stringResource(R.string.social_chat_announce_new_conference_messages_latest),
+    youSender = stringResource(R.string.social_chat_announce_you_sender),
+    incomingSender = stringResource(R.string.social_chat_announce_incoming_sender),
+    senderHeader = stringResource(R.string.social_chat_announce_sender_header),
+    rowAnnouncement = stringResource(R.string.social_chat_announce_row_announcement),
 )
 
 private fun String.announceFormat(vararg args: Any): String =
