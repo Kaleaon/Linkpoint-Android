@@ -126,6 +126,8 @@ import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.launch
 
+private const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
+
 private fun formatReportTime(ms: Long): String = runCatching {
     LocaleFormatters.formatLocalizedDateTime(ms)
 }.getOrDefault("$ms")
@@ -1201,9 +1203,9 @@ fun DiagnosticsAndBugReportsContent(
                                     manualNotes = ""
                                     pickedSnapshot = null
                                     statusNotice = if (payload.isTruncated) {
-                                        ctx.getString(R.string.shell_bug_report_opened_github_scene_copied)
+                                        ctx.getString(R.string.shell_bug_report_opened_github_scene_copied, GITHUB_ISSUES_REPO_SLUG)
                                     } else {
-                                        ctx.getString(R.string.shell_bug_report_opened_github_prefilled)
+                                        ctx.getString(R.string.shell_bug_report_opened_github_prefilled, GITHUB_ISSUES_REPO_SLUG)
                                     }
                                 } finally {
                                     submittingManualReport = false

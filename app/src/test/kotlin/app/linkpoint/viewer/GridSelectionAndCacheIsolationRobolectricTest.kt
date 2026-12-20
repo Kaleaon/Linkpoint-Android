@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
@@ -12,6 +13,8 @@ import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
+import app.linkpoint.viewer.data.NotecardDraft
+import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -26,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -496,6 +500,73 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             // Clean up custom grid
             host.deleteCustomGrid(added.key)
             awaitGridCacheIdleBlocking(host)
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun deleteCustomGridPurgesNotecardDraftsAndOverviewAccountsForDraftBytes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Draft Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val added = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Draft Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val customGridKey = GridCacheKey.fromGrid(added)
+            val customScope = host.prefs.canonicalAccountScope(added.key, "Alice Resident")
+            val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            val customDraft = NotecardDraft(draftKey, "Custom Note", "custom grid draft body", 100L)
+            val agniDraft = NotecardDraft(draftKey, "Agni Note", "agni draft body", 200L)
+
+            assertTrue(host.notecardDraftStore.save(customScope, draftKey, customDraft))
+            assertTrue(host.notecardDraftStore.save(agniScope, draftKey, agniDraft))
+
+            val overviewBefore = host.caches.overview()
+            val expectedPerGrid = host.notecardDraftStore.perGridBytesOnDisk()
+            val customBytes = expectedPerGrid[customGridKey] ?: 0L
+            val agniBytes = expectedPerGrid[GridCacheKey.fromGrid(Grid.AGNI)] ?: 0L
+            assertTrue("Custom grid draft bytes should be positive", customBytes > 0L)
+            assertTrue("Agni draft bytes should be positive", agniBytes > 0L)
+            assertEquals(
+                customBytes + agniBytes,
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS],
+            )
+            assertTrue(
+                "Active custom grid total must include notecard draft bytes",
+                overviewBefore.activeGridBytesUsed >= customBytes,
+            )
+
+            // Deleting the custom grid purges all notecard drafts under that grid and preserves Agni drafts.
+            host.deleteCustomGrid(added.key)
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse(host.notecardDraftStore.exists(customScope, draftKey))
+            assertEquals(agniDraft, host.notecardDraftStore.load(agniScope, draftKey))
+            assertFalse(
+                "Deleted grid must no longer appear in perGridBytesOnDisk",
+                host.notecardDraftStore.perGridBytesOnDisk().containsKey(customGridKey),
+            )
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS],
+            )
         } finally {
             server.stop(0)
             host.webViewStorage.backend = originalBackend
