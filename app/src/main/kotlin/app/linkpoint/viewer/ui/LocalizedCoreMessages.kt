@@ -759,6 +759,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         },
     )
 
+    SessionNoticeReason.GesturesDisabled ->
+        LocalizedStringSpec(R.string.core_notice_gestures_disabled)
+
     is SessionNoticeReason.Generic ->
         LocalizedStringSpec(R.string.core_notice_generic_detail, listOf(detail))
 }

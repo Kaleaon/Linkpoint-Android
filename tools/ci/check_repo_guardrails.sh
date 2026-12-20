@@ -43,7 +43,9 @@
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
 #  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
 #      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
-#      using Python's xml.etree.ElementTree.
+#      using Python's xml.etree.ElementTree, and validates AAPT2 apostrophe escaping
+#      across app/ and wear/ values*/strings*.xml catalogs via
+#      tools/ci/check_android_string_escapes.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
 #      and enforces static Kotlin production source invariants via
@@ -105,6 +107,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/merge_verification_metadata_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
     "tools/ci/check_kotlin_source_invariants.py"
@@ -491,6 +494,7 @@ print(
 PY
 
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_android_string_escapes.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
@@ -1424,6 +1428,56 @@ else
       errors << "reusable-verify.yml (job verify-gate): job-level \"if\" condition must use !cancelled() and must not use always() (got #{verify_gate_if.inspect})"
     end
   end
+
+  app_test_and_lint_job = reusable_jobs["app-test-and-lint"]
+  if !app_test_and_lint_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-test-and-lint job"
+  else
+    app_steps = app_test_and_lint_job["steps"].is_a?(Array) ? app_test_and_lint_job["steps"] : []
+    app_tests_step = app_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-tests" }
+    if app_tests_step.nil?
+      errors << "reusable-verify.yml (job app-test-and-lint): must define an app-tests step"
+    else
+      app_tests_run = app_tests_step["run"].to_s
+      unless app_tests_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-test-and-lint, step app-tests): must pass --continue so all test and guardrail tasks run before failing"
+      end
+    end
+  end
+
+  app_lint_debug_job = reusable_jobs["app-lint-debug"]
+  if !app_lint_debug_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a parallel app-lint-debug job running :app:lintDebug"
+  else
+    lint_needs = Array(app_lint_debug_job["needs"])
+    if lint_needs != ["preflight"]
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"preflight\"] so :app:lintDebug runs in parallel independent of app-test-and-lint (got #{lint_needs.inspect})"
+    end
+    lint_if = app_lint_debug_job["if"].to_s
+    unless lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
+      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
+    end
+    lint_steps = app_lint_debug_job["steps"].is_a?(Array) ? app_lint_debug_job["steps"] : []
+    has_lint_debug_run = lint_steps.any? do |step|
+      step.is_a?(Hash) && step["run"].to_s.match?(/(?:^|\s):app:lintDebug(?:\s|$)/)
+    end
+    unless has_lint_debug_run
+      errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
+    end
+    lint_upload_steps = lint_steps.select do |s|
+      s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
+    end
+    has_lint_report_upload = lint_upload_steps.any? do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_path = with_cfg["path"].to_s
+      upload_if = step["if"].to_s
+      upload_path.include?("app/build/reports/lint-results-*.*") &&
+        upload_if.include?("failure()")
+    end
+    unless has_lint_report_upload
+      errors << "reusable-verify.yml (job app-lint-debug): must upload app/build/reports/lint-results-*.* on failure() so debug lint reports are collected even when lint fails"
+    end
+  end
 end
 
 ci_run_scripts = reusable_jobs.values.flat_map do |job|
@@ -1528,6 +1582,11 @@ required_local_checks = [
   end
 end
 
+agents_md_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
+unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":app:lintDebug") && agents_md_text.include?("--continue")
+  errors << "AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug independently of unit test failures"
+end
+
 pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
 pre_commit_uncommented = pre_commit_text.lines.reject { |line| line.lstrip.start_with?("#") }.join
 if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s--perl-regexp\b)/)
@@ -1618,105 +1677,136 @@ else
   end
 end
 
-build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
-build_conc_group = nil
+publish_jobs = publish_wf.is_a?(Hash) && publish_wf["jobs"].is_a?(Hash) ? publish_wf["jobs"] : {}
+build_conc_groups = {}
 release_upload_names = []
-if !build_job.is_a?(Hash)
-  errors << "publish.yml: missing build job"
-else
-  build_conc = build_job["concurrency"]
-  build_conc_group = build_conc.is_a?(Hash) ? build_conc["group"] : nil
-  unless build_conc_group.is_a?(String) && !build_conc_group.strip.empty?
-    errors << "publish.yml (job build): must set a non-empty concurrency.group"
-  end
-  unless build_conc.is_a?(Hash) && build_conc["cancel-in-progress"] == false
-    errors << "publish.yml (job build): must set concurrency.cancel-in-progress: false"
-  end
-  if verify_conc_group.is_a?(String) && !verify_conc_group.strip.empty? &&
-     build_conc_group.is_a?(String) && !build_conc_group.strip.empty? &&
-     verify_conc_group.strip == build_conc_group.strip
-    errors << "publish.yml: jobs verify and build must use distinct concurrency.group values (both use #{build_conc_group.strip.inspect})"
+%w[build build-wear].each do |job_id|
+  job = publish_jobs[job_id]
+  if !job.is_a?(Hash)
+    errors << "publish.yml: missing #{job_id} job"
+    next
   end
 
-  raw_needs = build_job["needs"]
+  job_conc = job["concurrency"]
+  job_conc_group = job_conc.is_a?(Hash) ? job_conc["group"] : nil
+  unless job_conc_group.is_a?(String) && !job_conc_group.strip.empty?
+    errors << "publish.yml (job #{job_id}): must set a non-empty concurrency.group"
+  else
+    build_conc_groups[job_id] = job_conc_group.strip
+  end
+  unless job_conc.is_a?(Hash) && job_conc["cancel-in-progress"] == false
+    errors << "publish.yml (job #{job_id}): must set concurrency.cancel-in-progress: false"
+  end
+  if verify_conc_group.is_a?(String) && !verify_conc_group.strip.empty? &&
+     job_conc_group.is_a?(String) && !job_conc_group.strip.empty? &&
+     verify_conc_group.strip == job_conc_group.strip
+    errors << "publish.yml: jobs verify and #{job_id} must use distinct concurrency.group values (both use #{job_conc_group.strip.inspect})"
+  end
+
+  raw_needs = job["needs"]
   needs_list = case raw_needs
                when Array then raw_needs.map(&:to_s)
                when String then [raw_needs]
                else []
                end
   unless needs_list.include?("verify")
-    errors << "publish.yml (job build): must declare needs: [verify] (got #{raw_needs.inspect})"
+    errors << "publish.yml (job #{job_id}): must declare needs: [verify] (got #{raw_needs.inspect})"
   end
 
-  build_if = build_job["if"].to_s.strip
-  unless build_if == "github.ref == '\''refs/heads/main'\''"
-    errors << "publish.yml (job build): must guard with if: github.ref == '\''refs/heads/main'\'' (got #{build_job["if"].inspect})"
+  job_if = job["if"].to_s.strip
+  unless job_if == "github.ref == '\''refs/heads/main'\''"
+    errors << "publish.yml (job #{job_id}): must guard with if: github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
   end
 
-  raw_env = build_job["environment"]
+  raw_env = job["environment"]
   env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
   unless env_name == "production-release"
-    errors << "publish.yml (job build): must target environment: production-release (got #{raw_env.inspect})"
+    errors << "publish.yml (job #{job_id}): must target environment: production-release (got #{raw_env.inspect})"
   end
 
-  build_outputs = build_job["outputs"]
-  if build_outputs.is_a?(Hash) && !build_outputs.empty?
-    errors << "publish.yml (job build): must not export job outputs (found #{build_outputs.keys.map(&:to_s).sort.inspect}; secret-bearing job outputs risk GitHub Actions masking and must be derived deterministically in jobs.release)"
-  elsif !build_outputs.nil? && !build_outputs.is_a?(Hash)
-    errors << "publish.yml (job build): must not define outputs (got #{build_outputs.inspect})"
+  job_perms = job["permissions"]
+  unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read" }
+    errors << "publish.yml (job #{job_id}): permissions must be strictly {contents: read} (got #{job_perms.inspect})"
   end
 
-  build_steps = build_job["steps"].is_a?(Array) ? build_job["steps"] : []
-  release_upload_steps = build_steps.each_with_index.select do |step, _idx|
+  job_outputs = job["outputs"]
+  if job_outputs.is_a?(Hash) && !job_outputs.empty?
+    errors << "publish.yml (job #{job_id}): must not export job outputs (found #{job_outputs.keys.map(&:to_s).sort.inspect}; secret-bearing job outputs risk GitHub Actions masking and must be derived deterministically in jobs.release)"
+  elsif !job_outputs.nil? && !job_outputs.is_a?(Hash)
+    errors << "publish.yml (job #{job_id}): must not define outputs (got #{job_outputs.inspect})"
+  end
+
+  job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+  release_upload_steps = job_steps.each_with_index.select do |step, _idx|
     step.is_a?(Hash) &&
       step["uses"].to_s.start_with?("actions/upload-artifact@") &&
       !step["if"].to_s.include?("failure()")
   end
   if release_upload_steps.empty?
-    errors << "publish.yml (job build): missing release actions/upload-artifact step"
+    errors << "publish.yml (job #{job_id}): missing release actions/upload-artifact step"
   else
     release_upload_steps.each do |step, idx|
       step_label = step["name"] || "step ##{idx + 1}"
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       upload_name = with_cfg["name"].to_s.strip
       if upload_name.empty?
-        errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must specify a non-empty name"
+        errors << "publish.yml (job #{job_id}, #{step_label.inspect}): release actions/upload-artifact must specify a non-empty name"
       else
         release_upload_names << upload_name
-        preceding_steps = build_steps[0...idx]
+        preceding_steps = job_steps[0...idx]
         encoded_in_output = upload_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
           step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
         end
         if upload_name.include?("github.run_attempt") || encoded_in_output
-          errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact name must not include github.run_attempt (got #{upload_name.inspect}); use a run-scoped name with overwrite: true so Re-run failed jobs can download the artifact from attempt 1"
+          errors << "publish.yml (job #{job_id}, #{step_label.inspect}): release actions/upload-artifact name must not include github.run_attempt (got #{upload_name.inspect}); use a run-scoped name with overwrite: true so Re-run failed jobs can download the artifact from attempt 1"
         end
       end
 
       overwrite = with_cfg["overwrite"]
       unless overwrite == true || overwrite.to_s.strip.downcase == "true"
-        errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must set overwrite: true so full workflow reruns replace the cross-job artifact cleanly"
+        errors << "publish.yml (job #{job_id}, #{step_label.inspect}): release actions/upload-artifact must set overwrite: true so full workflow reruns replace the cross-job artifact cleanly"
       end
     end
   end
 end
 
-release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : nil
+if build_conc_groups["build"] && build_conc_groups["build-wear"] &&
+   build_conc_groups["build"] == build_conc_groups["build-wear"]
+  errors << "publish.yml: jobs build and build-wear must use distinct concurrency.group values (both use #{build_conc_groups["build"].inspect})"
+end
+
+release_job = publish_jobs["release"]
 if !release_job.is_a?(Hash)
   errors << "publish.yml: missing release job"
 else
+  raw_release_needs = release_job["needs"]
+  release_needs_list = case raw_release_needs
+                       when Array then raw_release_needs.map(&:to_s)
+                       when String then [raw_release_needs]
+                       else []
+                       end
+  %w[verify build build-wear].each do |required_need|
+    unless release_needs_list.include?(required_need)
+      errors << "publish.yml (job release): must declare needs including #{required_need} (got #{raw_release_needs.inspect})"
+    end
+  end
+
   raw_release_env = release_job["environment"]
   release_env_name = raw_release_env.is_a?(Hash) ? raw_release_env["name"].to_s.strip : raw_release_env.to_s.strip
   unless release_env_name == "production-release"
     errors << "publish.yml (job release): must target environment: production-release (got #{raw_release_env.inspect})"
   end
 
-  if release_job["if"].to_s.include?("needs.build.outputs.")
-    errors << "publish.yml (job release): if must not reference needs.build.outputs. (got #{release_job["if"].inspect})"
-  end
-  if release_job["env"].is_a?(Hash)
-    release_job["env"].each do |env_key, env_val|
-      if env_val.to_s.include?("needs.build.outputs.")
-        errors << "publish.yml (job release, env.#{env_key}): must not reference needs.build.outputs. (got #{env_val.inspect})"
+  forbidden_output_refs = %w[needs.build.outputs. needs.build-wear.outputs.]
+  forbidden_output_refs.each do |ref|
+    if release_job["if"].to_s.include?(ref)
+      errors << "publish.yml (job release): if must not reference #{ref} (got #{release_job["if"].inspect})"
+    end
+    if release_job["env"].is_a?(Hash)
+      release_job["env"].each do |env_key, env_val|
+        if env_val.to_s.include?(ref)
+          errors << "publish.yml (job release, env.#{env_key}): must not reference #{ref} (got #{env_val.inspect})"
+        end
       end
     end
   end
@@ -1726,23 +1816,25 @@ else
     next unless step.is_a?(Hash)
 
     step_label = step["name"] || "step ##{idx + 1}"
-    if step["if"].to_s.include?("needs.build.outputs.")
-      errors << "publish.yml (job release, #{step_label.inspect}): if must not reference needs.build.outputs. (got #{step["if"].inspect})"
-    end
-    if step["run"].to_s.include?("needs.build.outputs.")
-      errors << "publish.yml (job release, #{step_label.inspect}): run must not reference needs.build.outputs."
-    end
-    if step["env"].is_a?(Hash)
-      step["env"].each do |env_key, env_val|
-        if env_val.to_s.include?("needs.build.outputs.")
-          errors << "publish.yml (job release, #{step_label.inspect}, env.#{env_key}): must not reference needs.build.outputs. (got #{env_val.inspect})"
+    forbidden_output_refs.each do |ref|
+      if step["if"].to_s.include?(ref)
+        errors << "publish.yml (job release, #{step_label.inspect}): if must not reference #{ref} (got #{step["if"].inspect})"
+      end
+      if step["run"].to_s.include?(ref)
+        errors << "publish.yml (job release, #{step_label.inspect}): run must not reference #{ref}"
+      end
+      if step["env"].is_a?(Hash)
+        step["env"].each do |env_key, env_val|
+          if env_val.to_s.include?(ref)
+            errors << "publish.yml (job release, #{step_label.inspect}, env.#{env_key}): must not reference #{ref} (got #{env_val.inspect})"
+          end
         end
       end
-    end
-    if step["with"].is_a?(Hash)
-      step["with"].each do |with_key, with_val|
-        if with_val.to_s.include?("needs.build.outputs.")
-          errors << "publish.yml (job release, #{step_label.inspect}, with.#{with_key}): must not reference needs.build.outputs. (got #{with_val.inspect})"
+      if step["with"].is_a?(Hash)
+        step["with"].each do |with_key, with_val|
+          if with_val.to_s.include?(ref)
+            errors << "publish.yml (job release, #{step_label.inspect}, with.#{with_key}): must not reference #{ref} (got #{with_val.inspect})"
+          end
         end
       end
     end
@@ -1751,6 +1843,7 @@ else
   download_steps = release_steps.each_with_index.select do |step, _idx|
     step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/download-artifact@")
   end
+  release_download_names = []
   if download_steps.empty?
     errors << "publish.yml (job release): missing actions/download-artifact step"
   else
@@ -1761,6 +1854,7 @@ else
       if download_name.empty?
         errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
       else
+        release_download_names << download_name
         preceding_steps = release_steps[0...idx]
         encoded_in_output = download_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
           step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
@@ -1768,9 +1862,14 @@ else
         if download_name.include?("github.run_attempt") || encoded_in_output
           errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not include github.run_attempt (got #{download_name.inspect}); use a run-scoped name so Re-run failed jobs can download the artifact from attempt 1"
         end
-        if !download_name.include?("needs.build.outputs.") && !release_upload_names.empty? && !release_upload_names.include?(download_name)
-          errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+        if forbidden_output_refs.none? { |ref| download_name.include?(ref) } && !release_upload_names.empty? && !release_upload_names.include?(download_name)
+          errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name or jobs.build-wear release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
         end
+      end
+    end
+    release_upload_names.uniq.each do |expected_upload|
+      unless release_download_names.include?(expected_upload)
+        errors << "publish.yml (job release): missing actions/download-artifact step for release upload #{expected_upload.inspect}"
       end
     end
   end
@@ -1812,7 +1911,7 @@ end
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
   "reusable-verify.yml" => ["app-test-and-lint", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
-  "publish.yml" => ["build"]
+  "publish.yml" => ["build", "build-wear"]
 }
 
 workflow_paths.each do |wf_path|

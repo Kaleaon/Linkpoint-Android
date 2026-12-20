@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.net.EndpointPolicy
@@ -60,6 +61,8 @@ class RlvaStandTeleportTest {
         val activitySignal = TestSignal()
 
         @Volatile var running = true
+
+        @Volatile var sitResponseAutoPilot = false
         private var seq = 0
         private var client: java.net.SocketAddress? = null
 
@@ -104,7 +107,7 @@ class RlvaStandTeleportTest {
                                 Msg.AvatarSitResponse,
                                 WireWriter()
                                     .uuid(targetId)
-                                    .bool(false)
+                                    .bool(sitResponseAutoPilot)
                                     .vec3(0f, 0f, 0.5f)
                                     .quat(0f, 0f, 0f)
                                     .vec3(0f, 0f, 0f)
@@ -750,6 +753,143 @@ class RlvaStandTeleportTest {
                 session.logout()
                 assertNull("Disconnect must clear stale pre-sit origin", session.rlva.currentStandOrigin())
             } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `autoPilot sit response under standtp aborts walk-to-sit on user sit switch`() = runBlocking {
+        StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(
+                http = noopHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val controllerId = UUID.randomUUID()
+                sim.sendOwnerSay(controllerId, "Collar", "@standtp=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "standtp active") {
+                    session.rlva.requiresStandTeleport()
+                }
+
+                val preSitPos = Vec3(30f, 40f, 25f)
+                placeSelfStanding(session, sim.agent, preSitPos)
+
+                val seatA = UUID(0x8001, 1L)
+                val seatB = UUID(0x8002, 2L)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 802L,
+                        fullId = seatB,
+                        position = Vec3(175f, 185f, 30f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+
+                sim.sitResponseAutoPilot = false
+                assertTrue(session.sitOn(seatA))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "AgentSit on seatA") {
+                    sim.agentSitCount.get() == 1
+                }
+                placeSeatAndParentSelf(session, sim.agent, 801L, seatA, Vec3(120f, 130f, 30f))
+                assertTrue(session.isSeated.value)
+
+                sim.sitResponseAutoPilot = true
+                assertTrue(session.sitOn(seatB))
+                val tp = sim.activitySignal.awaitValue(timeoutMs = 5_000L, what = "user sitOn autoPilot standtp teleport") {
+                    sim.teleportRequests.firstOrNull()
+                }
+                assertEquals(sim.regionHandle, tp.regionHandle)
+                assertEquals(preSitPos.x, tp.x, 1e-3f)
+                assertEquals(preSitPos.y, tp.y, 1e-3f)
+                assertEquals(preSitPos.z, tp.z, 1e-3f)
+                assertEquals(
+                    "Auto-pilot walk must not start after @standtp=n fires on user sit switch",
+                    AutoPilotState.Idle,
+                    session.autoPilot.value,
+                )
+                delay(150)
+                assertEquals(1, sim.agentSitCount.get())
+                assertEquals(1, sim.teleportRequests.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `autoPilot sit response under standtp aborts walk-to-sit on force sit`() = runBlocking {
+        StandTpFakeSim(regionX = 256000, regionY = 256000).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(
+                http = noopHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val controllerId = UUID.randomUUID()
+                sim.sendOwnerSay(controllerId, "Collar", "@standtp=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "standtp active") {
+                    session.rlva.requiresStandTeleport()
+                }
+
+                val preSitPos = Vec3(55f, 65f, 27f)
+                placeSelfStanding(session, sim.agent, preSitPos)
+
+                val seatA = UUID(0x8003, 1L)
+                val seatB = UUID(0x8004, 2L)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 804L,
+                        fullId = seatB,
+                        position = Vec3(175f, 185f, 30f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+
+                sim.sitResponseAutoPilot = false
+                assertTrue(session.sitOn(seatA))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "AgentSit on seatA") {
+                    sim.agentSitCount.get() == 1
+                }
+                placeSeatAndParentSelf(session, sim.agent, 803L, seatA, Vec3(120f, 130f, 30f))
+                assertTrue(session.isSeated.value)
+
+                sim.sendOwnerSay(controllerId, "Collar", "@unsit=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "unsit active") {
+                    !session.rlva.canUnsit()
+                }
+
+                sim.sitResponseAutoPilot = true
+                sim.sendOwnerSay(controllerId, "Collar", "@sit:$seatB=force")
+                val tp = sim.activitySignal.awaitValue(timeoutMs = 5_000L, what = "force sit autoPilot standtp teleport") {
+                    sim.teleportRequests.firstOrNull()
+                }
+                assertEquals(sim.regionHandle, tp.regionHandle)
+                assertEquals(preSitPos.x, tp.x, 1e-3f)
+                assertEquals(preSitPos.y, tp.y, 1e-3f)
+                assertEquals(preSitPos.z, tp.z, 1e-3f)
+                assertEquals(
+                    "Auto-pilot walk must not start after @standtp=n fires on @sit:<uuid>=force",
+                    AutoPilotState.Idle,
+                    session.autoPilot.value,
+                )
+                delay(150)
+                assertEquals(1, sim.agentSitCount.get())
+                assertEquals(1, sim.teleportRequests.size)
+            } finally {
+                session.logout()
                 scope.cancel()
             }
         }

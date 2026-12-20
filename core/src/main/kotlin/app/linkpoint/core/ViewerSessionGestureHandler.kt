@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -390,6 +391,11 @@ internal class ViewerSessionGestureHandler(
                 val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
             }
         }
+        if (!inv.isLibraryItem(resolved)) {
+            session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                val _ = session.cofCoordinator.syncAddItems(listOf(resolved))
+            }
+        }
         session.system("Activated gesture \"${resolved.name}\"")
     }
 
@@ -462,8 +468,30 @@ internal class ViewerSessionGestureHandler(
 
     fun deactivateGesture(itemId: UUID) {
         session.requireConnected()
-        session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, listOf(itemId)))
-        session._activeGestures.update { list -> list.filterNot { it.itemId == itemId } }
+        val invBefore = session._inventory.value
+        val initialResolvedTargetId = invBefore.findItem(itemId)?.let { invBefore.linkTargetId(it) }
+        val deactivateId = initialResolvedTargetId?.takeUnless { it == Messages.NULL_UUID } ?: itemId
+        session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, listOf(deactivateId)))
+        session._activeGestures.update { list ->
+            list.filterNot { it.itemId == itemId || it.itemId == deactivateId }
+        }
+        session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
+            val cofId = session.currentOutfitFolderId() ?: return@enqueueCofMutationAndSync
+            val inv = session._inventory.value
+            val currentResolvedTargetId = inv.findItem(itemId)?.let { inv.linkTargetId(it) }
+            val targetOrLinkIds = buildSet {
+                if (itemId != Messages.NULL_UUID) add(itemId)
+                if (initialResolvedTargetId != null && initialResolvedTargetId != Messages.NULL_UUID) {
+                    add(initialResolvedTargetId)
+                }
+                if (currentResolvedTargetId != null && currentResolvedTargetId != Messages.NULL_UUID) {
+                    add(currentResolvedTargetId)
+                }
+            }
+            if (targetOrLinkIds.isNotEmpty()) {
+                val _ = session.cofCoordinator.removeLinksMatching(cofId, targetOrLinkIds)
+            }
+        }
     }
 
     fun deactivateGesturesBatch(itemIds: Collection<UUID>) {
@@ -481,7 +509,20 @@ internal class ViewerSessionGestureHandler(
         session._activeGestures.update { list -> list.filterNot { it.itemId in removedSet } }
     }
 
+    private fun emitGesturesDisabledNotice() {
+        val _ = session._notices.tryEmit(
+            ViewerNotice.Info(
+                text = "Gestures are currently disabled. Enable them in Gestures to play.",
+                typedReason = SessionNoticeReason.GesturesDisabled,
+            ),
+        )
+    }
+
     fun playGesture(gesture: ActiveGesture) {
+        if (!session.areGesturesEnabled()) {
+            emitGesturesDisabledNotice()
+            return
+        }
         session.requireConnected()
         val _ = session.scope.launch {
             val resolved = if (gesture.loaded) {
@@ -494,6 +535,10 @@ internal class ViewerSessionGestureHandler(
     }
 
     fun playGestureItem(item: InventoryItem) {
+        if (!session.areGesturesEnabled()) {
+            emitGesturesDisabledNotice()
+            return
+        }
         session.requireConnected()
         val inv = session._inventory.value
         val resolved = inv.resolveItem(item)
@@ -526,80 +571,152 @@ internal class ViewerSessionGestureHandler(
         }
     }
 
-    suspend fun executeGestureSteps(gesture: ActiveGesture) {
+    suspend fun executeGestureSteps(
+        gesture: ActiveGesture,
+        localOnly: Boolean = false,
+        onLocalChat: ((String) -> Unit)? = null,
+        onLocalSound: ((UUID) -> Unit)? = null,
+        onStopLocalPreview: (() -> Unit)? = null,
+    ) {
+        if (localOnly) {
+            executeLocalGesturePreview(
+                gesture = gesture,
+                onLocalChat = onLocalChat,
+                onLocalSound = onLocalSound,
+                onStopLocalPreview = onStopLocalPreview,
+            )
+            return
+        }
         if (session._state.value != ConnectionState.CONNECTED || session.circuit == null) return
         val maxWaitMs = (GestureEngine.MAX_WAIT_SECONDS * 1000f).toLong()
         val startedAnimations = LinkedHashSet<UUID>()
-        for (step in gesture.steps) {
-            if (session._state.value != ConnectionState.CONNECTED) break
-            when (step) {
-                is GestureStep.Animation -> {
-                    val circuit = session.circuit ?: break
-                    if (step.assetId != UUID(0L, 0L)) {
-                        circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, step.assetId, start = !step.stop))
-                        if (step.stop) {
-                            val _ = startedAnimations.remove(step.assetId)
+        try {
+            for (step in gesture.steps) {
+                if (session._state.value != ConnectionState.CONNECTED) break
+                when (step) {
+                    is GestureStep.Animation -> {
+                        val circuit = session.circuit ?: break
+                        if (step.assetId != UUID(0L, 0L)) {
+                            circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, step.assetId, start = !step.stop))
+                            if (step.stop) {
+                                val _ = startedAnimations.remove(step.assetId)
+                            } else {
+                                val _ = startedAnimations.add(step.assetId)
+                            }
+                        }
+                    }
+
+                    is GestureStep.Sound -> {
+                        val circuit = session.circuit ?: break
+                        if (step.assetId != UUID(0L, 0L)) {
+                            val here = session._agentPosition.value ?: Vec3(128f, 128f, 30f)
+                            val regionHandle = session._region.value?.handle ?: 0L
+                            circuit.send(
+                                Messages.soundTrigger(
+                                    step.assetId,
+                                    session.agentId,
+                                    session.agentId,
+                                    UUID(0L, 0L),
+                                    regionHandle,
+                                    here,
+                                    1.0f,
+                                ),
+                            )
+                        }
+                    }
+
+                    is GestureStep.Chat -> {
+                        val circuit = session.circuit ?: break
+                        val parsed = LocalChatCommandParser.parse(step.text)
+                        if (parsed != null && session.rlva.canSendChat(parsed.channel)) {
+                            circuit.send(
+                                Messages.chatFromViewer(
+                                    session.agentId,
+                                    session.sessionId,
+                                    parsed.message,
+                                    parsed.chatType,
+                                    parsed.channel,
+                                ),
+                            )
+                        }
+                    }
+
+                    is GestureStep.Wait -> {
+                        if (session.circuit == null) break
+                        val delayMs = if (step.waitForTime && step.waitSeconds.isFinite() && step.waitSeconds > 0f) {
+                            (step.waitSeconds * 1000f).toLong().coerceIn(0L, maxWaitMs)
                         } else {
-                            val _ = startedAnimations.add(step.assetId)
+                            0L
+                        }
+                        val animsToWait = if (step.waitForAnimations && startedAnimations.isNotEmpty()) {
+                            startedAnimations.toSet()
+                        } else {
+                            emptySet()
+                        }
+                        if (delayMs > 0L || animsToWait.isNotEmpty()) {
+                            if (!awaitGestureWait(delayMs, animsToWait)) break
+                        }
+                        if (animsToWait.isNotEmpty()) {
+                            val _ = startedAnimations.removeAll(animsToWait)
                         }
                     }
                 }
-
-                is GestureStep.Sound -> {
-                    val circuit = session.circuit ?: break
-                    if (step.assetId != UUID(0L, 0L)) {
-                        val here = session._agentPosition.value ?: Vec3(128f, 128f, 30f)
-                        val regionHandle = session._region.value?.handle ?: 0L
-                        circuit.send(
-                            Messages.soundTrigger(
-                                step.assetId,
-                                session.agentId,
-                                session.agentId,
-                                UUID(0L, 0L),
-                                regionHandle,
-                                here,
-                                1.0f,
-                            ),
-                        )
-                    }
-                }
-
-                is GestureStep.Chat -> {
-                    val circuit = session.circuit ?: break
-                    val parsed = LocalChatCommandParser.parse(step.text)
-                    if (parsed != null && session.rlva.canSendChat(parsed.channel)) {
-                        circuit.send(
-                            Messages.chatFromViewer(
-                                session.agentId,
-                                session.sessionId,
-                                parsed.message,
-                                parsed.chatType,
-                                parsed.channel,
-                            ),
-                        )
-                    }
-                }
-
-                is GestureStep.Wait -> {
-                    if (session.circuit == null) break
-                    val delayMs = if (step.waitForTime && step.waitSeconds.isFinite() && step.waitSeconds > 0f) {
-                        (step.waitSeconds * 1000f).toLong().coerceIn(0L, maxWaitMs)
-                    } else {
-                        0L
-                    }
-                    val animsToWait = if (step.waitForAnimations && startedAnimations.isNotEmpty()) {
-                        startedAnimations.toSet()
-                    } else {
-                        emptySet()
-                    }
-                    if (delayMs > 0L || animsToWait.isNotEmpty()) {
-                        if (!awaitGestureWait(delayMs, animsToWait)) break
-                    }
-                    if (animsToWait.isNotEmpty()) {
-                        val _ = startedAnimations.removeAll(animsToWait)
+            }
+        } catch (e: CancellationException) {
+            val circuit = session.circuit
+            if (circuit != null && startedAnimations.isNotEmpty() && session._state.value == ConnectionState.CONNECTED) {
+                withContext(NonCancellable) {
+                    for (animId in startedAnimations) {
+                        circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, animId, start = false))
                     }
                 }
             }
+            throw e
+        }
+    }
+
+    private suspend fun executeLocalGesturePreview(
+        gesture: ActiveGesture,
+        onLocalChat: ((String) -> Unit)?,
+        onLocalSound: ((UUID) -> Unit)?,
+        onStopLocalPreview: (() -> Unit)?,
+    ) {
+        try {
+            for (step in gesture.steps) {
+                when (step) {
+                    is GestureStep.Animation -> {
+                        // Local preview skips live AgentAnimation packets.
+                    }
+
+                    is GestureStep.Sound -> {
+                        if (step.assetId != UUID(0L, 0L)) {
+                            onLocalSound?.invoke(step.assetId)
+                        }
+                    }
+
+                    is GestureStep.Chat -> {
+                        val parsed = LocalChatCommandParser.parse(step.text)
+                        val rendered = parsed?.message ?: step.text.trim()
+                        if (rendered.isNotEmpty()) {
+                            onLocalChat?.invoke(rendered)
+                            session.system("[Gesture Preview] $rendered")
+                        }
+                    }
+
+                    is GestureStep.Wait -> {
+                        val delayMs = if (step.waitForTime && step.waitSeconds > 0f) {
+                            (step.waitSeconds * 1000f).toLong().coerceAtMost(15_000L)
+                        } else {
+                            0L
+                        }
+                        if (delayMs > 0L) {
+                            delay(delayMs)
+                        }
+                    }
+                }
+            }
+        } finally {
+            onStopLocalPreview?.invoke()
         }
     }
 

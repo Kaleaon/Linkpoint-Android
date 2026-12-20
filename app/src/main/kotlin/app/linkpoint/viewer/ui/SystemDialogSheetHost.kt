@@ -355,8 +355,12 @@ fun SystemDialogSheetHost(
 
     when (active) {
         is SystemDialogMoment.CautionScriptPermission -> {
+            val cautionObjectLabel = active.prompt.objectName.ifBlank {
+                stringResource(R.string.system_dialog_scripted_object_fallback)
+            }
             ScriptCautionModal(
                 prompt = active.prompt,
+                isConnected = isConnected,
                 onDeny = {
                     val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
                         session.answerScriptPermission(active.prompt, grant = false)
@@ -365,6 +369,14 @@ fun SystemDialogSheetHost(
                 onGrant = {
                     val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
                         session.answerScriptPermission(active.prompt, grant = true)
+                    }
+                },
+                onIgnore = {
+                    session.ignoreScriptPermission(active.prompt)
+                },
+                onBlockObject = {
+                    val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
+                        session.muteEntity(active.prompt.taskId, cautionObjectLabel, isObject = true)
                     }
                 },
             )
@@ -1196,8 +1208,9 @@ private fun OfferSheetContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScriptPermissionSheetContent(
+internal fun ScriptPermissionSheetContent(
     host: ViewerHost,
     prompt: ScriptPermissionPrompt,
     queueSize: Int,
@@ -1221,11 +1234,7 @@ private fun ScriptPermissionSheetContent(
         categoryLabel = stringResource(R.string.system_dialog_category_script_permission),
         icon = Icons.Filled.Security,
         queueSize = queueSize,
-        onClose = {
-            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                host.session.answerScriptPermission(prompt, grant = false)
-            }
-        },
+        onClose = { host.session.ignoreScriptPermission(prompt) },
         modifier = modifier,
         sheetTestTag = "script_permission_banner",
         transitionAudioKey = "script_permission:${prompt.taskId}:${prompt.itemId}:${prompt.questions}",
@@ -1259,12 +1268,46 @@ private fun ScriptPermissionSheetContent(
                 announcement = permissionAnnouncement,
             ),
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val blockObjectCd = stringResource(R.string.social_script_perm_block_object_cd, objectLabel, ownerLabel)
+            val ignorePermCd = stringResource(R.string.social_script_perm_ignore_cd, permsLabel, objectLabel, ownerLabel)
             val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, objectLabel, ownerLabel)
             val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, objectLabel, ownerLabel)
+            ThemedButton(
+                onClick = {
+                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                        host.session.muteEntity(prompt.taskId, objectLabel, isObject = true)
+                    }
+                },
+                enabled = isConnected,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = blockObjectCd
+                    }
+                    .testTag("script_permission_block_object"),
+            ) {
+                Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.system_dialog_block_object))
+            }
+            ThemedButton(
+                onClick = { host.session.ignoreScriptPermission(prompt) },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = ignorePermCd
+                    }
+                    .testTag("script_permission_ignore"),
+            ) {
+                Text(stringResource(R.string.shell_root_ignore))
+            }
             ThemedButton(
                 onClick = {
                     val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {

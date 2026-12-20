@@ -2,6 +2,7 @@ import com.sun.management.OperatingSystemMXBean
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.language.base.plugins.LifecycleBasePlugin
+import org.gradle.process.CommandLineArgumentProvider
 import java.lang.management.ManagementFactory
 import java.time.Duration
 
@@ -244,6 +245,15 @@ if (liveTest != null) {
     }
 }
 
+class BenchmarkReportDirArgProvider(
+    @get:Internal
+    val reportDir: Provider<Directory>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Dlinkpoint.benchmark.reportDir=${reportDir.get().asFile.absolutePath}",
+    )
+}
+
 if (benchmarkTest != null) {
     tasks.named("testClasses") {
         dependsOn("compileBenchmarkTestKotlin")
@@ -251,10 +261,11 @@ if (benchmarkTest != null) {
     tasks.named("check") {
         dependsOn("compileBenchmarkTestKotlin")
     }
+    val rootProjectDir = rootProject.layout.projectDirectory
     val coreBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProject.layout.projectDirectory.dir(it) }
+            .map { rootProjectDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         description = "Runs opt-in wall-clock microbenchmark tests for :core in isolation."
@@ -266,16 +277,9 @@ if (benchmarkTest != null) {
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
         outputs.upToDateWhen { false }
-        val reportDirFile = coreBenchmarkReportDir.get().asFile
-        systemProperty("linkpoint.benchmark.reportDir", reportDirFile.absolutePath)
-        providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.isNotBlank() }?.let {
-            systemProperty("linkpoint.benchmark.commitSha", it)
-        }
-        val commitRef =
-            providers.environmentVariable("GITHUB_REF_NAME").orNull?.takeIf { it.isNotBlank() }
-                ?: providers.environmentVariable("GITHUB_REF").orNull?.takeIf { it.isNotBlank() }
-        commitRef?.let { systemProperty("linkpoint.benchmark.commitRef", it) }
+        jvmArgumentProviders.add(BenchmarkReportDirArgProvider(coreBenchmarkReportDir))
         doFirst {
+            val reportDirFile = coreBenchmarkReportDir.get().asFile
             if (reportDirFile.isDirectory) {
                 reportDirFile.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { it.delete() }
             } else {

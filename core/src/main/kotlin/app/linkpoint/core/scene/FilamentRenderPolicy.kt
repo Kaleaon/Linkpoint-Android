@@ -330,6 +330,11 @@ object FilamentRenderPolicy {
     /** Tighter 3-level Gaussian pyramid keeps glow localized on emissive prims instead of filling the screen. */
     const val SAFE_FILAMENT_BLOOM_LEVELS: Int = GLOW_FILAMENT_LEVELS_MIN
 
+    /** Safe clamp bounds for Filament `View.BloomOptions.anamorphism`. */
+    const val MIN_BLOOM_ANAMORPHISM: Float = CinematicLook.MIN_BLOOM_ANAMORPHISM
+    const val MAX_BLOOM_ANAMORPHISM: Float = CinematicLook.MAX_BLOOM_ANAMORPHISM
+    const val DEFAULT_BLOOM_ANAMORPHISM: Float = CinematicLook.DEFAULT_BLOOM_ANAMORPHISM
+
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
 
@@ -416,12 +421,17 @@ object FilamentRenderPolicy {
      * Map a [ToneMapperCurve] to its canonical telemetry label for [RenderPipelineTelemetry].
      *
      * [ToneMapperCurve.NEUTRAL] binds Filament's `ToneMapper.Generic()` HDR curve (`"GENERIC"`),
-     * while explicit Phototools selections report `"ACES"`, `"FILMIC"`, or `"LINEAR"`.
+     * while explicit Phototools selections report `"ACES"`, `"FILMIC"`, `"AGX"`, `"AGX_PUNCHY"`,
+     * `"AGX_GOLDEN"`, `"PBR_NEUTRAL"`, or `"LINEAR"`.
      */
     fun toneMappingLabel(toneMapper: ToneMapperCurve): String = when (toneMapper) {
         ToneMapperCurve.NEUTRAL -> "GENERIC"
         ToneMapperCurve.ACES -> "ACES"
         ToneMapperCurve.FILMIC -> "FILMIC"
+        ToneMapperCurve.AGX -> "AGX"
+        ToneMapperCurve.AGX_PUNCHY -> "AGX_PUNCHY"
+        ToneMapperCurve.AGX_GOLDEN -> "AGX_GOLDEN"
+        ToneMapperCurve.PBR_NEUTRAL -> "PBR_NEUTRAL"
         ToneMapperCurve.LINEAR -> "LINEAR"
     }
 
@@ -517,6 +527,8 @@ object FilamentRenderPolicy {
         filter: RenderDebugFilter = RenderDebugFilter(),
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         toneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
+        bloomAnamorphism: Float = DEFAULT_BLOOM_ANAMORPHISM,
+        bloomLensFlare: Boolean = false,
     ): FilamentPostProcessPlan {
         val toneMappingLabel = toneMappingLabel(toneMapper)
         val requestedStrength = auroraFrame?.bloomStrength ?: auroraSettings.bloomStrength
@@ -534,13 +546,18 @@ object FilamentRenderPolicy {
                 bloomLevels = SAFE_FILAMENT_BLOOM_LEVELS,
                 bloomThreshold = true,
                 bloomHighlightClamp = MAX_BLOOM_HIGHLIGHT_CLAMP,
-                bloomAnamorphism = 1.0f,
+                bloomAnamorphism = DEFAULT_BLOOM_ANAMORPHISM,
                 bloomLensFlare = false,
                 bloomAdditive = true,
                 toneMappingLabel = toneMappingLabel,
             )
         }
         val safeStrength = (requestedStrength * 0.35f).coerceIn(0.02f, MAX_FILAMENT_BLOOM_STRENGTH)
+        val safeAnamorphism = if (bloomAnamorphism.isFinite()) {
+            bloomAnamorphism.coerceIn(MIN_BLOOM_ANAMORPHISM, MAX_BLOOM_ANAMORPHISM)
+        } else {
+            DEFAULT_BLOOM_ANAMORPHISM
+        }
         val base = resolveGlowBloom(enabled = true, settings = GlowSettings(strength = safeStrength))
         return FilamentPostProcessPlan(
             postProcessingEnabled = true,
@@ -550,8 +567,8 @@ object FilamentRenderPolicy {
             bloomLevels = SAFE_FILAMENT_BLOOM_LEVELS,
             bloomThreshold = true,
             bloomHighlightClamp = MAX_BLOOM_HIGHLIGHT_CLAMP,
-            bloomAnamorphism = 1.0f,
-            bloomLensFlare = false,
+            bloomAnamorphism = safeAnamorphism,
+            bloomLensFlare = bloomLensFlare,
             bloomAdditive = base.blendAdditive,
             toneMappingLabel = toneMappingLabel,
         )
@@ -1150,14 +1167,18 @@ object FilamentRenderPolicy {
 
     /**
      * Decide whether inactive offscreen [RefractionPass] targets should be released to reclaim VRAM.
-     * Releases when `LOW` preset (`shadowDetail <= 0`) or the shared power/load policy disables
+     * Releases when `LOW` preset (`shadowDetail <= 0`), the active [deviceTier] policy disallows
+     * water refraction (such as [DeviceTier.CONSTRAINED]), or the shared power/load policy disables
      * offscreen refraction (Battery Saver, GPU overload, thermal throttling, or `CONSERVE` mode),
      * while keeping targets allocated across transient frustum culls or brief camera tilts.
      */
     fun shouldReleaseRefractionTarget(
         shadowDetail: Int,
         powerPolicy: FilamentPowerLoadPolicy,
-    ): Boolean = shadowDetail <= 0 || !powerPolicy.allowWaterRefraction
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Boolean = shadowDetail <= 0 ||
+        !RenderTierPolicy.forTier(deviceTier).allowWaterRefraction ||
+        !powerPolicy.allowWaterRefraction
 
     // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
 
@@ -1347,6 +1368,53 @@ object FilamentRenderPolicy {
         LOCAL_PROBE_DYNAMIC_FACE_CADENCE_MODERATE_FRAMES
     } else {
         LOCAL_PROBE_DYNAMIC_FACE_CADENCE_NORMAL_FRAMES
+    }
+
+    /** Resolved local reflection probe cubemap resolution, mip count, and 2x2 SH readback mip level. */
+    data class LocalProbeResolutionSpec(
+        val size: Int,
+        val mipLevels: Int,
+    ) {
+        /** Mip level whose face dimensions are 2x2 texels (`mipLevels - 2`: 64->5, 128->6, 256->7). */
+        val shReadbackMipLevel: Int
+            get() = (mipLevels - 2).coerceAtLeast(0)
+    }
+
+    const val LOCAL_PROBE_SIZE_LOW: Int = 64
+    const val LOCAL_PROBE_LEVELS_LOW: Int = 7
+    const val LOCAL_PROBE_SIZE_STANDARD: Int = 128
+    const val LOCAL_PROBE_LEVELS_STANDARD: Int = 8
+    const val LOCAL_PROBE_SIZE_HIGH: Int = 256
+    const val LOCAL_PROBE_LEVELS_HIGH: Int = 9
+
+    /**
+     * Resolve the target local reflection probe cubemap resolution and mip count from [deviceTier],
+     * graphics [presetLevel] (`0` = Low .. `6` = Ultra), [powerPolicy], and [moderateLoad].
+     *
+     * - `HIGH_END` with High or Ultra presets (`presetLevel >= 4`) under normal load -> 256x256 (9 mips).
+     * - `STANDARD` (or `HIGH_END` below High) with Medium or higher presets (`presetLevel >= 2`)
+     *   under normal load -> 128x128 (8 mips).
+     * - Low presets (`presetLevel <= 1`), [moderateLoad], `CONSTRAINED` tier, or constrained
+     *   [powerPolicy] -> 64x64 (7 mips).
+     */
+    fun resolveLocalProbeResolution(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        presetLevel: Int = 2,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        moderateLoad: Boolean = false,
+    ): LocalProbeResolutionSpec {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (!tierPolicy.allowLocalProbeCapture || powerPolicy.isConstrained || moderateLoad || presetLevel <= 1) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
+        }
+        val maxSize = tierPolicy.maxLocalProbeCubemapSize
+        if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4 && maxSize >= LOCAL_PROBE_SIZE_HIGH) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_HIGH, LOCAL_PROBE_LEVELS_HIGH)
+        }
+        if (presetLevel >= 2 && maxSize >= LOCAL_PROBE_SIZE_STANDARD) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_STANDARD, LOCAL_PROBE_LEVELS_STANDARD)
+        }
+        return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
     }
 
     /**

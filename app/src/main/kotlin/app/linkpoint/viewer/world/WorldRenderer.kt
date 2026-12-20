@@ -1402,6 +1402,9 @@ class WorldRenderer(
         /** Two-pass double-sided blend policy state active when face material instances were last applied. */
         val appliedTwoPassBlendAllowed = BooleanArray(faces.size) { true }
 
+        /** Secondary material map policy state active when face material instances were last applied. */
+        val appliedAllowSecondaryMaps = BooleanArray(faces.size)
+
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
@@ -1530,11 +1533,16 @@ class WorldRenderer(
         val planarKey: PlanarUvCacheKey? = null,
     )
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
-    private val legacyBumpCache by lazy(LazyThreadSafetyMode.NONE) {
-        FilamentLegacyBumpCache(engine, sharedPool) { oldTex ->
+    private val legacyBumpCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
+        FilamentLegacyBumpCache(
+            engine = engine,
+            sharedPool = sharedPool,
+            textureDestroyer = textureDestroyer,
+        ) { oldTex ->
             materials.onBeforeDestroyTexture(oldTex, null, false)
         }
     }
+    private val legacyBumpCache: FilamentLegacyBumpCache by legacyBumpCacheLazy
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
@@ -1554,8 +1562,8 @@ class WorldRenderer(
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val foliageCache = BoundedGpuGeometryCache<SharedGeometryKey.Foliage, GpuFace>(
-        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
-        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
+        maxEntries = memoryBudgetProfile.gpuFoliageCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuFoliageCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(
@@ -1726,8 +1734,8 @@ class WorldRenderer(
         if (destroyed) return false
         val attached = materials.attachOptionalMaterial(name, payload)
         if (!attached) return false
-        when (name) {
-            "beacon" -> {
+        when {
+            name == "beacon" -> {
                 if (beaconEntity != 0 && !beaconUsesCustomFilamat) {
                     val customMi = materials.createBeaconInstance(0.15f, 0.92f, 1.0f, 0.78f)
                     if (customMi != null) {
@@ -1743,7 +1751,16 @@ class WorldRenderer(
                 }
             }
 
-            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> {
+            name == RenderTierPolicy.MATERIAL_WATER_LIT -> {
+                environmentRenderer.onWaterLitMaterialAttached()
+                waterPrimRenderer.onWaterLitMaterialAttached()
+                lastEnv = 0L
+                waterPrimSyncCache.clear()
+                sunShadowsDirty = true
+                forceSync = true
+            }
+
+            WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
                 forceSync = true
             }
         }
@@ -2396,6 +2413,27 @@ class WorldRenderer(
                 field = value
                 avatarRenderer.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
                 avatarRenderer.selfPoserPositionOverrides = AvatarPoser.toPositionOffsetMap(value)
+            }
+        }
+
+    /** Ephemeral live camera facial overrides for the local avatar (never mutates [avatarPoseState]). */
+    @Volatile override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
+        app.linkpoint.core.scene.LiveFacialOverride.EMPTY
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarRenderer.selfLiveFaceOverrides = value
+            }
+        }
+
+    /** Ephemeral per-avatar voice lip-sync overrides keyed by resident UUID. */
+    @Volatile override var voiceLipSyncOverrides: Map<UUID, app.linkpoint.core.scene.LiveFacialOverride> = emptyMap()
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarRenderer.voiceLipSyncOverrides = value
             }
         }
 
@@ -3797,7 +3835,7 @@ class WorldRenderer(
                     refractionPassActiveNow = false
                     monoRefractionFramesSinceRedraw = 0
                     monoRefractionLastWaterBoundsCount = waterBoundsCount
-                    if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)) {
+                    if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)) {
                         releaseRefractionTargets()
                     }
                 }
@@ -3814,13 +3852,28 @@ class WorldRenderer(
                         allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
                     )
                 if (allowLocalProbe) {
+                    val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
+                        deviceTier = deviceTier,
+                        presetLevel = currentGraphicsPreset().level,
+                        powerPolicy = powerPolicy,
+                        moderateLoad = moderateLoad,
+                    )
+                    val _ = localProbeCapturePass.updateResolution(
+                        size = probeResolution.size,
+                        levels = probeResolution.mipLevels,
+                        onBeforeRelease = {
+                            materials.unbindLocalBoxProbeToWhiteCubemap()
+                            detachLocalProbeFromIbl()
+                        },
+                    )
                     val probeObj = enclosingLocalProbeObj
                     val probeParams = probeObj?.reflectionProbe
-                    val probeCenter = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
-                        session.scene.worldTransform(probeObj)?.first
+                    val probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                        session.scene.worldTransform(probeObj)
                     } else {
                         null
                     }
+                    val probeCenter = probeTransform?.first
                     val nextLocalProbe = localProbeCapturePass.stepAndRender(
                         renderer = renderer,
                         probeLocalId = probeObj?.localId,
@@ -3836,6 +3889,11 @@ class WorldRenderer(
                     val nextLocalCubemap = nextLocalProbe?.texture
                     val nextLocalSh = nextLocalProbe?.shIrradiance
                     if (nextLocalCubemap !== activeLocalProbeTexture || nextLocalSh !== activeLocalProbeSh) {
+                        val transitionSec = if (localProbeCapturePass.hasPendingRetired) {
+                            0f
+                        } else {
+                            IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS
+                        }
                         activeLocalProbeTexture = nextLocalCubemap
                         activeLocalProbeSh = nextLocalSh
                         if (ibl.updateReflections(
@@ -3843,13 +3901,40 @@ class WorldRenderer(
                                 scene = scene,
                                 reflections = nextLocalCubemap ?: reflections.reflections,
                                 shOverride = nextLocalSh,
+                                transitionSeconds = transitionSec,
                             )
                         ) {
                             stats = stats.copy(iblRebuilds = ibl.rebuilds)
                         }
                     }
-                    localProbeCapturePass.destroyRetired()
+                    val activeBoxTexture = if (probeParams?.isBox == true) nextLocalCubemap else null
+                    if (activeBoxTexture != null && probeTransform != null && probeObj != null) {
+                        val boxUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+                            center = probeTransform.first,
+                            rotation = probeTransform.second,
+                            halfExtents = Vec3(
+                                probeObj.scale.x * 0.5f,
+                                probeObj.scale.y * 0.5f,
+                                probeObj.scale.z * 0.5f,
+                            ),
+                            maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat(),
+                            iblIntensity = ibl.currentIntensity,
+                            weight = ibl.specularCrossFadeWeight,
+                        )
+                        materials.bindLocalBoxProbe(activeBoxTexture, boxUniforms)
+                    } else {
+                        materials.bindLocalBoxProbe(null, null)
+                    }
+                    localProbeCapturePass.destroyRetired(
+                        onBeforeRetire = { retired ->
+                            materials.unbindLocalBoxProbeIfRetiring(retired)
+                            if (ibl.snapReflectionsIfRetiring(engine, scene, retired, reflections.reflections)) {
+                                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                            }
+                        },
+                    )
                 } else {
+                    materials.unbindLocalBoxProbeToWhiteCubemap()
                     detachLocalProbeFromIbl()
                     if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
                             dynamicSkyIbl = effectiveDynamicSkyIbl,
@@ -3859,7 +3944,9 @@ class WorldRenderer(
                         ) &&
                         localProbeCapturePass.hasAllocatedTargets
                     ) {
-                        localProbeCapturePass.releaseTargets()
+                        localProbeCapturePass.releaseTargets(
+                            onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                        )
                     }
                 }
             },
@@ -4459,7 +4546,9 @@ class WorldRenderer(
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
                     )
-                    if (!runStereoRefractionBase && FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)) {
+                    if (!runStereoRefractionBase &&
+                        FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)
+                    ) {
                         releaseRefractionTargets()
                     }
                     val waterHeight = environmentRenderer.currentRegionWaterHeight
@@ -4626,6 +4715,7 @@ class WorldRenderer(
             )
             val geometryBytes =
                 primCache.totalEstimatedBytes +
+                    foliageCache.totalEstimatedBytes +
                     meshCache.totalEstimatedBytes +
                     riggedMeshCache.totalEstimatedBytes +
                     sculptCache.totalEstimatedBytes
@@ -5082,10 +5172,17 @@ class WorldRenderer(
             camPos[1],
             camPos[2],
             includeMirrors = false,
+            previousProbeLocalId = enclosingLocalProbeObj?.localId,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
         )
         enclosingLocalProbeObj = enclosingProbe
         if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
             val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
+        }
+        if (effectiveDynamicSkyIbl && ibl.isTransitioning) {
+            if (ibl.stepTransition(engine, scene, dt)) {
+                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            }
         }
         syncEnvironment(now)
         val waterH = session.region.value?.waterHeight ?: 20f
@@ -5583,7 +5680,7 @@ class WorldRenderer(
         val pbrMaterialVerForSync = materialFetcher.completionVersion
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
-        val allowTwoPassBlendForSync = isTwoPassBlendAllowed()
+        val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
         val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
         val highlightTransparentForSync = renderDebugFilter.highlightTransparent
         for (c in candidates) {
@@ -6406,16 +6503,12 @@ class WorldRenderer(
             val faceTexId = if (app.hasTexture) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(face.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawTexId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
-            val resolved = if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawTexId, ownerAppearance, ownerAvatar.textures)
-            } else {
-                val invisible = AvatarTextureSlots.isInvisibleTexture(rawTexId)
-                ResolvedAvatarTexture(
-                    textureId = rawTexId?.takeUnless { invisible },
-                    isBom = false,
-                    isInvisible = invisible,
-                )
-            }
+            val resolved = AvatarAppearanceResolver.resolveFaceTexture(
+                id = rawTexId,
+                hasOwnerAvatar = ownerAvatar != null,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerAvatar?.textures,
+            )
             val resident = resolved.textureId?.let { gpuTextures.peekAnyResident(it) }
             val effectiveAlpha = if (pbr != null) {
                 (app.color[3] * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
@@ -7914,13 +8007,17 @@ class WorldRenderer(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        primLitBlendReady = materials.isPrimLitBlendReady,
     )
 
-    private fun isTwoPassBlendAllowed(): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
+    private fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        primBlend2PassReady = materials.isPrimBlend2PassReady,
+        primLitBlend2PassReady = materials.isPrimLitBlend2PassReady,
+        litBlendAllowed = litBlendAllowed,
     )
 
     private fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
@@ -8112,6 +8209,7 @@ class WorldRenderer(
         isBom: Boolean = false,
         legacyMaterial: LegacyMaterial? = null,
         occlusionTex: GpuTexture? = null,
+        allowSecondaryMaps: Boolean = true,
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
@@ -8151,7 +8249,7 @@ class WorldRenderer(
             return materials.faceMirror(app, o.localId) to "prim_mirror"
         }
         val resolved = pbr ?: resolvePbr(o, f)
-        val legacyMat = if (hud) null else (legacyMaterial ?: resolveLegacyMaterial(app))
+        val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
             if (app.hasTexture) app.textureId else null,
@@ -8211,6 +8309,7 @@ class WorldRenderer(
             legacyMaterial = legacyMat,
             bumpiness = app.bumpiness,
             hud = hud,
+            allowSecondaryMaps = allowSecondaryMaps,
         )
         val fallbackLegacyBumpTex = if (normalTex == null && legacyBumpiness != 0) {
             legacyBumpCache.getOrCreate(legacyBumpiness, effectiveRawTexId)
@@ -8278,7 +8377,7 @@ class WorldRenderer(
                 ) to "prim_lit"
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.faceLitBlend(
                     app, tex?.texture, effectivePbr, khr,
                     effectiveNormalTexture, normalKhr,
@@ -8317,7 +8416,7 @@ class WorldRenderer(
                 ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.face(
                     app,
                     tex?.texture,
@@ -8375,6 +8474,8 @@ class WorldRenderer(
      * override returns null and faceLit applies sDefault itself.
      */
     internal fun isMaterialResolved(id: UUID): Boolean = materialFetcher.peek(id) != null || materialFetcher.failure(id) != null
+
+    internal fun isLegacyMaterialPending(id: UUID): Boolean = legacyMaterialFetcher?.isPending(id) == true
 
     private fun resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? = resolvePbr(o, f.faceIndex)
 
@@ -8712,7 +8813,7 @@ class WorldRenderer(
             }
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, null)
-            val invisible = AvatarTextureSlots.isInvisibleTexture(rawEffectiveId)
+            val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(rawEffectiveId, hasOwnerAvatar = false)
             val rawFaceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
             val faceAlpha = if (pbr != null) {
                 (rawFaceAlpha * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
@@ -8721,9 +8822,9 @@ class WorldRenderer(
             }
             val staticHidden = WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
-                isInvisibleTexture = invisible,
+                isInvisibleTexture = resolvedBase.isInvisible,
                 alpha = faceAlpha,
-                isBom = false,
+                isBom = resolvedBase.isBom,
                 pbrAlphaMode = pbr?.alphaMode,
                 textureFullyTransparent = false,
                 legacyAlphaMode = legacyMat?.diffuseAlphaMode,
@@ -8734,11 +8835,39 @@ class WorldRenderer(
                 mi = hiddenFaceMaterial()
                 shaderLabel = "hidden"
             } else {
-                val effectiveId = rawEffectiveId?.takeUnless { invisible }
-                val normalId = if (allowSecondaryMaps) resolveEffectiveNormalTextureId(pbr, legacyMat, null) else null
-                val mrId = if (allowSecondaryMaps) resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false) else null
-                val occlusionId = if (allowSecondaryMaps) effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, null) else null
-                val emissiveId = if (allowSecondaryMaps) effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null) else null
+                val effectiveId = resolvedBase.textureId
+                val normalId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        resolveEffectiveNormalTextureId(pbr, legacyMat, null),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
+                val mrId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
+                val occlusionId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, null),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
+                val emissiveId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
                 val initialBaseColorSpace = baseColorSpaceForFace(
                     hud = false,
                     fullbright = app?.fullbright == true,
@@ -8855,6 +8984,7 @@ class WorldRenderer(
                     emissiveTex = liveEmissiveTex,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    allowSecondaryMaps = allowSecondaryMaps,
                 )
                 mi = resolvedPair.first
                 shaderLabel = resolvedPair.second
@@ -9578,7 +9708,7 @@ class WorldRenderer(
             val app = faceApp(o, f)
             apps += app
             val pbr = if (o.isAvatar) null else resolvePbr(o, f)
-            val (mi, shaderLabel) = instanceForWithLabel(o, f, null, pbr, hud = hud)
+            val (mi, shaderLabel) = instanceForWithLabel(o, f, null, pbr, hud = hud, allowSecondaryMaps = false)
             initialMaterials[i] = mi
             initialShaderPaths[i] = shaderLabel
             initialPbrAlpha[i] = pbr?.alphaMode?.name
@@ -9698,7 +9828,7 @@ class WorldRenderer(
             d.blendFaceIndices = splitPlan.blendFaceIndices
             d.localBoundingBox = localBoundingBox
             val initialLitBlendAllowed = isLitBlendAllowed()
-            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed()
+            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
             for (i in faces.indices) {
                 d.faceMaterials[i] = initialMaterials[i]
                 d.appliedShaderPath[i] = initialShaderPaths[i]
@@ -9707,6 +9837,7 @@ class WorldRenderer(
                 d.appliedFaceAlpha[i] = initialFaceAlpha[i]
                 d.appliedLitBlendAllowed[i] = initialLitBlendAllowed
                 d.appliedTwoPassBlendAllowed[i] = initialTwoPassBlendAllowed
+                d.appliedAllowSecondaryMaps[i] = false
             }
         }
     }
@@ -9742,6 +9873,7 @@ class WorldRenderer(
                     d.appliedOcclusion[i] = null
                     touchIfUnbound(d.appliedEmissive[i], null)
                     d.appliedEmissive[i] = null
+                    d.appliedAllowSecondaryMaps[i] = false
                     d.pbrFp[i] = Int.MIN_VALUE
                     d.appliedShaderPath[i] = "hidden_water_prim"
                     d.appliedPbrAlpha[i] = null
@@ -9762,32 +9894,28 @@ class WorldRenderer(
             renderDebugFilter.isolatedLocalId != o.localId &&
             avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
         val allowLitBlend = isLitBlendAllowed()
-        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val budgetSnapshot = currentBudget
         val splitDirty = BooleanArray(1)
         for ((i, app) in d.apps.withIndex()) {
             val f = d.faces[i]
             val pbr = resolvePbr(o, f)
-            val legacyMat = if (hud) null else resolveLegacyMaterial(app)
+            val legacyMat = resolveLegacyMaterial(app)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
-            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId)
+            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
 
-            val resolvedBase = if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawEffectiveId, ownerAppearance, ownerAvatar.textures)
-            } else {
-                val invisible = AvatarTextureSlots.isInvisibleTexture(rawEffectiveId)
-                ResolvedAvatarTexture(
-                    textureId = rawEffectiveId?.takeUnless { invisible },
-                    isBom = false,
-                    isInvisible = invisible,
-                )
-            }
+            val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(
+                id = rawEffectiveId,
+                hasOwnerAvatar = ownerAvatar != null,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerAvatar?.textures,
+            )
             val isBom = resolvedBase.isBom
             val rawFaceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
             val faceAlpha = if (pbr != null) {
@@ -9816,31 +9944,43 @@ class WorldRenderer(
                 tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
             val normalId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawNormalId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawNormalId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawNormalId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val mrId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawMrId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawMrId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawMrId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val occlusionId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawOcclusionId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawOcclusionId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawOcclusionId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val emissiveId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawEmissiveId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawEmissiveId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawEmissiveId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
             val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)
@@ -9864,7 +10004,9 @@ class WorldRenderer(
                 d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
-                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
+                d.appliedEmissive[i] == emissiveId &&
+                d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
+                d.pbrFp[i] == fp &&
                 !d.appliedPreview[i] && !d.appliedPbrPreview[i] &&
                 !earlyGuard.blendTierChanged
             ) {
@@ -9926,6 +10068,7 @@ class WorldRenderer(
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
+                d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
                 continue
             }
 
@@ -10116,7 +10259,9 @@ class WorldRenderer(
                 d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
-                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
+                d.appliedEmissive[i] == emissiveId &&
+                d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
+                d.pbrFp[i] == fp &&
                 d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
                 !blendTierChanged
             ) {
@@ -10176,6 +10321,7 @@ class WorldRenderer(
                 d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
                 d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                 d.appliedFaceAlpha[i] = faceAlpha
+                d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
                 continue
             }
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
@@ -10246,6 +10392,7 @@ class WorldRenderer(
                     isBom = isBom,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    allowSecondaryMaps = allowSecondaryMaps,
                 )
             }
             applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)
@@ -10298,6 +10445,7 @@ class WorldRenderer(
             d.appliedFaceAlpha[i] = faceAlpha
             d.appliedLitBlendAllowed[i] = allowLitBlend
             d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
+            d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
         }
         if (splitDirty[0]) {
             syncDrawnSplitRenderables(d, o, hud)
@@ -11078,7 +11226,10 @@ class WorldRenderer(
                 )
             }
             if (localProbeCapturePass.hasAllocatedTargets) {
-                localProbeCapturePass.releaseTargets()
+                materials.unbindLocalBoxProbeToWhiteCubemap()
+                localProbeCapturePass.releaseTargets(
+                    onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                )
             }
         } else {
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
@@ -11446,6 +11597,8 @@ class WorldRenderer(
             filter = renderDebugFilter,
             powerPolicy = powerPolicy,
             toneMapper = grade.toneMapper,
+            bloomAnamorphism = grade.bloomAnamorphism,
+            bloomLensFlare = grade.bloomLensFlare,
         )
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
@@ -11478,6 +11631,7 @@ class WorldRenderer(
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             capOptionalPostFx = capOptionalPostFx,
             powerPolicy = powerPolicy,
+            cocScale = grade.dofCocScale,
         )
         val vignettePlan = FilamentRenderPolicy.resolveVignette(
             enabled = grade.vignetteEnabled,
@@ -11519,6 +11673,8 @@ class WorldRenderer(
                 bloom.levels = plan.bloomLevels
                 bloom.threshold = plan.bloomThreshold
                 bloom.highlight = plan.bloomHighlightClamp
+                // Filament 1.82.0 Android Java View.BloomOptions does not yet bridge C++ BloomOptions::anamorphism;
+                // plan.bloomAnamorphism remains resolved and clamped in FilamentPostProcessPlan for future JNI exposure.
                 bloom.lensFlare = plan.bloomLensFlare
                 bloom.blendMode = if (plan.bloomAdditive) {
                     View.BloomOptions.BlendMode.ADD
@@ -11606,6 +11762,10 @@ class WorldRenderer(
                 ToneMapperCurve.LINEAR -> ToneMapper.Linear()
                 ToneMapperCurve.ACES -> ToneMapper.ACES()
                 ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
+                ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
+                ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
+                ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
                 ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
             }
             val threeWay = CinematicLook.threeWayWeights(grade)
@@ -11616,7 +11776,7 @@ class WorldRenderer(
             }
             val newGrading = ColorGrading.Builder()
                 .quality(lutQuality)
-                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
+                .gamutMapping(true)
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
@@ -12243,6 +12403,7 @@ class WorldRenderer(
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
         val geometryBytes = primCache.totalEstimatedBytes +
+            foliageCache.totalEstimatedBytes +
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
@@ -12301,6 +12462,9 @@ class WorldRenderer(
         destroyParticleBatches()
         weatherRenderer.destroy()
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
+        if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
+            legacyBumpCache.clearLuminanceCache()
+        }
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
         preparedStaticCandidateCache.clear()
@@ -12351,7 +12515,12 @@ class WorldRenderer(
                 hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!dynamicSkyIbl && ibl.installed),
                 restoreOutdoorReflections = { detachLocalProbeFromIbl() },
                 hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
-                releaseLocalProbeTargets = { localProbeCapturePass.releaseTargets() },
+                releaseLocalProbeTargets = {
+                    materials.unbindLocalBoxProbeToWhiteCubemap()
+                    localProbeCapturePass.releaseTargets(
+                        onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                    )
+                },
             )
         }
         if (fromStoppedHandler) {
@@ -12372,7 +12541,11 @@ class WorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
+        val previousTier = deviceTier
         deviceTier = nextTier
+        if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier)) {
+            legacyBumpCache.clearLuminanceCache()
+        }
         destroyParticleBatches()
         weatherRenderer.destroy()
         weatherRenderer.updateDeviceTier(nextTier)
@@ -12402,10 +12575,16 @@ class WorldRenderer(
         lightSyncGate.invalidate()
         forceSync = true
         val powerPolicy = currentPowerLoadPolicy()
+        if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, nextTier)) {
+            releaseRefractionTargets()
+        }
         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(effectiveDynamicSkyIbl, nextTier, powerPolicy)) {
+            materials.unbindLocalBoxProbeToWhiteCubemap()
             detachLocalProbeFromIbl()
             if (localProbeCapturePass.hasAllocatedTargets) {
-                localProbeCapturePass.releaseTargets()
+                localProbeCapturePass.releaseTargets(
+                    onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                )
             }
         }
         if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(effectiveShadowDetail, nextTier, powerPolicy)) {
@@ -12458,6 +12637,7 @@ class WorldRenderer(
         resizeAndSweepGpuGeometryCaches(
             budget = budget,
             primCache = primCache,
+            foliageCache = foliageCache,
             meshCache = meshCache,
             riggedMeshCache = riggedMeshCache,
             sculptCache = sculptCache,
@@ -12493,7 +12673,9 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
-            legacyBumpCache.clearLuminanceCache()
+            if (legacyBumpCacheLazy.isInitialized()) {
+                legacyBumpCache.clearLuminanceCache()
+            }
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
@@ -12528,6 +12710,7 @@ class WorldRenderer(
 
     private fun evictInactiveCachesOnRegionChange() {
         preparedStaticCandidateCache.clear()
+        legacyBumpCache.clearLuminanceCache()
         materials.trimCaches(aggressive = true)
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
@@ -13023,6 +13206,7 @@ class WorldRenderer(
         ibl.destroy(engine, scene)
         activeLocalProbeTexture = null
         activeLocalProbeSh = null
+        materials.unbindLocalBoxProbeToWhiteCubemap()
         localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         cubemapGgxPrefilterPass.destroy()
@@ -13038,7 +13222,9 @@ class WorldRenderer(
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
-        legacyBumpCache.destroy()
+        if (legacyBumpCacheLazy.isInitialized()) {
+            legacyBumpCache.destroy()
+        }
         planarMirrorPass.destroy()
         projectorShadowPass.destroy()
         gpuTextures.destroy()
@@ -13299,19 +13485,41 @@ internal fun resolveEffectiveFacePbr(
 
 /**
  * Resolve the effective legacy `FaceAppearance.bumpiness` preset (`1..17`), enforcing strict
- * precedence so HUD faces, glTF 2.0 PBR materials, and legacy `RenderMaterials` always override
- * procedural/luminance bumpiness fallback (`0`).
+ * precedence so HUD faces, disallowed secondary-map policies, glTF 2.0 PBR materials, and legacy
+ * `RenderMaterials` always override procedural/luminance bumpiness fallback (`0`).
  */
 internal fun resolveEffectiveLegacyBumpiness(
     pbr: ResolvedPbr?,
     legacyMaterial: LegacyMaterial?,
     bumpiness: Int,
     hud: Boolean = false,
+    allowSecondaryMaps: Boolean = true,
 ): Int {
-    if (hud || pbr != null || legacyMaterial != null) return LegacySurfaceMaterial.BUMP_NONE
+    if (hud || !allowSecondaryMaps || pbr != null || legacyMaterial != null) return LegacySurfaceMaterial.BUMP_NONE
     val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
     return if (LegacySurfaceMaterial.isSupportedBump(masked)) masked else LegacySurfaceMaterial.BUMP_NONE
 }
+
+/**
+ * Whether diffuse-derived legacy bump luminance caches should be cleared for a memory trim [tier].
+ *
+ * Keeps the luminance cache intact on early foreground [MemoryTrimTier.MODERATE] pressure and
+ * evicts it on [MemoryTrimTier.NORMAL] and [MemoryTrimTier.AGGRESSIVE] trims while preserving
+ * the small shared procedural presets (`3..17`).
+ */
+internal fun shouldClearLegacyBumpLuminanceCacheOnTrim(tier: MemoryTrimTier): Boolean = tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE
+
+/**
+ * Whether diffuse-derived legacy bump luminance caches should be cleared on a [DeviceTier]
+ * transition from [previousTier] to [nextTier].
+ *
+ * Clears on downgrades into [DeviceTier.CONSTRAINED] so previously synthesized luminance normal
+ * maps do not linger outside constrained VRAM budgets.
+ */
+internal fun shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+    previousTier: DeviceTier,
+    nextTier: DeviceTier,
+): Boolean = previousTier != DeviceTier.CONSTRAINED && nextTier == DeviceTier.CONSTRAINED
 
 /**
  * Resolve whether a Filament face material should disable backface culling.
@@ -13326,16 +13534,19 @@ internal fun resolveFaceDoubleSided(
 
 /**
  * Resolve the normal map texture UUID for one face with strict glTF PBR precedence over legacy
- * `RenderMaterials` `NormMap`.
+ * `RenderMaterials` `NormMap`. HUD faces always skip legacy normal map resolution.
  */
 internal fun resolveEffectiveNormalTextureId(
     pbr: ResolvedPbr?,
     legacyMaterial: LegacyMaterial?,
     mediaTextureId: UUID? = null,
+    hud: Boolean = false,
 ): UUID? = if (pbr != null) {
     effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaTextureId)
-} else {
+} else if (!hud) {
     legacyMaterial?.normMap
+} else {
+    null
 }
 
 /**
