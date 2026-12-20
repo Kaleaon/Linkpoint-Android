@@ -1286,6 +1286,7 @@
     <string name="settings_mcp_confirm_clear_audit_title">Clear MCP Audit Log?</string>
     <string name="settings_mcp_confirm_rotate_token_message">Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rotate MCP Bearer Token?</string>
+    <string name="settings_mcp_control_center_applied_preset">Applied preset: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Apply Public URL</string>
     <string name="settings_mcp_control_center_apply_relay_url">Apply Relay URL</string>
     <string name="settings_mcp_control_center_approval_timeout_summary">Default time an agent action prompt stays open before safely timing out. Active prompts can also be extended by 45s up to 10 times.</string>
@@ -1322,13 +1323,29 @@
     <string name="settings_mcp_control_center_rotate_relay_token">Rotate Relay Token</string>
     <string name="settings_mcp_control_center_rotate_token">Rotate Token</string>
     <string name="settings_mcp_control_center_safety_floor_world_building_tools">Safety floor: World Building tools always require explicit confirmation when enabled.</string>
+    <string name="settings_mcp_control_center_status_failed">Failed: %1$s</string>
+    <string name="settings_mcp_control_center_status_running">Running · %1$s</string>
+    <string name="settings_mcp_control_center_status_running_relay">Running · %1$s (%2$s)</string>
+    <string name="settings_mcp_control_center_status_starting">Starting MCP server...</string>
+    <string name="settings_mcp_control_center_status_stopped">Stopped · Toggle on to control &amp; test Linkpoint via MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Switch quickly between locked-down read-only governance and unattended Full App Control &amp; E2E Testing (World Building always stays Ask).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Certificate SHA-256 Fingerprint (Client Pinning)</string>
     <string name="settings_mcp_control_center_wss_relay_example_com_mcp" translatable="false">wss://relay.example.com/mcp-relay</string>
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS Relay URL updated</string>
     <string name="settings_mcp_hud_agent_action_request">Agent Action Request</string>
     <string name="settings_mcp_hud_allow_for_session">Allow For Session</string>
+    <string name="settings_mcp_hud_announce_approval_extended">Extended timer for %1$s. %2$d seconds remaining.</string>
+    <string name="settings_mcp_hud_announce_approval_request">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</string>
+    <string name="settings_mcp_hud_announce_expiry_warning">%1$d seconds remaining to approve or deny %2$s.</string>
+    <string name="settings_mcp_hud_announce_kill_switch">MCP emergency kill switch engaged. All agent actions halted.</string>
+    <string name="settings_mcp_hud_announce_pending_many">%1$d pending MCP approvals.</string>
+    <string name="settings_mcp_hud_announce_pending_none">No pending MCP approvals.</string>
+    <string name="settings_mcp_hud_announce_pending_one">1 pending MCP approval.</string>
     <string name="settings_mcp_hud_approve">Approve</string>
+    <string name="settings_mcp_hud_chip_halted">MCP Halted</string>
+    <string name="settings_mcp_hud_chip_kill">Kill MCP</string>
+    <string name="settings_mcp_hud_chip_kill_count">Kill MCP (%1$d)</string>
+    <string name="settings_mcp_hud_chip_kill_description">MCP Emergency Kill Switch</string>
     <string name="settings_mcp_hud_deny">Deny</string>
     <string name="settings_mcp_hud_extend">Extend +45s</string>
     <string name="settings_mcp_hud_kill_switch">Kill Switch</string>

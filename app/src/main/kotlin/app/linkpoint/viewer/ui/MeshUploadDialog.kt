@@ -548,7 +548,9 @@ fun AssetUploadScreen(
     var kind by remember { mutableStateOf(UploadAssetKind.MESH) }
     var fileName by remember { mutableStateOf("") }
     var assetName by remember { mutableStateOf("") }
-    var assetDesc by remember { mutableStateOf("Uploaded from Linkpoint") }
+    var assetDesc by remember {
+        mutableStateOf(ctx.getString(R.string.commerce_upload_default_asset_description))
+    }
     var rawBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     // Collada (.dae) -> glTF 2.0 conversion options & stage
@@ -1280,7 +1282,9 @@ fun AssetUploadScreen(
                 if (balanceLinden == null) {
                     host.session.refreshBalance()
                 }
-                val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
+                val cleanName = assetName
+                    .ifBlank { ctx.getString(R.string.commerce_upload_default_asset_name) }
+                    .take(63)
                 val cleanDesc = assetDesc.take(127)
                 val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
                 try {
@@ -1372,6 +1376,7 @@ fun AssetUploadScreen(
         uploadError = null
         uploading = true
         quoteState = UploadQuoteState.Uploading(quote)
+        host.reportAssetUploadQuoteState(UploadQuoteState.Uploading(quote))
         scope.launch {
             try {
                 val result = host.session.confirmAssetUpload(quote = quote, payload = payloadBytes)
@@ -1420,6 +1425,7 @@ fun AssetUploadScreen(
                 }
             } finally {
                 uploading = false
+                host.reportAssetUploadQuoteState(UploadQuoteState.Idle)
             }
         }
     }
@@ -1617,61 +1623,17 @@ fun AssetUploadScreen(
                 targetFolderName = targetFolderName,
             )
 
-            if (initialFolderId != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.upload_folder_current),
-                        selected = useCurrentFolder,
-                        role = Role.RadioButton,
-                        onClick = {
-                            useCurrentFolder = true
-                            invalidateQuote()
-                        },
-                        modifier = Modifier.testTag("upload_folder_current"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
-                        selected = !useCurrentFolder,
-                        role = Role.RadioButton,
-                        onClick = {
-                            useCurrentFolder = false
-                            invalidateQuote()
-                        },
-                        modifier = Modifier.testTag("upload_folder_default"),
-                    )
-                }
-            }
-
-            ThemedTextField(
-                value = assetName,
-                onValueChange = {
-                    assetName = it.take(63)
-                    invalidateQuote()
-                },
-                label = { Text(stringResource(R.string.commerce_mesh_upload_inventory_item_name)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                    .testTag("upload_name_input"),
-            )
-            ThemedTextField(
-                value = assetDesc,
-                onValueChange = {
-                    assetDesc = it.take(127)
-                    invalidateQuote()
-                },
-                label = { Text(stringResource(R.string.commerce_mesh_upload_description)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                    .testTag("upload_desc_input"),
+            UploadStudioFolderAndMetadataFields(
+                host = host,
+                initialFolderId = initialFolderId,
+                useCurrentFolder = useCurrentFolder,
+                onUseCurrentFolderChange = { useCurrentFolder = it },
+                kind = kind,
+                assetName = assetName,
+                onAssetNameChange = { assetName = it },
+                assetDesc = assetDesc,
+                onAssetDescChange = { assetDesc = it },
+                invalidateQuote = { invalidateQuote() },
             )
 
             UploadStudioNextOwnerPermissionsRow(
@@ -1813,6 +1775,77 @@ fun AssetUploadScreen(
             ingestRecordedSoundWav(wavBytes = wavBytes, displayName = recordedName)
         },
         onDismissMic = { showMicRecordDialog = false },
+    )
+}
+
+@Composable
+private fun UploadStudioFolderAndMetadataFields(
+    host: ViewerHost,
+    initialFolderId: UUID?,
+    useCurrentFolder: Boolean,
+    onUseCurrentFolderChange: (Boolean) -> Unit,
+    kind: UploadAssetKind,
+    assetName: String,
+    onAssetNameChange: (String) -> Unit,
+    assetDesc: String,
+    onAssetDescChange: (String) -> Unit,
+    invalidateQuote: () -> Unit,
+) {
+    if (initialFolderId != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.upload_folder_current),
+                selected = useCurrentFolder,
+                role = Role.RadioButton,
+                onClick = {
+                    onUseCurrentFolderChange(true)
+                    invalidateQuote()
+                },
+                modifier = Modifier.testTag("upload_folder_current"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
+                selected = !useCurrentFolder,
+                role = Role.RadioButton,
+                onClick = {
+                    onUseCurrentFolderChange(false)
+                    invalidateQuote()
+                },
+                modifier = Modifier.testTag("upload_folder_default"),
+            )
+        }
+    }
+
+    ThemedTextField(
+        value = assetName,
+        onValueChange = {
+            onAssetNameChange(it.take(63))
+            invalidateQuote()
+        },
+        label = { Text(stringResource(R.string.commerce_mesh_upload_inventory_item_name)) },
+        singleLine = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+            .testTag("upload_name_input"),
+    )
+    ThemedTextField(
+        value = assetDesc,
+        onValueChange = {
+            onAssetDescChange(it.take(127))
+            invalidateQuote()
+        },
+        label = { Text(stringResource(R.string.commerce_mesh_upload_description)) },
+        singleLine = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+            .testTag("upload_desc_input"),
     )
 }
 

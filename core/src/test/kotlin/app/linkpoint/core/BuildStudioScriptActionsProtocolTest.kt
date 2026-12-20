@@ -1,7 +1,9 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.HttpResponse
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -344,6 +347,62 @@ class BuildStudioScriptActionsProtocolTest {
                 assertEquals(0, session.activeScriptRunningQueryCountForTest())
             } finally {
                 session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun scheduleScriptRunningQueriesExitsEarlyWithoutUncaughtExceptionsOrJobLeakWhenCircuitNullOrDisconnected() = runBlocking {
+        val scheduleMethod = ViewerSession::class.java.getDeclaredMethod(
+            "scheduleScriptRunningQueries",
+            UUID::class.java,
+            List::class.java,
+        ).apply { isAccessible = true }
+        val taskId = UUID.randomUUID()
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = taskId,
+            assetId = UUID.randomUUID(),
+            name = "EarlyExitScript",
+            description = "",
+            assetType = 10,
+            invType = 10,
+        )
+
+        for (dispatcher in listOf(Dispatchers.Unconfined, Dispatchers.Default)) {
+            val uncaught = CopyOnWriteArrayList<Throwable>()
+            val handler = CoroutineExceptionHandler { _, throwable -> uncaught += throwable }
+            val sc = CoroutineScope(SupervisorJob() + dispatcher + handler)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(http, sc).apply {
+                scriptRunningQueryBatchDelayMs = 0L
+            }
+            try {
+                session._state.value = ConnectionState.CONNECTED
+                session.circuit = null
+                val beforeNullCircuit = sc.coroutineContext[Job]?.children?.toSet().orEmpty()
+                val _ = scheduleMethod.invoke(session, taskId, listOf(scriptItem))
+                val nullCircuitJobs = sc.coroutineContext[Job]?.children?.filter { it !in beforeNullCircuit }?.toList().orEmpty()
+
+                withTimeout(5_000) {
+                    nullCircuitJobs.forEach { it.join() }
+                }
+                assertTrue("Expected no uncaught coroutine exceptions for $dispatcher, got: $uncaught", uncaught.isEmpty())
+                assertEquals(0, session.activeScriptRunningQueryCountForTest())
+
+                session._state.value = ConnectionState.DISCONNECTED
+                val beforeDisconnected = sc.coroutineContext[Job]?.children?.toSet().orEmpty()
+                val _ = scheduleMethod.invoke(session, taskId, listOf(scriptItem))
+                val disconnectedJobs = sc.coroutineContext[Job]?.children?.filter { it !in beforeDisconnected }?.toList().orEmpty()
+
+                withTimeout(5_000) {
+                    disconnectedJobs.forEach { it.join() }
+                }
+                assertTrue("Expected no launched jobs when disconnected for $dispatcher", disconnectedJobs.isEmpty())
+                assertTrue("Expected no uncaught coroutine exceptions when disconnected for $dispatcher, got: $uncaught", uncaught.isEmpty())
+                assertEquals(0, session.activeScriptRunningQueryCountForTest())
+            } finally {
                 sc.cancel()
             }
         }

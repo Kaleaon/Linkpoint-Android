@@ -47,6 +47,7 @@
     <string name="chat_conference_roster">Participantes</string>
     <string name="chat_conference_roster_empty">Aún no hay participantes en la lista.</string>
     <string name="chat_conference_roster_title">Participantes de la conferencia</string>
+    <string name="chat_conference_session_ended">Esta sesión de conferencia ha finalizado.</string>
     <string name="chat_conference_tap_to_open">Toca para abrir la conferencia</string>
     <string name="chat_group_empty">Aún no hay grupos. Únete a un grupo o espera a que la cuadrícula envíe su lista de grupos.</string>
     <plurals name="chat_group_notice_count">

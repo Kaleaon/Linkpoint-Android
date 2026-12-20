@@ -26,9 +26,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
+import app.linkpoint.viewer.calendar.EventReminderNotification
+import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 
@@ -129,6 +132,9 @@ open class ViewerService : Service() {
     internal var fallbackLockManager: PowerAndWifiLockManager? = null
     private var disconnectFallbackHandler: Handler? = null
     private var disconnectFallbackRunnable: Runnable? = null
+    private var liveUpdateCleanupHandler: Handler? = null
+    private var regionRestartExpiryRunnable: Runnable? = null
+    private var eventCountdownExpiryRunnable: Runnable? = null
 
     @Volatile
     internal var currentFgsType: Int = 0
@@ -202,6 +208,15 @@ open class ViewerService : Service() {
 
     @Volatile
     internal var lastTeleportState: TeleportLiveUpdateState? = null
+
+    @Volatile
+    internal var lastRegionRestartState: RegionRestartLiveUpdateState? = null
+
+    @Volatile
+    internal var lastBackgroundTaskState: BackgroundTaskLiveUpdateState? = null
+
+    @Volatile
+    internal var lastEventCountdownState: EventCountdownLiveUpdateState? = null
 
     inner class LocalBinder : Binder() {
         fun getService(): ViewerService = this@ViewerService
@@ -310,7 +325,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
-        lastTeleportState = null
+        clearCachedLiveUpdateStates()
         val _ = runCatching {
             invokeHostForegroundServiceTimeout(
                 timedOutFgsTypes = timedOutFgsTypes,
@@ -338,7 +353,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
-        lastTeleportState = null
+        clearCachedLiveUpdateStates()
         publishOfflinePresence()
         releaseLocks()
         fallbackLockManager = null
@@ -416,6 +431,88 @@ open class ViewerService : Service() {
     internal open fun hasRecordAudioPermission(): Boolean = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     internal open fun canPostPromotedNotifications(): Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(this, currentSdkInt())
+
+    internal open fun currentTimeMillis(): Long = System.currentTimeMillis()
+
+    internal open fun scheduleLiveUpdateCleanup(delayMs: Long, action: Runnable): Runnable {
+        val handler = liveUpdateCleanupHandler ?: Handler(Looper.getMainLooper()).also {
+            liveUpdateCleanupHandler = it
+        }
+        val _ = handler.postDelayed(action, delayMs.coerceAtLeast(1L))
+        return action
+    }
+
+    internal open fun cancelLiveUpdateCleanup(runnable: Runnable?) {
+        if (runnable != null) {
+            liveUpdateCleanupHandler?.removeCallbacks(runnable)
+        }
+    }
+
+    internal fun clearCachedLiveUpdateStates() {
+        cancelLiveUpdateCleanup(regionRestartExpiryRunnable)
+        regionRestartExpiryRunnable = null
+        cancelLiveUpdateCleanup(eventCountdownExpiryRunnable)
+        eventCountdownExpiryRunnable = null
+        lastTeleportState = null
+        lastRegionRestartState = null
+        lastBackgroundTaskState = null
+        lastEventCountdownState = null
+    }
+
+    private fun scheduleRegionRestartExpiry(restartState: RegionRestartLiveUpdateState?) {
+        cancelLiveUpdateCleanup(regionRestartExpiryRunnable)
+        regionRestartExpiryRunnable = null
+        if (restartState == null) return
+        val delayMs = (restartState.restartAtMs - currentTimeMillis()).coerceAtLeast(1L)
+        val capturedTargetMs = restartState.restartAtMs
+        regionRestartExpiryRunnable = scheduleLiveUpdateCleanup(
+            delayMs = delayMs,
+            action = Runnable {
+                val current = lastRegionRestartState ?: return@Runnable
+                if (current.restartAtMs != capturedTargetMs) return@Runnable
+                lastRegionRestartState = null
+                regionRestartExpiryRunnable = null
+                if (!isRunning || incomingCallRinging) return@Runnable
+                val notification = buildNotification(
+                    context = this,
+                    statusText = lastStatusText,
+                    voiceActive = lastVoiceActive,
+                    mediaActive = lastMediaActive,
+                    nowPlaying = lastNowPlaying,
+                )
+                postNotificationInPlace(notification)
+            },
+        )
+    }
+
+    private fun scheduleEventCountdownExpiry(eventState: EventCountdownLiveUpdateState?) {
+        cancelLiveUpdateCleanup(eventCountdownExpiryRunnable)
+        eventCountdownExpiryRunnable = null
+        if (eventState == null) return
+        val delayMs = (eventState.startTimeUtcMs - currentTimeMillis()).coerceAtLeast(1L)
+        val capturedReminderId = eventState.reminderId
+        val capturedTargetMs = eventState.startTimeUtcMs
+        eventCountdownExpiryRunnable = scheduleLiveUpdateCleanup(
+            delayMs = delayMs,
+            action = Runnable {
+                val current = lastEventCountdownState ?: return@Runnable
+                if (current.reminderId != capturedReminderId || current.startTimeUtcMs != capturedTargetMs) {
+                    return@Runnable
+                }
+                lastEventCountdownState = null
+                eventCountdownExpiryRunnable = null
+                if (!isRunning || incomingCallRinging) return@Runnable
+                val notification = buildNotification(
+                    context = this,
+                    statusText = lastStatusText,
+                    voiceActive = lastVoiceActive,
+                    mediaActive = lastMediaActive,
+                    nowPlaying = lastNowPlaying,
+                )
+                postNotificationInPlace(notification)
+            },
+        )
+    }
 
     internal open fun startForegroundCompat(notification: Notification, fgsType: Int) {
         startForegroundCompat(NOTIFICATION_ID, notification, fgsType)
@@ -545,6 +642,10 @@ open class ViewerService : Service() {
         hasRecordAudioPermission = hasRecordAudioPermission(),
         sdkInt = currentSdkInt(),
         teleportState = lastTeleportState,
+        regionRestartState = lastRegionRestartState,
+        backgroundTaskState = lastBackgroundTaskState,
+        eventCountdownState = lastEventCountdownState,
+        nowMs = currentTimeMillis(),
         canPostPromoted = canPostPromotedNotifications(),
     )
 
@@ -691,7 +792,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
-        lastTeleportState = null
+        clearCachedLiveUpdateStates()
         stopForegroundCompat(STOP_FOREGROUND_REMOVE)
         requestStopSelf(startId)
     }
@@ -873,7 +974,7 @@ open class ViewerService : Service() {
             lastVoiceConnecting = false
             lastMediaActive = false
             lastNowPlaying = null
-            lastTeleportState = null
+            clearCachedLiveUpdateStates()
             val notification = buildNotification(
                 context = this,
                 statusText = DISCONNECTING_STATUS,
@@ -1082,6 +1183,8 @@ open class ViewerService : Service() {
         const val ACTION_MEDIA_STOP = "app.linkpoint.viewer.action.MEDIA_STOP"
         const val ACTION_SPOKEN_READOUT_SKIP = "app.linkpoint.viewer.action.SPOKEN_READOUT_SKIP"
         const val ACTION_SPOKEN_READOUT_TOGGLE_MUTE = "app.linkpoint.viewer.action.SPOKEN_READOUT_TOGGLE_MUTE"
+        const val ACTION_OPEN_REGION_RESTART_EVACUATION = "app.linkpoint.viewer.action.OPEN_REGION_RESTART_EVACUATION"
+        const val EXTRA_OPEN_REGION_RESTART_EVACUATION = "open_region_restart_evacuation"
         const val EXTRA_ACTIVE_SESSION = "active_session"
         const val EXTRA_STATE = "connection_state"
         const val EXTRA_GRID_NAME = "grid_name"
@@ -1106,6 +1209,7 @@ open class ViewerService : Service() {
         private const val REQUEST_CODE_MEDIA_STOP = 1003
         private const val REQUEST_CODE_SPOKEN_READOUT_SKIP = 1004
         private const val REQUEST_CODE_SPOKEN_READOUT_TOGGLE_MUTE = 1005
+        private const val REQUEST_CODE_EVACUATE = 1006
         private const val CHANNEL = "connection"
         private const val MEDIA_CHANNEL = "parcel_media"
         private const val TAG = "ViewerService"
@@ -1477,6 +1581,10 @@ open class ViewerService : Service() {
             hasRecordAudioPermission: Boolean = true,
             sdkInt: Int = Build.VERSION.SDK_INT,
             teleportState: TeleportLiveUpdateState? = null,
+            regionRestartState: RegionRestartLiveUpdateState? = null,
+            backgroundTaskState: BackgroundTaskLiveUpdateState? = null,
+            eventCountdownState: EventCountdownLiveUpdateState? = null,
+            nowMs: Long = System.currentTimeMillis(),
             canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
@@ -1490,6 +1598,10 @@ open class ViewerService : Service() {
                 voiceMuted = voiceMuted,
                 hasRecordAudioPermission = hasRecordAudioPermission,
                 teleportState = teleportState,
+                regionRestartState = regionRestartState,
+                backgroundTaskState = backgroundTaskState,
+                eventCountdownState = eventCountdownState,
+                nowMs = nowMs,
             )
             if (voiceActive) {
                 val state = computeForegroundState(
@@ -1591,8 +1703,18 @@ open class ViewerService : Service() {
                 statusOverride = statusOverride,
                 masterMuted = masterMuted,
             )
-            val contentText = teleportState?.formatContentText(localized)
-                ?: info.formatContentText(connStrings)
+            val contentText = when (val payload = liveUpdateSpec.payload) {
+                is LiveUpdatePayload.RegionRestart -> payload.state.formatContentText(localized)
+
+                is LiveUpdatePayload.Teleport -> payload.state.formatContentText(localized)
+
+                is LiveUpdatePayload.BackgroundTask -> payload.state.formatContentText(localized)
+
+                is LiveUpdatePayload.EventCountdown -> payload.state.formatContentText(localized)
+
+                is LiveUpdatePayload.Voice, null -> teleportState?.formatContentText(localized)
+                    ?: info.formatContentText(connStrings)
+            }
             val builder = NotificationCompat.Builder(localized, CHANNEL)
                 .setContentTitle(info.formatTitle(connStrings))
                 .setContentText(contentText)
@@ -1601,54 +1723,111 @@ open class ViewerService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            if (spokenReadoutActive) {
-                val skipReadoutIntent = Intent(context, ViewerService::class.java).setAction(ACTION_SPOKEN_READOUT_SKIP)
-                val skipReadoutPi = PendingIntent.getService(
-                    context,
-                    REQUEST_CODE_SPOKEN_READOUT_SKIP,
-                    skipReadoutIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                val toggleReadoutMuteIntent = Intent(context, ViewerService::class.java).setAction(ACTION_SPOKEN_READOUT_TOGGLE_MUTE)
-                val toggleReadoutMutePi = PendingIntent.getService(
-                    context,
-                    REQUEST_CODE_SPOKEN_READOUT_TOGGLE_MUTE,
-                    toggleReadoutMuteIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                val readoutMuteIcon = if (spokenReadoutMuted) {
-                    android.R.drawable.ic_lock_silent_mode_off
-                } else {
-                    android.R.drawable.ic_lock_silent_mode
+            when (val payload = liveUpdateSpec.payload) {
+                is LiveUpdatePayload.RegionRestart -> {
+                    val evacuateIntent = Intent(context, MainActivity::class.java).apply {
+                        action = ACTION_OPEN_REGION_RESTART_EVACUATION
+                        putExtra(EXTRA_OPEN_REGION_RESTART_EVACUATION, true)
+                        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    val evacuatePending = PendingIntent.getActivity(
+                        context,
+                        REQUEST_CODE_EVACUATE,
+                        evacuateIntent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    val _ = builder
+                        .addAction(
+                            android.R.drawable.ic_menu_directions,
+                            localized.getString(R.string.service_action_evacuate),
+                            evacuatePending,
+                        )
+                        .addAction(
+                            android.R.drawable.ic_menu_view,
+                            localized.getString(R.string.service_action_return),
+                            openPending,
+                        )
+                        .addAction(
+                            android.R.drawable.ic_menu_close_clear_cancel,
+                            localized.getString(R.string.service_action_disconnect),
+                            disconnectPending,
+                        )
                 }
-                val readoutMuteLabel = localized.getString(
-                    if (spokenReadoutMuted) R.string.service_action_unmute_readout else R.string.service_action_mute_readout,
-                )
-                val _ = builder
-                    .addAction(
-                        android.R.drawable.ic_media_next,
-                        localized.getString(R.string.service_action_skip_readout),
-                        skipReadoutPi,
+
+                is LiveUpdatePayload.EventCountdown -> {
+                    val teleportNowPending = EventReminderNotification.buildTeleportNowPendingIntent(
+                        context = context,
+                        reminder = payload.state.toScheduledReminder(nowMs),
                     )
-                    .addAction(readoutMuteIcon, readoutMuteLabel, toggleReadoutMutePi)
-                    .addAction(
-                        android.R.drawable.ic_menu_close_clear_cancel,
-                        localized.getString(R.string.service_action_disconnect),
-                        disconnectPending,
-                    )
-            } else {
-                val _ = builder
-                    .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
-                    .addAction(
-                        android.R.drawable.ic_menu_view,
-                        localized.getString(R.string.service_action_return),
-                        openPending,
-                    )
-                    .addAction(
-                        android.R.drawable.ic_menu_close_clear_cancel,
-                        localized.getString(R.string.service_action_disconnect),
-                        disconnectPending,
-                    )
+                    val _ = builder
+                        .addAction(
+                            android.R.drawable.ic_menu_directions,
+                            localized.getString(R.string.event_reminder_action_teleport_now),
+                            teleportNowPending,
+                        )
+                        .addAction(
+                            android.R.drawable.ic_menu_view,
+                            localized.getString(R.string.service_action_return),
+                            openPending,
+                        )
+                        .addAction(
+                            android.R.drawable.ic_menu_close_clear_cancel,
+                            localized.getString(R.string.service_action_disconnect),
+                            disconnectPending,
+                        )
+                }
+
+                else -> {
+                    if (spokenReadoutActive) {
+                        val skipReadoutIntent = Intent(context, ViewerService::class.java).setAction(ACTION_SPOKEN_READOUT_SKIP)
+                        val skipReadoutPi = PendingIntent.getService(
+                            context,
+                            REQUEST_CODE_SPOKEN_READOUT_SKIP,
+                            skipReadoutIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                        val toggleReadoutMuteIntent = Intent(context, ViewerService::class.java).setAction(ACTION_SPOKEN_READOUT_TOGGLE_MUTE)
+                        val toggleReadoutMutePi = PendingIntent.getService(
+                            context,
+                            REQUEST_CODE_SPOKEN_READOUT_TOGGLE_MUTE,
+                            toggleReadoutMuteIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                        val readoutMuteIcon = if (spokenReadoutMuted) {
+                            android.R.drawable.ic_lock_silent_mode_off
+                        } else {
+                            android.R.drawable.ic_lock_silent_mode
+                        }
+                        val readoutMuteLabel = localized.getString(
+                            if (spokenReadoutMuted) R.string.service_action_unmute_readout else R.string.service_action_mute_readout,
+                        )
+                        val _ = builder
+                            .addAction(
+                                android.R.drawable.ic_media_next,
+                                localized.getString(R.string.service_action_skip_readout),
+                                skipReadoutPi,
+                            )
+                            .addAction(readoutMuteIcon, readoutMuteLabel, toggleReadoutMutePi)
+                            .addAction(
+                                android.R.drawable.ic_menu_close_clear_cancel,
+                                localized.getString(R.string.service_action_disconnect),
+                                disconnectPending,
+                            )
+                    } else {
+                        val _ = builder
+                            .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
+                            .addAction(
+                                android.R.drawable.ic_menu_view,
+                                localized.getString(R.string.service_action_return),
+                                openPending,
+                            )
+                            .addAction(
+                                android.R.drawable.ic_menu_close_clear_cancel,
+                                localized.getString(R.string.service_action_disconnect),
+                                disconnectPending,
+                            )
+                    }
+                }
             }
             LiveUpdateNotificationSupport.applyLiveUpdate(builder, liveUpdateSpec)
             return builder.build()
@@ -1716,6 +1895,19 @@ open class ViewerService : Service() {
                 instance.lastConnectionState = resolvedState
                 instance.lastGridName = resolvedGrid
                 instance.lastRegionName = resolvedRegion
+                if (resolvedState == ConnectionState.DISCONNECTED || resolvedState == ConnectionState.LOGGING_OUT) {
+                    instance.clearCachedLiveUpdateStates()
+                } else {
+                    val activeRestart = instance.lastRegionRestartState
+                    if (activeRestart != null &&
+                        !resolvedRegion.isNullOrBlank() &&
+                        activeRestart.regionName.isNotBlank() &&
+                        !activeRestart.regionName.equals(resolvedRegion, ignoreCase = true)
+                    ) {
+                        instance.lastRegionRestartState = null
+                        instance.scheduleRegionRestartExpiry(null)
+                    }
+                }
                 instance.lastStatusText = resolvedStatus
                 instance.lastVoiceActive = effectiveVoice
                 instance.lastVoiceConnecting = effectiveVoiceConnecting
@@ -1837,6 +2029,125 @@ open class ViewerService : Service() {
                 mediaActive = false,
                 nowPlaying = null,
                 teleportState = resolvedTeleport,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        /**
+         * Synchronizes active simulator region restart countdown state with the running
+         * [ViewerService] notification in place without calling `startForegroundService`.
+         */
+        fun syncRegionRestartState(
+            context: Context,
+            restartState: RegionRestartState?,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            val nowMs = instance?.currentTimeMillis() ?: System.currentTimeMillis()
+            val resolvedRestart = RegionRestartLiveUpdateState.fromSessionState(restartState, nowMs)
+            if (instance != null) {
+                if (instance.lastRegionRestartState == resolvedRestart) return true
+                instance.lastRegionRestartState = resolvedRestart
+                instance.scheduleRegionRestartExpiry(resolvedRestart)
+                if (instance.incomingCallRinging) return true
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = instance.lastStatusText,
+                    voiceActive = instance.lastVoiceActive,
+                    mediaActive = instance.lastMediaActive,
+                    nowPlaying = instance.lastNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+            val notification = createSessionNotification(
+                context = context,
+                statusText = DEFAULT_STATUS,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+                regionRestartState = resolvedRestart,
+                nowMs = nowMs,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        /**
+         * Synchronizes background box unpack or asset upload progress with the running
+         * [ViewerService] notification in place without calling `startForegroundService`.
+         */
+        internal fun syncBackgroundTaskProgress(
+            context: Context,
+            taskState: BackgroundTaskLiveUpdateState?,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            if (instance != null) {
+                if (instance.lastBackgroundTaskState == taskState) return true
+                instance.lastBackgroundTaskState = taskState
+                if (instance.incomingCallRinging) return true
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = instance.lastStatusText,
+                    voiceActive = instance.lastVoiceActive,
+                    mediaActive = instance.lastMediaActive,
+                    nowPlaying = instance.lastNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+            val notification = createSessionNotification(
+                context = context,
+                statusText = DEFAULT_STATUS,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+                backgroundTaskState = taskState,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        /**
+         * Synchronizes a fired RSVP event reminder countdown with the running [ViewerService]
+         * notification in place without calling `startForegroundService`.
+         */
+        fun syncEventReminderCountdown(
+            context: Context,
+            reminder: ScheduledEventReminder?,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            val nowMs = instance?.currentTimeMillis() ?: System.currentTimeMillis()
+            val resolvedEvent = EventCountdownLiveUpdateState.fromReminder(reminder, nowMs)
+            if (instance != null) {
+                if (instance.lastEventCountdownState == resolvedEvent) return true
+                instance.lastEventCountdownState = resolvedEvent
+                instance.scheduleEventCountdownExpiry(resolvedEvent)
+                if (instance.incomingCallRinging) return true
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = instance.lastStatusText,
+                    voiceActive = instance.lastVoiceActive,
+                    mediaActive = instance.lastMediaActive,
+                    nowPlaying = instance.lastNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+            val notification = createSessionNotification(
+                context = context,
+                statusText = DEFAULT_STATUS,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+                eventCountdownState = resolvedEvent,
+                nowMs = nowMs,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
