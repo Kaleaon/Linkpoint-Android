@@ -95,6 +95,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -1760,7 +1761,7 @@ private fun FindLinkRow(
 }
 
 @Composable
-private fun ReplaceAffectedRow(
+internal fun ReplaceAffectedRow(
     match: LinkMatch,
     checked: Boolean,
     enabled: Boolean,
@@ -1788,7 +1789,7 @@ private fun ReplaceAffectedRow(
             enabled = enabled,
             modifier = Modifier.testTag("link_manager_replace_cb_${match.linkItem.id}"),
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).themedEnabledState(enabled)) {
             Text(
                 text = match.parentFolderName,
                 style = MaterialTheme.typography.titleSmall,

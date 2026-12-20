@@ -280,7 +280,7 @@ internal fun WorldMapSimInfoCard(
                 Text(
                     text = stringResource(R.string.world_map_sim_items_empty),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                    color = cs.onSurfaceVariant,
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

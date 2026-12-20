@@ -360,6 +360,7 @@ fun AvatarHealthSheet(
                         report = complexityReport,
                         maxAvatarComplexity = maxAvatarComplexity,
                         modifier = Modifier.testTag("avatar_health_complexity_summary"),
+                        containerSurface = cs.surfaceContainerLow,
                     )
                     val entries = complexityReport.attachments
                     if (entries.isEmpty()) {
