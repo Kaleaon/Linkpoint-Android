@@ -511,6 +511,9 @@ class PlacesFolderTreeFavoritesHistoryTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("Ahern", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("places_history_empty_state").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("places_history_section_today").assertIsDisplayed()
+        val historyRowKey = "${historyEntry.regionName}_${historyEntry.timestampMs}"
+        val _ = composeRule.onNodeWithTag("places_history_copy_slurl_$historyRowKey").assertIsDisplayed()
     }
 }

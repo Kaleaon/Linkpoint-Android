@@ -476,6 +476,8 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         val _ = composeRule.onNodeWithTag("places_history_search").assertIsDisplayed()
         composeRule.onNodeWithTag("places_history_section_today").assertDoesNotExist()
         composeRule.onNodeWithTag("places_history_section_earlier").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("places_history_list")
+            .performScrollToNode(hasTestTag("places_history_empty_state"))
         val emptyFilterMsg = app.getString(R.string.world_places_history_empty_filter)
         val _ = composeRule.onNodeWithText(emptyFilterMsg).assertExists()
     }
