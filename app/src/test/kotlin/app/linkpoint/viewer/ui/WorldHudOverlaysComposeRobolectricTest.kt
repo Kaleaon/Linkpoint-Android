@@ -37,11 +37,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.NetworkTelemetry
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.MiniMapState
@@ -390,6 +395,172 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("—", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_memory_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+    }
+
+    @Test
+    fun performanceMonitorOverlayCollapsibleAssetAndNetworkSectionsExpandLiveTelemetry() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(fps = 60, targetFps = 60, frameTimeMs = 16.6f),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 260.dp,
+                    assetTelemetry = AssetPipelineTelemetry(
+                        textures = AssetFetcherTelemetry(
+                            ramHits = 80,
+                            diskHits = 10,
+                            misses = 10,
+                            httpErrors = 1,
+                            activeHttpRequests = 2,
+                            decodeCount = 10,
+                            decodeAvgMs = 4.5f,
+                            decodeMaxMs = 11.0f,
+                            decodeLastMs = 3.0f,
+                        ),
+                        meshes = AssetFetcherTelemetry(
+                            ramHits = 20,
+                            diskHits = 5,
+                            misses = 5,
+                            decodeCount = 5,
+                            decodeAvgMs = 2.2f,
+                            decodeMaxMs = 5.0f,
+                            decodeLastMs = 2.0f,
+                        ),
+                        materials = AssetFetcherTelemetry(
+                            ramHits = 10,
+                            decodeCount = 3,
+                            decodeAvgMs = 0.8f,
+                            decodeMaxMs = 1.2f,
+                            decodeLastMs = 0.7f,
+                        ),
+                    ),
+                    streamerStats = TextureStreamerTelemetry(
+                        queuedCount = 7,
+                        activeCount = 2,
+                        readyForGpuCount = 14,
+                        readyForGpuBytes = 4L * 1024L * 1024L,
+                        failedStreams = 1,
+                        asyncStreamsCompleted = 42,
+                    ),
+                    networkTelemetry = NetworkTelemetry(
+                        udpInKbps = 128.4f,
+                        udpOutKbps = 24.6f,
+                        packetsSent = 500,
+                        packetsReceived = 800,
+                        packetsResent = 4,
+                        packetsLost = 1,
+                        packetLossRatio = 0.002f,
+                        windowPacketLossRatio = 0.015f,
+                        bytesOut = 50_000,
+                        bytesIn = 240_000,
+                        pingRttMs = 48,
+                        eventQueuePollCount = 12,
+                        eventQueueLastPollMs = 140,
+                        eventQueueAvgPollMs = 185.5f,
+                        eventQueueMaxPollMs = 420,
+                    ),
+                    simTelemetry = SimTelemetry(
+                        timeDilation = 0.99f,
+                        simFps = 44.8f,
+                        physicsFps = 45.0f,
+                        activeAgents = 18,
+                        activeScripts = 320,
+                        pingRttMs = 48,
+                        updatedAtMs = 1_735_000_000_000L,
+                    ),
+                )
+            }
+        }
+
+        // Both sections start collapsed by default with >= 48dp touch targets.
+        val assetToggle = composeRule.onNodeWithTag("world_perf_overlay_asset_toggle")
+        val _ = assetToggle.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("world_perf_overlay_asset_section").assertDoesNotExist()
+
+        val networkToggle = composeRule.onNodeWithTag("world_perf_overlay_network_toggle")
+        val _ = networkToggle.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("world_perf_overlay_network_section").assertDoesNotExist()
+
+        // Expand Asset Pipeline section and verify live telemetry rows.
+        val _ = assetToggle.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_decode_row")
+            .assertIsDisplayed()
+            .assertTextContains("4.5", substring = true)
+            .assertTextContains("2.2", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_cache_row")
+            .assertIsDisplayed()
+            .assertTextContains("15", substring = true)
+            .assertTextContains("2", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_streamer_row")
+            .assertIsDisplayed()
+            .assertTextContains("7", substring = true)
+            .assertTextContains("14", substring = true)
+            .assertTextContains("4.0", substring = true)
+
+        // Expand Network & Simulator section and verify live telemetry rows.
+        val _ = networkToggle.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_udp_row")
+            .assertIsDisplayed()
+            .assertTextContains("128.4", substring = true)
+            .assertTextContains("24.6", substring = true)
+            .assertTextContains("1.5%", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_eq_row")
+            .assertIsDisplayed()
+            .assertTextContains("48", substring = true)
+            .assertTextContains("140", substring = true)
+            .assertTextContains("420", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_row")
+            .assertIsDisplayed()
+            .assertTextContains("44.8", substring = true)
+            .assertTextContains("0.99", substring = true)
+            .assertTextContains("18", substring = true)
+            .assertTextContains("320", substring = true)
+    }
+
+    @Test
+    fun performanceMonitorOverlayAssetAndNetworkSectionsFallbackToEmDashWhenUnmeasured() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 260.dp,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_decode_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_cache_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_streamer_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_udp_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_eq_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
     }
