@@ -28,6 +28,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.CacheLocationChangeResult
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
@@ -892,6 +893,8 @@ class ViewerHost(
 
         /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
         const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
+
+        private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
@@ -1940,7 +1943,8 @@ class ViewerHost(
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
-        voiceLiveCaptions.resetForDisconnect()
+        session.clearRetainedChat()
+        clearSessionTransientState(userInitiated = false)
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -2530,7 +2534,9 @@ class ViewerHost(
         prefs.notificationPermissionRequested = true
         _notificationPermissionVersion.value += 1
         if (granted) {
-            backgroundNotifications.ensureChannelsRegistered()
+            enqueueToneRotation(CHANNEL_REGISTRATION_QUEUE_KEY) {
+                backgroundNotifications.ensureChannelsRegistered()
+            }
         }
     }
 
@@ -2982,6 +2988,9 @@ class ViewerHost(
         syncPowerWifiLock()
         if (!inForeground) {
             multiHudPersistence.flushPending()
+            val _ = scope.launch(Dispatchers.IO) {
+                val _ = offlineOutboxStore.flushPendingPeers()
+            }
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
@@ -3815,6 +3824,7 @@ class ViewerHost(
         ),
         doNotDisturb = session.doNotDisturb,
         notifyMcpApprovals = notifyMcpApprovals,
+        channelRegistrationContextProvider = { toneRotationDispatcher },
     )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
@@ -4458,17 +4468,19 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
-                            if (seenNonDisconnectedState) {
-                                parcelAudio.resetMeteredAudioOverride()
-                                clearUntilRelogGroupSnoozes()
-                                chatTranslationController.resetSessionState()
-                                voiceLiveCaptions.resetForDisconnect()
-                            }
                             if (wasUserInitiatedLogout) {
-                                clearSessionNotifications()
+                                if (seenNonDisconnectedState) {
+                                    clearSessionTransientState(userInitiated = false)
+                                } else {
+                                    clearSessionNotifications()
+                                }
                             } else {
                                 backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                    clearSessionNotifications()
+                                    if (seenNonDisconnectedState) {
+                                        clearSessionTransientState(userInitiated = false)
+                                    } else {
+                                        clearSessionNotifications()
+                                    }
                                 }
                             }
                         }
@@ -5820,11 +5832,7 @@ class ViewerHost(
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
                         (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
                 if (sessionChanged) {
-                    outboundChatQueue.clear()
-                    clearSessionNotifications()
-                    parcelAudio.resetMeteredAudioOverride()
-                    clearUntilRelogGroupSnoozes()
-                    voiceLiveCaptions.resetForDisconnect()
+                    clearSessionTransientState(userInitiated = false)
                 }
                 val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                     isAutoReconnect = isAutoReconnect,
@@ -6208,6 +6216,9 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineOutboxStore.flushPendingPeers()
+        }
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
         batchTeleportJob?.cancel()
@@ -6258,7 +6269,10 @@ class ViewerHost(
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
-            afterMainTeardown = { webViewStorage.onGridSwitched(targetKey) },
+            afterMainTeardown = {
+                clearSessionTransientState(userInitiated = false)
+                webViewStorage.onGridSwitched(targetKey)
+            },
         ) {
             withContext(Dispatchers.IO) {
                 backgroundCache.resetPendingWrites()
@@ -6330,45 +6344,64 @@ class ViewerHost(
             failureFallback = "Could not move cache storage location.",
         ) {
             gridCacheMutex.withLock {
-                val newRoot = resolveCacheRootPath(effectiveExternal)
-                if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
-                    val _ = caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = false)
-                    prefs.cacheLocationExternal = effectiveExternal
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    return@withLock alreadyActiveMessage
+                val result = applyCacheLocationLocked(effectiveExternal)
+                if (!result.changed) {
+                    alreadyActiveMessage
+                } else if (result.cleanupWarnings.isEmpty()) {
+                    successMessage
+                } else {
+                    "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
                 }
-                withStreamingCacheResetLocked(resetStreamingCache = true) {
-                    try {
-                        backgroundCache.resetPendingWrites()
-                        val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
-                        val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
-                        val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
-                        val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
-                        val result = caches.configureLocation(
-                            newRootDir = newRoot,
-                            isExternal = effectiveExternal,
-                            clearOldLocation = true,
-                            onBeforeDeleteOldRoot = { nextGridRoot ->
-                                inventorySoundPreview.stop()
-                                soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
-                                streamingCache.reconfigure(
-                                    newRootDir = nextGridRoot,
-                                    newStreamingLimitBytes = streamingLimitBytes,
-                                    newDownloadsLimitBytes = downloadsLimitBytes,
-                                    newStreamingEnabled = streamingEnabled,
-                                    newDownloadsEnabled = downloadsEnabled,
-                                )
-                            },
+            }
+        }
+    }
+
+    internal suspend fun applyCacheLocationLocked(
+        requestedExternal: Boolean,
+        updateOverview: Boolean = true,
+    ): CacheLocationChangeResult {
+        val effectiveExternal = requestedExternal && hasExternalCacheDir
+        val newRoot = resolveCacheRootPath(effectiveExternal)
+        if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
+            val result = caches.configureLocation(
+                newRootDir = newRoot,
+                isExternal = effectiveExternal,
+                clearOldLocation = false,
+            )
+            prefs.cacheLocationExternal = effectiveExternal
+            if (updateOverview) {
+                val _ = runCatching { cacheOverview.value = caches.overview() }
+            }
+            return result
+        }
+        return withStreamingCacheResetLocked(resetStreamingCache = true) {
+            try {
+                backgroundCache.resetPendingWrites()
+                val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
+                val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
+                val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+                val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
+                val result = caches.configureLocation(
+                    newRootDir = newRoot,
+                    isExternal = effectiveExternal,
+                    clearOldLocation = true,
+                    onBeforeDeleteOldRoot = { nextGridRoot ->
+                        inventorySoundPreview.stop()
+                        soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
+                        streamingCache.reconfigure(
+                            newRootDir = nextGridRoot,
+                            newStreamingLimitBytes = streamingLimitBytes,
+                            newDownloadsLimitBytes = downloadsLimitBytes,
+                            newStreamingEnabled = streamingEnabled,
+                            newDownloadsEnabled = downloadsEnabled,
                         )
-                        prefs.cacheLocationExternal = effectiveExternal
-                        if (result.cleanupWarnings.isEmpty()) {
-                            successMessage
-                        } else {
-                            "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
-                        }
-                    } finally {
-                        val _ = runCatching { cacheOverview.value = caches.overview() }
-                    }
+                    },
+                )
+                prefs.cacheLocationExternal = effectiveExternal
+                result
+            } finally {
+                if (updateOverview) {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                 }
             }
         }

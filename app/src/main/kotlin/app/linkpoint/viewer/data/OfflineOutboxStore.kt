@@ -14,6 +14,9 @@ import java.io.FileOutputStream
 import java.security.KeyStore
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -104,6 +107,9 @@ class OfflineOutboxStore internal constructor(
     private val alias: String = DEFAULT_KEY_ALIAS,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val keyProvider: (String) -> SecretKey = ::loadOrCreateAndroidKeyStoreKey,
+    private val peerFlushDelayMs: Long = DEFAULT_PEER_FLUSH_DELAY_MS,
+    private val peerFlushScheduler: (delayMs: Long, task: () -> Unit) -> Unit = ::scheduleDefaultPeerFlush,
+    private val peerFileWriter: (File, ByteArray) -> Boolean = ::writeEncryptedAtomically,
 ) {
     constructor(
         rootDir: File,
@@ -113,10 +119,25 @@ class OfflineOutboxStore internal constructor(
         alias = alias,
         clockMs = { System.currentTimeMillis() },
         keyProvider = ::loadOrCreateAndroidKeyStoreKey,
+        peerFlushDelayMs = DEFAULT_PEER_FLUSH_DELAY_MS,
+        peerFlushScheduler = ::scheduleDefaultPeerFlush,
+        peerFileWriter = ::writeEncryptedAtomically,
     )
 
+    // Strict lock ordering: peerIoLock -> lock -> peerLock.
+    // Outbox item operations acquire `lock` only; peer hot paths acquire `peerLock` only;
+    // peer cold loads and coalesced flushes acquire `peerIoLock` -> `peerLock` (never `lock`,
+    // and never holding `peerLock` across encryption or disk I/O); clearAccount/clearGrid
+    // acquire `peerIoLock` -> `lock` -> `peerLock`.
     private val lock = Any()
+    private val peerLock = Any()
+    private val peerIoLock = Any()
     private val keyLock = Any()
+
+    private val peerCache = HashMap<String, List<CachedImPeer>>()
+    private val dirtyPeerScopes = LinkedHashSet<String>()
+    private val peerScopeGenerations = HashMap<String, Long>()
+    private var peerFlushScheduled = false
 
     @Volatile
     private var cachedKey: SecretKey? = null
@@ -387,7 +408,7 @@ class OfflineOutboxStore internal constructor(
             if (remaining.size == loaded.size) return@synchronized false
             if (remaining.isEmpty()) {
                 val _ = outboxFileLocked(scope).delete()
-                pruneEmptyAccountDirLocked(accountDirLocked(scope))
+                pruneEmptyAccountDirLocked(scope, accountDirLocked(scope))
             } else {
                 if (!writeOutboxEnvelopeLocked(scope, remaining)) {
                     return@synchronized false
@@ -449,6 +470,11 @@ class OfflineOutboxStore internal constructor(
     /**
      * Records a 1:1 IM peer UUID observed during a live session into the account's encrypted
      * peer directory so offline chat logs can resolve the target UUID for queued replies.
+     *
+     * Peers are cached in memory per account scope. Repeated calls with unchanged
+     * `(channelKey, peerId, displayName)` metadata are a fast in-memory no-op, and actual
+     * metadata changes are persisted via coalesced background flushes off the critical path
+     * without holding the shared outbox lock across `fd.sync()`.
      */
     fun recordImPeer(
         accountScope: String,
@@ -458,18 +484,26 @@ class OfflineOutboxStore internal constructor(
     ): Boolean {
         val scope = sanitizeScope(accountScope)
         val cleanChannel = channelKey.trim()
-        val cleanName = displayName.trim().ifBlank { peerId.toString() }
+        val peerIdStr = peerId.toString()
+        val cleanName = displayName.trim().ifBlank { peerIdStr }
         if (scope.isEmpty() || cleanChannel.isEmpty()) return false
-        return synchronized(lock) {
-            val existing = readPeerEnvelopeLocked(scope) ?: return@synchronized false
-            val now = clockMs()
+
+        if (!ensurePeersLoaded(scope)) return false
+
+        var shouldScheduleFlush = false
+        synchronized(peerLock) {
+            val existing = peerCache[scope].orEmpty()
+            val current = existing.firstOrNull { it.channelKey == cleanChannel }
+            if (current != null && current.peerId == peerIdStr && current.displayName == cleanName) {
+                return true
+            }
             val entry = CachedImPeer(
                 channelKey = cleanChannel,
-                peerId = peerId.toString(),
+                peerId = peerIdStr,
                 displayName = cleanName,
-                updatedAtMs = now,
+                updatedAtMs = clockMs(),
             )
-            val updated = ArrayList<CachedImPeer>(existing.size + 1)
+            val updated = ArrayList<CachedImPeer>(minOf(existing.size + 1, MAX_CACHED_PEERS_PER_ACCOUNT))
             updated.add(entry)
             for (peer in existing) {
                 if (peer.channelKey != cleanChannel) {
@@ -477,29 +511,87 @@ class OfflineOutboxStore internal constructor(
                 }
                 if (updated.size >= MAX_CACHED_PEERS_PER_ACCOUNT) break
             }
-            writePeerEnvelopeLocked(scope, updated)
+            peerCache[scope] = updated
+            peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
+            val _ = dirtyPeerScopes.add(scope)
+            if (!peerFlushScheduled) {
+                peerFlushScheduled = true
+                shouldScheduleFlush = true
+            }
         }
+        if (shouldScheduleFlush) {
+            peerFlushScheduler(peerFlushDelayMs) {
+                val _ = flushPendingPeers()
+            }
+        }
+        return true
     }
 
     fun loadImPeers(accountScope: String): List<CachedImPeer> {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return emptyList()
-        return synchronized(lock) {
-            readPeerEnvelopeLocked(scope).orEmpty()
+        synchronized(peerLock) {
+            peerCache[scope]?.let { return it }
         }
+        if (!ensurePeersLoaded(scope)) return emptyList()
+        return synchronized(peerLock) {
+            peerCache[scope].orEmpty()
+        }
+    }
+
+    /**
+     * Flushes any pending dirty IM peer caches to encrypted disk storage immediately.
+     * Runs without acquiring the shared outbox lock and without holding the in-memory peer lock
+     * across encryption or `fd.sync()`.
+     *
+     * Returns `true` if all pending dirty scopes were written cleanly (or none were pending),
+     * or `false` if any scope failed to encrypt/write (fail-closed; nothing plaintext is written).
+     */
+    fun flushPendingPeers(): Boolean = synchronized(peerIoLock) {
+        val pending: List<Pair<String, List<CachedImPeer>>> = synchronized(peerLock) {
+            peerFlushScheduled = false
+            if (dirtyPeerScopes.isEmpty()) {
+                emptyList()
+            } else {
+                val snapshot = ArrayList<Pair<String, List<CachedImPeer>>>(dirtyPeerScopes.size)
+                for (scope in dirtyPeerScopes) {
+                    val peers = peerCache[scope] ?: continue
+                    snapshot.add(scope to peers)
+                }
+                dirtyPeerScopes.clear()
+                snapshot
+            }
+        }
+        if (pending.isEmpty()) return@synchronized true
+        var allSucceeded = true
+        for ((scope, peers) in pending) {
+            if (!writePeerEnvelope(scope, peers)) {
+                allSucceeded = false
+            }
+        }
+        allSucceeded
     }
 
     /** Deletes all encrypted outbox files and cached IM peers for [accountScope]. */
     fun clearAccount(accountScope: String): Boolean {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return false
-        return synchronized(lock) {
-            val dir = accountDirLocked(scope)
-            val deleted = if (dir.exists()) dir.deleteRecursively() else false
-            if (deleted) {
-                bumpRevision()
+        return synchronized(peerIoLock) {
+            synchronized(lock) {
+                val hadInMemoryPeers = synchronized(peerLock) {
+                    val removed = peerCache.remove(scope)
+                    val wasDirty = dirtyPeerScopes.remove(scope)
+                    peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
+                    !removed.isNullOrEmpty() || wasDirty
+                }
+                val dir = accountDirLocked(scope)
+                val deletedFromDisk = if (dir.exists()) dir.deleteRecursively() else false
+                val deleted = deletedFromDisk || hadInMemoryPeers
+                if (deleted) {
+                    bumpRevision()
+                }
+                deleted
             }
-            deleted
         }
     }
 
@@ -509,21 +601,58 @@ class OfflineOutboxStore internal constructor(
      */
     fun clearGrid(gridScope: String): Int {
         val safeGrid = sanitizeScope(gridScope)
-        if (safeGrid.isEmpty() || !rootDir.isDirectory) return 0
+        if (safeGrid.isEmpty()) return 0
         val prefix = "${safeGrid}_"
-        return synchronized(lock) {
-            var deleted = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (child.isDirectory && (child.name == safeGrid || child.name.startsWith(prefix))) {
-                    if (child.deleteRecursively()) {
-                        deleted++
+        return synchronized(peerIoLock) {
+            synchronized(lock) {
+                val clearedInMemoryScopes = LinkedHashSet<String>()
+                synchronized(peerLock) {
+                    val matchingScopes = (peerCache.keys + dirtyPeerScopes)
+                        .filter { it == safeGrid || it.startsWith(prefix) }
+                    for (scope in matchingScopes) {
+                        val removed = peerCache.remove(scope)
+                        val wasDirty = dirtyPeerScopes.remove(scope)
+                        peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
+                        if (!removed.isNullOrEmpty() || wasDirty) {
+                            val _ = clearedInMemoryScopes.add(scope)
+                        }
                     }
                 }
+                val clearedDiskScopes = LinkedHashSet<String>()
+                if (rootDir.isDirectory) {
+                    rootDir.listFiles()?.forEach { child ->
+                        if (child.isDirectory && (child.name == safeGrid || child.name.startsWith(prefix))) {
+                            if (child.deleteRecursively()) {
+                                val _ = clearedDiskScopes.add(child.name)
+                            }
+                        }
+                    }
+                }
+                val deleted = (clearedDiskScopes + clearedInMemoryScopes).size
+                if (deleted > 0) {
+                    bumpRevision()
+                }
+                deleted
             }
-            if (deleted > 0) {
-                bumpRevision()
+        }
+    }
+
+    private fun ensurePeersLoaded(scope: String): Boolean {
+        synchronized(peerLock) {
+            if (peerCache.containsKey(scope)) return true
+        }
+        return synchronized(peerIoLock) {
+            val expectedGen = synchronized(peerLock) {
+                if (peerCache.containsKey(scope)) return@synchronized null
+                peerScopeGenerations[scope] ?: 0L
+            } ?: return@synchronized true
+            val loaded = readPeerEnvelope(scope) ?: return@synchronized false
+            synchronized(peerLock) {
+                if (!peerCache.containsKey(scope) && (peerScopeGenerations[scope] ?: 0L) == expectedGen) {
+                    peerCache[scope] = loaded
+                }
             }
-            deleted
+            true
         }
     }
 
@@ -621,10 +750,10 @@ class OfflineOutboxStore internal constructor(
     private fun writeOutboxEnvelopeLocked(scope: String, items: List<OfflineOutboxItem>): Boolean {
         val serialized = encodeOutboxItems(items).toByteArray(Charsets.UTF_8)
         val encrypted = encryptBytes(serialized) ?: return false
-        return writeEncryptedAtomicallyLocked(outboxFileLocked(scope), encrypted)
+        return writeEncryptedAtomically(outboxFileLocked(scope), encrypted)
     }
 
-    private fun readPeerEnvelopeLocked(scope: String): List<CachedImPeer>? {
+    private fun readPeerEnvelope(scope: String): List<CachedImPeer>? {
         val file = peerFileLocked(scope)
         if (!file.isFile) return emptyList()
         val ciphertext = runCatching { file.readBytes() }.getOrNull() ?: return null
@@ -635,36 +764,10 @@ class OfflineOutboxStore internal constructor(
         }.getOrNull()
     }
 
-    private fun writePeerEnvelopeLocked(scope: String, peers: List<CachedImPeer>): Boolean {
+    private fun writePeerEnvelope(scope: String, peers: List<CachedImPeer>): Boolean {
         val serialized = encodePeers(peers).toByteArray(Charsets.UTF_8)
         val encrypted = encryptBytes(serialized) ?: return false
-        return writeEncryptedAtomicallyLocked(peerFileLocked(scope), encrypted)
-    }
-
-    private fun writeEncryptedAtomicallyLocked(target: File, encryptedBytes: ByteArray): Boolean {
-        val parent = target.parentFile ?: return false
-        if (!parent.exists() && !parent.mkdirs()) return false
-        val temp = File(parent, "${target.name}.tmp")
-        return try {
-            FileOutputStream(temp).use { out ->
-                out.write(encryptedBytes)
-                out.fd.sync()
-            }
-            if (target.exists() && !temp.renameTo(target)) {
-                val _ = target.delete()
-                if (!temp.renameTo(target)) {
-                    val _ = temp.delete()
-                    return false
-                }
-            } else if (!target.exists() && !temp.renameTo(target)) {
-                val _ = temp.delete()
-                return false
-            }
-            true
-        } catch (_: Exception) {
-            val _ = temp.delete()
-            false
-        }
+        return peerFileWriter(peerFileLocked(scope), encrypted)
     }
 
     private fun encryptBytes(plaintext: ByteArray): ByteArray? = try {
@@ -722,8 +825,10 @@ class OfflineOutboxStore internal constructor(
 
     private fun peerFileLocked(scope: String): File = File(accountDirLocked(scope), PEERS_FILE_NAME)
 
-    private fun pruneEmptyAccountDirLocked(dir: File?) {
+    private fun pruneEmptyAccountDirLocked(scope: String, dir: File?) {
         if (dir == null || dir == rootDir || !dir.isDirectory) return
+        val hasPendingPeers = synchronized(peerLock) { scope in dirtyPeerScopes }
+        if (hasPendingPeers) return
         val children = dir.listFiles()
         if (children != null && children.isEmpty()) {
             val _ = dir.delete()
@@ -741,12 +846,62 @@ class OfflineOutboxStore internal constructor(
         const val STALE_ITEM_AGE_MS = 24L * 60L * 60L * 1000L
         const val MAX_NOTECARD_TITLE_CHARS = 63
         const val MAX_NOTECARD_DESC_CHARS = 127
+        const val DEFAULT_PEER_FLUSH_DELAY_MS = 1_000L
 
         private const val OUTBOX_FILE_NAME = "outbox.enc"
         private const val PEERS_FILE_NAME = "peers.enc"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_LENGTH_BYTES = 12
         private const val GCM_TAG_BITS = 128
+
+        private val defaultPeerFlushExecutor: ScheduledExecutorService by lazy {
+            Executors.newSingleThreadScheduledExecutor { runnable ->
+                Thread(runnable, "linkpoint-outbox-peer-flush").apply {
+                    isDaemon = true
+                }
+            }
+        }
+
+        private fun scheduleDefaultPeerFlush(delayMs: Long, task: () -> Unit) {
+            val safeDelay = delayMs.coerceAtLeast(0L)
+            val _ = defaultPeerFlushExecutor.schedule(
+                {
+                    try {
+                        task()
+                    } catch (_: Throwable) {
+                        // Fail-closed: never terminate the shared flush thread.
+                    }
+                },
+                safeDelay,
+                TimeUnit.MILLISECONDS,
+            )
+        }
+
+        internal fun writeEncryptedAtomically(target: File, encryptedBytes: ByteArray): Boolean {
+            val parent = target.parentFile ?: return false
+            if (!parent.exists() && !parent.mkdirs()) return false
+            val temp = File(parent, "${target.name}.tmp")
+            return try {
+                FileOutputStream(temp).use { out ->
+                    out.write(encryptedBytes)
+                    out.fd.sync()
+                }
+                if (target.exists() && !temp.renameTo(target)) {
+                    val _ = target.delete()
+                    if (!temp.renameTo(target)) {
+                        val _ = temp.delete()
+                        return false
+                    }
+                } else if (!target.exists() && !temp.renameTo(target)) {
+                    val _ = temp.delete()
+                    return false
+                }
+                true
+            } catch (_: Exception) {
+                val _ = temp.delete()
+                false
+            }
+        }
 
         private fun encodeOutboxItems(items: List<OfflineOutboxItem>): String {
             val array = JSONArray()
