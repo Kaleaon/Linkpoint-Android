@@ -83,6 +83,19 @@ class UpdateController(
     @Volatile
     private var pendingInstallFromNotification = false
 
+    @Volatile
+    private var autoCheckSuppressed = false
+
+    internal val isAutoCheckSuppressed: Boolean
+        get() = autoCheckSuppressed
+
+    internal fun setAutoCheckSuppressed(suppressed: Boolean) {
+        autoCheckSuppressed = suppressed
+        if (suppressed && _state.value is UpdateUiState.Available) {
+            _state.value = UpdateUiState.Idle
+        }
+    }
+
     companion object {
         /** Automatic checks hit the network at most once per 6 hours. */
         const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
@@ -159,7 +172,7 @@ class UpdateController(
      * nothing on screen.
      */
     fun checkAuto(nowMs: Long = System.currentTimeMillis()) {
-        if (busy()) return
+        if (autoCheckSuppressed || busy()) return
         val current = _state.value
         if (current is UpdateUiState.NeedsInstallPermission || current is UpdateUiState.ReadyToInstall) {
             return
@@ -172,7 +185,7 @@ class UpdateController(
         prefs.updateLastCheckMs = nowMs
         val _ = scope.launch {
             val release = checker.fetchLatest() ?: return@launch
-            if (isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag)) {
+            if (!autoCheckSuppressed && isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag)) {
                 _state.value = UpdateUiState.Available(release, currentVersion().versionName)
             }
         }

@@ -1267,6 +1267,7 @@ class ViewerHost(
     /** Localized local-region start failure message. */
     private fun localRegionStartMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
+    /** Quantity-aware variant of [localRegionStartMessage] for `<plurals>` local-region messages. */
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
@@ -3642,6 +3643,9 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
+                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                        prefs.vulkanAutoFallbackFingerprint,
+                    ),
                 )
             }
         },
@@ -10750,6 +10754,9 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                prefs.vulkanAutoFallbackFingerprint,
+            ),
         )
     }
 
@@ -10763,6 +10770,9 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                prefs.vulkanAutoFallbackFingerprint,
+            ),
         )
     }
 
@@ -10803,6 +10813,9 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
+                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                    prefs.vulkanAutoFallbackFingerprint,
+                ),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
