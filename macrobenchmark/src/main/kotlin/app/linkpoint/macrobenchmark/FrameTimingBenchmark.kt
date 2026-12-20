@@ -126,83 +126,84 @@ class FrameTimingBenchmark {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
         var iterationIndex = 0
         var processResetForTest = false
-        benchmarkRule.measureRepeated(
-            packageName = BenchmarkConfig.TARGET_PACKAGE,
-            metrics = listOf(ResilientFrameTimingMetric()),
-            compilationMode = compilationMode,
-            iterations = iterations,
-            startupMode = null,
-            setupBlock = {
-                BenchmarkConfig.grantNotificationPermission(device)
-                if (!processResetForTest) {
-                    killProcess()
-                    processResetForTest = true
+        try {
+            benchmarkRule.measureRepeated(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                metrics = listOf(ResilientFrameTimingMetric()),
+                compilationMode = compilationMode,
+                iterations = iterations,
+                startupMode = null,
+                setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
+                    if (!processResetForTest || !BenchmarkConfig.isLoginScreenReadyInForeground(device)) {
+                        if (!processResetForTest) {
+                            killProcess()
+                            processResetForTest = true
+                        }
+                        pressHome()
+                        startActivityAndWait { intent ->
+                            BenchmarkConfig.applyBenchmarkModeExtras(intent)
+                        }
+                        val loginReady = BenchmarkConfig.waitForLoginScreen(device)
+                        if (!loginReady) {
+                            val diagnostics = BenchmarkConfig.captureDiagnosticSummary(device)
+                            assertTrue(
+                                "Expected Linkpoint login screen to appear before measuring frame timing ($diagnostics)",
+                                false,
+                            )
+                        }
+                    }
+                    BenchmarkConfig.dismissUpdateDialogIfPresent(device)
+                    BenchmarkConfig.closeLoginGridMenuIfOpen(device)
+                    BenchmarkConfig.dismissImeIfOpen(device)
+                    BenchmarkConfig.ensureLoginTopVisible(device)
+                },
+            ) {
+                iterationIndex += 1
+                BenchmarkConfig.assertTargetAppInForeground(device, "loginScreenFrameTiming iter=$iterationIndex")
+                val gridSelector =
+                    device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
+                        ?: device.wait(Until.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR)), 2_000L)
+                        ?: throw AssertionError(
+                            "Expected ${BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR} during loginScreenFrameTiming " +
+                                "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
+                        )
+                gridSelector.click()
+                device.waitForIdle()
+                if (BenchmarkConfig.waitForLoginGridMenuOpen(device)) {
+                    BenchmarkConfig.closeLoginGridMenuIfOpen(device)
                 }
-                pressHome()
-                startActivityAndWait { intent ->
-                    BenchmarkConfig.applyBenchmarkModeExtras(intent)
-                }
-                val loginReady = BenchmarkConfig.waitForLoginScreen(device)
-                if (!loginReady) {
-                    val diagnostics = BenchmarkConfig.captureDiagnosticSummary(device)
-                    assertTrue(
-                        "Expected Linkpoint login screen to appear before measuring frame timing ($diagnostics)",
-                        false,
-                    )
-                }
-            },
-        ) {
-            iterationIndex += 1
-            BenchmarkConfig.assertTargetAppInForeground(device, "loginScreenFrameTiming iter=$iterationIndex")
-            val gridSelector =
-                device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
-                    ?: device.wait(Until.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR)), 2_000L)
-                    ?: throw AssertionError(
-                        "Expected ${BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR} during loginScreenFrameTiming " +
-                            "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
-                    )
-            gridSelector.click()
-            device.waitForIdle()
-            val menuOpened = device.wait(
-                Until.hasObject(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
-                2_000L,
-            )
-            if (menuOpened) {
-                val _ = device.pressBack()
-                val _ = device.wait(
-                    Until.gone(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
-                    2_000L,
+                val baseName = BenchmarkConfig.resolveAvatarName()
+                val typedName = if (iterationIndex % 2 == 1) baseName else "$baseName $iterationIndex"
+                BenchmarkConfig.setTextSafely(
+                    device = device,
+                    resourceTag = BenchmarkConfig.TAG_LOGIN_NAME_INPUT,
+                    value = typedName,
                 )
+                BenchmarkConfig.dismissImeIfOpen(device)
+                val scrollDownContainer =
+                    BenchmarkConfig.findLoginScrollContainer(device)
+                        ?: throw AssertionError(
+                            "Expected ${BenchmarkConfig.TAG_LOGIN_SCROLL_CONTAINER} during loginScreenFrameTiming " +
+                                "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
+                        )
+                val _ = scrollDownContainer.scroll(Direction.DOWN, 0.8f)
                 device.waitForIdle()
+                BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
+                    val _ = scrollable.fling(Direction.DOWN)
+                    device.waitForIdle()
+                }
+                BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
+                    val _ = scrollable.scroll(Direction.UP, 0.8f)
+                    device.waitForIdle()
+                }
+                BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
+                    val _ = scrollable.fling(Direction.UP)
+                    device.waitForIdle()
+                }
             }
-            val baseName = BenchmarkConfig.resolveAvatarName()
-            val typedName = if (iterationIndex % 2 == 1) baseName else "$baseName $iterationIndex"
-            BenchmarkConfig.setTextSafely(
-                device = device,
-                resourceTag = BenchmarkConfig.TAG_LOGIN_NAME_INPUT,
-                value = typedName,
-            )
-            BenchmarkConfig.dismissImeIfOpen(device)
-            val scrollDownContainer =
-                BenchmarkConfig.findLoginScrollContainer(device)
-                    ?: throw AssertionError(
-                        "Expected ${BenchmarkConfig.TAG_LOGIN_SCROLL_CONTAINER} during loginScreenFrameTiming " +
-                            "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
-                    )
-            val _ = scrollDownContainer.scroll(Direction.DOWN, 0.8f)
-            device.waitForIdle()
-            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
-                val _ = scrollable.fling(Direction.DOWN)
-                device.waitForIdle()
-            }
-            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
-                val _ = scrollable.scroll(Direction.UP, 0.8f)
-                device.waitForIdle()
-            }
-            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
-                val _ = scrollable.fling(Direction.UP)
-                device.waitForIdle()
-            }
+        } finally {
+            BenchmarkConfig.forceStopTargetApp()
         }
     }
 
@@ -233,39 +234,43 @@ class FrameTimingBenchmark {
                 startupMode = null,
                 setupBlock = {
                     BenchmarkConfig.grantNotificationPermission(device)
-                    if (!processResetForTest) {
-                        killProcess()
-                        processResetForTest = true
-                    }
-                    pressHome()
-                    startActivityAndWait { intent ->
-                        BenchmarkConfig.applyBenchmarkExtras(
-                            intent = intent,
-                            backend = backend,
-                            workload = workload,
-                            loginUrl = server?.loginUrl,
-                        )
-                    }
-                    val ready = if (workload == BenchmarkWorkload.LOCAL) {
-                        BenchmarkConfig.loginToMockGridAndWaitForViewport(device)
+                    if (!processResetForTest || !BenchmarkConfig.isViewportReadyInForeground(device)) {
+                        if (!processResetForTest) {
+                            killProcess()
+                            processResetForTest = true
+                        }
+                        pressHome()
+                        startActivityAndWait { intent ->
+                            BenchmarkConfig.applyBenchmarkExtras(
+                                intent = intent,
+                                backend = backend,
+                                workload = workload,
+                                loginUrl = server?.loginUrl,
+                            )
+                        }
+                        val ready = if (workload == BenchmarkWorkload.LOCAL) {
+                            BenchmarkConfig.loginToMockGridAndWaitForViewport(device)
+                        } else {
+                            BenchmarkConfig.waitForViewport(device)
+                        }
+                        if (!ready) {
+                            val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                                device = device,
+                                extraContext = buildString {
+                                    append("backend=${backend.argValue}, workload=${workload.argValue}")
+                                    if (server != null) {
+                                        append(", ${server.diagnosticSummary()}")
+                                    }
+                                },
+                            )
+                            assertTrue(
+                                "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
+                                    "and render world_surface_view ($diagnostics)",
+                                false,
+                            )
+                        }
                     } else {
-                        BenchmarkConfig.waitForViewport(device)
-                    }
-                    if (!ready) {
-                        val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
-                            device = device,
-                            extraContext = buildString {
-                                append("backend=${backend.argValue}, workload=${workload.argValue}")
-                                if (server != null) {
-                                    append(", ${server.diagnosticSummary()}")
-                                }
-                            },
-                        )
-                        assertTrue(
-                            "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
-                                "and render world_surface_view ($diagnostics)",
-                            false,
-                        )
+                        BenchmarkConfig.dismissUpdateDialogIfPresent(device)
                     }
                 },
             ) {
