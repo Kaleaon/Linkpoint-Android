@@ -11,10 +11,8 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -74,14 +72,7 @@ class MockGridLatencyLossBaselineTest {
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
                 val circuit = requireNotNull(session.currentCircuit) { "Expected active circuit after connect" }
-                grid.awaitCondition(what = "StartPingCheck received by MockGrid") {
-                    it.packetsReceived.contains(Msg.StartPingCheck)
-                }
-                val marker = scope.async(start = CoroutineStart.UNDISPATCHED) {
-                    circuit.messages.awaitEvent(what = "post-pong marker") { it.id == Msg.ChatFromSimulator }
-                }
-                grid.sendPacket(Msg.ChatFromSimulator, ByteArray(0), reliable = false)
-                val _ = marker.await()
+                awaitMeasuredPingRtt(grid, circuit, what = "StartPingCheck RTT on default MockGrid")
 
                 assertTrue("Expected CompletePingCheck RTT >= 0ms, got ${circuit.lastPingRttMs}ms", circuit.lastPingRttMs >= 0L)
                 assertTrue("Expected baseline RTT < 2000ms, got ${circuit.lastPingRttMs}ms", circuit.lastPingRttMs < 2_000L)
@@ -127,14 +118,7 @@ class MockGridLatencyLossBaselineTest {
                 }
 
                 val circuit = requireNotNull(session.currentCircuit) { "Expected active circuit" }
-                grid.awaitCondition(what = "StartPingCheck under UDP delay") {
-                    it.packetsReceived.contains(Msg.StartPingCheck)
-                }
-                val marker = scope.async(start = CoroutineStart.UNDISPATCHED) {
-                    circuit.messages.awaitEvent(what = "post-pong marker") { it.id == Msg.ChatFromSimulator }
-                }
-                grid.sendPacket(Msg.ChatFromSimulator, ByteArray(0), reliable = false)
-                val _ = marker.await()
+                awaitMeasuredPingRtt(grid, circuit, what = "StartPingCheck RTT under UDP delay")
 
                 assertTrue(
                     "Expected lastPingRttMs >= 30ms with ${injectedUdpDelayMs}ms injected UDP delay, got ${circuit.lastPingRttMs}ms",
@@ -326,5 +310,16 @@ class MockGridLatencyLossBaselineTest {
         val strictDecoded = Json.decodeFromString<LiveLatencyReport>(strictFile.readText(Charsets.UTF_8))
         assertEquals("FAIL", strictDecoded.status)
         assertNull("Unknown ping RTT must stay null", strictDecoded.lastPingRttMs)
+    }
+
+    /**
+     * Awaits a completed `StartPingCheck` -> `CompletePingCheck` round-trip whose RTT was recorded
+     * by [Circuit], waking on [MockGrid.activityVersion] rather than racing against concurrent
+     * arrival scenario traffic (`LayerData`, `ObjectUpdate`, or welcome `ChatFromSimulator`).
+     */
+    private suspend fun awaitMeasuredPingRtt(grid: MockGrid, circuit: Circuit, what: String) {
+        grid.awaitCondition(what = what) {
+            it.packetsReceived.contains(Msg.StartPingCheck) && circuit.lastPongAt > 0L && circuit.lastPingRttMs >= 0L
+        }
     }
 }
