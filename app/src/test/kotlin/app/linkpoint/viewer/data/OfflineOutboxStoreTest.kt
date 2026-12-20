@@ -174,4 +174,69 @@ class OfflineOutboxStoreTest {
         assertTrue(store.loadImPeers(scope).isEmpty())
         assertFalse(File(rootDir, OfflineOutboxStore.sanitizeScope(scope)).exists())
     }
+
+    @Test
+    fun restoreItemPreservesOriginalIdTimestampsStatusAndPayload() {
+        val rootDir = File(tempFolder.root, "offline_outbox_restore")
+        val key = newAesKey()
+        var fakeNow = 1_700_000_000_000L
+        val store = OfflineOutboxStore(
+            rootDir = rootDir,
+            clockMs = { fakeNow },
+            keyProvider = { key },
+        )
+        val scope = "agni_alice"
+
+        val first = (store.enqueueNotecardDraft(scope, "First Note", "Desc 1", "Body 1") as OfflineOutboxResult.Ok).value
+        fakeNow += 5_000L
+        val second = (store.enqueueNotecardDraft(scope, "Second Note", "Desc 2", "Body 2") as OfflineOutboxResult.Ok).value
+        val markedFirst = (
+            store.markStatus(
+                accountScope = scope,
+                itemId = first.id,
+                status = OfflineOutboxItemStatus.FAILED,
+                lastError = null,
+                lastErrorCode = OfflineOutboxSyncFailureCode.NETWORK_TIMEOUT,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        assertTrue(store.removeItem(scope, markedFirst.id))
+        assertEquals(listOf(second.id), store.loadItems(scope).map { it.id })
+
+        val restoredRes = store.restoreItem(scope, markedFirst)
+        assertTrue(restoredRes is OfflineOutboxResult.Ok)
+        val reloaded = store.loadItems(scope)
+        assertEquals(listOf(markedFirst.id, second.id), reloaded.map { it.id })
+        assertEquals(markedFirst, reloaded[0])
+
+        // Idempotent when called again for the same item ID.
+        val duplicateRestore = store.restoreItem(scope, markedFirst)
+        assertTrue(duplicateRestore is OfflineOutboxResult.Ok)
+        assertEquals(2, store.loadItems(scope).size)
+    }
+
+    @Test
+    fun deserializesLegacyEncryptedItemWithLastErrorAndNoFailureCode() {
+        val rootDir = File(tempFolder.root, "offline_outbox_legacy")
+        val key = newAesKey()
+        val scope = "agni_alice"
+
+        val store1 = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val item = (store1.enqueueNotecardDraft(scope, "Legacy Note", "", "Body") as OfflineOutboxResult.Ok).value
+        val marked = store1.markStatus(
+            accountScope = scope,
+            itemId = item.id,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastError = "Legacy raw error message",
+            lastErrorCode = null,
+        )
+        assertTrue(marked is OfflineOutboxResult.Ok)
+
+        val store2 = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val loaded = store2.loadItems(scope)
+        assertEquals(1, loaded.size)
+        assertEquals(OfflineOutboxItemStatus.FAILED, loaded[0].status)
+        assertEquals("Legacy raw error message", loaded[0].lastError)
+        assertEquals(null, loaded[0].lastErrorCode)
+    }
 }

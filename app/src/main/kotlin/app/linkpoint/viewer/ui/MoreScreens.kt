@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
@@ -508,6 +509,7 @@ fun MoreScreen(
         val presence by host.session.presenceConfig.collectAsState()
         val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
         val unreadGroupNotices by host.session.unreadNoticeCount.collectAsState()
+        val pendingOutbox by host.pendingOutboxItems.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
@@ -894,6 +896,9 @@ fun MoreScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
+                                if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {
+                                    PendingOutboxMoreRow(pendingOutbox.size, sectionItems.isNotEmpty()) { host.openOutboxReviewSheet() }
+                                }
                                 sectionItems.forEachIndexed { idx, m ->
                                     Row(
                                         modifier =
@@ -931,40 +936,10 @@ fun MoreScreen(
                                             }
                                         }
                                         if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
-                                            val badgeLabel =
-                                                if (unreadNotifications > 99) "99+" else unreadNotifications.toString()
-                                            Surface(
-                                                shape = LocalLinkpointLook.current.badgeShape,
-                                                color = cs.primaryContainer,
-                                                contentColor = cs.onPrimaryContainer,
-                                                modifier = Modifier.testTag("more_item_notices_badge"),
-                                            ) {
-                                                Text(
-                                                    text = badgeLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                )
-                                            }
+                                            MoreCountBadge(unreadNotifications, "more_item_notices_badge")
                                         }
                                         if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
-                                            val badgeLabel =
-                                                if (unreadGroupNotices > 99) "99+" else unreadGroupNotices.toString()
-                                            Surface(
-                                                shape = LocalLinkpointLook.current.badgeShape,
-                                                color = cs.primaryContainer,
-                                                contentColor = cs.onPrimaryContainer,
-                                                modifier = Modifier.testTag("more_item_groups_badge"),
-                                            ) {
-                                                Text(
-                                                    text = badgeLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                )
-                                            }
+                                            MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
                                         }
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -1115,6 +1090,88 @@ fun MoreScreen(
                 MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
             }
         }
+    }
+}
+
+@Composable
+private fun MoreCountBadge(
+    count: Int,
+    badgeTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val badgeLabel = if (count > 99) "99+" else count.toString()
+    Surface(
+        shape = LocalLinkpointLook.current.badgeShape,
+        color = cs.primaryContainer,
+        contentColor = cs.onPrimaryContainer,
+        modifier = Modifier.testTag(badgeTag),
+    ) {
+        Text(
+            text = badgeLabel,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun PendingOutboxMoreRow(
+    pendingCount: Int,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .audioClickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("more_item_offline_outbox"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Outbox,
+            contentDescription = null,
+            tint = cs.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.offline_outbox_more_title),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = pluralStringResource(
+                    R.plurals.offline_outbox_banner_subtitle,
+                    pendingCount,
+                    pendingCount,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        MoreCountBadge(pendingCount, "more_item_offline_outbox_badge")
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+    if (showDivider) {
+        HorizontalDivider(
+            color = cs.outlineVariant.copy(alpha = 0.55f),
+            modifier = Modifier.padding(start = 48.dp),
+        )
     }
 }
 

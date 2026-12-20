@@ -56,6 +56,7 @@ data class OfflineOutboxItem(
     val updatedAtMs: Long,
     val status: OfflineOutboxItemStatus = OfflineOutboxItemStatus.PENDING,
     val lastError: String? = null,
+    val lastErrorCode: OfflineOutboxSyncFailureCode? = null,
     val payload: OfflineOutboxPayload,
 ) {
     fun isStale(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs - createdAtMs >= OfflineOutboxStore.STALE_ITEM_AGE_MS
@@ -287,6 +288,7 @@ class OfflineOutboxStore internal constructor(
                 updatedAtMs = now,
                 status = OfflineOutboxItemStatus.PENDING,
                 lastError = null,
+                lastErrorCode = null,
                 payload = currentPayload.copy(replace = replace),
             )
             val updatedList = loaded.mapNotNull { item ->
@@ -313,6 +315,7 @@ class OfflineOutboxStore internal constructor(
         itemId: String,
         status: OfflineOutboxItemStatus,
         lastError: String? = null,
+        lastErrorCode: OfflineOutboxSyncFailureCode? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -330,6 +333,7 @@ class OfflineOutboxStore internal constructor(
                 updatedAtMs = now,
                 status = status,
                 lastError = lastError?.trim()?.takeIf { it.isNotEmpty() },
+                lastErrorCode = lastErrorCode,
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
             if (!writeOutboxEnvelopeLocked(scope, updatedList)) {
@@ -391,6 +395,54 @@ class OfflineOutboxStore internal constructor(
             }
             bumpRevision()
             true
+        }
+    }
+
+    /**
+     * Restores a previously discarded [OfflineOutboxItem] with its original ID, timestamps,
+     * status, error metadata, and payload. Preserves fail-closed AES-256-GCM encryption and
+     * enforces [MAX_ITEMS_PER_ACCOUNT].
+     */
+    fun restoreItem(
+        accountScope: String,
+        item: OfflineOutboxItem,
+    ): OfflineOutboxResult<OfflineOutboxItem> {
+        val scope = sanitizeScope(accountScope)
+        val itemId = item.id.trim()
+        if (scope.isEmpty() || itemId.isEmpty() || sanitizeScope(item.accountScope) != scope) {
+            return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+        }
+        return synchronized(lock) {
+            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
+                is OfflineOutboxLoadResult.Ok -> res.items
+
+                OfflineOutboxLoadResult.EncryptionUnavailable ->
+                    return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+            }
+            loaded.firstOrNull { it.id == itemId }?.let { existing ->
+                return@synchronized OfflineOutboxResult.Ok(existing)
+            }
+            if (loaded.size >= MAX_ITEMS_PER_ACCOUNT) {
+                return@synchronized OfflineOutboxResult.Error(
+                    OfflineOutboxError.QUEUE_FULL,
+                    "Outbox limit of $MAX_ITEMS_PER_ACCOUNT items reached for this account.",
+                )
+            }
+            val restored = item.copy(id = itemId, accountScope = scope)
+            val insertIdx = loaded.indexOfFirst { it.createdAtMs > restored.createdAtMs }
+            val updated = ArrayList<OfflineOutboxItem>(loaded.size + 1).apply {
+                addAll(loaded)
+                if (insertIdx >= 0) {
+                    add(insertIdx, restored)
+                } else {
+                    add(restored)
+                }
+            }
+            if (!writeOutboxEnvelopeLocked(scope, updated)) {
+                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+            }
+            bumpRevision()
+            OfflineOutboxResult.Ok(restored)
         }
     }
 
@@ -542,6 +594,7 @@ class OfflineOutboxStore internal constructor(
                 updatedAtMs = clockMs(),
                 status = OfflineOutboxItemStatus.PENDING,
                 lastError = null,
+                lastErrorCode = null,
                 payload = nextPayload,
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
@@ -707,6 +760,9 @@ class OfflineOutboxStore internal constructor(
                 if (item.lastError != null) {
                     val _ = obj.put("lastError", item.lastError)
                 }
+                if (item.lastErrorCode != null) {
+                    val _ = obj.put("lastErrorCode", item.lastErrorCode.name)
+                }
                 when (val payload = item.payload) {
                     is OfflineOutboxPayload.QueuedImReply -> {
                         val _ = obj.put("kind", "im_reply")
@@ -753,6 +809,13 @@ class OfflineOutboxStore internal constructor(
                 } else {
                     null
                 }
+                val lastErrorCode = if (obj.has("lastErrorCode") && !obj.isNull("lastErrorCode")) {
+                    runCatching {
+                        OfflineOutboxSyncFailureCode.valueOf(obj.optString("lastErrorCode", ""))
+                    }.getOrNull()
+                } else {
+                    null
+                }
                 val payload: OfflineOutboxPayload = when (obj.optString("kind", "")) {
                     "im_reply" -> OfflineOutboxPayload.QueuedImReply(
                         peerId = obj.optString("peerId", ""),
@@ -781,6 +844,7 @@ class OfflineOutboxStore internal constructor(
                     updatedAtMs = updatedAtMs,
                     status = status,
                     lastError = lastError,
+                    lastErrorCode = lastErrorCode,
                     payload = payload,
                 )
             }
