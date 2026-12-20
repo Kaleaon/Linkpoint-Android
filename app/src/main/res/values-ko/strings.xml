@@ -1148,6 +1148,8 @@
     <string name="phototools_camera_rail_stop">레일 중지</string>
     <string name="phototools_dof_summary">초상화를위한 실시간 렌즈 흐림</string>
     <string name="phototools_error_unknown">오류가 없습니다.</string>
+    <string name="phototools_frame_mask_label">프레임 마스크</string>
+    <string name="phototools_guides_label">가이드</string>
     <string name="phototools_gyro_dutch_roll_summary">휴대폰을 시계 방향 또는 반시계 방향으로 기울여 수평선 회전</string>
     <string name="phototools_gyro_dutch_roll_title">더치 앵글 기울기</string>
     <string name="phototools_gyro_lock_framing">구도 잠금</string>
@@ -1366,6 +1368,11 @@
     <string name="shortcut_teleport_landmark_long">%1$s(으)로 텔레포트</string>
     <string name="shortcut_upload_texture_long">텍스처 업로드</string>
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
+    <string name="snapshot_custom_height_label">높이</string>
+    <string name="snapshot_custom_lock_aspect_cd">가로세로 비율 잠금</string>
+    <string name="snapshot_custom_swap_orientation_cd">너비와 높이 바꾸기</string>
+    <string name="snapshot_custom_unlock_aspect_cd">가로세로 비율 잠금 해제</string>
+    <string name="snapshot_custom_width_label">너비</string>
     <string name="snapshot_preview_animated_webp_failed">애니메이션 WebP 루프를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_animated_webp_label">애니메이션 WebP 루프</string>
     <string name="snapshot_preview_animated_webp_summary">Discord 및 메신저용 15fps 반복 WebP(최대 3초, 5MB) 내보내기</string>

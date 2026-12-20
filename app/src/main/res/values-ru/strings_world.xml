@@ -184,6 +184,10 @@
     <string name="enum_camera_snap_preset_overhead">Верхний</string>
     <string name="enum_camera_snap_preset_right">Справа</string>
     <string name="enum_camera_snap_preset_shoulder">Из-за плеча</string>
+    <string name="enum_composition_guide_crosshair">Перекрестие</string>
+    <string name="enum_composition_guide_golden">Золотое сечение</string>
+    <string name="enum_composition_guide_off">Выкл.</string>
+    <string name="enum_composition_guide_thirds">Трети</string>
     <string name="enum_eep_tab_day_cycle">Цикл дня</string>
     <string name="enum_eep_tab_sky">Небо</string>
     <string name="enum_eep_tab_water">Вода</string>
@@ -222,10 +226,13 @@
     <string name="enum_snapshot_format_ultra_hdr">Ultra HDR</string>
     <string name="enum_snapshot_framing_mode_crop">Обрезать</string>
     <string name="enum_snapshot_framing_mode_fit">Вписать</string>
+    <string name="enum_snapshot_resolution_custom">Свой размер</string>
     <string name="enum_snapshot_resolution_hd_1080p">1080p</string>
     <string name="enum_snapshot_resolution_hi_res_2k">Высокое 2K</string>
     <string name="enum_snapshot_resolution_native">Экран</string>
+    <string name="enum_snapshot_resolution_portrait_4_5">4:5 Портрет</string>
     <string name="enum_snapshot_resolution_square_1080">Квадрат 1:1</string>
+    <string name="enum_snapshot_resolution_vertical_9_16">9:16 История</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Хромакей зелёный</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Мягкий сланец</string>
     <string name="enum_studio_backdrop_mode_studio_black">Студийный чёрный</string>

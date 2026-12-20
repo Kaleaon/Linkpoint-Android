@@ -145,6 +145,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -299,6 +300,7 @@ import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -750,6 +752,9 @@ private class WorldScreenState(
     val worldBackPreviewState: PredictiveBackPreviewState,
     selectedSnapshotFormatState: MutableState<SnapshotFormat>,
     selectedSnapshotResolutionState: MutableState<SnapshotResolution>,
+    compositionGuideModeState: MutableState<CompositionGuideMode>,
+    showAspectFrameMaskState: MutableState<Boolean>,
+    customSnapshotSizeState: MutableState<CustomSnapshotSize>,
     phototoolsCaptureModeState: MutableState<PhototoolsCaptureMode>,
     selectedVideoResolutionState: MutableState<VideoResolution>,
     selectedVideoAudioModeState: MutableState<VideoAudioMode>,
@@ -820,6 +825,9 @@ private class WorldScreenState(
 
     var selectedSnapshotFormat by selectedSnapshotFormatState
     var selectedSnapshotResolution by selectedSnapshotResolutionState
+    var compositionGuideMode by compositionGuideModeState
+    var showAspectFrameMask by showAspectFrameMaskState
+    var customSnapshotSize by customSnapshotSizeState
     var phototoolsCaptureMode by phototoolsCaptureModeState
     var selectedVideoResolution by selectedVideoResolutionState
     var selectedVideoAudioMode by selectedVideoAudioModeState
@@ -1292,6 +1300,7 @@ private class WorldScreenState(
                         } else {
                             null
                         },
+                        customSize = customSnapshotSize,
                     )
                 },
                 onCapturingChanged = { capturingPhoto = it },
@@ -1559,6 +1568,11 @@ private fun WorldScreenActiveContent(
     }
     val selectedSnapshotFormatState = rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     val selectedSnapshotResolutionState = rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
+    val compositionGuideModeState = rememberSaveable { mutableStateOf(CompositionGuideMode.OFF) }
+    val showAspectFrameMaskState = rememberSaveable { mutableStateOf(false) }
+    val customSnapshotSizeState = rememberSaveable(stateSaver = customSnapshotSizeSaver) {
+        mutableStateOf(CustomSnapshotSize())
+    }
     val phototoolsCaptureModeState = rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
     val selectedVideoResolutionState = rememberSaveable {
         mutableStateOf(VideoResolution.defaultForTier(initialDeviceTier))
@@ -1590,6 +1604,9 @@ private fun WorldScreenActiveContent(
             worldBackPreviewState = worldBackPreviewState,
             selectedSnapshotFormatState = selectedSnapshotFormatState,
             selectedSnapshotResolutionState = selectedSnapshotResolutionState,
+            compositionGuideModeState = compositionGuideModeState,
+            showAspectFrameMaskState = showAspectFrameMaskState,
+            customSnapshotSizeState = customSnapshotSizeState,
             phototoolsCaptureModeState = phototoolsCaptureModeState,
             selectedVideoResolutionState = selectedVideoResolutionState,
             selectedVideoAudioModeState = selectedVideoAudioModeState,
@@ -2149,6 +2166,10 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
         val clampedSnapshot = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
         if (clampedSnapshot != selectedSnapshotResolution) {
             selectedSnapshotResolution = clampedSnapshot
+        }
+        val clampedCustomSize = SnapshotCapture.clampCustomSizeForTier(customSnapshotSize, deviceTier)
+        if (clampedCustomSize != customSnapshotSize) {
+            customSnapshotSize = clampedCustomSize
         }
         val clampedVideo = VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
         if (clampedVideo != selectedVideoResolution) {
@@ -3941,6 +3962,17 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             }
         }
 
+        // Non-destructive Phototools viewfinder composition guides and live aspect-frame mask
+        // drawn above WorldSurfaceView so PixelCopy captures never burn guides into saved images.
+        PhototoolsCompositionOverlay(
+            visible = activeTool == ActiveWorldTool.PHOTOTOOLS && !capturing360,
+            guideMode = compositionGuideMode,
+            showAspectFrameMask = showAspectFrameMask,
+            resolution = selectedSnapshotResolution,
+            customSnapshotSize = customSnapshotSize,
+            deviceTier = deviceTier,
+        )
+
         // Dual-ring center reticle crosshair in Mouselook or when using a game controller
         // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
         WorldCenterReticle(
@@ -5347,6 +5379,12 @@ private fun WorldScreenState.WorldPhototoolsDrawer(
         selectedResolution = selectedSnapshotResolution,
         onSelectFormat = { selectedSnapshotFormat = it },
         onSelectResolution = { selectedSnapshotResolution = it },
+        compositionGuideMode = compositionGuideMode,
+        onSelectCompositionGuideMode = { compositionGuideMode = it },
+        showAspectFrameMask = showAspectFrameMask,
+        onToggleAspectFrameMask = { showAspectFrameMask = it },
+        customSnapshotSize = customSnapshotSize,
+        onCustomSnapshotSizeChange = { customSnapshotSize = it },
         onCapture2d = { trigger2dSnapshot() },
         onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
         onCapture360 = { trigger360Panorama() },
@@ -5894,6 +5932,8 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             retaking = retakingSnapshotPreview,
             onSelectFormat = { selectedSnapshotFormat = it },
             onSelectResolution = { selectedSnapshotResolution = it },
+            customSnapshotSize = customSnapshotSize,
+            onCustomSnapshotSizeChange = { customSnapshotSize = it },
             onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
             freezeFrameEnabled = freezeFrameEnabled,
             onFreezeFrameEnabledChange = { enabled ->
@@ -7882,6 +7922,159 @@ private fun WorldToolMoreLinkPill(
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
+        }
+    }
+}
+
+private val customSnapshotSizeSaver = listSaver<CustomSnapshotSize, Any>(
+    save = { listOf(it.width, it.height, it.lockAspectRatio) },
+    restore = { saved ->
+        CustomSnapshotSize(
+            width = (saved.getOrNull(0) as? Int) ?: SnapshotCapture.DEFAULT_CUSTOM_WIDTH_PX,
+            height = (saved.getOrNull(1) as? Int) ?: SnapshotCapture.DEFAULT_CUSTOM_HEIGHT_PX,
+            lockAspectRatio = (saved.getOrNull(2) as? Boolean) ?: true,
+        )
+    },
+)
+
+@Composable
+internal fun PhototoolsCompositionOverlay(
+    visible: Boolean,
+    guideMode: CompositionGuideMode,
+    showAspectFrameMask: Boolean,
+    resolution: SnapshotResolution,
+    customSnapshotSize: CustomSnapshotSize,
+    deviceTier: app.linkpoint.core.DeviceTier,
+    modifier: Modifier = Modifier,
+) {
+    if (!visible || (guideMode == CompositionGuideMode.OFF && !showAspectFrameMask)) return
+    val cs = MaterialTheme.colorScheme
+    val scrimColor = cs.surface.copy(alpha = 0.60f)
+    val haloColor = cs.scrim.copy(alpha = 0.58f)
+    val lineColor = cs.onSurface.copy(alpha = 0.78f)
+    val borderColor = cs.onSurface
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("world_phototools_composition_overlay"),
+    ) {
+        val canvasW = size.width.roundToInt()
+        val canvasH = size.height.roundToInt()
+        if (canvasW <= 0 || canvasH <= 0) return@Canvas
+
+        val (targetW, targetH) = SnapshotCapture.computeTargetDimensions(
+            srcWidth = canvasW,
+            srcHeight = canvasH,
+            resolution = resolution,
+            deviceTier = deviceTier,
+            customSize = customSnapshotSize,
+        )
+        val crop = SnapshotCapture.computeCenterCropRect(
+            srcWidth = canvasW,
+            srcHeight = canvasH,
+            targetWidth = targetW,
+            targetHeight = targetH,
+        )
+        val frameLeft = crop.left.toFloat()
+        val frameTop = crop.top.toFloat()
+        val frameW = crop.width.toFloat()
+        val frameH = crop.height.toFloat()
+        val frameRight = frameLeft + frameW
+        val frameBottom = frameTop + frameH
+
+        if (showAspectFrameMask) {
+            if (frameTop > 0f) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, frameTop),
+                )
+            }
+            if (frameBottom < size.height) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset(0f, frameBottom),
+                    size = Size(size.width, size.height - frameBottom),
+                )
+            }
+            if (frameLeft > 0f) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset(0f, frameTop),
+                    size = Size(frameLeft, frameH),
+                )
+            }
+            if (frameRight < size.width) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset(frameRight, frameTop),
+                    size = Size(size.width - frameRight, frameH),
+                )
+            }
+            drawRect(
+                color = haloColor,
+                topLeft = Offset(frameLeft, frameTop),
+                size = Size(frameW, frameH),
+                style = Stroke(width = 3.dp.toPx()),
+            )
+            drawRect(
+                color = borderColor,
+                topLeft = Offset(frameLeft, frameTop),
+                size = Size(frameW, frameH),
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+        }
+
+        val haloWidth = 2.5.dp.toPx()
+        val lineWidth = 1.dp.toPx()
+
+        fun drawDualLine(start: Offset, end: Offset) {
+            drawLine(color = haloColor, start = start, end = end, strokeWidth = haloWidth)
+            drawLine(color = lineColor, start = start, end = end, strokeWidth = lineWidth)
+        }
+
+        when (guideMode) {
+            CompositionGuideMode.OFF -> Unit
+
+            CompositionGuideMode.RULE_OF_THIRDS -> {
+                val fractions = floatArrayOf(1f / 3f, 2f / 3f)
+                for (f in fractions) {
+                    val x = frameLeft + frameW * f
+                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
+                    val y = frameTop + frameH * f
+                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
+                }
+            }
+
+            CompositionGuideMode.GOLDEN_RATIO -> {
+                val fractions = floatArrayOf(0.381966f, 0.618034f)
+                for (f in fractions) {
+                    val x = frameLeft + frameW * f
+                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
+                    val y = frameTop + frameH * f
+                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
+                }
+            }
+
+            CompositionGuideMode.CENTER_CROSSHAIR -> {
+                val cx = frameLeft + frameW * 0.5f
+                val cy = frameTop + frameH * 0.5f
+                drawDualLine(Offset(cx, frameTop), Offset(cx, frameBottom))
+                drawDualLine(Offset(frameLeft, cy), Offset(frameRight, cy))
+                val radius = 10.dp.toPx()
+                drawCircle(
+                    color = haloColor,
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = haloWidth),
+                )
+                drawCircle(
+                    color = lineColor,
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = lineWidth),
+                )
+            }
         }
     }
 }

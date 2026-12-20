@@ -184,6 +184,10 @@
     <string name="enum_camera_snap_preset_overhead">オーバーヘッド</string>
     <string name="enum_camera_snap_preset_right">右</string>
     <string name="enum_camera_snap_preset_shoulder">肩越し</string>
+    <string name="enum_composition_guide_crosshair">十字線</string>
+    <string name="enum_composition_guide_golden">黄金比</string>
+    <string name="enum_composition_guide_off">オフ</string>
+    <string name="enum_composition_guide_thirds">三分割</string>
     <string name="enum_eep_tab_day_cycle">デイサイクル</string>
     <string name="enum_eep_tab_sky">空</string>
     <string name="enum_eep_tab_water">水</string>
@@ -222,10 +226,13 @@
     <string name="enum_snapshot_format_ultra_hdr">Ultra HDR</string>
     <string name="enum_snapshot_framing_mode_crop">トリミング</string>
     <string name="enum_snapshot_framing_mode_fit">全体表示</string>
+    <string name="enum_snapshot_resolution_custom">カスタム</string>
     <string name="enum_snapshot_resolution_hd_1080p">1080p</string>
     <string name="enum_snapshot_resolution_hi_res_2k">高解像度 2K</string>
     <string name="enum_snapshot_resolution_native">画面</string>
+    <string name="enum_snapshot_resolution_portrait_4_5">4:5 縦長</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 正方形</string>
+    <string name="enum_snapshot_resolution_vertical_9_16">9:16 ストーリー</string>
     <string name="enum_studio_backdrop_mode_chroma_green">クロマグリーン</string>
     <string name="enum_studio_backdrop_mode_soft_slate">ソフトスレート</string>
     <string name="enum_studio_backdrop_mode_studio_black">スタジオブラック</string>
