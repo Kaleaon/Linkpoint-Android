@@ -178,6 +178,7 @@ internal object GlesSceneDiagnostics {
         includeAllRegionObjects: Boolean,
         pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
         frameTelemetry: app.linkpoint.core.diagnostics.FramePerformanceTelemetry? = null,
+        thermalGovernor: app.linkpoint.core.diagnostics.ThermalGovernorTelemetry? = null,
     ): SceneDiagnosticsSnapshot = SharedSceneDiagnostics.buildSnapshot(
         session = session,
         drawn = toDiagnosticRecords(drawn),
@@ -209,6 +210,7 @@ internal object GlesSceneDiagnostics {
         includeAllRegionObjects = includeAllRegionObjects,
         pipelineTelemetry = pipelineTelemetry,
         frameTelemetry = frameTelemetry,
+        thermalGovernor = thermalGovernor,
     )
 
     fun projectVirtualWorldNodes(

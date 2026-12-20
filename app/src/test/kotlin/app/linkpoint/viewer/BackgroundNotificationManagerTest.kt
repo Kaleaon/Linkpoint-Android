@@ -1622,17 +1622,22 @@ class BackgroundNotificationManagerTest {
             ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.KEYWORD_ALERTS, groupDeepLink),
         )
 
-        // Non-replyable keyword alerts (local chat, object IM, conference chat, or missing targetId) must return null.
+        // Conference chat shortcut IDs match pre- and post-escalation and use conv_conf_ prefix.
+        val confDeepLink = NotificationDeepLink(NotificationDestination.CONFERENCE_CHAT, conferenceId, "Ad-hoc")
+        assertEquals(
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.PRIVATE_IM, confDeepLink),
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.KEYWORD_ALERTS, confDeepLink),
+        )
+        assertEquals(
+            "conv_conf_$conferenceId",
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.KEYWORD_ALERTS, confDeepLink),
+        )
+
+        // Non-replyable keyword alerts (local chat or missing targetId) must return null.
         assertNull(
             ConversationBubblePolicy.shortcutIdFor(
                 BackgroundNotificationChannel.KEYWORD_ALERTS,
                 NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerId, "Local"),
-            ),
-        )
-        assertNull(
-            ConversationBubblePolicy.shortcutIdFor(
-                BackgroundNotificationChannel.KEYWORD_ALERTS,
-                NotificationDeepLink(NotificationDestination.CONFERENCE_CHAT, conferenceId, "Ad-hoc"),
             ),
         )
         assertNull(
@@ -1710,7 +1715,27 @@ class BackgroundNotificationManagerTest {
         assertEquals(ConversationBubblePolicy.DEFAULT_DESIRED_HEIGHT_DP, groupSpec.desiredHeightDp)
 
         assertNull(ConversationBubblePolicy.resolve(localKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.S))
-        assertNull(ConversationBubblePolicy.resolve(conferenceKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.S))
+        assertNull(ConversationBubblePolicy.resolve(conferenceKeywordSnapshot, bubblesEnabled = false, sdkInt = Build.VERSION_CODES.S))
+        assertNull(ConversationBubblePolicy.resolve(conferenceKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.Q))
+        val confSpec = ConversationBubblePolicy.resolve(conferenceKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.S)
+        assertNotNull(confSpec)
+        assertEquals("conv_conf_$conferenceId", confSpec!!.shortcutId)
+        assertTrue("Conference chat bubble must have isGroup = true", confSpec.isGroup)
+        assertEquals(ConversationBubblePolicy.DEFAULT_DESIRED_HEIGHT_DP, confSpec.desiredHeightDp)
+
+        val confReplyTarget = DirectReplyTarget.ConferenceChat(conferenceId, "Conference")
+        val confReplySpec = ConversationBubblePolicy.resolveForDirectReply(
+            target = confReplyTarget,
+            bubblesEnabled = true,
+            sdkInt = Build.VERSION_CODES.R,
+        )
+        assertNotNull(confReplySpec)
+        assertEquals("conv_conf_$conferenceId", confReplySpec!!.shortcutId)
+        assertTrue("DirectReply conference bubble must have isGroup = true", confReplySpec.isGroup)
+        assertEquals(
+            BackgroundNotificationManager.conferenceChatKey(conferenceId),
+            BackgroundNotificationManager.conversationKeyFor(confDeepLink),
+        )
     }
 
     @Test
@@ -3241,5 +3266,61 @@ class BackgroundNotificationManagerTest {
         val noticeCard = poster.postedConversations.values.first { it.baseChannel == BackgroundNotificationChannel.GROUP_CHAT }
         assertEquals(1, noticeCard.totalUnreadCount)
         assertEquals(listOf("Alice: [Notice] Fresh Notice — New"), noticeCard.inboxLines)
+    }
+
+    @Test
+    fun `incoming conference message stores raw text with senderName and suppresses alerts while open in bubble`() {
+        val (manager, poster, _) = createTestFixture()
+        val confId = UUID.randomUUID()
+        val aliceId = UUID.randomUUID()
+        val bobId = UUID.randomUUID()
+        val confKey = BackgroundNotificationManager.conferenceChatKey(confId)
+        val bubbleToken = Any()
+
+        manager.onIncomingConferenceMessage(
+            sessionId = confId,
+            title = "Design Sync",
+            entry = ConferenceChatEntry(
+                id = 1L,
+                sessionId = confId,
+                fromId = aliceId,
+                fromName = "Alice",
+                text = "Ready to review?",
+                outgoing = false,
+                timestampMs = 1_000L,
+            ),
+        )
+        val initial = poster.postedConversations.values.first { it.conversationKey == confKey }
+        assertTrue("Conference notification must allow direct replies", initial.allowReply)
+        assertFalse(initial.suppressBubbleNotification)
+        assertEquals(1, initial.totalUnreadCount)
+        assertEquals(listOf("Alice: Ready to review?"), initial.inboxLines)
+        assertEquals("Ready to review?", initial.messages.single().text)
+        assertEquals("Alice", initial.messages.single().senderName)
+        assertFalse(poster.conversationPostRecords.last().onlyAlertOnce)
+
+        // Open the conference in a floating chat bubble; subsequent incoming messages must be silent & suppressed.
+        manager.registerOpenBubbleConversation(bubbleToken, confKey)
+        manager.onIncomingConferenceMessage(
+            sessionId = confId,
+            title = "Design Sync",
+            entry = ConferenceChatEntry(
+                id = 2L,
+                sessionId = confId,
+                fromId = bobId,
+                fromName = "Bob",
+                text = "Joining now",
+                outgoing = false,
+                timestampMs = 2_000L,
+            ),
+        )
+        val whileOpen = poster.postedConversations.values.first { it.conversationKey == confKey }
+        assertTrue("Open conference bubble must suppress shade alert", whileOpen.suppressBubbleNotification)
+        assertEquals(0, whileOpen.totalUnreadCount)
+        assertEquals("Joining now", whileOpen.messages.last().text)
+        assertEquals("Bob", whileOpen.messages.last().senderName)
+        assertTrue(poster.conversationPostRecords.last().onlyAlertOnce)
+
+        manager.unregisterOpenBubbleConversation(bubbleToken)
     }
 }

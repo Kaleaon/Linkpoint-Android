@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.diagnostics
 
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.MemorySoakBudgetCeiling
+import app.linkpoint.viewer.MemorySoakEvaluator
 import java.util.Locale
-import kotlin.math.roundToLong
+import app.linkpoint.viewer.PssMemorySample as TelemetryPssMemorySample
 
 /**
  * Snapshot of Android process PSS metrics from `android.os.Debug.MemoryInfo`, all in KiB.
@@ -189,42 +191,39 @@ data class TeleportPssSoakSummary(
 }
 
 object TeleportPssSoakEvaluator {
-    /** Fixed runtime/driver overhead allowance for ART, Compose, Filament, and SwiftShader (256 MiB). */
-    const val RUNTIME_DRIVER_BASELINE_KB: Long = 256L * 1024L
+    /** Calibrated loopback runtime/driver overhead allowance delegated to [MemorySoakBudgetCeiling]. */
+    const val RUNTIME_DRIVER_BASELINE_KB: Long = MemorySoakBudgetCeiling.LOOPBACK_RUNTIME_OVERHEAD_KB
 
     /** Default maximum allowable post-warmup linear PSS slope (KiB per teleport). */
-    const val DEFAULT_MAX_SLOPE_KB_PER_TELEPORT: Double = 4_096.0
+    const val DEFAULT_MAX_SLOPE_KB_PER_TELEPORT: Double = MemorySoakBudgetCeiling.DEFAULT_MAX_SLOPE_KB_PER_CYCLE
 
     /** Default maximum allowable growth between first-half and second-half post-warmup medians (KiB). */
-    const val DEFAULT_MAX_WINDOW_MEDIAN_GROWTH_KB: Long = 32_768L
+    const val DEFAULT_MAX_WINDOW_MEDIAN_GROWTH_KB: Long = MemorySoakBudgetCeiling.DEFAULT_MAX_MEDIAN_GROWTH_KB
 
     /**
      * Bounded native-heap / Scudo / ART allocator jitter tolerance (KiB) on software GLES
      * (`summaryGraphicsKb == 0`) when caches and total PSS demonstrably drop.
      */
-    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 4_096
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = MemorySoakEvaluator.SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB
 
     /**
-     * Derive unified PSS ceilings from [profile].
-     *
-     * The unified ceiling sums the profile's JVM heap cache budget, native staging pool budget,
-     * GPU texture budget, and GPU geometry cache budget plus [RUNTIME_DRIVER_BASELINE_KB] for
-     * ART, Compose, and SwiftShader driver allocations.
+     * Derive unified loopback-calibrated PSS ceilings from [profile] by delegating to
+     * [MemorySoakBudgetCeiling.fromProfile].
      */
     fun deriveBudgetCeilings(
         profile: MemoryBudgetProfile,
         maxSlopeKbPerTeleport: Double = DEFAULT_MAX_SLOPE_KB_PER_TELEPORT,
         maxWindowMedianGrowthKb: Long = DEFAULT_MAX_WINDOW_MEDIAN_GROWTH_KB,
     ): PssBudgetCeilings {
-        val unifiedBudgetBytes = profile.totalJvmHeapCacheBytes +
-            profile.totalNativeStagingPoolBytes +
-            profile.gpuTextureBudgetBytes +
-            profile.totalGpuGeometryCacheBytes
-        val maxTotalPssKb = (unifiedBudgetBytes / 1024L) + RUNTIME_DRIVER_BASELINE_KB
+        val unified = MemorySoakBudgetCeiling.fromProfile(
+            profile = profile,
+            maxPostWarmupSlopeKbPerCycle = maxSlopeKbPerTeleport,
+            maxPostWarmupMedianGrowthKb = maxWindowMedianGrowthKb,
+        )
         return PssBudgetCeilings(
-            maxTotalPssKb = maxTotalPssKb,
-            maxPostWarmupSlopeKbPerTeleport = maxSlopeKbPerTeleport,
-            maxWindowMedianGrowthKb = maxWindowMedianGrowthKb,
+            maxTotalPssKb = unified.maxTotalPssKb,
+            maxPostWarmupSlopeKbPerTeleport = unified.maxPostWarmupSlopeKbPerCycle,
+            maxWindowMedianGrowthKb = unified.maxPostWarmupMedianGrowthKb,
             maxHeapBytes = profile.maxHeapBytes,
             totalDeviceRamBytes = profile.totalDeviceRamBytes,
             totalJvmHeapCacheBytes = profile.totalJvmHeapCacheBytes,
@@ -235,17 +234,14 @@ object TeleportPssSoakEvaluator {
     }
 
     /**
-     * Evaluate post-warmup PSS stability using ordinary least-squares slope, windowed median
-     * comparison, and peak ceiling checks.
+     * Evaluate post-warmup PSS stability by delegating to [MemorySoakEvaluator.evaluatePlateau].
      */
     fun evaluateSoakPlateau(
         samples: List<TeleportCycleSample>,
         ceilings: PssBudgetCeilings,
     ): SoakPlateauEvaluation {
         val postWarmup = samples.filterNot { it.isWarmup }
-        val failures = ArrayList<String>()
         if (postWarmup.size < 4) {
-            failures += "Expected at least 4 post-warmup samples, got ${postWarmup.size}"
             return SoakPlateauEvaluation(
                 passed = false,
                 postWarmupSampleCount = postWarmup.size,
@@ -254,40 +250,41 @@ object TeleportPssSoakEvaluator {
                 secondHalfMedianTotalPssKb = 0L,
                 windowMedianGrowthKb = 0L,
                 peakTotalPssKb = postWarmup.maxOfOrNull { it.pss.totalPssKb.toLong() } ?: 0L,
-                failureReasons = failures,
+                failureReasons = listOf("Expected at least 4 post-warmup samples, got ${postWarmup.size}"),
             )
         }
 
-        val totals = postWarmup.map { it.pss.totalPssKb.toLong() }
-        val slope = ordinaryLeastSquaresSlope(totals)
-        val mid = totals.size / 2
-        val firstHalfMedian = median(totals.subList(0, mid))
-        val secondHalfMedian = median(totals.subList(mid, totals.size))
-        val windowGrowth = secondHalfMedian - firstHalfMedian
-        val peak = totals.max()
-
-        if (peak > ceilings.maxTotalPssKb) {
-            failures += "Peak post-warmup totalPss ($peak KiB) exceeded budget ceiling (${ceilings.maxTotalPssKb} KiB)"
+        val delegatedSamples = postWarmup.map { sample ->
+            TelemetryPssMemorySample(
+                label = sample.regionName,
+                cycleIndex = sample.cycleIndex,
+                dalvikPssKb = sample.pss.dalvikPssKb,
+                nativePssKb = sample.pss.nativePssKb,
+                graphicsPssKb = sample.pss.summaryGraphicsKb,
+                totalPssKb = sample.pss.totalPssKb,
+                gpuTextureBytes = sample.cache.gpuVramUsedMb.toLong() * 1024L * 1024L,
+                sharedPoolBytes = sample.cache.sharedTexturePoolBytes + sample.cache.sharedGeometryPoolBytes,
+                activeDrawnCount = sample.cache.drawnObjects,
+            )
         }
-        if (slope > ceilings.maxPostWarmupSlopeKbPerTeleport) {
-            failures += "Post-warmup totalPss slope (${formatDecimal(slope)} KiB/teleport) exceeded " +
-                "ceiling (${formatDecimal(ceilings.maxPostWarmupSlopeKbPerTeleport)} KiB/teleport)"
-        }
-        if (windowGrowth > ceilings.maxWindowMedianGrowthKb) {
-            failures += "Post-warmup median PSS grew by $windowGrowth KiB " +
-                "(firstHalf=$firstHalfMedian KiB -> secondHalf=$secondHalfMedian KiB), " +
-                "exceeding limit ${ceilings.maxWindowMedianGrowthKb} KiB"
-        }
+        val delegatedCeiling = MemorySoakBudgetCeiling(
+            maxTotalPssKb = ceilings.maxTotalPssKb,
+            maxNativeAndGraphicsPssKb = Long.MAX_VALUE,
+            maxPostWarmupSlopeKbPerCycle = ceilings.maxPostWarmupSlopeKbPerTeleport,
+            maxPostWarmupMedianGrowthKb = ceilings.maxWindowMedianGrowthKb,
+            warmupCycles = 0,
+        )
+        val eval = MemorySoakEvaluator.evaluatePlateau(delegatedSamples, delegatedCeiling)
 
         return SoakPlateauEvaluation(
-            passed = failures.isEmpty(),
+            passed = eval.passed,
             postWarmupSampleCount = postWarmup.size,
-            postWarmupSlopeKbPerTeleport = slope,
-            firstHalfMedianTotalPssKb = firstHalfMedian,
-            secondHalfMedianTotalPssKb = secondHalfMedian,
-            windowMedianGrowthKb = windowGrowth,
-            peakTotalPssKb = peak,
-            failureReasons = failures,
+            postWarmupSlopeKbPerTeleport = eval.slopeKbPerCycle,
+            firstHalfMedianTotalPssKb = eval.earlyWindowMedianTotalPssKb,
+            secondHalfMedianTotalPssKb = eval.lateWindowMedianTotalPssKb,
+            windowMedianGrowthKb = eval.medianGrowthKb,
+            peakTotalPssKb = eval.peakTotalPssKb,
+            failureReasons = eval.violations,
         )
     }
 
@@ -343,35 +340,12 @@ object TeleportPssSoakEvaluator {
         )
     }
 
-    /** Ordinary least-squares linear regression slope for equally spaced samples `(0, y0), (1, y1), ...`. */
-    internal fun ordinaryLeastSquaresSlope(values: List<Long>): Double {
-        val n = values.size
-        if (n < 2) return 0.0
-        val meanX = (n - 1).toDouble() / 2.0
-        var meanY = 0.0
-        for (v in values) meanY += v.toDouble()
-        meanY /= n.toDouble()
-
-        var num = 0.0
-        var den = 0.0
-        for (i in 0 until n) {
-            val dx = i.toDouble() - meanX
-            val dy = values[i].toDouble() - meanY
-            num += dx * dy
-            den += dx * dx
-        }
-        return if (den == 0.0) 0.0 else num / den
-    }
+    /** Ordinary least-squares linear regression slope delegated to [MemorySoakEvaluator]. */
+    internal fun ordinaryLeastSquaresSlope(values: List<Long>): Double = MemorySoakEvaluator.linearSlopeKbPerCycle(values.map { it.toDouble() })
 
     internal fun median(values: List<Long>): Long {
         require(values.isNotEmpty()) { "median requires a non-empty list" }
-        val sorted = values.sorted()
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) {
-            sorted[mid]
-        } else {
-            ((sorted[mid - 1] + sorted[mid]) / 2.0).roundToLong()
-        }
+        return MemorySoakEvaluator.median(values)
     }
 }
 

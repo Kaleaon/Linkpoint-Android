@@ -525,6 +525,55 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             f"must be <= defaults.hardThresholdPct ({default_hard})"
         )
 
+    default_p95_soft = DEFAULT_P95_SOFT_THRESHOLD_PCT
+    if "p95SoftThresholdPct" in defaults:
+        default_p95_soft = _require_finite_number(
+            defaults["p95SoftThresholdPct"],
+            f"Baseline file {source!r} defaults.p95SoftThresholdPct",
+            non_negative=True,
+        )
+    default_p95_hard = DEFAULT_P95_HARD_THRESHOLD_PCT
+    if "p95HardThresholdPct" in defaults:
+        default_p95_hard = _require_finite_number(
+            defaults["p95HardThresholdPct"],
+            f"Baseline file {source!r} defaults.p95HardThresholdPct",
+            non_negative=True,
+        )
+    if default_p95_soft > default_p95_hard:
+        raise ValueError(
+            f"Baseline file {source!r} defaults.p95SoftThresholdPct ({default_p95_soft}) "
+            f"must be <= defaults.p95HardThresholdPct ({default_p95_hard})"
+        )
+    if "minDeltaRelCap" in defaults:
+        _require_finite_number(
+            defaults["minDeltaRelCap"],
+            f"Baseline file {source!r} defaults.minDeltaRelCap",
+            non_negative=True,
+        )
+    if "minDeltaAbsByUnit" in defaults:
+        unit_floors_raw = defaults["minDeltaAbsByUnit"]
+        if not isinstance(unit_floors_raw, dict):
+            raise ValueError(
+                f"Baseline file {source!r} defaults.minDeltaAbsByUnit must be a JSON object"
+            )
+        for unit_key, floor_val in unit_floors_raw.items():
+            if not isinstance(unit_key, str) or not unit_key.strip():
+                raise ValueError(
+                    f"Baseline file {source!r} defaults.minDeltaAbsByUnit contains invalid unit key {unit_key!r}"
+                )
+            _require_finite_number(
+                floor_val,
+                f"Baseline file {source!r} defaults.minDeltaAbsByUnit[{unit_key!r}]",
+                non_negative=True,
+            )
+    if "minSamples" in defaults:
+        default_min_samples = defaults["minSamples"]
+        if not isinstance(default_min_samples, int) or isinstance(default_min_samples, bool) or default_min_samples < 1:
+            raise ValueError(
+                f"Baseline file {source!r} defaults.minSamples has invalid value {default_min_samples!r} "
+                "(expected positive integer)"
+            )
+
     benchmarks = data.get("benchmarks")
     if not isinstance(benchmarks, dict) or not benchmarks:
         raise ValueError(
@@ -594,6 +643,33 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
                 f"Baseline entry {key!r} softThresholdPct ({entry_soft}) "
                 f"must be <= hardThresholdPct ({entry_hard})"
             )
+
+        entry_p95_soft = default_p95_soft
+        if "p95SoftThresholdPct" in entry:
+            entry_p95_soft = _require_finite_number(
+                entry["p95SoftThresholdPct"],
+                f"Baseline entry {key!r} p95SoftThresholdPct",
+                non_negative=True,
+            )
+        entry_p95_hard = default_p95_hard
+        if "p95HardThresholdPct" in entry:
+            entry_p95_hard = _require_finite_number(
+                entry["p95HardThresholdPct"],
+                f"Baseline entry {key!r} p95HardThresholdPct",
+                non_negative=True,
+            )
+        if entry_p95_soft > entry_p95_hard:
+            raise ValueError(
+                f"Baseline entry {key!r} p95SoftThresholdPct ({entry_p95_soft}) "
+                f"must be <= p95HardThresholdPct ({entry_p95_hard})"
+            )
+        if "minSamples" in entry:
+            entry_min_samples = entry["minSamples"]
+            if not isinstance(entry_min_samples, int) or isinstance(entry_min_samples, bool) or entry_min_samples < 1:
+                raise ValueError(
+                    f"Baseline entry {key!r} has invalid minSamples {entry_min_samples!r} "
+                    "(expected positive integer)"
+                )
 
     return data
 
