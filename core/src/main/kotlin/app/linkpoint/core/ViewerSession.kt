@@ -6703,6 +6703,9 @@ class ViewerSession(
                         ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                     obscureMusic = mediaBool("ObscureMusic"),
                     obscureMedia = mediaBool("ObscureMedia"),
+                    category = int("Category") ?: 0,
+                    snapshotId = (d["SnapshotID"] as? UUID)
+                        ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                 )
                 _parcel.value = info
                 _parcelPropertiesRevision.update { it + 1L }
@@ -6875,15 +6878,22 @@ class ViewerSession(
     private fun parcelMediaOf(d: Map<*, *>, extra: Map<*, *>?): ParcelMedia? {
         fun str(k: String) = (extra?.get(k) ?: d[k])?.toString().orEmpty()
         fun int(k: String) = ((extra?.get(k) ?: d[k]) as? Number)?.toInt() ?: 0
-        fun bool(k: String) = when (val v = extra?.get(k) ?: d[k]) {
+        fun boolOrNull(k: String): Boolean? = when (val v = extra?.get(k) ?: d[k]) {
             is Boolean -> v
             is Number -> v.toInt() != 0
-            else -> false
+            else -> null
         }
+        fun bool(k: String) = boolOrNull(k) ?: false
         val url = d["MediaURL"]?.toString().orEmpty()
         val id = (d["MediaID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-        if (url.isBlank() && id == null) return null
-        return ParcelMedia(url, id, bool("MediaAutoScale"), mediaType(str("MediaType")), str("MediaDesc"), int("MediaWidth"), int("MediaHeight"), bool("MediaLoop"))
+        val autoScale = boolOrNull("MediaAutoScale")
+        val type = mediaType(str("MediaType"))
+        val desc = str("MediaDesc")
+        val width = int("MediaWidth")
+        val height = int("MediaHeight")
+        val loop = bool("MediaLoop")
+        if (url.isBlank() && id == null && autoScale != false && type.isBlank() && desc.isBlank() && width == 0 && height == 0 && !loop) return null
+        return ParcelMedia(url, id, autoScale ?: false, type, desc, width, height, loop)
     }
 
     /** Grids send "none/none" for "no type given"; that is the absence of a type, not a type. */
@@ -9935,6 +9945,15 @@ class ViewerSession(
         authBuyerId: UUID = _parcel.value?.authBuyerId ?: Messages.NULL_UUID,
         obscureMusic: Boolean = _parcel.value?.obscureMusic ?: false,
         obscureMedia: Boolean = _parcel.value?.obscureMedia ?: false,
+        mediaId: UUID = _parcel.value?.media?.mediaId ?: Messages.NULL_UUID,
+        mediaAutoScale: Boolean = _parcel.value?.media?.autoScale ?: true,
+        mediaType: String = _parcel.value?.media?.type ?: "",
+        mediaDescription: String = _parcel.value?.media?.description ?: "",
+        mediaWidth: Int = _parcel.value?.media?.width ?: 0,
+        mediaHeight: Int = _parcel.value?.media?.height ?: 0,
+        mediaLoop: Boolean = _parcel.value?.media?.loop ?: false,
+        category: Int = _parcel.value?.category ?: 0,
+        snapshotId: UUID = _parcel.value?.snapshotId ?: Messages.NULL_UUID,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
@@ -9943,8 +9962,11 @@ class ViewerSession(
         val trimmedDescription = description.trim()
         val trimmedMusicUrl = musicUrl.trim()
         val trimmedMediaUrl = mediaUrl.trim()
-        val mediaId = cur.media?.mediaId ?: Messages.NULL_UUID
-        val mediaAutoScale = cur.media?.autoScale ?: true
+        val normalizedMediaType = mediaType.trim().ifBlank { "none/none" }.take(254)
+        val normalizedMediaDescription = mediaDescription.trim().take(254)
+        val normalizedMediaWidth = mediaWidth.coerceIn(0, 2048)
+        val normalizedMediaHeight = mediaHeight.coerceIn(0, 2048)
+        val normalizedCategory = category.coerceIn(0, 255)
         val groupId = cur.groupId ?: Messages.NULL_UUID
         val unsignedParcelFlags = parcelFlags and 0xFFFFFFFFL
         val unsignedUpdateFlags = updateFlags and 0xFFFFFFFFL
@@ -9969,6 +9991,8 @@ class ViewerSession(
             userLocation = userLocation,
             userLookAt = userLookAt,
             authBuyerId = authBuyerId,
+            category = normalizedCategory,
+            snapshotId = snapshotId,
         )
         val capUrl = _capabilities.value["ParcelPropertiesUpdate"]?.takeIf { it.isNotBlank() }
         if (capUrl != null) {
@@ -9988,21 +10012,21 @@ class ViewerSession(
                 "music_url" to trimmedMusicUrl.take(254),
                 "media_url" to trimmedMediaUrl.take(254),
                 "media_id" to mediaId,
-                "media_auto_scale" to mediaAutoScale,
+                "auto_scale" to mediaAutoScale,
                 "group_id" to groupId,
                 "pass_price" to passPrice,
                 "pass_hours" to passHours.toDouble(),
-                "category" to 0,
+                "category" to normalizedCategory,
                 "auth_buyer_id" to authBuyerId,
-                "snapshot_id" to Messages.NULL_UUID,
+                "snapshot_id" to snapshotId,
                 "user_location" to listOf(userLocation.x.toDouble(), userLocation.y.toDouble(), userLocation.z.toDouble()),
                 "user_look_at" to listOf(userLookAt.x.toDouble(), userLookAt.y.toDouble(), userLookAt.z.toDouble()),
                 "landing_type" to landingType,
-                "media_desc" to (cur.media?.description ?: ""),
-                "media_type" to (cur.media?.type?.ifBlank { "none/none" } ?: "none/none"),
-                "media_width" to (cur.media?.width ?: 0),
-                "media_height" to (cur.media?.height ?: 0),
-                "media_loop" to (cur.media?.loop ?: false),
+                "media_desc" to normalizedMediaDescription,
+                "media_type" to normalizedMediaType,
+                "media_width" to normalizedMediaWidth,
+                "media_height" to normalizedMediaHeight,
+                "media_loop" to mediaLoop,
                 "obscure_media" to obscureMedia,
                 "obscure_music" to obscureMusic,
             )
