@@ -1,15 +1,19 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
@@ -25,6 +29,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
@@ -184,6 +189,44 @@ class SkinControlProfileComposeRobolectricTest {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun chamferedSliderRendersWithoutCrashingOnNarrowWidths() {
+        val palette = Palettes.ALL.first()
+        val chamferPacks = listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)
+        val widths = listOf(12.dp, 24.dp, 48.dp, 120.dp)
+
+        for (pack in chamferPacks) {
+            assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.controlProfileFor(pack).sliderTrackStyle)
+        }
+
+        composeRule.setContent {
+            Column {
+                for (pack in chamferPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        for (width in widths) {
+                            Box(modifier = Modifier.width(width)) {
+                                SkinSlider(
+                                    value = 0.5f,
+                                    onValueChange = {},
+                                    modifier = Modifier.testTag("chamfer_slider_${pack.key}_${width.value.toInt()}"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        for (pack in chamferPacks) {
+            for (width in widths) {
+                val _ = composeRule
+                    .onNodeWithTag("chamfer_slider_${pack.key}_${width.value.toInt()}")
+                    .assertExists()
             }
         }
     }

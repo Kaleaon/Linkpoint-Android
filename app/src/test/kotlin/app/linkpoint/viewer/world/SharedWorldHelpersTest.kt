@@ -14,6 +14,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.HudTapOutcome
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -1075,7 +1076,7 @@ class SharedWorldHelpersTest {
 
     private fun testHudControls(
         scene: SceneStore,
-        onTap: (Float, Float, Int, Int) -> Boolean,
+        onTap: (Float, Float, Int, Int) -> HudTapOutcome,
     ): SharedHudControlCoordinator = SharedHudControlCoordinator(
         multiHudState = MultiHudState(),
         wornHudTracker = SharedWornHudTracker(scene) { null },
@@ -1132,7 +1133,7 @@ class SharedWorldHelpersTest {
         scene.putForTest(box)
         val pool = SharedRenderResourcePool()
         val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
-        var hudHitResult = true
+        var hudHitResult = HudTapOutcome.HANDLED
         val hudControls = testHudControls(scene) { _, _, _, _ -> hudHitResult }
         hudControls.setHudVisible(900L, true)
 
@@ -1177,7 +1178,7 @@ class SharedWorldHelpersTest {
             hudControls.hudEditLayoutMode = false
 
             // 4. HUD miss falls through to 3D ray picking and delivers PickHit with tap screen coordinates
-            hudHitResult = false
+            hudHitResult = HudTapOutcome.MISS
             assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
             assertEquals(1, queued.size)
             queued.removeFirst().run()
@@ -1205,7 +1206,7 @@ class SharedWorldHelpersTest {
         scene.putForTest(rightBox)
         val pool = SharedRenderResourcePool()
         val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
-        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+        val hudControls = testHudControls(scene) { _, _, _, _ -> HudTapOutcome.MISS }
 
         val queued = ArrayDeque<Runnable>()
         val delivered = ArrayList<Long>()
@@ -1260,7 +1261,7 @@ class SharedWorldHelpersTest {
         scene.putForTest(rightObj)
         val pool = SharedRenderResourcePool()
         val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
-        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+        val hudControls = testHudControls(scene) { _, _, _, _ -> HudTapOutcome.MISS }
 
         val leftEye = CameraPose(Vec3(-10f, 0f, 0f), Vec3(-10f, 5f, 0f), Vec3(0f, 0f, 1f))
         val rightEye = CameraPose(Vec3(10f, 0f, 0f), Vec3(10f, 5f, 0f), Vec3(0f, 0f, 1f))
@@ -1313,7 +1314,7 @@ class SharedWorldHelpersTest {
         scene.putForTest(box)
         val pool = SharedRenderResourcePool()
         val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
-        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+        val hudControls = testHudControls(scene) { _, _, _, _ -> HudTapOutcome.MISS }
 
         var diagnosticMode = false
         val diagHits = ArrayList<List<DiagnosticPickHit>>()
@@ -1370,7 +1371,7 @@ class SharedWorldHelpersTest {
         scene.putForTest(box)
         val pool = SharedRenderResourcePool()
         val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
-        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+        val hudControls = testHudControls(scene) { _, _, _, _ -> HudTapOutcome.MISS }
 
         // 1. Queued pick suppressed after shutdown() even if executed manually
         val queued = ArrayDeque<Runnable>()

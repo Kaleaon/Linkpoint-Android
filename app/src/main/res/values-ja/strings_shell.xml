@@ -346,6 +346,7 @@
     <string name="offline_outbox_action_queue">予約</string>
     <string name="offline_outbox_action_retry">再試行</string>
     <string name="offline_outbox_action_save">保存</string>
+    <string name="offline_outbox_action_undo">元に戻す</string>
     <string name="offline_outbox_banner_dismiss_cd">送信トレイのバナーを閉じる</string>
     <string name="offline_outbox_banner_review">確認</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -353,6 +354,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">送信トレイの準備完了</string>
     <string name="offline_outbox_compose_notecard">新しいノートカード下書き</string>
+    <string name="offline_outbox_discard_confirm_body">この予約項目はオフライン送信トレイから完全に削除されます。</string>
+    <string name="offline_outbox_discard_confirm_title">予約項目を破棄しますか？</string>
+    <string name="offline_outbox_discarded_snackbar">予約項目を破棄しました。</string>
     <string name="offline_outbox_empty">このアカウントの予約アクションはありません。ノートカードを作成するか、チャットログからIM返信を予約するか、次回ログイン時に着用する衣装を選んでください。</string>
     <string name="offline_outbox_empty_content">保存する前に内容を入力してください。</string>
     <string name="offline_outbox_encryption_unavailable">この端末では安全なKeystore暗号化を利用できません。オフライン項目を平文で保存することはできません。</string>
@@ -366,6 +370,7 @@
     <string name="offline_outbox_item_notecard_title">ノートカード · %1$s</string>
     <string name="offline_outbox_item_outfit_add">衣装を着用（追加）</string>
     <string name="offline_outbox_item_outfit_replace">衣装を着用（置換）</string>
+    <string name="offline_outbox_more_title">オフライン送信トレイ</string>
     <string name="offline_outbox_notecard_body_label">本文</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d UTF-8バイト</string>
     <string name="offline_outbox_notecard_desc_label">説明（任意）</string>
@@ -389,6 +394,31 @@
     <string name="offline_outbox_status_failed">失敗</string>
     <string name="offline_outbox_status_pending">待機中</string>
     <string name="offline_outbox_status_syncing">同期中…</string>
+    <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">この衣装フォルダは無効になっています。</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">この予約メッセージの宛先が無効です。</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">持ち物を読み込み中です。少し待ってから再試行してください。</string>
+    <string name="offline_outbox_sync_error_network">同期中にネットワークエラーが発生しました。接続を確認して再試行してください。</string>
+    <string name="offline_outbox_sync_error_not_connected">Second Life に接続されていません。再接続してから再試行してください。</string>
+    <string name="offline_outbox_sync_error_outfit_failed">現在この衣装を着用できません。もう一度お試しください。</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">必須のボディパーツは代替なしで外せません。</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">この衣装アイテムは現在着用されていません。</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">この衣装変更は現在 RLVa により制限されています。</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">この衣装には未対応のアイテム種別が含まれています。</string>
+    <string name="offline_outbox_sync_error_timeout">シミュレーターがタイムアウトしました。再試行をタップしてください。</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="other">%1$d 件の同期に失敗しました。下から再試行または破棄してください。</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s、%2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="other">%1$d 件が失敗し送信トレイに残っています。</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="other">%1$d 件を同期しました</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="other">予約項目 %1$d 件を同期しました。</item>
+    </plurals>
     <string name="parcel_action_about_region">リージョン情報</string>
     <string name="parcel_action_landmark">ランドマーク</string>
     <string name="parcel_action_landmark_failed">ここにランドマークを保存できませんでした</string>

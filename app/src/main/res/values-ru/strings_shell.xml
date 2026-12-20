@@ -382,6 +382,7 @@
     <string name="offline_outbox_action_queue">В очередь</string>
     <string name="offline_outbox_action_retry">Повторить</string>
     <string name="offline_outbox_action_save">Сохранить</string>
+    <string name="offline_outbox_action_undo">Отменить</string>
     <string name="offline_outbox_banner_dismiss_cd">Скрыть баннер исходящих</string>
     <string name="offline_outbox_banner_review">Проверить</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -392,6 +393,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">Исходящие готовы</string>
     <string name="offline_outbox_compose_notecard">Новый черновик заметки</string>
+    <string name="offline_outbox_discard_confirm_body">Этот элемент очереди будет безвозвратно удалён из исходящих.</string>
+    <string name="offline_outbox_discard_confirm_title">Удалить элемент из очереди?</string>
+    <string name="offline_outbox_discarded_snackbar">Элемент удалён из очереди.</string>
     <string name="offline_outbox_empty">Нет отложенных действий для этого аккаунта. Создайте заметку, поставьте ответ ЛС в очередь из журнала чата или выберите наряд для следующего входа.</string>
     <string name="offline_outbox_empty_content">Введите текст перед сохранением.</string>
     <string name="offline_outbox_encryption_unavailable">Безопасное шифрование Keystore недоступно на этом устройстве. Автономные элементы нельзя сохранять в открытом виде.</string>
@@ -405,6 +409,7 @@
     <string name="offline_outbox_item_notecard_title">Заметка · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Надеть наряд (добавить)</string>
     <string name="offline_outbox_item_outfit_replace">Надеть наряд (заменить)</string>
+    <string name="offline_outbox_more_title">Офлайн-исходящие</string>
     <string name="offline_outbox_notecard_body_label">Текст</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d байт UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">Описание (необязательно)</string>
@@ -431,6 +436,43 @@
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
+    <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">Эта папка наряда больше недоступна.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">У этого сообщения указан некорректный получатель.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">Инвентарь ещё загружается. Подождите немного и повторите.</string>
+    <string name="offline_outbox_sync_error_network">Сетевая ошибка при синхронизации. Проверьте соединение и повторите.</string>
+    <string name="offline_outbox_sync_error_not_connected">Нет подключения к Second Life. Переподключитесь и повторите.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">Не удалось надеть этот наряд сейчас. Попробуйте ещё раз.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">Нельзя снять обязательную часть тела без замены.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">Этот элемент наряда сейчас не надет.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">Это изменение наряда сейчас ограничено RLVa.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">Этот наряд содержит неподдерживаемый тип объекта.</string>
+    <string name="offline_outbox_sync_error_timeout">Превышено время ожидания симулятора. Нажмите «Повторить».</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="one">Не удалось синхронизировать %1$d элемент. Повторите или удалите ниже.</item>
+        <item quantity="few">Не удалось синхронизировать %1$d элемента. Повторите или удалите ниже.</item>
+        <item quantity="many">Не удалось синхронизировать %1$d элементов. Повторите или удалите ниже.</item>
+        <item quantity="other">Не удалось синхронизировать %1$d элементов. Повторите или удалите ниже.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s; %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="one">%1$d не удалось отправить, остаётся в исходящих.</item>
+        <item quantity="few">%1$d не удалось отправить, остаются в исходящих.</item>
+        <item quantity="many">%1$d не удалось отправить, остаются в исходящих.</item>
+        <item quantity="other">%1$d не удалось отправить, остаются в исходящих.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="one">Синхронизирован %1$d элемент</item>
+        <item quantity="few">Синхронизировано %1$d элемента</item>
+        <item quantity="many">Синхронизировано %1$d элементов</item>
+        <item quantity="other">Синхронизировано %1$d элементов</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="one">Синхронизирован %1$d отложенный элемент.</item>
+        <item quantity="few">Синхронизировано %1$d отложенных элемента.</item>
+        <item quantity="many">Синхронизировано %1$d отложенных элементов.</item>
+        <item quantity="other">Синхронизировано %1$d отложенных элементов.</item>
+    </plurals>
     <string name="parcel_action_about_region">О регионе</string>
     <string name="parcel_action_landmark">Закладка</string>
     <string name="parcel_action_landmark_failed">Не удалось сохранить закладку здесь</string>

@@ -370,6 +370,7 @@
     <string name="offline_outbox_action_queue">Enfileirar</string>
     <string name="offline_outbox_action_retry">Tentar novamente</string>
     <string name="offline_outbox_action_save">Salvar</string>
+    <string name="offline_outbox_action_undo">Desfazer</string>
     <string name="offline_outbox_banner_dismiss_cd">Dispensar aviso da caixa de saída</string>
     <string name="offline_outbox_banner_review">Revisar</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -379,6 +380,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">Caixa de saída pronta</string>
     <string name="offline_outbox_compose_notecard">Novo rascunho de nota</string>
+    <string name="offline_outbox_discard_confirm_body">Este item na fila será removido permanentemente da sua caixa de saída offline.</string>
+    <string name="offline_outbox_discard_confirm_title">Descartar item na fila?</string>
+    <string name="offline_outbox_discarded_snackbar">Item na fila descartado.</string>
     <string name="offline_outbox_empty">Nenhuma ação na fila para esta conta. Escreva uma nota, enfileire uma resposta IM nos registros de chat ou escolha uma roupa para vestir no próximo login.</string>
     <string name="offline_outbox_empty_content">Digite conteúdo antes de salvar.</string>
     <string name="offline_outbox_encryption_unavailable">A criptografia segura do Keystore não está disponível neste dispositivo. Itens offline não podem ser salvos em texto simples.</string>
@@ -392,6 +396,7 @@
     <string name="offline_outbox_item_notecard_title">Nota · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Vestir roupa (adicionar)</string>
     <string name="offline_outbox_item_outfit_replace">Vestir roupa (substituir)</string>
+    <string name="offline_outbox_more_title">Caixa de saída offline</string>
     <string name="offline_outbox_notecard_body_label">Conteúdo</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d bytes UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">Descrição (opcional)</string>
@@ -417,6 +422,39 @@
     <string name="offline_outbox_status_failed">Falhou</string>
     <string name="offline_outbox_status_pending">Pendente</string>
     <string name="offline_outbox_status_syncing">Sincronizando…</string>
+    <string name="offline_outbox_sync_error_generic">Falha na sincronização. Tente novamente quando sua conexão estabilizar.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">Esta pasta de roupa não é mais válida.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">Esta mensagem na fila tem um destinatário inválido.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">O inventário ainda está carregando. Aguarde um momento e tente novamente.</string>
+    <string name="offline_outbox_sync_error_network">Erro de rede ao sincronizar. Verifique sua conexão e tente novamente.</string>
+    <string name="offline_outbox_sync_error_not_connected">Não conectado ao Second Life. Reconecte e tente novamente.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">Não foi possível vestir esta roupa agora. Tente novamente.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">Não é possível remover uma parte obrigatória do corpo sem substituição.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">Este item de roupa não está sendo usado no momento.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">Esta alteração de roupa está restrita pelo RLVa no momento.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">Esta roupa contém um tipo de item não suportado.</string>
+    <string name="offline_outbox_sync_error_timeout">Tempo limite do simulador esgotado. Toque em Tentar novamente.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="one">Falha ao sincronizar %1$d item. Tente novamente ou descarte abaixo.</item>
+        <item quantity="many">Falha ao sincronizar %1$d itens. Tente novamente ou descarte abaixo.</item>
+        <item quantity="other">Falha ao sincronizar %1$d itens. Tente novamente ou descarte abaixo.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s; %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="one">%1$d falhou e permanece na caixa de saída.</item>
+        <item quantity="many">%1$d falharam e permanecem na caixa de saída.</item>
+        <item quantity="other">%1$d falharam e permanecem na caixa de saída.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="one">%1$d item sincronizado</item>
+        <item quantity="many">%1$d itens sincronizados</item>
+        <item quantity="other">%1$d itens sincronizados</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="one">%1$d item na fila sincronizado.</item>
+        <item quantity="many">%1$d itens na fila sincronizados.</item>
+        <item quantity="other">%1$d itens na fila sincronizados.</item>
+    </plurals>
     <string name="parcel_action_about_region">Sobre a região</string>
     <string name="parcel_action_landmark">Marco</string>
     <string name="parcel_action_landmark_failed">Não foi possível salvar o marco aqui</string>
