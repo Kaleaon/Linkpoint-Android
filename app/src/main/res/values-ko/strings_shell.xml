@@ -524,6 +524,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$d 객체 이름을 해결 …</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">읽지 않음 %1$d건</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">질화 된 추락 보고서가 준비되었습니다. 보고서 엔드포인트, GitHub Issues, 다운로드 또는 세부 사항을 검사하십시오.</string>
     <string name="shell_bug_report_all_count">전체 (%1$d)</string>
@@ -623,8 +626,8 @@
     <string name="shell_bug_report_notes">주: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">%1$s에 대한 GitHub 이슈를 열었습니다(전체 보고서를 클립보드에 복사).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">%1$s에 대한 GitHub 이슈를 열었습니다(전체 Markdown 복사).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Kaleaon/Linkpoint-Android에 미리 채워진 GitHub 이슈를 열었습니다.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Kaleaon/Linkpoint-Android에 GitHub 이슈를 열었습니다(전체 3D 장면을 클립보드에 복사).</string>
+    <string name="shell_bug_report_opened_github_prefilled">%1$s에 미리 채워진 GitHub 이슈를 열었습니다.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">%1$s에 GitHub 이슈를 열었습니다(전체 3D 장면을 클립보드에 복사).</string>
     <string name="shell_bug_report_pick_snapshot">스냅샷 선택</string>
     <string name="shell_bug_report_pick_snapshot_cd">기기 갤러리에서 스냅샷 이미지 선택</string>
     <string name="shell_bug_report_preview_of_cd">%1$s 미리보기</string>
@@ -746,6 +749,8 @@
     <string name="shell_error_recovery_send_report_cd">복구 오류 보고서를 보고 엔드포인트로 보내기</string>
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
+    <string name="shell_external_browser_not_found">이 링크를 열 수 있는 브라우저 앱이 없습니다.</string>
+    <string name="shell_external_browser_open_failed">외부 브라우저에서 링크를 열 수 없습니다.</string>
     <string name="shell_grid_console_logs_clipboard_label">그리드 콘솔 로그</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>
@@ -753,6 +758,7 @@
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
     <string name="shell_grid_splash_endpoints">엔드포인트</string>
     <string name="shell_grid_splash_link_clipboard_label">그리드 링크</string>
+    <string name="shell_grid_splash_live_status_error">실시간 그리드 상태를 불러올 수 없습니다.</string>
     <string name="shell_grid_splash_live_status_unavailable">실시간 상태를 불러올 수 없음</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">대상 가이드 URL이 %1$s에 대해 구성되지 않습니다.</string>
     <string name="shell_grid_splash_note">주: %1$s</string>
@@ -787,6 +793,7 @@
     <string name="shell_help_open_diagnostics">진단 및 버그 신고 열기</string>
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
+    <string name="shell_local_region_default_name">로컬 리전</string>
     <string name="shell_login_128kbps">128KBPS의 경우</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code – 인증자 앱</string>
     <string name="shell_login_add_custom_grid">사용자 정의 그리드 추가</string>
@@ -894,6 +901,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · 그리드 로그인</string>
     <string name="shell_login_sound">사운드</string>
     <string name="shell_login_start_at">시작하다</string>
+    <string name="shell_login_start_custom_placeholder">사용자 지정 리전 또는 SLurl</string>
     <string name="shell_login_start_favorites">즐겨찾기</string>
     <string name="shell_login_start_recent_locations">최근 위치</string>
     <string name="shell_login_swiss_grid_access">01 · 그리드 접속</string>
@@ -1080,11 +1088,17 @@
     <string name="shell_slider_value_pill_cd">%1$s 값 편집, 현재 %2$s</string>
     <string name="shell_slurl_webview_back_cd">이전 페이지로 돌아가기</string>
     <string name="shell_slurl_webview_default_cd">내장 그리드 웹 페이지</string>
+    <string name="shell_slurl_webview_http_error">페이지에서 HTTP %1$d 오류를 반환했습니다</string>
+    <string name="shell_slurl_webview_load_failed">웹 미리 보기를 불러올 수 없습니다.</string>
     <string name="shell_slurl_webview_loading">페이지 불러오는 중…</string>
     <string name="shell_slurl_webview_loading_progress">페이지 불러오는 중(%1$d%%)…</string>
+    <string name="shell_slurl_webview_renderer_closed">웹 미리 보기 렌더러가 종료되었습니다. 새로고침 또는 브라우저에서 열기를 탭하세요.</string>
+    <string name="shell_slurl_webview_unavailable">웹 미리 보기를 사용할 수 없습니다.</string>
     <string name="shell_split_cockpit_pane_search">검색</string>
     <string name="shell_split_cockpit_pane_sound">사운드</string>
     <string name="shell_split_cockpit_pane_voice">음성</string>
+    <string name="shell_state_off">꺼짐</string>
+    <string name="shell_state_on">켜짐</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>

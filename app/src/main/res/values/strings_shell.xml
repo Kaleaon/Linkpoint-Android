@@ -542,6 +542,10 @@
         <item quantity="one">Resolving %1$d object name…</item>
         <item quantity="other">Resolving %1$d object names…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.</string>
     <string name="shell_bug_report_all_count">All (%1$d)</string>
@@ -645,8 +649,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Notes: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Opened GitHub issue for %1$s (full report copied to clipboard).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Opened GitHub issue for %1$s (full Markdown copied).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Opened GitHub issue on Kaleaon/Linkpoint-Android (full 3D scene copied to clipboard).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Opened pre-filled GitHub issue on %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Opened GitHub issue on %1$s (full 3D scene copied to clipboard).</string>
     <string name="shell_bug_report_pick_snapshot">Pick Snapshot</string>
     <string name="shell_bug_report_pick_snapshot_cd">Pick snapshot image from device gallery</string>
     <string name="shell_bug_report_preview_of_cd">Preview of %1$s</string>
@@ -772,6 +776,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Send recovery error bug report to reporting endpoint</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
+    <string name="shell_external_browser_not_found">No browser app is available to open this link.</string>
+    <string name="shell_external_browser_open_failed">Could not open link in an external browser.</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
@@ -779,6 +785,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid Link</string>
+    <string name="shell_grid_splash_live_status_error">Could not load live grid status.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live status unavailable</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinations Guide URL is configured for %1$s.</string>
     <string name="shell_grid_splash_note">Note: %1$s</string>
@@ -813,6 +820,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
     <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
     <string name="shell_help_system_info_copied">System info copied to clipboard.</string>
+    <string name="shell_local_region_default_name">Local Region</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code from authenticator app</string>
     <string name="shell_login_add_custom_grid">Add custom grid</string>
@@ -922,6 +930,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
     <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
+    <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
     <string name="shell_login_start_recent_locations">Recent locations</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ACCESS</string>
@@ -1031,6 +1040,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_submit">Submit</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
+    <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
+    <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
@@ -1112,11 +1123,17 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slider_value_pill_cd">Edit %1$s value, currently %2$s</string>
     <string name="shell_slurl_webview_back_cd">Go back to previous page</string>
     <string name="shell_slurl_webview_default_cd">Embedded grid web page</string>
+    <string name="shell_slurl_webview_http_error">Page returned HTTP %1$d</string>
+    <string name="shell_slurl_webview_load_failed">Unable to load web preview.</string>
     <string name="shell_slurl_webview_loading">Loading page…</string>
     <string name="shell_slurl_webview_loading_progress">Loading page (%1$d%%)…</string>
+    <string name="shell_slurl_webview_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
+    <string name="shell_slurl_webview_unavailable">Web preview unavailable.</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>
+    <string name="shell_state_off">OFF</string>
+    <string name="shell_state_on">ON</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>

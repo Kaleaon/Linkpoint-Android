@@ -604,6 +604,14 @@
         <item quantity="many">جارٍ تحليل %1$d اسم كائن…</item>
         <item quantity="other">جارٍ تحليل %1$d اسم كائن…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="zero">%1$d غير مقروءة</item>
+        <item quantity="one">رسالة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل غير مقروءة</item>
+        <item quantity="many">%1$d رسالة غير مقروءة</item>
+        <item quantity="other">%1$d رسالة غير مقروءة</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">تقرير اصطدام مُقَوَّل جاهز، أرسله إلى نقطة نهاية التقرير، قضايا جيت هوب، حمولات، أو فحص التفاصيل.</string>
     <string name="shell_bug_report_all_count">الكل (%1$d)</string>
@@ -723,8 +731,8 @@
     <string name="shell_bug_report_notes">الحواشي: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">تم فتح مشكلة GitHub لـ %1$s (تم نسخ التقرير الكامل إلى الحافظة).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">تم فتح مشكلة GitHub لـ %1$s (تم نسخ Markdown الكامل).</string>
-    <string name="shell_bug_report_opened_github_prefilled">تم فتح مشكلة GitHub مملوءة مسبقًا في Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">تم فتح مشكلة GitHub في Kaleaon/Linkpoint-Android (تم نسخ المشهد ثلاثي الأبعاد الكامل إلى الحافظة).</string>
+    <string name="shell_bug_report_opened_github_prefilled">تم فتح مشكلة GitHub مملوءة مسبقًا في %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">تم فتح مشكلة GitHub في %1$s (تم نسخ المشهد ثلاثي الأبعاد الكامل إلى الحافظة).</string>
     <string name="shell_bug_report_pick_snapshot">اختيار لقطة</string>
     <string name="shell_bug_report_pick_snapshot_cd">اختيار صورة لقطة من معرض الجهاز</string>
     <string name="shell_bug_report_preview_of_cd">معاينة %1$s</string>
@@ -866,6 +874,8 @@
     <string name="shell_error_recovery_send_report_cd">إرسال تقرير خطأ الاسترداد إلى نقطة نهاية التقارير</string>
     <string name="shell_error_recovery_share_bug_report">مشاركة تقرير الخطأ</string>
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
+    <string name="shell_external_browser_not_found">لا يتوفر تطبيق متصفح لفتح هذا الرابط.</string>
+    <string name="shell_external_browser_open_failed">تعذر فتح الرابط في متصفح خارجي.</string>
     <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
@@ -873,6 +883,7 @@
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
+    <string name="shell_grid_splash_live_status_error">تعذر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
@@ -907,6 +918,7 @@
     <string name="shell_help_open_diagnostics">فتح التشخيص وتقارير الأخطاء</string>
     <string name="shell_help_support_links_title">روابط الدعم والشبكة</string>
     <string name="shell_help_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
+    <string name="shell_local_region_default_name">منطقة محلية</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">رمز 6 أرقام من نظام التوثيق</string>
     <string name="shell_login_add_custom_grid">إضافة الشبكة العرفية</string>
@@ -1019,6 +1031,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · تسجيل الدخول إلى الشبكة</string>
     <string name="shell_login_sound">الصوت</string>
     <string name="shell_login_start_at">ابدأ</string>
+    <string name="shell_login_start_custom_placeholder">منطقة مخصصة أو SLurl</string>
     <string name="shell_login_start_favorites">المفضلة</string>
     <string name="shell_login_start_recent_locations">المواقع الأخيرة</string>
     <string name="shell_login_swiss_grid_access">01 · الوصول للشبكة</string>
@@ -1225,11 +1238,17 @@
     <string name="shell_slider_value_pill_cd">تعديل قيمة %1$s، حاليًا %2$s</string>
     <string name="shell_slurl_webview_back_cd">الرجوع إلى الصفحة السابقة</string>
     <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
+    <string name="shell_slurl_webview_http_error">أرجعت الصفحة خطأ HTTP %1$d</string>
+    <string name="shell_slurl_webview_load_failed">تعذر تحميل معاينة الويب.</string>
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
     <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
+    <string name="shell_slurl_webview_renderer_closed">تم إغلاق عارض معاينة الويب — انقر على إعادة التحميل أو الفتح في المتصفح.</string>
+    <string name="shell_slurl_webview_unavailable">معاينة الويب غير متوفرة.</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>
+    <string name="shell_state_off">متوقف</string>
+    <string name="shell_state_on">مفعّل</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="zero">لا توجد رسائل غير مقروءة (%1$d)</item>
         <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>

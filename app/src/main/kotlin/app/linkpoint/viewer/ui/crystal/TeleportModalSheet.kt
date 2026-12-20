@@ -124,12 +124,16 @@ object TeleportBannerTransitionDefaults {
             state.phase == TeleportPhase.FAILED
         )
 
-    fun silentLocalAnnouncement(state: TeleportSessionState?): String? {
+    fun silentLocalAnnouncement(
+        state: TeleportSessionState?,
+        context: android.content.Context? = null,
+    ): String? {
         if (state == null) return null
         if (state.presentationMode != TeleportPresentationMode.SILENT_LOCAL) return null
         if (state.phase == TeleportPhase.FAILED || state.phase == TeleportPhase.CANCELLED) return null
         val target = state.regionName?.takeIf { it.isNotBlank() }
             ?: state.destination.takeIf { it.isNotBlank() }
+            ?: context?.getString(app.linkpoint.viewer.R.string.world_teleport_current_region_fallback)
             ?: "current region"
         return when (state.phase) {
             TeleportPhase.COMPLETED -> "Arrived at $target"

@@ -1900,13 +1900,14 @@ private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
     val pending by host.pendingLocalRegionPairing.collectAsState()
     val payload = pending ?: return
     val scope = rememberCoroutineScope()
+    val defaultLocalRegionName = stringResource(R.string.shell_local_region_default_name)
     app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog(
         payload = payload,
         onConfirm = {
             host.dismissLocalRegionPairing()
             scope.launch {
                 try {
-                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: "Local Region")
+                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: defaultLocalRegionName)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {

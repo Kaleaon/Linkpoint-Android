@@ -847,7 +847,7 @@ fun WorldActionSheet(
                     }
                 }
             } else {
-                val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
+                val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_action_touch_fallback)
                 val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)
 
                 if (mediaFace != null) {
@@ -1416,45 +1416,13 @@ fun WorldActionSheet(
                                 it.leastSignificantBits == 0L
                         }
                     if (validOwnerId != null || validCreatorId != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (validOwnerId != null) {
-                                ThemedButton(
-                                    onClick = {
-                                        host.openProfile(
-                                            validOwnerId,
-                                            ownerName.takeUnless { it == "—" } ?: "Owner",
-                                        )
-                                    },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_details_owner_profile"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Text(stringResource(R.string.world_world_action_owner_profile))
-                                }
-                            }
-                            if (validCreatorId != null && validCreatorId != validOwnerId) {
-                                ThemedButton(
-                                    onClick = {
-                                        host.openProfile(
-                                            validCreatorId,
-                                            creatorName.takeUnless { it == "—" } ?: "Creator",
-                                        )
-                                    },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_details_creator_profile"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Text(stringResource(R.string.world_world_action_creator_profile))
-                                }
-                            }
-                        }
+                        WorldDetailsProfileButtons(
+                            host = host,
+                            validOwnerId = validOwnerId,
+                            ownerName = ownerName,
+                            validCreatorId = validCreatorId,
+                            creatorName = creatorName,
+                        )
                     }
                 }
             }
@@ -2207,4 +2175,55 @@ private fun formatPermMask(mask: Long): String {
             if ((mask and 0x00002000L) != 0L) add("Transfer")
         }
     return if (parts.isEmpty()) "None" else parts.joinToString(" · ")
+}
+
+@Composable
+private fun WorldDetailsProfileButtons(
+    host: ViewerHost,
+    validOwnerId: UUID?,
+    ownerName: String,
+    validCreatorId: UUID?,
+    creatorName: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (validOwnerId != null) {
+            val ownerProfileFallback = stringResource(R.string.world_action_owner_fallback)
+            ThemedButton(
+                onClick = {
+                    host.openProfile(
+                        validOwnerId,
+                        ownerName.takeUnless { it == "—" } ?: ownerProfileFallback,
+                    )
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_details_owner_profile"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.world_world_action_owner_profile))
+            }
+        }
+        if (validCreatorId != null && validCreatorId != validOwnerId) {
+            val creatorProfileFallback = stringResource(R.string.world_action_creator_fallback)
+            ThemedButton(
+                onClick = {
+                    host.openProfile(
+                        validCreatorId,
+                        creatorName.takeUnless { it == "—" } ?: creatorProfileFallback,
+                    )
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_details_creator_profile"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.world_world_action_creator_profile))
+            }
+        }
+    }
 }

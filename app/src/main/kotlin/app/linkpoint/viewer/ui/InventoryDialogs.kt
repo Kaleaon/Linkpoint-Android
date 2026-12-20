@@ -312,13 +312,11 @@ internal fun ResidentPickerDialog(
                         .linkpointPoliteStatus(),
                 )
             }
-            val shareTabs = remember {
-                listOf(
-                    SubViewEntry("friends", "Friends"),
-                    SubViewEntry("nearby", "Nearby"),
-                    SubViewEntry("search", "Search"),
-                )
-            }
+            val shareTabs = listOf(
+                SubViewEntry("friends", stringResource(R.string.commerce_inv_share_tab_friends)),
+                SubViewEntry("nearby", stringResource(R.string.commerce_inv_share_tab_nearby)),
+                SubViewEntry("search", stringResource(R.string.commerce_inv_share_tab_search)),
+            )
             ThemedSegmentedSubViewBar(
                 entries = shareTabs,
                 selectedId = when (selectedTab) {

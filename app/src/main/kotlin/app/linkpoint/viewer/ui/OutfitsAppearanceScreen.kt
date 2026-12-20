@@ -2204,9 +2204,9 @@ private fun OutfitsAndWornTab(
             onSelect = { encodedPt, ptName, add ->
                 val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
-                val verb = if (add) "Added" else "Attached"
                 val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
+                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
+                        ?: formatAttachToPointMessage(ctx, add, pendingAttach.name, ptName)
                 }
                 status = OutfitStatusMessage(text = message, isError = !result.isSuccess)
                 attachPickerItem = null
@@ -3032,7 +3032,7 @@ internal fun AppearanceEditorTab(
     val params = editorState.params
     val isMale = editorState.isMale
     val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
-    var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.firstOrNull() ?: "Body") }
+    var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.first()) }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
 
     var loadRetryNonce by remember { mutableStateOf(0) }
@@ -3051,14 +3051,13 @@ internal fun AppearanceEditorTab(
     var manualTextureUuid by remember { mutableStateOf("") }
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
-    val defaultNewShapeName =
-        remember(wornShapeItem, wornWearables) {
-            val base =
-                wornShapeItem?.name?.takeIf { it.isNotBlank() }
-                    ?: wornWearables[WearableType.SHAPE]?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
-                    ?: "My Shape"
-            "$base (Edited)".take(63)
-        }
+    val defaultShapeFallback = stringResource(R.string.settings_outfits_default_shape_name)
+    val baseShapeName = remember(wornShapeItem, wornWearables, defaultShapeFallback) {
+        wornShapeItem?.name?.takeIf { it.isNotBlank() }
+            ?: wornWearables[WearableType.SHAPE]?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+            ?: defaultShapeFallback
+    }
+    val defaultNewShapeName = stringResource(R.string.settings_outfits_edited_shape_name, baseShapeName).take(63)
 
     var selectedLayerIds by remember { mutableStateOf<Map<WearableType, UUID>>(emptyMap()) }
     LaunchedEffect(pendingWearableEdit) {
@@ -4552,3 +4551,14 @@ private fun discardAppearanceEditorSlot(
         }
     }
 }
+
+private fun formatAttachToPointMessage(
+    ctx: android.content.Context,
+    add: Boolean,
+    itemName: String,
+    ptName: String,
+): String = ctx.getString(
+    if (add) R.string.social_info_notice_added_to_point else R.string.social_info_notice_attached_to_point,
+    itemName,
+    ptName,
+)

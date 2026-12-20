@@ -572,6 +572,12 @@
         <item quantity="many">Получение %1$d имён объектов…</item>
         <item quantity="other">Получение %1$d имён объектов…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d непрочитанное</item>
+        <item quantity="few">%1$d непрочитанных</item>
+        <item quantity="many">%1$d непрочитанных</item>
+        <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Очищенный отчёт о сбое готов. Отправьте его на сервер отчётов, в GitHub Issues, сохраните в Загрузки или просмотрите детали.</string>
     <string name="shell_bug_report_all_count">Все (%1$d)</string>
@@ -683,8 +689,8 @@
     <string name="shell_bug_report_notes">Заметки: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Открыт GitHub issue для %1$s (полный отчёт скопирован в буфер обмена).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Открыт GitHub issue для %1$s (полный Markdown скопирован).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Открыт предзаполненный GitHub issue в Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Открыт GitHub issue в Kaleaon/Linkpoint-Android (полная 3D-сцена скопирована в буфер обмена).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Открыт предзаполненный GitHub issue в %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Открыт GitHub issue в %1$s (полная 3D-сцена скопирована в буфер обмена).</string>
     <string name="shell_bug_report_pick_snapshot">Выбрать снимок</string>
     <string name="shell_bug_report_pick_snapshot_cd">Выбрать снимок из галереи устройства</string>
     <string name="shell_bug_report_preview_of_cd">Предпросмотр: %1$s</string>
@@ -818,6 +824,8 @@
     <string name="shell_error_recovery_send_report_cd">Отправить отчёт об ошибке восстановления на сервер отчётов</string>
     <string name="shell_error_recovery_share_bug_report">Поделиться отчётом об ошибке</string>
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
+    <string name="shell_external_browser_not_found">Нет доступного браузера для открытия этой ссылки.</string>
+    <string name="shell_external_browser_open_failed">Не удалось открыть ссылку во внешнем браузере.</string>
     <string name="shell_grid_console_logs_clipboard_label">Журналы консоли грида</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
@@ -825,6 +833,7 @@
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
     <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
+    <string name="shell_grid_splash_live_status_error">Не удалось загрузить текущий статус сетки.</string>
     <string name="shell_grid_splash_live_status_unavailable">Текущий статус недоступен</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">URL путеводителя мест для %1$s не настроен.</string>
     <string name="shell_grid_splash_note">Примечание: %1$s</string>
@@ -859,6 +868,7 @@
     <string name="shell_help_open_diagnostics">Открыть диагностику и отчёты об ошибках</string>
     <string name="shell_help_support_links_title">Ссылки поддержки и грида</string>
     <string name="shell_help_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
+    <string name="shell_local_region_default_name">Локальный регион</string>
     <string name="shell_login_128kbps">128 КБИТ/С</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-значный код из приложения-аутентификатора</string>
     <string name="shell_login_add_custom_grid">Добавить свой грид</string>
@@ -969,6 +979,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Вход в грид</string>
     <string name="shell_login_sound">Звук</string>
     <string name="shell_login_start_at">Начать в</string>
+    <string name="shell_login_start_custom_placeholder">Свой регион или SLurl</string>
     <string name="shell_login_start_favorites">Избранное</string>
     <string name="shell_login_start_recent_locations">Недавние места</string>
     <string name="shell_login_swiss_grid_access">01 · ДОСТУП К ГРИДУ</string>
@@ -1167,11 +1178,17 @@
     <string name="shell_slider_value_pill_cd">Изменить значение %1$s, сейчас %2$s</string>
     <string name="shell_slurl_webview_back_cd">Вернуться на предыдущую страницу</string>
     <string name="shell_slurl_webview_default_cd">Встроенная веб-страница грида</string>
+    <string name="shell_slurl_webview_http_error">Страница вернула HTTP %1$d</string>
+    <string name="shell_slurl_webview_load_failed">Не удалось загрузить веб-предпросмотр.</string>
     <string name="shell_slurl_webview_loading">Загрузка страницы…</string>
     <string name="shell_slurl_webview_loading_progress">Загрузка страницы (%1$d%%)…</string>
+    <string name="shell_slurl_webview_renderer_closed">Рендерер веб-предпросмотра закрылся — нажмите «Обновить» или «Открыть в браузере».</string>
+    <string name="shell_slurl_webview_unavailable">Веб-предпросмотр недоступен.</string>
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>
     <string name="shell_split_cockpit_pane_voice">Голос</string>
+    <string name="shell_state_off">ВЫКЛ</string>
+    <string name="shell_state_on">ВКЛ</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d непрочитанное</item>
         <item quantity="few">%1$d непрочитанных</item>

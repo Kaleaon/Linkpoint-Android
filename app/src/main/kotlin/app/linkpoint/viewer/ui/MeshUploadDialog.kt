@@ -628,7 +628,10 @@ fun AssetUploadScreen(
             }.onFailure { err ->
                 inspection = null
                 meshStage = MeshConversionStage.CONVERSION_FAILED
-                parseError = err.message ?: "Collada (.dae) ${LocaleFormatters.directionalArrow()} glTF 2.0 conversion failed."
+                parseError = err.message ?: ctx.getString(
+                    R.string.commerce_upload_error_collada_convert_failed,
+                    LocaleFormatters.directionalArrow(),
+                )
             }
         }
     }
@@ -755,7 +758,7 @@ fun AssetUploadScreen(
                     )
                 } catch (err: Exception) {
                     PickedUriIngestion.Failure(
-                        err.message ?: "Failed to load selected asset.",
+                        err.message ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
                     )
                 } finally {
                     deleteFileAfterRead?.let { staged ->
@@ -822,7 +825,7 @@ fun AssetUploadScreen(
                                 }.onFailure { err ->
                                     inspection = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
-                                    parseError = err.message ?: "Failed to parse glTF 3D model."
+                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_parse_gltf)
                                 }
                             }
                         }
@@ -839,7 +842,7 @@ fun AssetUploadScreen(
                         UploadAssetKind.SOUND -> {
                             meshStage = MeshConversionStage.NO_FILE
                             transcodingBusy = true
-                            val outcome = transcodeAndInspectSound(audioTranscoder, bytes, pickedName)
+                            val outcome = transcodeAndInspectSound(ctx, audioTranscoder, bytes, pickedName)
                             transcodingBusy = false
                             inspection = outcome.inspection
                             statusNotice = outcome.statusNotice
@@ -854,7 +857,7 @@ fun AssetUploadScreen(
                             res.onSuccess { inspection = it }
                                 .onFailure { err ->
                                     inspection = null
-                                    parseError = err.message ?: "Invalid glTF PBR material JSON."
+                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_pbr_json)
                                 }
                         }
 
@@ -1010,7 +1013,7 @@ fun AssetUploadScreen(
         meshStage = MeshConversionStage.NO_FILE
         scope.launch {
             transcodingBusy = true
-            val outcome = transcodeAndInspectSound(audioTranscoder, wavBytes, displayName)
+            val outcome = transcodeAndInspectSound(ctx, audioTranscoder, wavBytes, displayName)
             transcodingBusy = false
             inspection = outcome.inspection
             statusNotice = outcome.statusNotice
@@ -1164,7 +1167,7 @@ fun AssetUploadScreen(
                 sharedBannerKind = UploadAssetKind.TEXT
                 sharedSourceLabel = null
                 val bytes = pending.text.toByteArray(Charsets.UTF_8)
-                val cleanTitle = (pending.subject ?: "Shared Note").take(63)
+                val cleanTitle = (pending.subject ?: ctx.getString(R.string.commerce_upload_default_shared_note)).take(63)
                 fileName = "$cleanTitle.txt"
                 assetName = cleanTitle
                 rawBytes = bytes
@@ -1191,7 +1194,7 @@ fun AssetUploadScreen(
                     context = ctx,
                     uri = uri,
                     bytes = glb,
-                    openErrorMessage = "Could not open output stream",
+                    openErrorMessage = ctx.getString(R.string.commerce_upload_error_open_output_stream),
                 )
             }
             saved.onSuccess {
@@ -1208,7 +1211,7 @@ fun AssetUploadScreen(
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: ctx.getString(R.string.upload_folder_current)
         } else if (kind == UploadAssetKind.TEXT && isDetectedScript) {
-            inventory.personalSystemFolder(10)?.name ?: "Scripts"
+            inventory.personalSystemFolder(10)?.name ?: ctx.getString(R.string.commerce_upload_folder_scripts)
         } else {
             inventory.personalSystemFolder(kind.defaultFolderType)?.name
                 ?: kind.defaultFolderLabelLocalized(ctx)
@@ -1317,7 +1320,7 @@ fun AssetUploadScreen(
                     throw ce
                 } catch (err: Exception) {
                     quoteState = UploadQuoteState.Failed(
-                        message = err.message ?: "Could not obtain upload fee quote from grid.",
+                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_from_grid),
                         reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
                     )
                 }
@@ -2135,6 +2138,7 @@ private data class SoundTranscodeOutcome(
 )
 
 private suspend fun transcodeAndInspectSound(
+    ctx: android.content.Context,
     audioTranscoder: AudioUploadTranscoder,
     bytes: ByteArray,
     fileName: String,
@@ -2146,9 +2150,13 @@ private suspend fun transcodeAndInspectSound(
                 AssetUploadLogic.inspectSound(bytes, fileName, transcoded = tr)
             }
             val notice = if (tr.wasAlreadyOgg) {
-                "Ogg Vorbis audio ready (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
+                ctx.getString(R.string.commerce_upload_notice_ogg_ready, AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size))
             } else {
-                "Transcoded WAV ${LocaleFormatters.directionalArrow()} 44.1 kHz Mono Ogg Vorbis (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
+                ctx.getString(
+                    R.string.commerce_upload_notice_wav_transcoded,
+                    LocaleFormatters.directionalArrow(),
+                    AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size),
+                )
             }
             SoundTranscodeOutcome(inspection = info, statusNotice = notice, parseError = null)
         },
@@ -2163,7 +2171,7 @@ private suspend fun transcodeAndInspectSound(
                         ?: fallbackInfo.warningIssue,
                 ),
                 statusNotice = null,
-                parseError = err.message ?: "Audio transcoding to Ogg Vorbis failed.",
+                parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_audio_transcode_failed),
             )
         },
     )

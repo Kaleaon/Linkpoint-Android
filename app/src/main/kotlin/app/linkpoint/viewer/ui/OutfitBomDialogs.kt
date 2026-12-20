@@ -117,7 +117,8 @@ internal fun SaveOutfitDialogHost(
                 } catch (e: Exception) {
                     onStatus(
                         OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() } ?: "Save failed",
+                            text = e.message?.takeIf { it.isNotBlank() }
+                                ?: context.getString(R.string.settings_outfits_save_failed),
                             isError = true,
                         ),
                     )

@@ -199,8 +199,8 @@ private enum class ParcelSaveAction {
 
 internal data class ParcelAccessValidation(
     val agentId: UUID? = null,
-    val searchError: String? = null,
-    val uuidError: String? = null,
+    val searchError: UiText? = null,
+    val uuidError: UiText? = null,
 )
 
 internal fun validateParcelAccessInput(
@@ -214,11 +214,11 @@ internal fun validateParcelAccessInput(
     }
     return if (showUuidFallback && uuidText.isNotBlank()) {
         ParcelAccessValidation(
-            uuidError = "Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).",
+            uuidError = UiText.StringResource(R.string.settings_parcel_admin_error_invalid_uuid),
         )
     } else {
         ParcelAccessValidation(
-            searchError = "Search and select a resident first.",
+            searchError = UiText.StringResource(R.string.settings_parcel_admin_error_select_resident),
         )
     }
 }
@@ -1890,8 +1890,8 @@ private fun ParcelAdminScreenState.AccessTabContent(
                                 .orEmpty()
                         },
                     )
-                residentSearchError = validation.searchError
-                addUuidError = validation.uuidError
+                residentSearchError = validation.searchError?.asString(ctx)
+                addUuidError = validation.uuidError?.asString(ctx)
                 val uid = validation.agentId
                 if (uid != null) {
                     if (host.session.updateParcelAccessList(
@@ -1906,7 +1906,9 @@ private fun ParcelAdminScreenState.AccessTabContent(
                         selectedResident = null
                         retryAction = null
                         actionFeedback =
-                            AsyncActionFeedback.Success("Requested adding resident to Allowed list.")
+                            AsyncActionFeedback.Success(
+                                ctx.getString(R.string.settings_parcel_admin_added_allowed_feedback),
+                            )
                     } else {
                         retryAction = null
                         actionFeedback =
@@ -1936,8 +1938,8 @@ private fun ParcelAdminScreenState.AccessTabContent(
                                 .orEmpty()
                         },
                     )
-                residentSearchError = validation.searchError
-                addUuidError = validation.uuidError
+                residentSearchError = validation.searchError?.asString(ctx)
+                addUuidError = validation.uuidError?.asString(ctx)
                 val uid = validation.agentId
                 if (uid != null) {
                     val displayName =

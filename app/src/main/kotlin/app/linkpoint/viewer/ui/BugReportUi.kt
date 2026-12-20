@@ -1201,9 +1201,9 @@ fun DiagnosticsAndBugReportsContent(
                                     manualNotes = ""
                                     pickedSnapshot = null
                                     statusNotice = if (payload.isTruncated) {
-                                        ctx.getString(R.string.shell_bug_report_opened_github_scene_copied)
+                                        ctx.getString(R.string.shell_bug_report_opened_github_scene_copied, "Kaleaon/Linkpoint-Android")
                                     } else {
-                                        ctx.getString(R.string.shell_bug_report_opened_github_prefilled)
+                                        ctx.getString(R.string.shell_bug_report_opened_github_prefilled, "Kaleaon/Linkpoint-Android")
                                     }
                                 } finally {
                                     submittingManualReport = false

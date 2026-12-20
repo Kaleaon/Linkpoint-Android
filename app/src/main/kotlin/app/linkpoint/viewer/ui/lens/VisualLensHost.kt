@@ -322,7 +322,9 @@ fun VisualLensHost(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                translationState = VisualLensTranslationState.Error(e.message ?: "Translation failed")
+                translationState = VisualLensTranslationState.Error(
+                    e.message ?: context.getString(R.string.world_lens_translation_failed),
+                )
             }
         }
     }

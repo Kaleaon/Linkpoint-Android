@@ -124,7 +124,7 @@ internal fun BodyShapeStudioContent(
     val isSyncInProgress = syncState.isActive || sessionSaveActive
     val editorState by host.appearanceDraft.state.collectAsState()
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
-    var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
+    var selectedCategory by rememberSaveable { mutableStateOf(categories.first()) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var localStatus by remember { mutableStateOf<String?>(null) }
     var syncError by remember { mutableStateOf<String?>(null) }
@@ -133,12 +133,13 @@ internal fun BodyShapeStudioContent(
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
     val wornShapeItemId = wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId ?: wornShapeItem?.id
-    val defaultNewShapeName = remember(wornShapeItem, wornWearables) {
-        val base = wornShapeItem?.name?.takeIf { it.isNotBlank() }
+    val defaultShapeFallback = stringResource(R.string.settings_outfits_default_shape_name)
+    val baseShapeName = remember(wornShapeItem, wornWearables, defaultShapeFallback) {
+        wornShapeItem?.name?.takeIf { it.isNotBlank() }
             ?: wornWearables[WearableType.SHAPE]?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
-            ?: "My Shape"
-        "$base (Edited)".take(63)
+            ?: defaultShapeFallback
     }
+    val defaultNewShapeName = stringResource(R.string.settings_outfits_edited_shape_name, baseShapeName).take(63)
 
     val revertedMessage = stringResource(R.string.settings_outfits_appearance_reverted_shape)
     val restoredMessage = stringResource(R.string.settings_outfits_restored_shape_edits)

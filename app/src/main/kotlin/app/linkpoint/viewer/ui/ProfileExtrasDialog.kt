@@ -1136,12 +1136,12 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                         onClick = {
                             val parsedSlImg = parseOptionalUuid(editImageId).getOrElse {
                                 showAdvancedUuidFields = true
-                                slImageUuidError = "Second Life Portrait UUID is not a valid UUID."
+                                slImageUuidError = context.getString(R.string.social_profile_err_sl_portrait_uuid)
                                 return@ThemedButton
                             }
                             val parsedFlImg = parseOptionalUuid(editFlImageId).getOrElse {
                                 showAdvancedUuidFields = true
-                                flImageUuidError = "First Life Photo UUID is not a valid UUID."
+                                flImageUuidError = context.getString(R.string.social_profile_err_fl_photo_uuid)
                                 return@ThemedButton
                             }
                             slImageUuidError = null
@@ -1787,7 +1787,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                     onClick = {
                         val parsedFee = adFeeInput.toIntOrNull()
                         if (parsedFee == null || parsedFee < 0) {
-                            adFeeError = "Enter a valid non-negative L$ listing fee."
+                            adFeeError = context.getString(R.string.social_profile_classified_err_invalid_fee)
                             return@ThemedButton
                         }
                         adFeeError = null

@@ -136,7 +136,8 @@ fun RlvaAuditSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(grouped.entries.toList(), key = { it.key }) { (_, list) ->
-                    val objName = list.firstOrNull()?.objectName?.ifBlank { "Object" } ?: "Object"
+                    val defaultObjectName = stringResource(R.string.world_object_generic_fallback)
+                    val objName = list.firstOrNull()?.objectName?.ifBlank { defaultObjectName } ?: defaultObjectName
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ThemedSectionTitle(objName)
                         for (r in list) {

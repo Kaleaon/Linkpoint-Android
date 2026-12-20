@@ -242,18 +242,18 @@ fun ScriptCautionModal(
     onGrant: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
-    val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
+    val objectLabel = prompt.objectName.ifBlank { stringResource(R.string.social_script_caution_default_object) }
+    val ownerLabel = prompt.objectOwner.ifBlank { stringResource(R.string.social_script_caution_unknown_owner) }
     val permsLabel = prompt.permissionLabels.joinToString(", ")
     val title = if (prompt.isDebitRequest) {
-        "L$ Debit Permission Warning"
+        stringResource(R.string.social_script_caution_debit_title)
     } else {
-        "Elevated Script Permission Warning"
+        stringResource(R.string.social_script_caution_elevated_title)
     }
     val warningBody = if (prompt.isDebitRequest) {
-        "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
+        stringResource(R.string.social_script_caution_debit_body)
     } else {
-        "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
+        stringResource(R.string.social_script_caution_elevated_body, permsLabel)
     }
 
     val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
@@ -691,10 +691,10 @@ fun LoadUrlCautionModal(
                         host.dismissWebLinkCaution(markRead = false)
                     }.onFailure { err ->
                         launchError = when (err) {
-                            is ActivityNotFoundException -> "No browser app is available to open this link."
+                            is ActivityNotFoundException -> context.getString(R.string.shell_external_browser_not_found)
 
                             else -> err.message?.takeIf { it.isNotBlank() }
-                                ?: "Could not open link in an external browser."
+                                ?: context.getString(R.string.shell_external_browser_open_failed)
                         }
                     }
                 },
@@ -1311,10 +1311,10 @@ private fun NotificationCard(
                         ?: item.attachmentName
                         ?: liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
-                        ?: "Attachment"
+                        ?: stringResource(R.string.social_notice_attachment_fallback)
                     val attachmentType = liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
-                        ?: "Item"
+                        ?: stringResource(R.string.social_notice_item_fallback)
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainerHighest,

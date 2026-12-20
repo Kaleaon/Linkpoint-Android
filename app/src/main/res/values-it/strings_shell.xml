@@ -556,6 +556,11 @@
         <item quantity="many">Risoluzione di %1$d nomi oggetti…</item>
         <item quantity="other">Risoluzione di %1$d nomi oggetti…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d non letto</item>
+        <item quantity="many">%1$d non letti</item>
+        <item quantity="other">%1$d non letti</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un report di arresto anomalo anonimizzato è pronto. Invialo all\'endpoint di segnalazione, a GitHub Issues, in Download o ispeziona i dettagli.</string>
     <string name="shell_bug_report_all_count">Tutti (%1$d)</string>
@@ -663,8 +668,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Note: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Issue GitHub aperta per %1$s (report completo copiato negli appunti).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Issue GitHub aperta per %1$s (Markdown completo copiato).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub precompilata aperta su Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub aperta su Kaleaon/Linkpoint-Android (scena 3D completa copiata negli appunti).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub precompilata aperta su %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub aperta su %1$s (scena 3D completa copiata negli appunti).</string>
     <string name="shell_bug_report_pick_snapshot">Scegli istantanea</string>
     <string name="shell_bug_report_pick_snapshot_cd">Scegli immagine istantanea dalla galleria del dispositivo</string>
     <string name="shell_bug_report_preview_of_cd">Anteprima di %1$s</string>
@@ -794,6 +799,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Invia segnalazione errore di ripristino all’endpoint di segnalazione</string>
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
+    <string name="shell_external_browser_not_found">Nessun browser disponibile per aprire questo collegamento.</string>
+    <string name="shell_external_browser_open_failed">Impossibile aprire il collegamento in un browser esterno.</string>
     <string name="shell_grid_console_logs_clipboard_label">Log console griglia</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
@@ -801,6 +808,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
     <string name="shell_grid_splash_link_clipboard_label">Link griglia</string>
+    <string name="shell_grid_splash_live_status_error">Impossibile caricare lo stato in diretta della griglia.</string>
     <string name="shell_grid_splash_live_status_unavailable">Stato live non disponibile</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Nessun URL Guida alle destinazioni configurato per %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
@@ -835,6 +843,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Apri diagnostica e segnalazioni bug</string>
     <string name="shell_help_support_links_title">Link di supporto e griglia</string>
     <string name="shell_help_system_info_copied">Informazioni di sistema copiate negli appunti.</string>
+    <string name="shell_local_region_default_name">Regione locale</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">Codice a 6 cifre dall\'app di autenticazione</string>
     <string name="shell_login_add_custom_grid">Aggiungi grid personalizzata</string>
@@ -944,6 +953,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Accesso grid</string>
     <string name="shell_login_sound">Audio</string>
     <string name="shell_login_start_at">Inizia da</string>
+    <string name="shell_login_start_custom_placeholder">Regione personalizzata o SLurl</string>
     <string name="shell_login_start_favorites">Preferiti</string>
     <string name="shell_login_start_recent_locations">Posizioni recenti</string>
     <string name="shell_login_swiss_grid_access">01 · ACCESSO GRID</string>
@@ -1138,11 +1148,17 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slider_value_pill_cd">Modifica valore di %1$s, attualmente %2$s</string>
     <string name="shell_slurl_webview_back_cd">Torna alla pagina precedente</string>
     <string name="shell_slurl_webview_default_cd">Pagina web integrata della griglia</string>
+    <string name="shell_slurl_webview_http_error">La pagina ha restituito HTTP %1$d</string>
+    <string name="shell_slurl_webview_load_failed">Impossibile caricare l\'anteprima web.</string>
     <string name="shell_slurl_webview_loading">Caricamento della pagina…</string>
     <string name="shell_slurl_webview_loading_progress">Caricamento della pagina (%1$d%%)…</string>
+    <string name="shell_slurl_webview_renderer_closed">Il renderer dell\'anteprima web si è chiuso — tocca Ricarica o Apri nel browser.</string>
+    <string name="shell_slurl_webview_unavailable">Anteprima web non disponibile.</string>
     <string name="shell_split_cockpit_pane_search">Cerca</string>
     <string name="shell_split_cockpit_pane_sound">Suono</string>
     <string name="shell_split_cockpit_pane_voice">Voce</string>
+    <string name="shell_state_off">SPENTO</string>
+    <string name="shell_state_on">ATTIVO</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>

@@ -817,7 +817,7 @@ fun ChatLogHistorySheet(
                         SafDocumentWriter.writeStream(
                             context = context,
                             uri = uri,
-                            openErrorMessage = "Unable to open destination file.",
+                            openErrorMessage = context.getString(R.string.social_logs_export_open_failed),
                         ) { out ->
                             host.exportChatLogsToStream(
                                 output = out,

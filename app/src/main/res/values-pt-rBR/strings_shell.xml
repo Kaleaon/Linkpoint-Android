@@ -556,6 +556,11 @@
         <item quantity="many">Resolvendo nomes de objetos %1$d…</item>
         <item quantity="other">Resolvendo nomes de objetos %1$d…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d não lida</item>
+        <item quantity="many">%1$d não lidas</item>
+        <item quantity="other">%1$d não lidas</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Envie-o para o ponto final de relatório, questões do GitHub, downloads ou inspecionar detalhes.</string>
     <string name="shell_bug_report_all_count">Todos (%1$d)</string>
@@ -663,8 +668,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Notas: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Issue do GitHub aberta para %1$s (relatório completo copiado para a área de transferência).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Issue do GitHub aberta para %1$s (Markdown completo copiado).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Issue pré-preenchida do GitHub aberta em Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Issue do GitHub aberta em Kaleaon/Linkpoint-Android (cena 3D completa copiada para a área de transferência).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Issue pré-preenchida do GitHub aberta em %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Issue do GitHub aberta em %1$s (cena 3D completa copiada para a área de transferência).</string>
     <string name="shell_bug_report_pick_snapshot">Escolher captura</string>
     <string name="shell_bug_report_pick_snapshot_cd">Escolher imagem de captura da galeria do dispositivo</string>
     <string name="shell_bug_report_preview_of_cd">Prévia de %1$s</string>
@@ -794,6 +799,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Enviar relatório de erro de recuperação para o endpoint de relatórios</string>
     <string name="shell_error_recovery_share_bug_report">Compartilhar relatório de bugs</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
+    <string name="shell_external_browser_not_found">Nenhum aplicativo de navegador disponível para abrir este link.</string>
+    <string name="shell_external_browser_open_failed">Não foi possível abrir o link em um navegador externo.</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros do console da grade</string>
     <string name="shell_grid_destinations_webview_cd">Guia de destinos de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Socorro!</string>
@@ -801,6 +808,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscrição</string>
     <string name="shell_grid_splash_endpoints">Endpoints de rede</string>
     <string name="shell_grid_splash_link_clipboard_label">Link da grade</string>
+    <string name="shell_grid_splash_live_status_error">Não foi possível carregar o status ao vivo da grade.</string>
     <string name="shell_grid_splash_live_status_unavailable">Status ao vivo indisponível</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Nenhum Guia de Destinos está configurado para %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
@@ -835,6 +843,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Abrir diagnósticos e relatórios de bugs</string>
     <string name="shell_help_support_links_title">Suporte e links do grid</string>
     <string name="shell_help_system_info_copied">Informações do sistema copiadas para a área de transferência.</string>
+    <string name="shell_local_region_default_name">Região local</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">Código de 6 dígitos do aplicativo autenticador.</string>
     <string name="shell_login_add_custom_grid">Adicione uma grade personalizada</string>
@@ -944,6 +953,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grelha de entrada</string>
     <string name="shell_login_sound">Som</string>
     <string name="shell_login_start_at">Começar em.</string>
+    <string name="shell_login_start_custom_placeholder">Região personalizada ou SLurl</string>
     <string name="shell_login_start_favorites">Favoritos</string>
     <string name="shell_login_start_recent_locations">Locais recentes</string>
     <string name="shell_login_swiss_grid_access">01 · ACESSO GRID</string>
@@ -1138,11 +1148,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slider_value_pill_cd">Editar valor de %1$s, atualmente %2$s</string>
     <string name="shell_slurl_webview_back_cd">Voltar para a página anterior</string>
     <string name="shell_slurl_webview_default_cd">Página da web incorporada da grade</string>
+    <string name="shell_slurl_webview_http_error">A página retornou HTTP %1$d</string>
+    <string name="shell_slurl_webview_load_failed">Não foi possível carregar a pré-visualização da web.</string>
     <string name="shell_slurl_webview_loading">Carregando página…</string>
     <string name="shell_slurl_webview_loading_progress">Carregando página (%1$d%%)…</string>
+    <string name="shell_slurl_webview_renderer_closed">O renderizador de pré-visualização web fechou — toque em Recarregar ou Abrir no navegador.</string>
+    <string name="shell_slurl_webview_unavailable">Pré-visualização web indisponível.</string>
     <string name="shell_split_cockpit_pane_search">Pesquisar</string>
     <string name="shell_split_cockpit_pane_sound">Som</string>
     <string name="shell_split_cockpit_pane_voice">Voz</string>
+    <string name="shell_state_off">DESL.</string>
+    <string name="shell_state_on">LIG.</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d não lido</item>
         <item quantity="many">%1$d não lido</item>

@@ -237,7 +237,10 @@ class CockpitDragAndDropTest {
             rlvaEnabled = false,
         )
         assertTrue(uncachedProps is WorldDropAction.Rejected)
-        assertEquals("Checking prim permissions…", (uncachedProps as WorldDropAction.Rejected).reason)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_drop_err_checking_permissions),
+            (uncachedProps as WorldDropAction.Rejected).reason,
+        )
     }
 
     @Test
@@ -742,7 +745,7 @@ class CockpitDragAndDropTest {
         assertEquals(texAssetId, applyTex.textureAssetId)
         assertEquals(108L, applyTex.targetLocalId)
         assertEquals(1, applyTex.faceIndex)
-        assertEquals("Brick Wall", applyTex.targetName)
+        assertEquals(UiText.DynamicString("Brick Wall"), applyTex.targetName)
     }
 
     @Test

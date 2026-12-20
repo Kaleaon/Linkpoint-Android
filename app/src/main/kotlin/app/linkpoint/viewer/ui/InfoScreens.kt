@@ -2766,7 +2766,7 @@ private fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     val result = host.session.rezInventoryItemResult(item)
                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                        ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
+                        ok.detail?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.world_drop_rezzed_in_world, item.name)
                     }
                 },
                 onAddAnimationToAo = { item ->
@@ -2875,7 +2875,13 @@ private fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     val src = when (t) {
                         is InventoryTarget.Item -> linkManagerSourceForItem(inv, t.item)
-                        is InventoryTarget.Folder -> linkManagerSourceForFolder(inv, t.folder.id)
+
+                        is InventoryTarget.Folder -> linkManagerSourceForFolder(
+                            state = inv,
+                            folderId = t.folder.id,
+                            defaultRootLabel = ctx.getString(R.string.social_info_my_inventory),
+                            defaultFolderLabel = ctx.getString(R.string.social_info_folder_fallback),
+                        )
                     }
                     linkManagerRequest = LinkManagerLaunchRequest(
                         initialTab = LinkManagerTab.FIND_LINKS,
@@ -2912,7 +2918,8 @@ private fun InventoryContextualActionSheetHost(
                             is InventoryTarget.Folder -> host.session.restoreFolderFromTrashAsync(t.folder.id)
                             is InventoryTarget.Item -> host.session.restoreFromTrashAsync(t.item.id)
                         }
-                        val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { "My Inventory" } ?: "My Inventory"
+                        val myInventoryLabel = ctx.getString(R.string.social_info_my_inventory)
+                        val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { myInventoryLabel } ?: myInventoryLabel
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_item, t.name, destLabel)
                     }
                 },
@@ -2957,14 +2964,14 @@ private fun InventoryContextualActionSheetHost(
                         try {
                             val applied = host.applyInventorySettingsLocally(item)
                             outfitNotice = if (applied != null) {
-                                "Applied \"${item.name}\" locally."
+                                ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)
                             } else {
-                                "Environment changes are restricted by RLVa."
+                                ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Could not apply Settings asset.")
+                            outfitNotice = e.toUserFacingError(ctx, fallbackResId = R.string.social_info_notice_apply_settings_failed)
                         }
                     }
                 },
@@ -3013,7 +3020,8 @@ private fun InventoryOrganizeDialogsHost(
     with(uiState) {
         confirmApplySettingsParcel?.let { settingsItem ->
             val parcel by host.session.parcel.collectAsState()
-            val parcelName = parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
+            val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.world_current_parcel_fallback)
             ThemedDialog(
                 title = stringResource(R.string.inventory_settings_confirm_parcel_title),
                 onDismissRequest = { confirmApplySettingsParcel = null },
@@ -3052,7 +3060,7 @@ private fun InventoryOrganizeDialogsHost(
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Parcel EEP update failed.")
+                                        outfitNotice = e.toUserFacingError(ctx, fallbackResId = R.string.social_info_notice_parcel_eep_failed)
                                     }
                                 }
                             }
@@ -3195,7 +3203,7 @@ private fun InventoryOrganizeDialogsHost(
 
         // Create Folder Dialog
         createFolderParentId?.let { parentId ->
-            val parentName = inv.folders[parentId]?.name ?: "Inventory"
+            val parentName = inv.folders[parentId]?.name ?: stringResource(R.string.social_info_inventory_fallback)
             ThemedDialog(
                 title = stringResource(R.string.social_info_new_folder),
                 onDismissRequest = { createFolderParentId = null },
@@ -3683,9 +3691,16 @@ private fun InventoryPreviewAndEditorModalsHost(
                 onSelect = { encodedPt, ptName, add ->
                     val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                     val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
-                    val verb = if (add) "Added" else "Attached"
                     val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
+                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(
+                            if (add) {
+                                R.string.social_info_notice_added_to_point
+                            } else {
+                                R.string.social_info_notice_attached_to_point
+                            },
+                            pendingAttach.name,
+                            ptName,
+                        )
                     }
                     if (result.isSuccess) {
                         outfitNotice = message
@@ -4415,7 +4430,8 @@ private fun InventoryCreateMenuHost(
     onUploadLocalAsset: (UUID) -> Unit,
 ) {
     if (menuState == null) return
-    val folderName = inv.folders[menuState.folderId]?.name?.ifBlank { "Inventory" } ?: "Inventory"
+    val defaultInventoryName = stringResource(R.string.social_info_inventory_fallback)
+    val folderName = inv.folders[menuState.folderId]?.name?.ifBlank { defaultInventoryName } ?: defaultInventoryName
     InventoryCreateMenuBottomSheet(
         folderId = menuState.folderId,
         folderName = folderName,
@@ -5803,7 +5819,7 @@ internal fun InventoryActionBottomSheet(
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
                                             val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                                formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
                                             }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
@@ -5824,7 +5840,7 @@ internal fun InventoryActionBottomSheet(
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
                                             val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Attached ${item.name}."
+                                                formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_attached_item, item.name)
                                             }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
@@ -6056,7 +6072,7 @@ internal fun InventoryActionBottomSheet(
                                             val res = host.session.wearItemResult(item, replace = true)
                                             onOutfitNotice(
                                                 InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Wearing ${item.name}."
+                                                    formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.world_drop_wearing_item, item.name)
                                                 },
                                             )
                                         }
@@ -6077,7 +6093,7 @@ internal fun InventoryActionBottomSheet(
                                                 val res = host.session.wearItemResult(item, replace = false)
                                                 onOutfitNotice(
                                                     InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                                        formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
                                                     },
                                                 )
                                             }
@@ -7730,16 +7746,14 @@ private fun GroupDetailView(
                 }
             }
 
-            val groupDetailTabs = remember {
-                listOf(
-                    SubViewEntry("overview", "Overview"),
-                    SubViewEntry("notices", "Notices"),
-                    SubViewEntry("members", "Members"),
-                    SubViewEntry("roles", "Roles"),
-                    SubViewEntry("bans", "Bans"),
-                    SubViewEntry("land_and_money", "Land & L$"),
-                )
-            }
+            val groupDetailTabs = listOf(
+                SubViewEntry("overview", stringResource(R.string.social_group_tab_overview)),
+                SubViewEntry("notices", stringResource(R.string.social_group_tab_notices)),
+                SubViewEntry("members", stringResource(R.string.social_group_tab_members)),
+                SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
+                SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
+                SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
+            )
             ThemedSegmentedSubViewBar(
                 entries = groupDetailTabs,
                 selectedId = activeTab.name.lowercase(),
@@ -10386,8 +10400,10 @@ internal fun GroupNoticeCard(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel ?: "Attachment"
-                            val typeTag = notice.attachmentTypeLabel ?: "Item"
+                            val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel
+                                ?: stringResource(R.string.social_notice_attachment_fallback)
+                            val typeTag = notice.attachmentTypeLabel
+                                ?: stringResource(R.string.social_notice_item_fallback)
                             Text(
                                 text = "$itemTitle ($typeTag)",
                                 style = MaterialTheme.typography.bodySmall,
@@ -10661,3 +10677,11 @@ internal fun offerBlockMuteType(offer: PendingOffer): MuteType = when {
 
     else -> MuteType.AGENT
 }
+
+private fun formatInventorySheetDetail(
+    ctx: android.content.Context,
+    detail: String?,
+    isLibraryItem: Boolean,
+    @androidx.annotation.StringRes fallbackRes: Int,
+    itemName: String,
+): String = detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(fallbackRes, itemName)

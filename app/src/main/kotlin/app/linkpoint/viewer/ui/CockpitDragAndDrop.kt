@@ -42,6 +42,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -119,11 +120,11 @@ data class InventoryDragPayload(
 
 /** Resolved action when dragging or dropping an inventory item onto `WorldScreen`. */
 sealed interface WorldDropAction {
-    val label: String
+    val label: UiText
 
     data class RezObject(
         val item: InventoryItem,
-        override val label: String,
+        override val label: UiText,
         val targetPosition: Vec3? = null,
         val rayTargetId: UUID? = null,
     ) : WorldDropAction
@@ -132,30 +133,30 @@ sealed interface WorldDropAction {
         val item: InventoryItem,
         val textureAssetId: UUID,
         val targetLocalId: Long,
-        val targetName: String,
+        val targetName: UiText,
         val faceIndex: Int,
-        override val label: String,
+        override val label: UiText,
     ) : WorldDropAction
 
     data class WearItem(
         val item: InventoryItem,
-        override val label: String,
+        override val label: UiText,
     ) : WorldDropAction
 
     data class Rejected(
-        val reason: String,
+        val reason: UiText,
     ) : WorldDropAction {
-        override val label: String get() = reason
+        override val label: UiText get() = reason
     }
 }
 
 /** Resolved action when dragging or dropping an inventory item onto `ChatScreen` or the Chat tab. */
 sealed interface ChatDropAction {
-    val label: String
+    val label: UiText
 
     data class InsertLandmarkSlurl(
         val item: InventoryItem,
-        override val label: String,
+        override val label: UiText,
     ) : ChatDropAction
 
     data class ShareItemWithImRecipient(
@@ -163,13 +164,13 @@ sealed interface ChatDropAction {
         val recipientId: UUID,
         val recipientName: String,
         val requiresNoCopyConfirm: Boolean,
-        override val label: String,
+        override val label: UiText,
     ) : ChatDropAction
 
     data class Rejected(
-        val reason: String,
+        val reason: UiText,
     ) : ChatDropAction {
-        override val label: String get() = reason
+        override val label: UiText get() = reason
     }
 }
 
@@ -228,13 +229,13 @@ internal object CockpitDropRouter {
         terrainPoint: Vec3? = null,
     ): WorldDropAction {
         if (!isConnected) {
-            return WorldDropAction.Rejected("Reconnect to interact with the 3D world.")
+            return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_reconnect_world))
         }
         val item = inv.findItem(payload.itemId)
-            ?: return WorldDropAction.Rejected("Item \"${payload.name}\" is no longer in inventory.")
+            ?: return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_item_missing, payload.name))
         val resolved = inv.resolveItem(item)
         if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
-            return WorldDropAction.Rejected("Restore \"${item.name}\" from Trash first.")
+            return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_restore_from_trash, item.name))
         }
 
         val effectiveType = inv.effectiveAssetType(item)
@@ -243,11 +244,11 @@ internal object CockpitDropRouter {
             InventoryActionLogic.ASSET_BODY_PART,
             -> {
                 if (rlvaEnabled && !rlvaAllowsAddOutfit) {
-                    WorldDropAction.Rejected("Outfit changes are restricted by RLVa.")
+                    WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_rlva_outfit))
                 } else {
                     WorldDropAction.WearItem(
                         item = item,
-                        label = "Wear ${item.name}",
+                        label = UiText.StringResource(R.string.world_drop_action_wear, item.name),
                     )
                 }
             }
@@ -259,15 +260,15 @@ internal object CockpitDropRouter {
                     selfId != null && (hit.fullId == selfId || hit.obj.fullId == selfId)
                 if (droppedOnSelfAvatar) {
                     if (rlvaEnabled && !rlvaAllowsAddAttach) {
-                        WorldDropAction.Rejected("Attachments are restricted by RLVa.")
+                        WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_rlva_attach))
                     } else {
                         WorldDropAction.WearItem(
                             item = item,
-                            label = "Attach ${item.name}",
+                            label = UiText.StringResource(R.string.world_drop_action_attach, item.name),
                         )
                     }
                 } else if (rlvaEnabled && !rlvaAllowsRez) {
-                    WorldDropAction.Rejected("Rezzing objects is restricted by RLVa.")
+                    WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_rlva_rez))
                 } else {
                     val targetPosition = hit?.worldPoint ?: terrainPoint
                     val rayTargetId = if (hit != null && !hit.isAvatar) {
@@ -277,7 +278,7 @@ internal object CockpitDropRouter {
                     }
                     WorldDropAction.RezObject(
                         item = item,
-                        label = "Rez ${item.name}",
+                        label = UiText.StringResource(R.string.world_drop_action_rez, item.name),
                         targetPosition = targetPosition,
                         rayTargetId = rayTargetId,
                     )
@@ -286,13 +287,13 @@ internal object CockpitDropRouter {
 
             InventoryActionLogic.ASSET_TEXTURE -> {
                 if (rlvaEnabled && !rlvaAllowsEdit) {
-                    return WorldDropAction.Rejected("Editing objects is restricted by RLVa.")
+                    return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_rlva_edit))
                 }
                 if (hit == null || hit.isAvatar) {
-                    return WorldDropAction.Rejected("Drop texture onto a modifiable prim.")
+                    return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_drop_texture_prim))
                 }
                 if (hitInspectInfo == null) {
-                    return WorldDropAction.Rejected("Checking prim permissions…")
+                    return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_checking_permissions))
                 }
                 val canModify = BuildStudioFeaturesLogic.canModifyObject(
                     inspectInfo = hitInspectInfo,
@@ -300,30 +301,44 @@ internal object CockpitDropRouter {
                     activeGroupId = activeGroupId,
                 )
                 if (!canModify) {
-                    return WorldDropAction.Rejected("Target prim is not modifiable.")
+                    return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_prim_not_modifiable))
                 }
                 val assetId = resolved.assetId ?: item.assetId
                 if (assetId == null || assetId == UUID(0L, 0L)) {
-                    return WorldDropAction.Rejected("Texture asset UUID unavailable.")
+                    return WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_texture_uuid_unavailable))
                 }
-                val targetName = hitTargetName?.takeIf { it.isNotBlank() } ?: "Object #${hit.obj.localId}"
-                val faceSuffix = if (hit.faceIndex >= 0) " · Face ${hit.faceIndex}" else ""
+                val targetName: UiText = hitTargetName?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                    ?: UiText.StringResource(R.string.world_object_fallback_name, hit.obj.localId)
+                val label = if (hit.faceIndex >= 0) {
+                    UiText.StringResource(
+                        R.string.world_drop_action_apply_texture_face,
+                        item.name,
+                        targetName,
+                        hit.faceIndex,
+                    )
+                } else {
+                    UiText.StringResource(
+                        R.string.world_drop_action_apply_texture,
+                        item.name,
+                        targetName,
+                    )
+                }
                 WorldDropAction.ApplyTexture(
                     item = item,
                     textureAssetId = assetId,
                     targetLocalId = hit.obj.localId,
                     targetName = targetName,
                     faceIndex = hit.faceIndex,
-                    label = "Apply ${item.name} to $targetName$faceSuffix",
+                    label = label,
                 )
             }
 
-            else -> WorldDropAction.Rejected("Drop objects, textures, or wearables onto the 3D world.")
+            else -> WorldDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_unsupported_type))
         }
     }
 
     /** Shared drop/confirm feedback when RLVa forbids inventory sharing. */
-    const val RLVA_SHARE_RESTRICTED_REASON: String = "Inventory sharing is restricted by RLVa."
+    val RLVA_SHARE_RESTRICTED_REASON: UiText = UiText.StringResource(R.string.world_drop_err_rlva_share)
 
     /**
      * RLVa gate for inventory sharing, consulted at chat-drop evaluation
@@ -368,57 +383,47 @@ internal object CockpitDropRouter {
         selfId: UUID?,
         rlvaEnabled: Boolean,
         rlvaAllowsShare: Boolean,
-        resolveShareBlockedReason: (InventoryShareBlockedReason) -> String = ::defaultShareBlockedReasonMessage,
+        resolveShareBlockedReason: (InventoryShareBlockedReason) -> UiText = { UiText.StringResource(it.messageResId) },
     ): ChatDropAction {
         val item = inv.findItem(payload.itemId)
-            ?: return ChatDropAction.Rejected("Item \"${payload.name}\" is no longer in inventory.")
+            ?: return ChatDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_item_missing, payload.name))
         val effectiveType = inv.effectiveAssetType(item)
         if (effectiveType == InventoryActionLogic.ASSET_LANDMARK) {
             return ChatDropAction.InsertLandmarkSlurl(
                 item = item,
-                label = "Insert SLURL for ${item.name}",
+                label = UiText.StringResource(R.string.world_drop_action_insert_slurl, item.name),
             )
         }
         if (!isConnected) {
-            return ChatDropAction.Rejected("Reconnect to share inventory items.")
+            return ChatDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_reconnect_share))
         }
         if (isShareBlockedByRlva(rlvaEnabled, rlvaAllowsShare)) {
             return ChatDropAction.Rejected(RLVA_SHARE_RESTRICTED_REASON)
         }
         val recipient = activeImRecipient
-            ?: return ChatDropAction.Rejected("Open an IM conversation to share ${item.name}.")
+            ?: return ChatDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_open_im_to_share, item.name))
         if (!InventorySharePickerLogic.canOpenForRecipient(isConnected = true, recipientId = recipient.first, selfId = selfId)) {
-            return ChatDropAction.Rejected("Select another resident to share ${item.name}.")
+            return ChatDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_select_other_resident, item.name))
         }
         val eval = InventorySharePickerLogic.evaluateItem(inv, item)
         if (!eval.canShare) {
-            val reason = eval.blockedReason?.let(resolveShareBlockedReason) ?: "This item cannot be shared."
+            val reason = eval.blockedReason?.let(resolveShareBlockedReason)
+                ?: UiText.StringResource(R.string.inventory_share_blocked_item_generic)
             return ChatDropAction.Rejected(reason)
         }
-        val recipientName = recipient.second.ifBlank { "Resident" }
+        val recipientName = recipient.second.ifBlank { "" }
+        val recipientLabel: UiText = if (recipientName.isNotEmpty()) {
+            UiText.DynamicString(recipientName)
+        } else {
+            UiText.StringResource(R.string.world_minimap_resident_fallback)
+        }
         return ChatDropAction.ShareItemWithImRecipient(
             item = item,
             recipientId = recipient.first,
             recipientName = recipientName,
             requiresNoCopyConfirm = eval.requiresNoCopyConfirm,
-            label = "Share ${item.name} with $recipientName",
+            label = UiText.StringResource(R.string.world_drop_action_share_with, item.name, recipientLabel),
         )
-    }
-
-    private fun defaultShareBlockedReasonMessage(reason: InventoryShareBlockedReason): String = when (reason) {
-        InventoryShareBlockedReason.LIBRARY_FOLDER -> "Library folders cannot be shared."
-        InventoryShareBlockedReason.SYSTEM_FOLDER -> "System folders cannot be shared."
-        InventoryShareBlockedReason.TRASH_FOLDER -> "Trash cannot be shared."
-        InventoryShareBlockedReason.CURRENT_OUTFIT_FOLDER -> "Current Outfit cannot be shared."
-        InventoryShareBlockedReason.FOLDER_CONTAINS_LINKS -> "Folders containing links cannot be shared."
-        InventoryShareBlockedReason.FOLDER_CONTAINS_NON_TRANSFERABLE -> "Folders containing non-transferable items cannot be shared."
-        InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED -> "This folder cannot be shared."
-        InventoryShareBlockedReason.LIBRARY_ITEM -> "Library items cannot be shared."
-        InventoryShareBlockedReason.CURRENT_OUTFIT_ITEM -> "Current Outfit items cannot be shared."
-        InventoryShareBlockedReason.TRASH_ITEM -> "Items in Trash cannot be shared."
-        InventoryShareBlockedReason.LINK_ITEM -> "Inventory links cannot be shared."
-        InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM -> "This item is no-transfer and cannot be shared."
-        InventoryShareBlockedReason.ITEM_CANNOT_BE_SHARED -> "This item cannot be shared."
     }
 
     /** Appends [slurl] to [existingDraft] with clean whitespace separation. */

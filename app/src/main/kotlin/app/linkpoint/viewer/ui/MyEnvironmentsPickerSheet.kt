@@ -125,6 +125,7 @@ fun MyEnvironmentsPickerSheet(
         }
     }
 
+    val loadSettingsFailedMsg = stringResource(R.string.world_eep_error_load_settings)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -339,7 +340,7 @@ fun MyEnvironmentsPickerSheet(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            errorText = e.message ?: "Failed to load Settings asset"
+                                            errorText = e.message ?: loadSettingsFailedMsg
                                         } finally {
                                             loadingItemId = null
                                         }

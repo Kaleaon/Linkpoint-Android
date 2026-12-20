@@ -233,7 +233,8 @@ fun EstateToolsSection(
 
         if (groups.isNotEmpty()) {
             Box {
-                val chosenName = groups.firstOrNull { it.id == selectedDeedGroup }?.name ?: "Choose Group"
+                val chosenName = groups.firstOrNull { it.id == selectedDeedGroup }?.name
+                    ?: stringResource(R.string.settings_estate_tools_choose_group)
                 ThemedButton(
                     onClick = { groupMenuOpen = true },
                     modifier = Modifier.fillMaxWidth(),
@@ -311,7 +312,7 @@ fun EstateToolsSection(
                     }
                 ) {
                     covenantRetryNonce++
-                    onFeedback(AsyncActionFeedback.Success("Requested estate covenant."))
+                    onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_covenant_requested)))
                 }
             },
             enabled = isConnected,
@@ -353,13 +354,14 @@ fun EstateToolsSection(
         if (canManageEstate) {
             ThemedButton(
                 onClick = {
-                    val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
+                    val sender = host.session.selfId?.let { host.session.knownName(it) }
+                        ?: context.getString(R.string.settings_estate_tools_manager_fallback)
                     val trimmedMsg = broadcastMsg.trim()
                     if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
                             host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
                         }
                     ) {
-                        onFeedback(AsyncActionFeedback.Success("Sent estate region broadcast."))
+                        onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_broadcast_sent)))
                         broadcastMsg = ""
                     }
                 },
@@ -569,7 +571,7 @@ fun EstateToolsSection(
                                         AsyncActionFeedback.Error(
                                             context.getString(
                                                 R.string.commerce_buy_land_rejected,
-                                                BuyLandModalDefaults.validationSummary(res.reason),
+                                                BuyLandModalDefaults.validationSummary(res.reason)?.asString(context).orEmpty(),
                                             ),
                                         ),
                                     )
@@ -578,7 +580,7 @@ fun EstateToolsSection(
                                         AsyncActionFeedback.Error(
                                             context.getString(
                                                 R.string.commerce_buy_land_rejected,
-                                                "Not connected to a simulator.",
+                                                context.getString(R.string.commerce_buy_land_disconnected),
                                             ),
                                         ),
                                     )
@@ -590,7 +592,7 @@ fun EstateToolsSection(
                                         host.session.reclaimCurrentParcel()
                                     }
                                 ) {
-                                    onFeedback(AsyncActionFeedback.Success("Sent parcel reclaim request."))
+                                    onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_reclaim_sent)))
                                 }
                             }
 
@@ -600,7 +602,7 @@ fun EstateToolsSection(
                                             host.session.deedCurrentParcelToGroup(gid)
                                         }
                                     ) {
-                                        onFeedback(AsyncActionFeedback.Success("Deeded parcel to group."))
+                                        onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_deeded)))
                                     }
                                 }
                             }
@@ -610,7 +612,7 @@ fun EstateToolsSection(
                                         host.session.sendEstateOwnerMessage("restart", listOf("120"))
                                     }
                                 ) {
-                                    onFeedback(AsyncActionFeedback.Success("Scheduled 120s region restart."))
+                                    onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_restart_scheduled)))
                                 }
                             }
                         }
@@ -624,11 +626,13 @@ fun EstateToolsSection(
         ) {
             Text(body)
             if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
-                Text(
-                    text = BuyLandModalDefaults.validationSummary(passValidation),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                BuyLandModalDefaults.validationSummary(passValidation)?.let { summary ->
+                    Text(
+                        text = summary.asString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }

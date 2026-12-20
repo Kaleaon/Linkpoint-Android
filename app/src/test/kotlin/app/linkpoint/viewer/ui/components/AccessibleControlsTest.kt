@@ -827,8 +827,30 @@ class AccessibleControlsTest {
             Offset(360f, -360f),
             TexturePreviewAccessibility.clampPan(Offset(999f, -999f), zoom = 2f),
         )
-        assertEquals("Zoom 1.00x", TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero))
-        assertEquals("Zoom 2.00x, panned", TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)))
+        assertEquals(
+            app.linkpoint.viewer.ui.UiText.StringResource(
+                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom,
+                "1.00x",
+            ),
+            TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero),
+        )
+        assertEquals(
+            app.linkpoint.viewer.ui.UiText.StringResource(
+                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_panned,
+                "2.00x",
+            ),
+            TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)),
+        )
+
+        val testLabels = TexturePreviewAccessibility.PreviewSemanticsLabels(
+            zoomIn = "Zoom in",
+            zoomOut = "Zoom out",
+            panLeft = "Pan left",
+            panRight = "Pan right",
+            panUp = "Pan up",
+            panDown = "Pan down",
+            resetView = "Reset view",
+        )
 
         // At 1x zoom: Zoom in is available, pan/reset actions are omitted
         val actionsAt1x =
@@ -841,6 +863,9 @@ class AccessibleControlsTest {
                     onZoomOut = {},
                     onPan = { _, _ -> },
                     onReset = {},
+                    previewDescription = "Texture preview of Brick Wall",
+                    zoomStateDescription = "Zoom 1.00x",
+                    labels = testLabels,
                 ),
             )
         assertEquals(listOf("Texture preview of Brick Wall"), actionsAt1x[SemanticsProperties.ContentDescription])
@@ -863,6 +888,9 @@ class AccessibleControlsTest {
                     onZoomOut = { zoomedOut++ },
                     onPan = { dx, dy -> lastPan = Offset(dx, dy) },
                     onReset = { resets++ },
+                    previewDescription = "Texture preview of Brick Wall",
+                    zoomStateDescription = "Zoom 2.00x, panned",
+                    labels = testLabels,
                 ),
             )
         val custom2x = actionsAt2x[SemanticsActions.CustomActions]
@@ -1099,7 +1127,7 @@ class AccessibleControlsTest {
         )
         assertTrue(
             "ControlsSettingsScreen rebind chips must expose Bound/Unbound stateDescription",
-            controlsSrc.contains("""if (primaryKey != null) "Bound" else "Unbound""""),
+            controlsSrc.contains("""if (primaryKey != null) boundLabel else unboundLabel"""),
         )
 
         val diagramSrc =

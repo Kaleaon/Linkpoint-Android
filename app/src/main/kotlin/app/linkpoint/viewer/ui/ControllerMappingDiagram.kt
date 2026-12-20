@@ -488,7 +488,7 @@ fun VisualGameControllerPanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AnalogStickCard(
-                                stickTitle = "Left Stick",
+                                stickTitle = stringResource(R.string.settings_controller_left_stick),
                                 roleLabel = ControllerMappingLabels.leftStickSummary(config.leftStickMode),
                                 axisX = liveState.leftStickX,
                                 axisY = liveState.leftStickY,
@@ -501,7 +501,7 @@ fun VisualGameControllerPanel(
                             )
 
                             AnalogStickCard(
-                                stickTitle = "Right Stick",
+                                stickTitle = stringResource(R.string.settings_controller_right_stick),
                                 roleLabel = ControllerMappingLabels.rightStickSummary(config),
                                 axisX = liveState.rightStickX,
                                 axisY = liveState.rightStickY,

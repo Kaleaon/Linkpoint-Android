@@ -267,11 +267,14 @@ internal object LoginStartSelectorLogic {
         selectedFavoriteName: String?,
         favorites: List<LoginStartOption>,
         recents: List<LoginStartOption>,
+        context: android.content.Context? = null,
     ): String {
         if (customStartMode) {
-            return selectedDest?.toDisplayLabel() ?: "Custom region or SLurl"
+            return selectedDest?.toDisplayLabel()
+                ?: context?.getString(app.linkpoint.viewer.R.string.shell_login_start_custom_placeholder)
+                ?: "Custom region or SLurl"
         }
-        if (start == "home") return "Home"
+        if (start == "home") return context?.getString(app.linkpoint.viewer.R.string.shell_login_home) ?: "Home"
         if (start.startsWith("uri:", ignoreCase = true)) {
             if (!selectedFavoriteName.isNullOrBlank()) return selectedFavoriteName
             matchFavorite(start, favorites)?.let { return it.title }
@@ -279,7 +282,9 @@ internal object LoginStartSelectorLogic {
             selectedDest?.let { return it.toDisplayLabel() }
             return "Region: " + start.removePrefix("uri:").replace("&", " ")
         }
-        return selectedDest?.toDisplayLabel() ?: "Last location"
+        return selectedDest?.toDisplayLabel()
+            ?: context?.getString(app.linkpoint.viewer.R.string.shell_login_last_location)
+            ?: "Last location"
     }
 }
 

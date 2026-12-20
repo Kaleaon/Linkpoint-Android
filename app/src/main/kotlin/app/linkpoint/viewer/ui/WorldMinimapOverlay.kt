@@ -145,10 +145,16 @@ internal object MinimapAccessibility {
     const val REGION_CENTER_COORD = 128f
     const val MASKED_RESIDENT_NAME = "A resident"
 
-    fun displayNameForPip(pip: MiniMapAvatarPip, rlvaCanShowNames: Boolean): String = if (!rlvaCanShowNames) {
+    fun displayNameForPip(
+        pip: MiniMapAvatarPip,
+        rlvaCanShowNames: Boolean,
+        context: android.content.Context? = null,
+    ): String = if (!rlvaCanShowNames) {
         MASKED_RESIDENT_NAME
     } else {
-        pip.name.takeIf { it.isNotBlank() } ?: "Resident"
+        pip.name.takeIf { it.isNotBlank() }
+            ?: context?.getString(app.linkpoint.viewer.R.string.world_minimap_resident_fallback)
+            ?: "Resident"
     }
 
     fun relationshipLabel(relationship: MiniMapRelationshipKind): String = when (relationship) {

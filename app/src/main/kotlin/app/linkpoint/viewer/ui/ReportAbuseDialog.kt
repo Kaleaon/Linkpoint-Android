@@ -104,6 +104,7 @@ fun ReportAbuseDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val submitFailedMsg = stringResource(R.string.social_report_abuse_submit_failed)
     val cs = MaterialTheme.colorScheme
     val hasScreenshotCap = remember(host.session) { host.session.hasAbuseReportScreenshotCapability() }
     val targetKey = remember(target) {
@@ -455,7 +456,7 @@ fun ReportAbuseDialog(
                             result.onSuccess { res ->
                                 submittedResult = res
                             }.onFailure { err ->
-                                errorMessage = err.message ?: "Failed to submit abuse report."
+                                errorMessage = err.message ?: submitFailedMsg
                             }
                         }
                     },

@@ -325,30 +325,24 @@ internal object TexturePreviewAccessibility {
 
     fun stepPan(currentPan: Offset, dx: Float, dy: Float, zoom: Float): Offset = clampPan(Offset(currentPan.x + dx, currentPan.y + dy), zoom)
 
-    fun formatZoomState(zoom: Float, pan: Offset): String {
-        val zoomText = "Zoom ${AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))}"
+    fun formatZoomState(zoom: Float, pan: Offset): UiText {
+        val zoomMult = AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))
         return if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
-            "$zoomText, panned"
+            UiText.StringResource(R.string.commerce_inv_texture_zoom_panned, zoomMult)
         } else {
-            zoomText
+            UiText.StringResource(R.string.commerce_inv_texture_zoom, zoomMult)
         }
     }
-
-    private fun formatPreviewDescription(itemName: String): String = "Texture preview of $itemName"
 
     data class PreviewSemanticsLabels(
-        val zoomIn: String = "Zoom in",
-        val zoomOut: String = "Zoom out",
-        val panLeft: String = "Pan left",
-        val panRight: String = "Pan right",
-        val panUp: String = "Pan up",
-        val panDown: String = "Pan down",
-        val resetView: String = "Reset view",
-    ) {
-        companion object {
-            val DEFAULT = PreviewSemanticsLabels()
-        }
-    }
+        val zoomIn: String,
+        val zoomOut: String,
+        val panLeft: String,
+        val panRight: String,
+        val panUp: String,
+        val panDown: String,
+        val resetView: String,
+    )
 
     fun buildPreviewSemantics(
         itemName: String,
@@ -358,11 +352,12 @@ internal object TexturePreviewAccessibility {
         onZoomOut: () -> Unit,
         onPan: (dx: Float, dy: Float) -> Unit,
         onReset: () -> Unit,
-        previewDescription: String = formatPreviewDescription(itemName),
-        labels: PreviewSemanticsLabels = PreviewSemanticsLabels.DEFAULT,
+        previewDescription: String,
+        zoomStateDescription: String,
+        labels: PreviewSemanticsLabels,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = previewDescription
-        stateDescription = formatZoomState(zoom, pan)
+        stateDescription = zoomStateDescription
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
                 add(
@@ -512,6 +507,7 @@ fun InventoryTexturePreviewDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val layout = LocalLinkpointLayout.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -534,7 +530,7 @@ fun InventoryTexturePreviewDialog(
     LaunchedEffect(assetId, reloadNonce) {
         if (assetId == null) {
             loading = false
-            error = "This texture item has no asset UUID."
+            error = context.getString(R.string.commerce_inv_texture_err_no_uuid)
             previewBitmap = null
             return@LaunchedEffect
         }
@@ -546,11 +542,11 @@ fun InventoryTexturePreviewDialog(
         try {
             val decoded = host.textures.awaitTexture(assetId)
             if (decoded == null) {
-                error = "Could not download or decode texture from region."
+                error = context.getString(R.string.commerce_inv_texture_err_decode_failed)
             } else {
                 val bmp = withContext(Dispatchers.Default) { textureDataToImageBitmap(decoded) }
                 if (bmp == null) {
-                    error = "Texture image buffer was empty."
+                    error = context.getString(R.string.commerce_inv_texture_err_empty_buffer)
                 } else {
                     texWidth = decoded.width
                     texHeight = decoded.height
@@ -561,7 +557,7 @@ fun InventoryTexturePreviewDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "Failed to load texture preview."
+            error = e.message ?: context.getString(R.string.commerce_inv_texture_err_load_failed)
         } finally {
             loading = false
         }
@@ -643,6 +639,7 @@ fun InventoryTexturePreviewDialog(
                             onPan = applyPan,
                             onReset = resetView,
                             previewDescription = stringResource(R.string.commerce_inv_texture_preview_cd, item.name),
+                            zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString(),
                             labels = TexturePreviewAccessibility.PreviewSemanticsLabels(
                                 zoomIn = stringResource(R.string.world_map_action_zoom_in),
                                 zoomOut = stringResource(R.string.world_map_action_zoom_out),

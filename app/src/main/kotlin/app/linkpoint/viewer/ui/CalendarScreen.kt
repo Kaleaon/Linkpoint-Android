@@ -209,9 +209,9 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 internal data class CalendarFormValidation(
-    val titleError: String? = null,
-    val startError: String? = null,
-    val minutesError: String? = null,
+    val titleError: UiText? = null,
+    val startError: UiText? = null,
+    val minutesError: UiText? = null,
     val startAt: java.time.Instant? = null,
     val durationMinutes: Long? = null,
 ) {
@@ -227,22 +227,22 @@ internal fun validateCalendarForm(
     minutes: String,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): CalendarFormValidation {
-    val titleError = if (title.isBlank()) "Enter an event title." else null
-    var startError: String? = null
+    val titleError = if (title.isBlank()) UiText.StringResource(R.string.social_calendar_error_title_required) else null
+    var startError: UiText? = null
     val startAt =
         if (start.isBlank()) {
-            startError = "Use the form 2026-11-05 19:30."
+            startError = UiText.StringResource(R.string.social_calendar_error_start_format)
             null
         } else {
             try {
                 LocalDateTime.parse(start.trim().replace(' ', 'T')).atZone(zoneId).toInstant()
             } catch (_: DateTimeParseException) {
-                startError = "Use the form 2026-11-05 19:30."
+                startError = UiText.StringResource(R.string.social_calendar_error_start_format)
                 null
             }
         }
     val duration = minutes.toLongOrNull()?.takeIf { it > 0 }
-    val minutesError = if (duration == null) "Enter a length in minutes." else null
+    val minutesError = if (duration == null) UiText.StringResource(R.string.social_calendar_error_minutes_required) else null
     return CalendarFormValidation(
         titleError = titleError,
         startError = startError,
@@ -297,9 +297,9 @@ internal fun CalendarScreen(
 
     fun validateAndBuildDraft(): CalendarEventDraft? {
         val validation = validateCalendarForm(title = title, start = start, minutes = minutes)
-        titleError = validation.titleError
-        startError = validation.startError
-        minutesError = validation.minutesError
+        titleError = validation.titleError?.asString(ctx)
+        startError = validation.startError?.asString(ctx)
+        minutesError = validation.minutesError?.asString(ctx)
         exportError = null
         val startAt = validation.startAt
         val len = validation.durationMinutes
