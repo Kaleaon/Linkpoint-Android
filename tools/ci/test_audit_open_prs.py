@@ -164,6 +164,8 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             ".github/workflows/ci.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/audit_open_prs.py",
+            "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/filament_matc.sha256",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
             ".github/CODEOWNERS",
@@ -211,6 +213,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "README.md",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
             "app/src/main/res/xml/other_config.xml",
+            "tools/ci/composable_size_allowlist.txt",
         )
         for path in safe_samples:
             with self.subTest(path=path):
@@ -316,6 +319,125 @@ class ClassificationTest(unittest.TestCase):
         self.assertIn("CLEAN", comment)
         self.assertIn("guarded direct merge", comment)
 
+    def test_unstable_status_pr_is_queue_eligible_and_triggers_guarded_direct_merge(self) -> None:
+        pr = make_pr(mergeable="MERGEABLE", merge_state_status="UNSTABLE", behind_by=0)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_disable_auto_merge)
+        self.assertTrue(decision.should_direct_merge)
+        self.assertEqual(decision.desired_labels, frozenset())
+        self.assertEqual(decision.failing_checks, ())
+        self.assertEqual(decision.pending_checks, ())
+
+        comment = audit.render_triage_comment(decision, pr)
+        self.assertIn("#### Merge Queue Ready", comment)
+        self.assertIn("UNSTABLE", comment)
+        self.assertIn("guarded direct merge", comment)
+
+    def test_unstable_status_pr_with_failing_optional_check_still_triggers_guarded_direct_merge(self) -> None:
+        checks = list(make_passing_checks()) + [
+            {
+                "__typename": "CheckRun",
+                "name": "advisory / Optional Lint",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:05:00Z",
+            }
+        ]
+        pr = make_pr(
+            mergeable="MERGEABLE",
+            merge_state_status="UNSTABLE",
+            behind_by=0,
+            check_contexts=tuple(checks),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertTrue(decision.should_direct_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertEqual(decision.failing_checks, ())
+        self.assertEqual(decision.pending_checks, ())
+
+    def test_unstable_status_pr_blocks_direct_merge_and_auto_merge_when_unsafe_or_pending(self) -> None:
+        failing_required = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:20:00Z",
+            }
+            if c["name"] == "verify / Verify Gate"
+            else c
+            for c in make_passing_checks()
+        )
+        pending_required = tuple(
+            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+        )
+        pending_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": None,
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
+        )
+        cases = (
+            ("failing_required_check", {"check_contexts": failing_required}),
+            ("pending_required_check", {"check_contexts": pending_required}),
+            ("unresolved_thread", {"unresolved_thread_count": 1}),
+            (
+                "blocking_review",
+                {
+                    "review_decision": "CHANGES_REQUESTED",
+                    "latest_reviews": (audit.PullRequestReview(author_login="reviewer", state="CHANGES_REQUESTED"),),
+                },
+            ),
+            (
+                "protected_path_pending_gate",
+                {
+                    "changed_files": (".github/workflows/ci.yml",),
+                    "check_contexts": pending_gate_checks,
+                },
+            ),
+            ("draft", {"is_draft": True}),
+            ("cross_repo_fork", {"is_cross_repository": True}),
+            ("in_merge_queue", {"in_merge_queue": True}),
+            ("missing_head_oid", {"head_ref_oid": ""}),
+        )
+        for label, overrides in cases:
+            with self.subTest(case=label):
+                pr = make_pr(
+                    mergeable="MERGEABLE",
+                    merge_state_status="UNSTABLE",
+                    **overrides,
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertFalse(decision.should_direct_merge)
+                self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_unstable_status_pr_touching_protected_path_direct_merges_when_gate_passes(self) -> None:
+        pr = make_pr(
+            mergeable="MERGEABLE",
+            merge_state_status="UNSTABLE",
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=make_passing_checks(),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertFalse(decision.is_excluded)
+        self.assertTrue(decision.should_direct_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
+
     def test_direct_merge_blocked_when_in_merge_queue_or_draft_or_missing_head_oid(self) -> None:
         for label, overrides in (
             ("in_merge_queue", {"merge_state_status": "CLEAN", "in_merge_queue": True}),
@@ -407,15 +529,28 @@ class ClassificationTest(unittest.TestCase):
         pending_checks = tuple(
             c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
         )
+        pending_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": None,
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in pending_checks
+        )
         scenarios = (
             ("merge_state_clean", {"merge_state_status": "CLEAN", "check_contexts": pending_checks}),
             ("is_draft", {"is_draft": True, "check_contexts": pending_checks}),
             ("cross_repo_fork", {"is_cross_repository": True, "check_contexts": pending_checks}),
             (
-                "protected_path",
+                "protected_path_pending_gate",
                 {
                     "changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",),
-                    "check_contexts": pending_checks,
+                    "check_contexts": pending_gate_checks,
                 },
             ),
             ("conflicting", {"mergeable": "CONFLICTING", "merge_state_status": "DIRTY", "check_contexts": pending_checks}),
@@ -599,7 +734,20 @@ class ClassificationTest(unittest.TestCase):
                 self.assertEqual(failing, ())
                 self.assertEqual(pending, ())
 
-    def test_excluded_protocol_filament_security_paths_never_auto_merge(self) -> None:
+    def test_excluded_protocol_filament_security_paths_never_auto_merge_without_passing_gate(self) -> None:
+        failing_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:05:00Z",
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
+        )
         for rel_path in (
             "core/src/main/kotlin/app/linkpoint/core/net/Protocol.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
@@ -625,16 +773,181 @@ class ClassificationTest(unittest.TestCase):
             ".github/workflows/pr-audit.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/filament_matc.sha256",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
         ):
             with self.subTest(rel_path=rel_path):
-                pr = make_pr(changed_files=(rel_path,))
+                pr = make_pr(changed_files=(rel_path,), check_contexts=failing_gate_checks)
                 decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
                 self.assertEqual(decision.classification, "excluded")
                 self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
                 self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
                 self.assertEqual(decision.protected_paths, (rel_path,))
+
+    def test_protected_path_stays_excluded_when_gate_pending_missing_failing_or_incomplete(self) -> None:
+        base_other_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
+        pending_gate = base_other_checks + (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": None,
+            },
+        )
+        failing_gate = base_other_checks + (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:30:00Z",
+                "completedAt": "2026-12-14T10:31:00Z",
+            },
+        )
+        scenarios = (
+            ("pending_gate", {"check_contexts": pending_gate}),
+            ("missing_gate", {"check_contexts": base_other_checks}),
+            ("failing_gate", {"check_contexts": failing_gate}),
+            ("incomplete_check_contexts", {"check_contexts": make_passing_checks(), "check_contexts_complete": False}),
+            ("missing_head_ref_oid", {"check_contexts": make_passing_checks(), "head_ref_oid": ""}),
+        )
+        for label, overrides in scenarios:
+            with self.subTest(case=label):
+                pr = make_pr(
+                    changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
+                    **overrides,
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertEqual(decision.classification, "excluded")
+                self.assertTrue(decision.is_excluded)
+                self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+
+    def test_protected_path_unlocks_auto_merge_and_clears_label_once_gate_succeeds(self) -> None:
+        protected_file = "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
+        # Case 1: All checks pass, BEHIND -> queue-eligible + enable auto-merge + remove excluded label
+        pr_behind = make_pr(
+            changed_files=(protected_file,),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="BEHIND",
+            check_contexts=make_passing_checks(),
+        )
+        decision_behind = audit.classify_pr(pr_behind, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision_behind.classification, "queue-eligible")
+        self.assertFalse(decision_behind.is_excluded)
+        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_behind.desired_labels)
+        self.assertTrue(decision_behind.should_enable_auto_merge)
+        self.assertFalse(decision_behind.should_direct_merge)
+        plan_behind = audit.plan_actions(pr_behind, decision_behind)
+        self.assertEqual(plan_behind.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan_behind.enable_auto_merge)
+
+        # Case 2: All checks pass, CLEAN -> queue-eligible + direct merge + remove excluded label
+        pr_clean = make_pr(
+            changed_files=(protected_file,),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="CLEAN",
+            check_contexts=make_passing_checks(),
+        )
+        decision_clean = audit.classify_pr(pr_clean, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision_clean.classification, "queue-eligible")
+        self.assertFalse(decision_clean.is_excluded)
+        self.assertTrue(decision_clean.should_direct_merge)
+        self.assertFalse(decision_clean.should_enable_auto_merge)
+        plan_clean = audit.plan_actions(pr_clean, decision_clean)
+        self.assertEqual(plan_clean.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan_clean.direct_merge)
+
+        # Case 3: Sensitive Path Gate passed on headRefOid while verify is still pending -> waiting + eager auto-merge
+        gate_passed_verify_pending = tuple(
+            c for c in make_passing_checks() if c["name"] != "verify / Verify Gate"
+        )
+        pr_waiting = make_pr(
+            changed_files=(protected_file,),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="BLOCKED",
+            check_contexts=gate_passed_verify_pending,
+        )
+        decision_waiting = audit.classify_pr(pr_waiting, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision_waiting.classification, "waiting")
+        self.assertFalse(decision_waiting.is_excluded)
+        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_waiting.desired_labels)
+        self.assertTrue(decision_waiting.should_enable_auto_merge)
+        self.assertFalse(decision_waiting.should_direct_merge)
+        plan_waiting = audit.plan_actions(pr_waiting, decision_waiting)
+        self.assertEqual(plan_waiting.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan_waiting.enable_auto_merge)
+
+    def test_protected_path_with_passing_gate_still_blocked_by_reviews_threads_or_fork(self) -> None:
+        protected_file = "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"
+        blocked_scenarios = (
+            ("cross_repo_fork", {"is_cross_repository": True}, "excluded"),
+            ("changes_requested_decision", {"review_decision": "CHANGES_REQUESTED"}, "waiting"),
+            (
+                "reviewer_requested_changes",
+                {
+                    "latest_reviews": (
+                        audit.PullRequestReview(author_login="reviewer1", state="CHANGES_REQUESTED"),
+                    )
+                },
+                "waiting",
+            ),
+            ("unresolved_threads", {"unresolved_thread_count": 1}, "waiting"),
+            ("threads_incomplete", {"threads_complete": False}, "waiting"),
+            ("reviews_incomplete", {"reviews_complete": False}, "waiting"),
+            ("files_incomplete", {"files_complete": False}, "excluded"),
+        )
+        for label, overrides, expected_classification in blocked_scenarios:
+            with self.subTest(case=label):
+                pr = make_pr(
+                    changed_files=(protected_file,),
+                    check_contexts=make_passing_checks(),
+                    **overrides,
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertEqual(decision.classification, expected_classification)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+
+    def test_new_commit_invalidating_gate_disables_auto_merge_and_readds_excluded_label(self) -> None:
+        protected_file = "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"
+        pending_gate_checks = tuple(
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-14T11:00:00Z",
+                "completedAt": None,
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
+        )
+        pr = make_pr(
+            changed_files=(protected_file,),
+            auto_merge_enabled=True,
+            labels=(),
+            check_contexts=pending_gate_checks,
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "excluded")
+        self.assertTrue(decision.is_excluded)
+        self.assertTrue(decision.should_disable_auto_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_direct_merge)
+        self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+
+        plan = audit.plan_actions(pr, decision)
+        self.assertEqual(plan.labels_to_add, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        self.assertTrue(plan.disable_auto_merge)
 
     def test_missing_or_malformed_sensitive_paths_policy_fails_closed(self) -> None:
         pr = make_pr(changed_files=("app/src/main/kotlin/app/linkpoint/viewer/ui/HudScreen.kt",))
@@ -684,11 +997,15 @@ class ClassificationTest(unittest.TestCase):
             self.assertIn(("add_labels", 101, [audit.LABEL_AUTO_MERGE_EXCLUDED]), client.calls)
 
     def test_conflicting_pr_touching_protected_path_gets_both_labels(self) -> None:
+        unapproved_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
         pr = make_pr(
             mergeable="CONFLICTING",
             merge_state_status="DIRTY",
             behind_by=40,
             changed_files=("core/src/main/kotlin/app/linkpoint/core/login/Login.kt",),
+            check_contexts=unapproved_checks,
         )
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
@@ -1167,10 +1484,16 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertTrue(all(a.startswith("[dry-run] ") for a in results[0]["actions"]))
 
     def test_regressed_auto_merge_pr_disables_auto_merge_for_excluded_conflicting_and_waiting(self) -> None:
+        unapproved_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
         scenarios = (
             (
                 "excluded",
-                {"changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",)},
+                {
+                    "changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",),
+                    "check_contexts": unapproved_checks,
+                },
                 (audit.LABEL_AUTO_MERGE_EXCLUDED,),
             ),
             (
@@ -1238,9 +1561,13 @@ class IdempotentActionsTest(unittest.TestCase):
 
     def test_dry_run_logs_disable_auto_merge_without_mutating_calls(self) -> None:
         client = RecordingClient()
+        unapproved_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
         pr = make_pr(
             auto_merge_enabled=True,
             changed_files=("tools/ci/audit_open_prs.py",),
+            check_contexts=unapproved_checks,
         )
         results = audit.audit_pull_requests(
             client=client,
@@ -1293,7 +1620,15 @@ class IdempotentActionsTest(unittest.TestCase):
                     )
 
         client = UnprocessableOnFirstPrClient()
-        pr1 = make_pr(number=101, node_id="PR_101", merge_state_status="BEHIND")
+        pending_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+        )
+        pr1 = make_pr(
+            number=101,
+            node_id="PR_101",
+            merge_state_status="BLOCKED",
+            check_contexts=pending_checks,
+        )
         pr2 = make_pr(number=102, node_id="PR_102", merge_state_status="BEHIND")
         stderr_buf = io.StringIO()
         with redirect_stderr(stderr_buf):
@@ -1306,9 +1641,10 @@ class IdempotentActionsTest(unittest.TestCase):
             )
 
         self.assertEqual([r["number"] for r in results], [101, 102])
-        self.assertEqual(results[0]["classification"], "queue-eligible")
+        self.assertEqual(results[0]["classification"], "waiting")
         self.assertEqual(results[0]["auto_merge_action"], "skip")
         self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertFalse(results[0]["direct_merge"])
         self.assertIsNone(results[0]["error"])
         self.assertEqual(
             results[0]["actions"],
@@ -1331,13 +1667,144 @@ class IdempotentActionsTest(unittest.TestCase):
 
         summary = audit.format_step_summary(results, dry_run=False)
         self.assertIn(
-            "| #101 | `queue-eligible` | 2 | `skip` | — | skip auto-merge (MERGE): GraphQL UNPROCESSABLE |",
+            "| #101 | `waiting` | 2 | `skip` | — | skip auto-merge (MERGE): GraphQL UNPROCESSABLE |",
             summary,
         )
         self.assertIn(
             "| #102 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |",
             summary,
         )
+
+    def test_unprocessable_auto_merge_on_queue_eligible_pr_falls_back_to_guarded_direct_merge(self) -> None:
+        class UnprocessableFallbackClient(RecordingClient):
+            def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+                self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
+                if pull_request_id == "PR_101":
+                    raise audit.GitHubGraphQLError(
+                        [
+                            {
+                                "type": "UNPROCESSABLE",
+                                "path": ["enablePullRequestAutoMerge"],
+                                "message": "Pull request is in unstable status",
+                            }
+                        ]
+                    )
+
+        client = UnprocessableFallbackClient()
+        pr1 = make_pr(
+            number=101,
+            node_id="PR_101",
+            merge_state_status="BEHIND",
+            head_ref_oid="abcdef1234567890abcdef1234567890abcdef12",
+        )
+        pr2 = make_pr(number=102, node_id="PR_102", merge_state_status="BEHIND")
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr1, pr2],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        self.assertEqual([r["number"] for r in results], [101, 102])
+        self.assertEqual(results[0]["classification"], "queue-eligible")
+        self.assertEqual(results[0]["auto_merge_action"], "direct-merge")
+        self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertTrue(results[0]["direct_merge"])
+        self.assertIsNone(results[0]["error"])
+        self.assertEqual(
+            results[0]["actions"],
+            ["direct merge (MERGE, head=abcdef123456)"],
+        )
+        self.assertEqual(results[1]["auto_merge_action"], "enable")
+        self.assertTrue(results[1]["enable_auto_merge"])
+        self.assertEqual(
+            client.calls,
+            [
+                ("enable_auto_merge", "PR_101", "MERGE"),
+                ("merge_pull_request", "PR_101", "MERGE", "abcdef1234567890abcdef1234567890abcdef12"),
+                ("enable_auto_merge", "PR_102", "MERGE"),
+            ],
+        )
+        self.assertIn("falling back to guarded direct merge", stderr_buf.getvalue())
+
+    def test_unprocessable_auto_merge_fallback_handles_expected_direct_merge_rejections(self) -> None:
+        class FallbackRejectedClient(RecordingClient):
+            def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+                self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
+                if pull_request_id == "PR_101":
+                    raise audit.GitHubGraphQLError(
+                        [
+                            {
+                                "type": "UNPROCESSABLE",
+                                "path": ["enablePullRequestAutoMerge"],
+                                "message": "Pull request is in unstable status",
+                            }
+                        ]
+                    )
+
+            def merge_pull_request(
+                self,
+                pull_request_id: str,
+                merge_method: str,
+                expected_head_oid: str,
+            ) -> None:
+                self.calls.append(
+                    ("merge_pull_request", pull_request_id, merge_method, expected_head_oid)
+                )
+                raise audit.GitHubGraphQLError(
+                    [{"type": "UNPROCESSABLE", "message": "Head branch was modified. Review and try the merge again."}]
+                )
+
+        client = FallbackRejectedClient()
+        pr1 = make_pr(number=101, node_id="PR_101", merge_state_status="BEHIND")
+        pr2 = make_pr(number=102, node_id="PR_102", merge_state_status="BEHIND")
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr1, pr2],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        self.assertEqual(results[0]["auto_merge_action"], "skip-merge")
+        self.assertFalse(results[0]["enable_auto_merge"])
+        self.assertFalse(results[0]["direct_merge"])
+        self.assertIsNone(results[0]["error"])
+        self.assertEqual(
+            results[0]["actions"],
+            ["skip direct merge (MERGE): head SHA mismatch"],
+        )
+        self.assertEqual(results[1]["auto_merge_action"], "enable")
+        self.assertTrue(results[1]["enable_auto_merge"])
+
+    def test_unprocessable_auto_merge_on_queue_eligible_pr_without_head_oid_skips_cleanly(self) -> None:
+        class UnprocessableClient(RecordingClient):
+            def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+                self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
+                raise audit.GitHubGraphQLError(
+                    [{"type": "UNPROCESSABLE", "message": "Pull request is in unstable status"}]
+                )
+
+        client = UnprocessableClient()
+        pr = make_pr(number=101, node_id="PR_101", merge_state_status="BEHIND", head_ref_oid="")
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                dry_run=False,
+            )
+
+        self.assertEqual(results[0]["auto_merge_action"], "skip")
+        self.assertFalse(results[0]["direct_merge"])
+        self.assertEqual(client.calls, [("enable_auto_merge", "PR_101", "MERGE")])
 
     def test_non_unprocessable_graphql_error_during_auto_merge_raises(self) -> None:
         class ForbiddenClient(RecordingClient):
@@ -2025,6 +2492,51 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
 
+    def test_fetch_open_pull_requests_fails_closed_on_stale_or_missing_commit_oid(self) -> None:
+        scenarios = (
+            ("mismatched_commit_oid", "2222222222222222222222222222222222222222", "9999999999999999999999999999999999999999"),
+            ("missing_commit_oid", "2222222222222222222222222222222222222222", ""),
+            ("missing_head_ref_oid", "", "2222222222222222222222222222222222222222"),
+        )
+        for label, head_oid, commit_oid in scenarios:
+            with self.subTest(case=label):
+                pr_node = self._make_open_pr_node(contexts_page1=list(make_passing_checks()))
+                pr_node["headRefOid"] = head_oid
+                pr_node["files"]["nodes"] = [
+                    {"path": "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"}
+                ]
+                pr_node["commits"]["nodes"][0]["commit"]["oid"] = commit_oid
+
+                class StaleOidClient(audit.GitHubClient):
+                    def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                        if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                            return {
+                                "repository": {
+                                    "pullRequests": {
+                                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                        "nodes": [pr_node],
+                                    }
+                                }
+                            }
+                        raise AssertionError(f"Unexpected query: {query}")
+
+                    def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                        return 0
+
+                client = StaleOidClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                snapshots = client.fetch_open_pull_requests(base_branch="main")
+                self.assertEqual(len(snapshots), 1)
+                snap = snapshots[0]
+                self.assertFalse(snap.check_contexts_complete)
+                self.assertEqual(snap.check_contexts, ())
+
+                decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertEqual(decision.classification, "excluded")
+                self.assertTrue(decision.is_excluded)
+                self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+
     def test_fetch_open_pull_requests_paginates_latest_reviews_and_detects_blocker(self) -> None:
         pr_node = self._make_open_pr_node(
             contexts_page1=list(make_passing_checks()),
@@ -2641,6 +3153,48 @@ class WorkflowConfigTest(unittest.TestCase):
         )
         self.assertIn("cancel-in-progress: false", concurrency_lines)
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
+
+    def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
+        workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
+        on_block = self._extract_top_level_block(workflow_text, "on")
+        on_text = "\n".join(on_block)
+
+        # Never use pull_request_target.
+        self.assertNotIn("pull_request_target", on_text)
+
+        # Required triggers: schedule, workflow_run, pull_request_review, workflow_dispatch.
+        self.assertIn("schedule:", on_text)
+        self.assertIn("workflow_run:", on_text)
+        self.assertIn("pull_request_review:", on_text)
+        self.assertIn("workflow_dispatch:", on_text)
+
+        # workflow_run watches all three required check workflows on completion.
+        for wf_name in ("- CI", "- Sensitive Path Gate", "- OpenSim Live Tests"):
+            self.assertIn(wf_name, on_text)
+        self.assertIn("types: [completed]", on_text)
+        self.assertIn("types: [submitted]", on_text)
+
+        # Job-level guards for workflow_run and pull_request_review.
+        jobs_text = "\n".join(self._extract_top_level_block(workflow_text, "jobs"))
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", jobs_text)
+        self.assertIn("github.event.workflow_run.event == 'pull_request'", jobs_text)
+        self.assertIn("!github.event.pull_request.draft", jobs_text)
+        self.assertIn(
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            jobs_text,
+        )
+
+        # Event-triggered runs scope to single PR number when available.
+        self.assertIn("github.event.pull_request.number", jobs_text)
+        self.assertIn("github.event.workflow_run.pull_requests[0].number", jobs_text)
+        self.assertIn('--pr-number "${INPUT_PR_NUMBER}"', jobs_text)
+
+        # Top-level permissions remain read-only while job has write permissions.
+        top_perms = "\n".join(self._extract_top_level_block(workflow_text, "permissions"))
+        self.assertIn("contents: read", top_perms)
+        self.assertNotIn("write", top_perms)
+        self.assertIn("contents: write", jobs_text)
+        self.assertIn("pull-requests: write", jobs_text)
 
 
 class DependabotAutoRebaseTest(unittest.TestCase):
