@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
+import com.google.android.filament.Material
 import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -442,6 +443,82 @@ class LitShaderContractTest {
         }
         assertEquals("All five SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
         assertTrue("Expected non-lit .filamat assets to be verified", unlitCount >= 15)
+    }
+
+    @Test
+    fun allMaterialSourcesKeepSsrVariantUnfiltered() {
+        val dir = materialsDir()
+        val matFiles = dir.listFiles { file -> file.isFile && file.extension == "mat" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("Expected .mat shader sources under $dir", matFiles.size >= 25)
+
+        val seenNames = mutableSetOf<String>()
+        for (matFile in matFiles) {
+            val name = matFile.nameWithoutExtension
+            seenNames += name
+            val parsed = MatFileParser.parse(mat(matFile.name))
+            assertFalse(
+                "$name.mat must not include 'ssr' in variantFilter (Filament 1.82.0 requests Variant::SSR 0x39 when SSR is enabled; issue #2012)",
+                parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) },
+            )
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertEquals(
+                "$name.mat MobileMaterialCompiler variantFilter mask must not set UserVariantFilterBit.SSR",
+                0,
+                filterMask and Material.UserVariantFilterBit.SSR,
+            )
+        }
+        assertTrue("sky.mat must be audited", "sky" in seenNames)
+    }
+
+    @Test
+    fun allCompiledFilamatBundlesIncludeSsrVariantForRuntimeSsrToggle() {
+        val assetDir = assetsMaterialsDir()
+        val filamatFiles = assetDir.listFiles { file -> file.isFile && file.extension == "filamat" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("Expected compiled .filamat assets under $assetDir", filamatFiles.size >= 25)
+
+        val seenNames = mutableSetOf<String>()
+        for (filamat in filamatFiles) {
+            val name = filamat.nameWithoutExtension
+            seenNames += name
+            val chunks = parseFilamatChunks(filamat.readBytes())
+
+            val vflt = chunks["MAT_VFLT"]
+            assertNotNull("$name.filamat missing MAT_VFLT chunk", vflt)
+            assertEquals("$name.filamat MAT_VFLT chunk must be 4 bytes", 4, vflt!!.size)
+            val variantFilterMask = ByteBuffer.wrap(vflt).order(ByteOrder.LITTLE_ENDIAN).int
+            assertEquals(
+                "$name.filamat MAT_VFLT must not filter UserVariantFilterBit.SSR (issue #2012)",
+                0,
+                variantFilterMask and Material.UserVariantFilterBit.SSR,
+            )
+
+            val spir = chunks["MAT_SPIR"]
+            assertNotNull("$name.filamat missing MAT_SPIR chunk", spir)
+            val spirBuf = ByteBuffer.wrap(spir!!).order(ByteOrder.LITTLE_ENDIAN)
+            val shaderCount = spirBuf.long.toInt()
+            assertTrue("$name.filamat MAT_SPIR must declare at least one shader", shaderCount > 0)
+            var hasFragmentSsrVariant = false
+            for (i in 0 until shaderCount) {
+                val shaderModel = spirBuf.get().toInt() and 0xFF
+                val variant = spirBuf.get().toInt() and 0xFF
+                val stage = spirBuf.get().toInt() and 0xFF
+                val dictIndex = spirBuf.int
+                assertTrue("$name.filamat invalid MAT_SPIR shaderModel=$shaderModel dictIndex=$dictIndex", shaderModel > 0 && dictIndex >= 0)
+                // Filament Variant::SSR = 0x39, ShaderStage::FRAGMENT = 1.
+                if (variant == 0x39 && stage == 1) {
+                    hasFragmentSsrVariant = true
+                }
+            }
+            assertTrue(
+                "$name.filamat MAT_SPIR must contain fragment shader variant 0x39 (SSR) to avoid prepareProgramSlow PostconditionPanic (issue #2012)",
+                hasFragmentSsrVariant,
+            )
+        }
+        assertTrue("sky.filamat must be verified", "sky" in seenNames)
     }
 
     @Test
