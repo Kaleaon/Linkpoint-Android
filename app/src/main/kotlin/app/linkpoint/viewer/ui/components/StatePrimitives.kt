@@ -12,7 +12,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -162,15 +161,13 @@ fun LinkpointStateBlock(
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .testTag("linkpoint_state_block_${kind.name.lowercase()}"),
-            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 if (kind == StateBlockKind.LOADING && clampedProgress == null) {
                     CrystalLoader(
@@ -357,19 +354,16 @@ fun SkeletonCardList(
             .fillMaxWidth()
             .linkpointLoadingStatusSemantics(resolved)
             .testTag("skeleton_card_list"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         repeat(count.coerceAtLeast(1)) { index ->
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.cardPadding),
                 ) {
                     Box(
                         modifier = Modifier
@@ -422,13 +416,10 @@ fun SkeletonDetail(
             .fillMaxWidth()
             .linkpointLoadingStatusSemantics(resolved)
             .testTag("skeleton_detail"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             SkeletonBar(widthFraction = 0.52f, height = 16.dp, shimmerAlpha = shimmerAlpha)
             SkeletonBar(widthFraction = 0.92f, height = 11.dp, shimmerAlpha = shimmerAlpha * 0.9f)

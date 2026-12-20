@@ -190,16 +190,14 @@ internal fun OfflineCompanionHubScreen(
         }
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("offline_hub_screen"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -767,13 +765,10 @@ private fun OfflineChatLogsTab(
                     }
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -857,7 +852,7 @@ private fun OfflineChatLogsTab(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 18.dp,
                                     label = stringResource(R.string.offline_hub_chat_loading_more),
-                                    contentPadding = PaddingValues(0.dp),
+                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside load-more button
                                     modifier = Modifier.testTag("offline_hub_chat_load_more_loading"),
                                 )
                             } else {
@@ -1109,13 +1104,10 @@ private fun OfflineLandmarkCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_card"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1454,11 +1446,11 @@ private fun OfflineOutfitCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_hub_outfit_card_${entry.folderId}"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed 4:3 outfit thumbnail header
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier

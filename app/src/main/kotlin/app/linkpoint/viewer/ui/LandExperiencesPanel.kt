@@ -38,6 +38,7 @@ import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -94,6 +95,7 @@ fun LandExperiencesPanel(
     worldInput: WorldInputController? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val coroutineScope = rememberCoroutineScope()
     var activeCategoryName by rememberSaveable(scopeTag) {
         mutableStateOf((categories.firstOrNull() ?: LandExperienceListKind.ALLOWED).name)
@@ -110,7 +112,7 @@ fun LandExperiencesPanel(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${scopeTag}_experiences_panel"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         if (!isConnected) {
             SimulatorReconnectingBanner(
@@ -149,9 +151,9 @@ fun LandExperiencesPanel(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
+                horizontalSpacing = density.listSpacing,
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
@@ -219,9 +221,9 @@ fun LandExperiencesPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(density.cardPadding),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Text(
                         text = visibleError,
@@ -282,7 +284,7 @@ fun LandExperiencesPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${scopeTag}_experiences_list"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 for (expId in activeIds) {
                     val summary = summaries[expId]
@@ -305,7 +307,7 @@ fun LandExperiencesPanel(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -413,6 +415,7 @@ private fun AddLandExperienceDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<ExperienceSummary>>(emptyList()) }
@@ -511,7 +514,7 @@ private fun AddLandExperienceDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedTextField(
                 value = query,
@@ -561,7 +564,7 @@ private fun AddLandExperienceDialog(
                 } else {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         for (item in searchResults) {
                             val alreadyPresent = item.experienceId in existingIds
@@ -583,7 +586,7 @@ private fun AddLandExperienceDialog(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                                 ) {
                                     Column(
                                         modifier = Modifier.weight(1f),
