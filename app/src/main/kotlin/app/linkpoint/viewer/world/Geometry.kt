@@ -48,6 +48,49 @@ class SharedGpuBufferHandle internal constructor(
     }
 }
 
+/**
+ * Lazily allocates and manages a [DirectVertexBufferRing] for dynamic [GpuFace] vertex uploads.
+ *
+ * Static faces allocate zero direct buffers until the first dynamic update. Once active, CPU
+ * writes rotate across [slotCount] (default 3) persistent native-order direct [ByteBuffer] slots
+ * to match Android's triple-buffered swapchain and Filament's asynchronous `setBufferAt` upload
+ * lifetime with zero steady-state allocations.
+ */
+internal class LazyDirectVertexBufferRing(
+    val slotCount: Int = DirectVertexBufferRing.DEFAULT_SLOT_COUNT,
+) {
+    private var ring: DirectVertexBufferRing? = null
+
+    init {
+        require(slotCount >= 2) { "slotCount must be at least 2 (was $slotCount)" }
+    }
+
+    val isAllocated: Boolean
+        get() = ring != null
+
+    val byteCapacity: Int
+        get() = ring?.byteCapacity ?: 0
+
+    fun acquire(byteCount: Int): ByteBuffer {
+        require(byteCount > 0) { "byteCount must be positive (was $byteCount)" }
+        var current = ring
+        if (current == null || current.byteCapacity < byteCount) {
+            // Allocate a fresh ring without mutating or reusing the previous ring's buffers so
+            // duplicated slices already handed to Filament remain intact while in flight.
+            current = DirectVertexBufferRing(byteCapacity = byteCount, slotCount = slotCount)
+            ring = current
+        }
+        val buf = current.acquire()
+        buf.limit(byteCount)
+        return buf
+    }
+
+    fun release() {
+        ring?.release()
+        ring = null
+    }
+}
+
 /** GPU buffers for one face. Positions are in unit space; the entity transform scales and places them. */
 class GpuFace(
     val vb: VertexBuffer,
@@ -62,31 +105,19 @@ class GpuFace(
     internal val sharedBufferHandle: SharedGpuBufferHandle? = null,
 ) {
     private val released = AtomicBoolean(false)
-    private var dynamicVertexBuffers: Array<ByteBuffer>? = null
-    private var nextDynamicBufferIndex: Int = 0
+    private var dynamicVertexBufferRing: LazyDirectVertexBufferRing? = null
     private var dynamicTangentScratch: FloatArray? = null
     private var dynamicBitangentScratch: FloatArray? = null
 
     /**
-     * Alternates between two persistent native-order direct vertex buffers so Filament's
-     * asynchronous `setBufferAt` uploads never race with the next frame's CPU write and
-     * steady-state updates perform zero `ByteBuffer.allocateDirect` allocations.
+     * Lazily allocates and rotates across three persistent native-order direct vertex buffers so
+     * Filament's asynchronous `setBufferAt` uploads never race with subsequent frames on Android's
+     * triple-buffered swapchain while steady-state updates perform zero `ByteBuffer.allocateDirect`
+     * allocations.
      */
     internal fun nextDynamicVertexBuffer(byteCount: Int): ByteBuffer {
-        var pair = dynamicVertexBuffers
-        if (pair == null || pair[0].capacity() < byteCount) {
-            pair = arrayOf(
-                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
-                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
-            )
-            dynamicVertexBuffers = pair
-            nextDynamicBufferIndex = 0
-        }
-        val buf = pair[nextDynamicBufferIndex]
-        nextDynamicBufferIndex = nextDynamicBufferIndex xor 1
-        buf.clear()
-        buf.limit(byteCount)
-        return buf
+        val ring = dynamicVertexBufferRing ?: LazyDirectVertexBufferRing().also { dynamicVertexBufferRing = it }
+        return ring.acquire(byteCount)
     }
 
     internal fun tangentScratch(floatCount: Int): FloatArray {
@@ -105,7 +136,8 @@ class GpuFace(
 
     fun destroy(engine: Engine) {
         if (!released.compareAndSet(false, true)) return
-        dynamicVertexBuffers = null
+        dynamicVertexBufferRing?.release()
+        dynamicVertexBufferRing = null
         dynamicTangentScratch = null
         dynamicBitangentScratch = null
         val handle = sharedBufferHandle
