@@ -2197,6 +2197,13 @@
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>
+    <string name="world_object_kind_grass">عشب</string>
+    <string name="world_object_kind_mesh">شبكة</string>
+    <string name="world_object_kind_object">كائن</string>
+    <string name="world_object_kind_prim">بريم</string>
+    <string name="world_object_kind_sculpt">نحت</string>
+    <string name="world_object_kind_tree">شجرة</string>
+    <string name="world_object_perm_none">لا شيء</string>
     <string name="world_object_trait_animesh">أنيميش</string>
     <string name="world_object_trait_child_of">تابع لـ #%1$d</string>
     <string name="world_object_trait_for_sale">للبيع %1$s (%2$s)</string>
