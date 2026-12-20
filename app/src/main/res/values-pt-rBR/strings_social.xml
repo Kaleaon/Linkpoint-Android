@@ -595,6 +595,8 @@
     <string name="social_display_name_format_title">Mostrar o Formato de Nome</string>
     <string name="social_groups_grid_sent_no_groups">A grade (ainda) não enviou seus grupos.</string>
     <string name="social_info_activate_gesture">Ativar Gestura</string>
+    <string name="social_info_active_group_title_none">Nenhum título de grupo ativo</string>
+    <string name="social_info_active_group_title_tag">Tag de título do grupo ativo</string>
     <string name="social_info_add_event_ics">Adicionar evento (.ics)</string>
     <string name="social_info_add_layer">Adicionar Camada</string>
     <string name="social_info_add_stack">Adicionar (Stack)</string>
@@ -606,6 +608,7 @@
     <string name="social_info_assign_to_stand_walk_run">Atribuir a Stand, Walk, Run, Fly, Sit, ou outra slot AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Substitui roupas atuais e anexos por esta pasta</string>
     <string name="social_info_attached_badge">Anexado</string>
+    <string name="social_info_back_to_groups">Voltar aos grupos</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Pasta atual</string>
     <string name="social_info_by_sender">Por %1$s</string>
     <string name="social_info_cancel">Cancelar</string>
@@ -651,6 +654,7 @@
     <string name="social_info_folder_actions">Ações da pasta</string>
     <string name="social_info_folder_fallback">pasta</string>
     <string name="social_info_folder_name">Nome da pasta</string>
+    <string name="social_info_group_action_roles">Cargos</string>
     <string name="social_info_group_active_tag_prefix">Tag ativa · </string>
     <string name="social_info_group_active_title_header">%1$s · Título ativo</string>
     <string name="social_info_group_chat_active_suffix"> · Chat ativo</string>
@@ -662,7 +666,9 @@
     <string name="social_info_group_notice_fallback">Aviso do grupo</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avisos de Grupo (%1$d)</string>
+    <string name="social_info_group_notices_muted">Avisos silenciados</string>
     <string name="social_info_group_notices_off">Avisos desativados</string>
+    <string name="social_info_group_notices_on">Avisos ativados</string>
     <string name="social_info_group_receives_notices">Recebe avisos do grupo</string>
     <string name="social_info_group_roles_count">Funções do grupo (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Toque em um grupo para ver carta e avisos, abrir o chat do grupo ou ativar sua tag de título</string>

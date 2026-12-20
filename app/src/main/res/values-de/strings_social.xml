@@ -570,6 +570,8 @@
     <string name="social_display_name_format_title">Anzeigenamenformat</string>
     <string name="social_groups_grid_sent_no_groups">Das Grid hat deine Gruppen (noch) nicht gesendet.</string>
     <string name="social_info_activate_gesture">Aktivieren Sie Gesten</string>
+    <string name="social_info_active_group_title_none">Kein aktiver Gruppentitel</string>
+    <string name="social_info_active_group_title_tag">Aktiver Gruppentitel-Tag</string>
     <string name="social_info_add_event_ics">Hinzufügen von Event (.ics)</string>
     <string name="social_info_add_layer">Schicht hinzufügen</string>
     <string name="social_info_add_stack">Hinzufügen (Stapel)</string>
@@ -581,6 +583,7 @@
     <string name="social_info_assign_to_stand_walk_run">Zuweisen zu Stehen, Gehen, Laufen, Fliegen, Sitzen oder anderen AO-Slots</string>
     <string name="social_info_attach_wear_clothing_body_parts">Ersetzt aktuelle Kleidung &amp; Anhänge mit diesem Ordner</string>
     <string name="social_info_attached_badge">Angehängt</string>
+    <string name="social_info_back_to_groups">Zurück zu Gruppen</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Aktueller Ordner</string>
     <string name="social_info_by_sender">von %1$s</string>
     <string name="social_info_cancel">Abbrechen</string>
@@ -626,6 +629,7 @@
     <string name="social_info_folder_actions">Ordneraktionen</string>
     <string name="social_info_folder_fallback">Ordner</string>
     <string name="social_info_folder_name">Name des Ordners</string>
+    <string name="social_info_group_action_roles">Rollen</string>
     <string name="social_info_group_active_tag_prefix">Aktiver Tag · </string>
     <string name="social_info_group_active_title_header">%1$s · Aktiver Titel</string>
     <string name="social_info_group_chat_active_suffix"> · Chat aktiv</string>
@@ -636,7 +640,9 @@
     <string name="social_info_group_notice_fallback">Gruppenmitteilung</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Gruppenmitteilungen (%1$d)</string>
+    <string name="social_info_group_notices_muted">Mitteilungen stumm</string>
     <string name="social_info_group_notices_off">Mitteilungen aus</string>
+    <string name="social_info_group_notices_on">Mitteilungen an</string>
     <string name="social_info_group_receives_notices">Empfängt Gruppenmitteilungen</string>
     <string name="social_info_group_roles_count">Gruppenrollen (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Tippe auf eine Gruppe für Charta &amp; Mitteilungen, Gruppenchat oder um deinen Titel zu aktivieren</string>

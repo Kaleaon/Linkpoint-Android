@@ -545,6 +545,8 @@
     <string name="social_display_name_format_title">표시 이름 형식</string>
     <string name="social_groups_grid_sent_no_groups">그리드에서 아직 그룹 목록을 보내지 않았습니다.</string>
     <string name="social_info_activate_gesture">Gesture를 활성화</string>
+    <string name="social_info_active_group_title_none">활성화된 그룹 타이틀 없음</string>
+    <string name="social_info_active_group_title_tag">활성 그룹 타이틀 태그</string>
     <string name="social_info_add_event_ics">이벤트 추가 (.ics)</string>
     <string name="social_info_add_layer">층을 추가</string>
     <string name="social_info_add_stack">추가 (Stack)</string>
@@ -556,6 +558,7 @@
     <string name="social_info_assign_to_stand_walk_run">스탠드, 워크, 실행, 비행, 앉아, 또는 다른 AO 슬롯에 할당</string>
     <string name="social_info_attach_wear_clothing_body_parts">현재 의류 및 첨부 파일을 이 폴더로 대체</string>
     <string name="social_info_attached_badge">부착됨</string>
+    <string name="social_info_back_to_groups">그룹 목록으로 돌아가기</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · 현재 폴더</string>
     <string name="social_info_by_sender">%1$s에 의하여</string>
     <string name="social_info_cancel">취소</string>
@@ -601,6 +604,7 @@
     <string name="social_info_folder_actions">폴더 작업</string>
     <string name="social_info_folder_fallback">폴더</string>
     <string name="social_info_folder_name">Folder 이름</string>
+    <string name="social_info_group_action_roles">역할</string>
     <string name="social_info_group_active_tag_prefix">활성 태그 · </string>
     <string name="social_info_group_active_title_header">%1$s · 활성 칭호</string>
     <string name="social_info_group_chat_active_suffix"> · 채팅 활성</string>
@@ -610,7 +614,9 @@
     <string name="social_info_group_notice_fallback">그룹 공지</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">그룹 공지 (%1$d)</string>
+    <string name="social_info_group_notices_muted">공지 음소거됨</string>
     <string name="social_info_group_notices_off">공지 꺼짐</string>
+    <string name="social_info_group_notices_on">공지 켜짐</string>
     <string name="social_info_group_receives_notices">그룹 공지 수신</string>
     <string name="social_info_group_roles_count">그룹 역할 (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">그룹을 탭해 헌장과 공지를 보고 그룹 채팅을 열거나 칭호 태그를 활성화하세요</string>

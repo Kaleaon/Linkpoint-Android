@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -7121,6 +7122,10 @@ fun GroupsScreen(host: ViewerHost) {
             rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
             runGroupInlineSessionAction = ::runGroupInlineSessionAction,
             onSelectRolesGroupId = { rolesGroupId = it },
+            onBackToGroups = {
+                selectedGroup = null
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+            },
         )
     } else if (current != null) {
         GroupDetailView(
@@ -7165,6 +7170,8 @@ fun GroupsScreen(host: ViewerHost) {
             chatUnread = chatUnread,
             unreadGroupNotices = unreadGroupNotices,
             activeGroupId = activeGroupId,
+            profiles = profiles,
+            titlesMap = titlesMap,
             activeSubView = activeSubView,
             groupSearchQuery = groupSearchQuery,
             onGroupSearchQueryChange = { groupSearchQuery = it },
@@ -7173,6 +7180,12 @@ fun GroupsScreen(host: ViewerHost) {
             selectedGroupFilter = selectedGroupFilter,
             onSelectedGroupFilterIdChange = { selectedGroupFilterId = it },
             onSelectGroup = { selectedGroup = it },
+            onOpenGroupRoles = { group ->
+                rolesGroupId = group.id
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
+            },
+            prefUpdateFailedMsg = prefUpdateFailedMsg,
+            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
             uiScope = uiScope,
             modals = modals,
         )
@@ -7228,6 +7241,7 @@ private fun GroupsRolesSubView(
     rolesLoadTimeoutMsg: String,
     runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
     onSelectRolesGroupId: (UUID) -> Unit,
+    onBackToGroups: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val roleGroup = groups.firstOrNull { it.id == rolesGroupId }
@@ -7272,6 +7286,41 @@ private fun GroupsRolesSubView(
         listModifier = Modifier.testTag("groups_roles_view"),
         maxWidth = 760.dp,
     ) {
+        item(key = "roles_back_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = onBackToGroups,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("groups_roles_back_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.social_info_back_to_groups))
+                }
+                if (roleGroup != null) {
+                    Text(
+                        text = roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("groups_roles_selected_group_title"),
+                    )
+                }
+            }
+        }
         if (rolesPickerGroups.size > 1) {
             item(key = "roles_group_picker") {
                 ThemedFlowActionRow(
@@ -7412,6 +7461,12 @@ private fun GroupsRolesSubView(
                                     color = cs.onSurfaceVariant,
                                 )
                             }
+                            GroupRoleAbilityChips(
+                                powers = role.powers,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .testTag("group_role_powers_${role.roleId}"),
+                            )
                         }
                     }
                 }
@@ -9010,6 +9065,8 @@ private fun GroupsListAndNoticesView(
     chatUnread: ChatUnreadState,
     unreadGroupNotices: Map<UUID, Int>,
     activeGroupId: UUID?,
+    profiles: Map<UUID, GroupProfile>,
+    titlesMap: Map<UUID, List<GroupTitle>>,
     activeSubView: String,
     groupSearchQuery: String,
     onGroupSearchQueryChange: (String) -> Unit,
@@ -9018,6 +9075,9 @@ private fun GroupsListAndNoticesView(
     selectedGroupFilter: UUID?,
     onSelectedGroupFilterIdChange: (String?) -> Unit,
     onSelectGroup: (GroupInfo) -> Unit,
+    onOpenGroupRoles: (GroupInfo) -> Unit,
+    prefUpdateFailedMsg: String,
+    runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
     uiScope: CoroutineScope,
     modals: GroupsModalState,
 ) {
@@ -9056,29 +9116,14 @@ private fun GroupsListAndNoticesView(
     ) {
         if (groups.isNotEmpty()) {
             item(key = "groups_hdr") {
-                ThemedToolPanel(
-                    title = stringResource(R.string.social_info_groups_panel_title, groups.size),
-                    subtitle = stringResource(R.string.social_info_groups_panel_subtitle),
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedHudChip(
-                            label = stringResource(R.string.group_action_create_group),
-                            icon = Icons.Filled.AddCircleOutline,
-                            onClick = { modals.showCreateGroup = true },
-                            modifier = Modifier.testTag("group_create_button"),
-                        )
-                        if (activeGroupId != null) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.social_info_clear_active_group_tag),
-                                icon = Icons.Filled.Badge,
-                                onClick = { host.session.activateGroup(null) },
-                            )
-                        }
-                    }
-                }
+                GroupsActiveTitleBanner(
+                    groups = groups,
+                    activeGroupId = activeGroupId,
+                    profiles = profiles,
+                    titlesMap = titlesMap,
+                    onCreateGroup = { modals.showCreateGroup = true },
+                    onClearActiveGroup = { host.session.activateGroup(null) },
+                )
             }
             item(key = "groups_search_and_sort") {
                 GroupSearchAndSortControls(
@@ -9103,83 +9148,25 @@ private fun GroupsListAndNoticesView(
                     val isTagActive = g.id == activeGroupId
                     val isChatActive = g.id in activeSessions
                     val groupNoticeCount = liveNotices.count { it.groupId == g.id }
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(role = Role.Button) { onSelectGroup(g) }
-                            .testTag("group_row_${g.id}"),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Icon(
-                                Icons.Filled.Groups,
-                                contentDescription = null,
-                                tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    g.name.ifBlank { "—" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
+                    GroupListCard(
+                        group = g,
+                        isTagActive = isTagActive,
+                        isChatActive = isChatActive,
+                        groupNoticeCount = groupNoticeCount,
+                        onSelectGroup = { onSelectGroup(g) },
+                        onOpenChat = { host.groupTarget.value = g.id to g.name },
+                        onToggleActiveTag = { host.session.activateGroup(if (isTagActive) null else g.id) },
+                        onOpenRoles = { onOpenGroupRoles(g) },
+                        onToggleNotices = {
+                            runGroupInlineSessionAction(prefUpdateFailedMsg) {
+                                host.session.setGroupAcceptNotices(
+                                    groupId = g.id,
+                                    acceptNotices = !g.acceptNotices,
+                                    listInProfile = g.listInProfile,
                                 )
-                                val activeTagPrefix = stringResource(R.string.social_info_group_active_tag_prefix)
-                                val noticesStatus = stringResource(
-                                    if (g.acceptNotices) {
-                                        R.string.social_info_group_receives_notices
-                                    } else {
-                                        R.string.social_info_group_notices_off
-                                    },
-                                )
-                                val chatActiveSuffix = stringResource(R.string.social_info_group_chat_active_suffix)
-                                val noticeCountText = if (groupNoticeCount > 0) {
-                                    stringResource(
-                                        R.string.social_info_group_notice_suffix,
-                                        pluralStringResource(
-                                            R.plurals.social_info_group_notice_count,
-                                            groupNoticeCount,
-                                            groupNoticeCount,
-                                        ),
-                                    )
-                                } else {
-                                    ""
-                                }
-                                val sub = buildString {
-                                    if (isTagActive) append(activeTagPrefix)
-                                    append(noticesStatus)
-                                    if (isChatActive) append(chatActiveSuffix)
-                                    append(noticeCountText)
-                                }
-                                Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
-                            ThemedHudChip(
-                                label = stringResource(
-                                    if (isTagActive) {
-                                        R.string.my_environments_active_badge
-                                    } else {
-                                        R.string.social_info_set_tag
-                                    },
-                                ),
-                                checked = isTagActive,
-                                onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
-                            )
-                            ThemedButton(
-                                onClick = { host.groupTarget.value = g.id to g.name },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
-                                variant = ThemedButtonVariant.TONAL,
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.social_info_chat))
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -9232,6 +9219,260 @@ private fun GroupsListAndNoticesView(
         } else {
             items(filteredLiveNotices, key = { "notice_${it.id}" }) { notice ->
                 GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = true)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupsActiveTitleBanner(
+    groups: List<GroupInfo>,
+    activeGroupId: UUID?,
+    profiles: Map<UUID, GroupProfile>,
+    titlesMap: Map<UUID, List<GroupTitle>>,
+    onCreateGroup: () -> Unit,
+    onClearActiveGroup: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val activeGroup = activeGroupId?.let { id -> groups.firstOrNull { it.id == id } }
+    val activeGroupName = activeGroup?.name?.ifBlank { null }
+        ?: activeGroupId?.let { id -> profiles[id]?.name?.ifBlank { null } }
+    val resolvedActiveTitle = activeGroupId?.let { id ->
+        titlesMap[id]?.firstOrNull { it.selected }?.title?.ifBlank { null }
+            ?: profiles[id]?.memberTitle?.ifBlank { null }
+            ?: activeGroupName
+            ?: "—"
+    }
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("groups_active_title_banner"),
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        accentBarColor = cs.primary,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shield,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.social_info_active_group_title_tag),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                    )
+                    if (activeGroupId != null && resolvedActiveTitle != null) {
+                        Text(
+                            text = resolvedActiveTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("groups_active_title_value"),
+                        )
+                        Text(
+                            text = activeGroupName ?: "—",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("groups_active_group_name"),
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.social_info_active_group_title_none),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("groups_active_title_none"),
+                        )
+                    }
+                }
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.group_action_create_group),
+                    icon = Icons.Filled.AddCircleOutline,
+                    onClick = onCreateGroup,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_create_button"),
+                )
+                if (activeGroupId != null) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_info_clear_active_group_tag),
+                        icon = Icons.Filled.Badge,
+                        onClick = onClearActiveGroup,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_clear_active_tag_button"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupListCard(
+    group: GroupInfo,
+    isTagActive: Boolean,
+    isChatActive: Boolean,
+    groupNoticeCount: Int,
+    onSelectGroup: () -> Unit,
+    onOpenChat: () -> Unit,
+    onToggleActiveTag: () -> Unit,
+    onOpenRoles: () -> Unit,
+    onToggleNotices: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button) { onSelectGroup() }
+            .testTag("group_row_${group.id}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Groups,
+                    contentDescription = null,
+                    tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = group.name.ifBlank { "—" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("group_name_${group.id}"),
+                    )
+                    val activeTagPrefix = stringResource(R.string.social_info_group_active_tag_prefix)
+                    val noticesStatus = stringResource(
+                        if (group.acceptNotices) {
+                            R.string.social_info_group_receives_notices
+                        } else {
+                            R.string.social_info_group_notices_off
+                        },
+                    )
+                    val chatActiveSuffix = stringResource(R.string.social_info_group_chat_active_suffix)
+                    val noticeCountText = if (groupNoticeCount > 0) {
+                        stringResource(
+                            R.string.social_info_group_notice_suffix,
+                            pluralStringResource(
+                                R.plurals.social_info_group_notice_count,
+                                groupNoticeCount,
+                                groupNoticeCount,
+                            ),
+                        )
+                    } else {
+                        ""
+                    }
+                    val sub = buildString {
+                        if (isTagActive) append(activeTagPrefix)
+                        append(noticesStatus)
+                        if (isChatActive) append(chatActiveSuffix)
+                        append(noticeCountText)
+                    }
+                    Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                }
+            }
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("group_footer_${group.id}"),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                ThemedButton(
+                    onClick = onOpenChat,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_open_chat_${group.id}"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.social_info_chat))
+                }
+                ThemedHudChip(
+                    label = stringResource(
+                        if (isTagActive) {
+                            R.string.my_environments_active_badge
+                        } else {
+                            R.string.social_info_set_tag
+                        },
+                    ),
+                    icon = Icons.Filled.Badge,
+                    checked = isTagActive,
+                    onClick = onToggleActiveTag,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_activate_tag_${group.id}"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.social_info_group_action_roles),
+                    icon = Icons.Filled.Shield,
+                    onClick = onOpenRoles,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_open_roles_${group.id}"),
+                )
+                ThemedHudChip(
+                    label = stringResource(
+                        if (group.acceptNotices) {
+                            R.string.social_info_group_notices_on
+                        } else {
+                            R.string.social_info_group_notices_muted
+                        },
+                    ),
+                    icon = if (group.acceptNotices) {
+                        Icons.Filled.Notifications
+                    } else {
+                        Icons.Filled.NotificationsOff
+                    },
+                    checked = group.acceptNotices,
+                    onClick = onToggleNotices,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_toggle_notices_${group.id}"),
+                )
             }
         }
     }
