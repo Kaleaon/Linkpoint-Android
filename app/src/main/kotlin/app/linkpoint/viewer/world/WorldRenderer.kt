@@ -1803,8 +1803,8 @@ class WorldRenderer(
         if (destroyed) return false
         val attached = materials.attachOptionalMaterial(name, payload)
         if (!attached) return false
-        when (name) {
-            "beacon" -> {
+        when {
+            name == "beacon" -> {
                 if (beaconEntity != 0 && !beaconUsesCustomFilamat) {
                     val customMi = materials.createBeaconInstance(0.15f, 0.92f, 1.0f, 0.78f)
                     if (customMi != null) {
@@ -1820,7 +1820,7 @@ class WorldRenderer(
                 }
             }
 
-            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> {
+            WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
                 forceSync = true
             }
         }
@@ -5670,7 +5670,7 @@ class WorldRenderer(
         val pbrMaterialVerForSync = materialFetcher.completionVersion
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
-        val allowTwoPassBlendForSync = isTwoPassBlendAllowed()
+        val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
         val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
         val highlightTransparentForSync = renderDebugFilter.highlightTransparent
         for (c in candidates) {
@@ -8001,13 +8001,17 @@ class WorldRenderer(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        primLitBlendReady = materials.isPrimLitBlendReady,
     )
 
-    private fun isTwoPassBlendAllowed(): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
+    private fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        primBlend2PassReady = materials.isPrimBlend2PassReady,
+        primLitBlend2PassReady = materials.isPrimLitBlend2PassReady,
+        litBlendAllowed = litBlendAllowed,
     )
 
     private fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
@@ -8365,7 +8369,7 @@ class WorldRenderer(
                 ) to "prim_lit"
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.faceLitBlend(
                     app, tex?.texture, effectivePbr, khr,
                     effectiveNormalTexture, normalKhr,
@@ -8404,7 +8408,7 @@ class WorldRenderer(
                 ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.face(
                     app,
                     tex?.texture,
@@ -9785,7 +9789,7 @@ class WorldRenderer(
             d.blendFaceIndices = splitPlan.blendFaceIndices
             d.localBoundingBox = localBoundingBox
             val initialLitBlendAllowed = isLitBlendAllowed()
-            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed()
+            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
             for (i in faces.indices) {
                 d.faceMaterials[i] = initialMaterials[i]
                 d.appliedShaderPath[i] = initialShaderPaths[i]
@@ -9849,7 +9853,7 @@ class WorldRenderer(
             renderDebugFilter.isolatedLocalId != o.localId &&
             avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
         val allowLitBlend = isLitBlendAllowed()
-        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val budgetSnapshot = currentBudget
         val splitDirty = BooleanArray(1)
