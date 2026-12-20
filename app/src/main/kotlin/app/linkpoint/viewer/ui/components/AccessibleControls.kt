@@ -1310,6 +1310,31 @@ class ChatAnnouncementCoalescer(
  * Pure transition-key and announcement helpers for Auto-Pilot and Mini-Map waypoint strips so
  * 10 Hz `distanceMeters` updates never re-trigger TalkBack speech (WCAG 2.2 SC 4.1.3).
  */
+/** Localized Auto-Pilot TalkBack announcement templates; English defaults preserve tests. */
+data class AutoPilotAnnouncementLabels(
+    val stopped: String = "Auto-Pilot stopped",
+    val following: String = "Following %1$s",
+    val walkingTo: String = "Walking to %1$s",
+    val arrived: String = "Arrived at %1$s",
+    val walkingToWaypoint: String = "Walking to waypoint %1$s",
+    val waypointEnded: String = "Waypoint navigation ended",
+)
+
+/** Production Auto-Pilot announcement labels from string resources. */
+@Composable
+fun autoPilotAnnouncementLabels(): AutoPilotAnnouncementLabels = AutoPilotAnnouncementLabels(
+    stopped = stringResource(R.string.world_minimap_autopilot_announce_stopped),
+    following = stringResource(R.string.world_minimap_autopilot_announce_following),
+    walkingTo = stringResource(R.string.world_minimap_autopilot_announce_walking_to),
+    arrived = stringResource(R.string.world_minimap_autopilot_announce_arrived),
+    walkingToWaypoint =
+        stringResource(R.string.world_minimap_autopilot_announce_walking_to_waypoint),
+    waypointEnded = stringResource(R.string.world_minimap_autopilot_announce_waypoint_ended),
+)
+
+private fun String.autoPilotAnnounceFormat(vararg args: Any): String =
+    String.format(java.util.Locale.ROOT, this, *args)
+
 object AutoPilotAnnouncementHelper {
     data class TransitionSnapshot(
         val key: String,
@@ -1318,32 +1343,36 @@ object AutoPilotAnnouncementHelper {
         val stoppedAnnouncement: String,
     )
 
-    fun snapshotForAutoPilot(state: AutoPilotState): TransitionSnapshot = when (state) {
+    fun snapshotForAutoPilot(
+        state: AutoPilotState,
+        labels: AutoPilotAnnouncementLabels = AutoPilotAnnouncementLabels(),
+    ): TransitionSnapshot = when (state) {
         AutoPilotState.Idle -> TransitionSnapshot(
             key = "autopilot:idle",
             active = false,
             activeAnnouncement = null,
-            stoppedAnnouncement = "Auto-Pilot stopped",
+            stoppedAnnouncement = labels.stopped,
         )
 
         is AutoPilotState.Following -> TransitionSnapshot(
             key = "autopilot:following:${state.targetId}",
             active = true,
-            activeAnnouncement = "Following ${state.targetName}",
-            stoppedAnnouncement = "Auto-Pilot stopped",
+            activeAnnouncement = labels.following.autoPilotAnnounceFormat(state.targetName),
+            stoppedAnnouncement = labels.stopped,
         )
 
         is AutoPilotState.WalkingTo -> TransitionSnapshot(
             key = "autopilot:walking:${state.label}:${state.targetX.roundToInt()}:${state.targetY.roundToInt()}",
             active = true,
-            activeAnnouncement = "Walking to ${state.label}",
-            stoppedAnnouncement = "Arrived at ${state.label}",
+            activeAnnouncement = labels.walkingTo.autoPilotAnnounceFormat(state.label),
+            stoppedAnnouncement = labels.arrived.autoPilotAnnounceFormat(state.label),
         )
     }
 
     fun snapshotForWaypoint(
         waypoint: WaypointTarget?,
         autoPilotState: AutoPilotState,
+        labels: AutoPilotAnnouncementLabels = AutoPilotAnnouncementLabels(),
     ): TransitionSnapshot {
         if (waypoint != null) {
             val destLabel = waypoint.label?.takeIf { it.isNotBlank() }
@@ -1351,11 +1380,11 @@ object AutoPilotAnnouncementHelper {
             return TransitionSnapshot(
                 key = "waypoint:$destLabel:${waypoint.x.roundToInt()}:${waypoint.y.roundToInt()}",
                 active = true,
-                activeAnnouncement = "Walking to waypoint $destLabel",
-                stoppedAnnouncement = "Waypoint navigation ended",
+                activeAnnouncement = labels.walkingToWaypoint.autoPilotAnnounceFormat(destLabel),
+                stoppedAnnouncement = labels.waypointEnded,
             )
         }
-        return snapshotForAutoPilot(autoPilotState)
+        return snapshotForAutoPilot(autoPilotState, labels)
     }
 }
 

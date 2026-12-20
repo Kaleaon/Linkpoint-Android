@@ -2007,6 +2007,13 @@
     <string name="world_minimap_altitude_below">아래 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">같은 높이</string>
     <string name="world_minimap_auto_center">자동 중앙 정렬</string>
+    <string name="world_minimap_autopilot_active">자동 조종 활성</string>
+    <string name="world_minimap_autopilot_announce_arrived">%1$s에 도착했습니다</string>
+    <string name="world_minimap_autopilot_announce_following">%1$s 따라가는 중</string>
+    <string name="world_minimap_autopilot_announce_stopped">자동 조종이 중지되었습니다</string>
+    <string name="world_minimap_autopilot_announce_walking_to">%1$s(으)로 걷는 중</string>
+    <string name="world_minimap_autopilot_announce_walking_to_waypoint">웨이포인트 %1$s(으)로 걷는 중</string>
+    <string name="world_minimap_autopilot_announce_waypoint_ended">웨이포인트 탐색이 종료되었습니다</string>
     <string name="world_minimap_autopilot_waypoint_cd">오토파일럿 경유지</string>
     <plurals name="world_minimap_blocked_count">
         <item quantity="other">차단됨 %1$d명</item>

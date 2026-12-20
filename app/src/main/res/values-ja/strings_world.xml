@@ -2007,6 +2007,13 @@
     <string name="world_minimap_altitude_below">下 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">同じ高さ</string>
     <string name="world_minimap_auto_center">自動中央揃え</string>
+    <string name="world_minimap_autopilot_active">オートパイロット有効</string>
+    <string name="world_minimap_autopilot_announce_arrived">%1$s に到着しました</string>
+    <string name="world_minimap_autopilot_announce_following">%1$s を追従中</string>
+    <string name="world_minimap_autopilot_announce_stopped">オートパイロットを停止しました</string>
+    <string name="world_minimap_autopilot_announce_walking_to">%1$s へ歩行中</string>
+    <string name="world_minimap_autopilot_announce_walking_to_waypoint">ウェイポイント %1$s へ歩行中</string>
+    <string name="world_minimap_autopilot_announce_waypoint_ended">ウェイポイントナビゲーションが終了しました</string>
     <string name="world_minimap_autopilot_waypoint_cd">オートパイロット経由地</string>
     <plurals name="world_minimap_blocked_count">
         <item quantity="other">ブロック中%1$d人</item>

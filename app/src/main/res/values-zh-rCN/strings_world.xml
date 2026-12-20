@@ -2007,6 +2007,13 @@
     <string name="world_minimap_altitude_below">下方 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">同高度</string>
     <string name="world_minimap_auto_center">自动居中</string>
+    <string name="world_minimap_autopilot_active">自动驾驶已启用</string>
+    <string name="world_minimap_autopilot_announce_arrived">已到达 %1$s</string>
+    <string name="world_minimap_autopilot_announce_following">正在跟随 %1$s</string>
+    <string name="world_minimap_autopilot_announce_stopped">自动驾驶已停止</string>
+    <string name="world_minimap_autopilot_announce_walking_to">正在走向 %1$s</string>
+    <string name="world_minimap_autopilot_announce_walking_to_waypoint">正在走向航点 %1$s</string>
+    <string name="world_minimap_autopilot_announce_waypoint_ended">航点导航已结束</string>
     <string name="world_minimap_autopilot_waypoint_cd">自动驾驶路径点</string>
     <plurals name="world_minimap_blocked_count">
         <item quantity="other">已屏蔽 %1$d 人</item>

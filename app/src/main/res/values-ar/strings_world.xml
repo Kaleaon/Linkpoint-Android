@@ -2332,6 +2332,13 @@
     <string name="world_minimap_altitude_below">أسفل (&#x2066;-%1$d&#x2069;م)</string>
     <string name="world_minimap_altitude_level">نفس المستوى</string>
     <string name="world_minimap_auto_center">توسيط تلقائي</string>
+    <string name="world_minimap_autopilot_active">الطيار الآلي نشط</string>
+    <string name="world_minimap_autopilot_announce_arrived">وصلت إلى %1$s</string>
+    <string name="world_minimap_autopilot_announce_following">جارٍ اتباع %1$s</string>
+    <string name="world_minimap_autopilot_announce_stopped">توقف الطيار الآلي</string>
+    <string name="world_minimap_autopilot_announce_walking_to">جارٍ المشي إلى %1$s</string>
+    <string name="world_minimap_autopilot_announce_walking_to_waypoint">جارٍ المشي إلى نقطة الطريق %1$s</string>
+    <string name="world_minimap_autopilot_announce_waypoint_ended">انتهت ملاحة نقطة الطريق</string>
     <string name="world_minimap_autopilot_waypoint_cd">نقطة طريق الطيار الآلي</string>
     <plurals name="world_minimap_blocked_count">
         <item quantity="zero">%1$d محظور</item>
