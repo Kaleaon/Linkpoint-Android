@@ -218,6 +218,15 @@ class TeleportPssSoakInstrumentationTest {
                 NativeGraphicsLoader.ensureInitialized(host.bugReporter)
             }
 
+            // Disconnect any prior session before launching MainActivity so Root composes only
+            // LoginScreen rather than spinning up a competing WorldScreen/WorldRenderer instance.
+            if (host.session.state.value != ConnectionState.DISCONNECTED) {
+                host.logout()
+                val _ = waitUntil(timeoutMs = 10_000L) {
+                    host.session.state.value == ConnectionState.DISCONNECTED
+                }
+            }
+
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             val filamentTeardownAbandoned = AtomicBoolean(false)
             try {
@@ -358,7 +367,8 @@ class TeleportPssSoakInstrumentationTest {
                         }
 
                         assertTrue(
-                            "Timed out waiting for teleport arrival at $targetName (cycle=$cycle)",
+                            "Timed out waiting for teleport arrival at $targetName (cycle=$cycle, " +
+                                "actual=${host.session.region.value?.name}, state=${host.session.state.value})",
                             waitUntil(timeoutMs = 15_000L) {
                                 host.session.region.value?.name == targetName
                             },
