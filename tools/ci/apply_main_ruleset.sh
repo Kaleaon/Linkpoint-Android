@@ -132,7 +132,7 @@ ruleset_name_for_file() {
 }
 
 if [ "$MODE" = "dry-run" ]; then
-    "$SCRIPT_DIR/check_repo_guardrails.sh"
+    "$SCRIPT_DIR/check_repo_guardrails.sh" --ruleset-only
     for ruleset_file in "${RULESET_FILES[@]}"; do
         ruleset_name="$(ruleset_name_for_file "$ruleset_file")"
         if [ "$PHASE" = "phase1" ]; then
