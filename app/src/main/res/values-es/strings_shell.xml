@@ -418,6 +418,8 @@
     <string name="offline_outbox_review_sync_all">Sincronizar todo (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sincronizar selección (%1$d)</string>
     <string name="offline_outbox_review_syncing">Sincronizando…</string>
+    <string name="offline_outbox_select_item_cd">Seleccionar %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Seleccionar elemento en cola</string>
     <string name="offline_outbox_stale_badge">Más de 24 h</string>
     <string name="offline_outbox_status_failed">Error</string>
     <string name="offline_outbox_status_pending">Pendiente</string>
@@ -455,6 +457,13 @@
         <item quantity="many">Se sincronizaron %1$d elementos en cola.</item>
         <item quantity="other">Se sincronizaron %1$d elementos en cola.</item>
     </plurals>
+    <string name="parcel_action_about_region">Acerca de la región</string>
+    <string name="parcel_action_landmark">Hito</string>
+    <string name="parcel_action_landmark_failed">No se pudo guardar el hito aquí</string>
+    <string name="parcel_action_landmark_saved">Hito guardado</string>
+    <string name="parcel_action_teleport_here">Teletransportarse aquí</string>
+    <string name="parcel_action_teleport_started">Teletransportando a la parcela…</string>
+    <string name="parcel_action_teleport_unavailable">Teletransporte no disponible en este momento</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Permitir audio de parcela en red con uso medido</string>
     <string name="parcel_audio_bar_badge_buffering">CARGANDO</string>
@@ -477,6 +486,11 @@
     <string name="parcel_audio_play">Jugar</string>
     <string name="parcel_audio_stop">Para.</string>
     <string name="parcel_audio_volume_label">Volumen de música de Parcel</string>
+    <string name="parcel_prim_breakdown_group">Grupo</string>
+    <string name="parcel_prim_breakdown_others">Otros</string>
+    <string name="parcel_prim_breakdown_owner">Propietario</string>
+    <string name="parcel_prim_breakdown_temp">Temporales</string>
+    <string name="parcel_prim_remaining_label">%1$s restantes</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Uso de prims de la parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto mientras el Escudo de privacidad está activo</string>
@@ -687,7 +701,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Informe de diagnóstico de malla 3D copiado al portapapeles.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Se abrió un issue de GitHub prellenado con el escaneo de metadatos de malla 3D.</string>
-    <string name="shell_bug_report_mesh_scanned">Se escanearon %1$d recursos 3D: %2$d marcados, %3$d correctos.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">Se escaneó %1$d recurso 3D: %2$d marcados, %3$d correctos.</item>
+        <item quantity="many">Se escanearon %1$d recursos 3D: %2$d marcados, %3$d correctos.</item>
+        <item quantity="other">Se escanearon %1$d recursos 3D: %2$d marcados, %3$d correctos.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Escáner de metadatos 3D e integridad de mallas</string>
     <string name="shell_bug_report_meshes_only">Solo mallas</string>
     <string name="shell_bug_report_metadata">Metadatos</string>
@@ -724,7 +742,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Guardar informe en Descargas</string>
     <string name="shell_bug_report_save_snapshot">Guardar instantáneas</string>
     <string name="shell_bug_report_save_to_downloads">Guardar para Descargas</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Informe de error guardado con diagnóstico completo (%1$d objetos de escena%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Informe de error guardado con diagnóstico completo (%1$d objeto de escena%2$s).</item>
+        <item quantity="many">Informe de error guardado con diagnóstico completo (%1$d objetos de escena%2$s).</item>
+        <item quantity="other">Informe de error guardado con diagnóstico completo (%1$d objetos de escena%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Informe de error guardado localmente%1$s.</string>
     <string name="shell_bug_report_saved_to">Guardado en %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Escanear mallas 3D cargadas</string>
@@ -965,6 +987,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Las contraseñas guardadas y los hashes MFA se cifran en reposo en Android Keystore y solo se envían a la red seleccionada.</string>
     <string name="shell_login_qr_destination_set">Destino establecido: %1$s</string>
     <string name="shell_login_qr_mcp_hint">Los códigos QR de MCP los escanea tu cliente de IA externo.</string>
+    <string name="shell_login_qr_routine_hint">Inicia sesión primero para ejecutar etiquetas de activación de rutinas.</string>
     <string name="shell_login_read_the_terms_of_service">Lea los Términos de servicio de %1$s</string>
     <string name="shell_login_region_region_x_y_z">Región/x/y/z, o SLurl</string>
     <string name="shell_login_remember_name">Recordar mi nombre en este dispositivo</string>
@@ -1076,6 +1099,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Enlace inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Devolver llamada</string>
     <string name="shell_notification_center_clear_read">Leo claro</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Se borró %1$d notificación</item>
+        <item quantity="many">Se borraron %1$d notificaciones</item>
+        <item quantity="other">Se borraron %1$d notificaciones</item>
+    </plurals>
     <string name="shell_notification_center_decline">Declin</string>
     <string name="shell_notification_center_deny">Negación</string>
     <string name="shell_notification_center_destination_host">host de destino: %1$s</string>
@@ -1191,6 +1219,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Se borró %1$d teletransporte reciente</item>
+        <item quantity="many">Se borraron %1$d teletransportes recientes</item>
+        <item quantity="other">Se borraron %1$d teletransportes recientes</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">No hay ubicaciones que coincidan con \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Todavía no hay lugares recientes de telepuertos</string>

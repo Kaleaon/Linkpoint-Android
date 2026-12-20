@@ -88,6 +88,8 @@ interface ViewerUriRouteTarget {
 
     fun onLocalRegionPairing(payload: PairingPayload.LocalRegion) = Unit
 
+    fun onRunRoutineTrigger(payload: PairingPayload.RoutineTrigger) = Unit
+
     fun onRecordBreadcrumb(
         category: String,
         message: String,
@@ -120,6 +122,12 @@ class ViewerUriRouter(
 
             is PairingPayload.McpClient -> {
                 return false
+            }
+
+            is PairingPayload.RoutineTrigger -> {
+                target.onRecordBreadcrumb("routine", "Routine trigger URI received: ${pairing.routineId}")
+                target.onRunRoutineTrigger(pairing)
+                return true
             }
 
             null -> Unit

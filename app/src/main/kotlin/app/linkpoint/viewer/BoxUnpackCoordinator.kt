@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
@@ -65,6 +66,7 @@ internal interface BoxUnpackGateway {
     fun resolveInventoryItem(item: InventoryItem): InventoryItem = item
     fun isWritableUnpackParent(item: InventoryItem): Boolean = true
     fun receivedItemsOrObjectsFolderId(): UUID
+    fun canRez(): Boolean = true
     fun rezInventoryItem(item: InventoryItem): Vec3
     fun inspectObject(localId: Long)
     fun requestTaskInventory(localId: Long)
@@ -72,7 +74,7 @@ internal interface BoxUnpackGateway {
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID)
     suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false)
     fun takeObject(localId: Long)
-    fun wearFolderOutfitItems(folderId: UUID): Int
+    suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult
 }
 
 internal data class BoxUnpackTiming(
@@ -156,6 +158,7 @@ internal class BoxUnpackCoordinator(
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(R.string.unpack_rezzing_box),
+            requireCanRez = true,
         ) {
             runInventoryBoxUnpack(item, boxName)
         }
@@ -254,6 +257,7 @@ internal class BoxUnpackCoordinator(
     private fun launchSingleFlight(
         itemName: String,
         initialStepLabel: UiText,
+        requireCanRez: Boolean = false,
         block: suspend () -> Unit,
     ) {
         val jobToStart: Job = synchronized(activeJobLock) {
@@ -264,6 +268,13 @@ internal class BoxUnpackCoordinator(
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
                     UiText.StringResource(R.string.unpack_not_connected),
+                )
+                return
+            }
+            if (requireCanRez && !gateway.canRez()) {
+                _unpackProgress.value = UnpackProgressState.Error(
+                    itemName,
+                    UiText.StringResource(R.string.core_notice_rlva_rez_restricted),
                 )
                 return
             }
@@ -575,8 +586,8 @@ internal class BoxUnpackCoordinator(
         }
 
         if (alsoWear) {
-            val worn = try {
-                gateway.wearFolderOutfitItems(destFolderId)
+            val wearResult = try {
+                gateway.wearFolderOutfitItemsResult(destFolderId)
             } catch (err: CancellationException) {
                 throw err
             } catch (_: Exception) {
@@ -586,28 +597,47 @@ internal class BoxUnpackCoordinator(
                 )
                 return
             }
-            _unpackProgress.value = UnpackProgressState.Done(
-                boxName,
-                if (worn > 0) {
-                    UiText.StringResource(
-                        R.string.unpack_copied_and_wearing,
-                        UiText.PluralResource(
-                            R.plurals.unpack_item_count,
-                            verification.verifiedCount,
-                            verification.verifiedCount,
-                        ),
+            when (wearResult) {
+                is OutfitActionResult.Success -> {
+                    val worn = wearResult.itemCount
+                    _unpackProgress.value = UnpackProgressState.Done(
                         boxName,
-                        UiText.PluralResource(R.plurals.unpack_item_count, worn, worn),
+                        if (worn > 0) {
+                            UiText.StringResource(
+                                R.string.unpack_copied_and_wearing,
+                                UiText.PluralResource(
+                                    R.plurals.unpack_item_count,
+                                    verification.verifiedCount,
+                                    verification.verifiedCount,
+                                ),
+                                boxName,
+                                UiText.PluralResource(R.plurals.unpack_item_count, worn, worn),
+                            )
+                        } else {
+                            UiText.PluralResource(
+                                R.plurals.unpack_copied_into_folder,
+                                verification.verifiedCount,
+                                verification.verifiedCount,
+                                boxName,
+                            )
+                        },
                     )
-                } else {
-                    UiText.PluralResource(
-                        R.plurals.unpack_copied_into_folder,
-                        verification.verifiedCount,
-                        verification.verifiedCount,
+                }
+
+                is OutfitActionResult.Failed,
+                is OutfitActionResult.BlockedByRlva,
+                OutfitActionResult.NotConnected,
+                is OutfitActionResult.MandatoryBodyPart,
+                is OutfitActionResult.UnsupportedItem,
+                is OutfitActionResult.NotWorn,
+                -> {
+                    _unpackProgress.value = UnpackProgressState.Error(
                         boxName,
+                        UiText.DynamicString(wearResult.toUserMessage()),
                     )
-                },
-            )
+                    return
+                }
+            }
         } else {
             _unpackProgress.value = UnpackProgressState.Done(
                 boxName,

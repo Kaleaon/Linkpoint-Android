@@ -26,12 +26,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -80,6 +82,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -94,6 +97,7 @@ import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelBoundaryOpResult
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -107,6 +111,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -127,6 +132,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -134,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -198,6 +206,22 @@ private enum class ParcelSaveAction {
     ACCESS_GROUP,
     ACCESS_GATES,
 }
+
+private enum class ParcelTexturePickerTarget {
+    MEDIA_TEXTURE,
+    PLACE_SNAPSHOT,
+}
+
+private val PARCEL_MEDIA_MIME_PRESETS = listOf(
+    "",
+    "video/mp4",
+    "video/webm",
+    "text/html",
+    "image/png",
+    "image/jpeg",
+    "audio/mpeg",
+    "audio/ogg",
+)
 
 internal data class ParcelAccessValidation(
     val agentId: UUID? = null,
@@ -307,6 +331,7 @@ private class ParcelAdminScreenState(
     var pendingReturnType by mutableStateOf<Long?>(null)
     var pendingReturnSelectedIds by mutableStateOf<List<UUID>?>(null)
     var pendingBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
+    var activeTexturePickerTarget by mutableStateOf<ParcelTexturePickerTarget?>(null)
 
     var landToolMode by mutableStateOf(ParcelLandToolMode.PARCEL_BOUNDS)
     var terraformAction by mutableStateOf(TerraformAction.FLATTEN)
@@ -394,12 +419,20 @@ private class ParcelAdminScreenState(
             return
         }
         val revBefore = host.session.parcelPropertiesRevision.value
+        val includeMusicUrl = (updateFlags and ParcelUpdateFlags.MUSIC_URL) != 0L
+        val includeMediaUrl = (updateFlags and ParcelUpdateFlags.MEDIA_URL) != 0L
+        val includeMediaId = (updateFlags and ParcelUpdateFlags.MEDIA_ID) != 0L
+        val includeMediaAutoScale = (updateFlags and ParcelUpdateFlags.MEDIA_AUTO_SCALE) != 0L
+        val includeExtendedMedia =
+            action == ParcelSaveAction.MEDIA || includeMediaId || includeMediaAutoScale
+        val includeCategory = (updateFlags and ParcelUpdateFlags.CATEGORY) != 0L
+        val includeSnapshotId = (updateFlags and ParcelUpdateFlags.SNAPSHOT_ID) != 0L
         val sent =
             host.session.updateParcelProperties(
                 name = currentDraft.name,
                 description = currentDraft.description,
-                musicUrl = currentDraft.musicUrl,
-                mediaUrl = currentDraft.mediaUrl,
+                musicUrl = if (includeMusicUrl) currentDraft.musicUrl else liveParcel.musicUrl,
+                mediaUrl = if (includeMediaUrl) currentDraft.mediaUrl else liveParcel.mediaUrl,
                 parcelFlags = currentDraft.flags,
                 passPrice = overridePassPrice,
                 passHours = overridePassHours,
@@ -407,8 +440,49 @@ private class ParcelAdminScreenState(
                 userLocation = overrideLandingLocation,
                 userLookAt = overrideLandingLookAt,
                 landingType = overrideLandingType,
-                obscureMusic = currentDraft.obscureMusic,
-                obscureMedia = currentDraft.obscureMedia,
+                obscureMusic = if (includeExtendedMedia && includeMusicUrl) currentDraft.obscureMusic else liveParcel.obscureMusic,
+                obscureMedia = if (includeExtendedMedia && includeMediaUrl) currentDraft.obscureMedia else liveParcel.obscureMedia,
+                mediaId = if (includeMediaId) {
+                    currentDraft.mediaTextureId ?: Messages.NULL_UUID
+                } else {
+                    liveParcel.media?.mediaId ?: Messages.NULL_UUID
+                },
+                mediaAutoScale = if (includeMediaAutoScale) {
+                    currentDraft.mediaAutoScale
+                } else {
+                    liveParcel.media?.autoScale ?: true
+                },
+                mediaType = if (includeExtendedMedia) {
+                    currentDraft.mediaType
+                } else {
+                    liveParcel.media?.type.orEmpty()
+                },
+                mediaDescription = if (includeExtendedMedia) {
+                    currentDraft.mediaDescription
+                } else {
+                    liveParcel.media?.description.orEmpty()
+                },
+                mediaWidth = if (includeExtendedMedia) {
+                    normalizeParcelMediaDimension(currentDraft.mediaWidthText)
+                } else {
+                    liveParcel.media?.width ?: 0
+                },
+                mediaHeight = if (includeExtendedMedia) {
+                    normalizeParcelMediaDimension(currentDraft.mediaHeightText)
+                } else {
+                    liveParcel.media?.height ?: 0
+                },
+                mediaLoop = if (includeExtendedMedia) {
+                    currentDraft.mediaLoop
+                } else {
+                    liveParcel.media?.loop ?: false
+                },
+                category = if (includeCategory) currentDraft.searchCategory.code else liveParcel.category,
+                snapshotId = if (includeSnapshotId) {
+                    currentDraft.snapshotId ?: Messages.NULL_UUID
+                } else {
+                    liveParcel.snapshotId ?: Messages.NULL_UUID
+                },
             )
         if (!sent) {
             retryAction = null
@@ -622,6 +696,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
+        val maturityLabel = MapTiles.ratingName(region?.access).takeIf { it != "Unknown" }
+
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
@@ -637,6 +713,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     p?.totalPrims?.toString() ?: "—",
                     p?.maxPrims?.toString() ?: "—",
                 ),
+                headerActions = maturityLabel?.let { label ->
+                    {
+                        ParcelMaturityBadge(
+                            label = label,
+                            access = region?.access,
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -698,6 +782,72 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         },
                     )
                     return@ThemedToolPanel
+                }
+
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    modifier = Modifier.testTag("parcel_hero_actions_row"),
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
+                                ?: host.session.agentPosition.value
+                                ?: Vec3(128f, 128f, 30f)
+                            val sent = host.session.teleportLocal(target.x, target.y, target.z)
+                            retryAction = null
+                            actionFeedback = if (sent) {
+                                AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_teleport_started))
+                            } else {
+                                AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_teleport_unavailable))
+                            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_action_teleport_here"),
+                    ) {
+                        Text(stringResource(R.string.parcel_action_teleport_here))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
+                            retryAction = null
+                            actionFeedback = if (createdId != null) {
+                                AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_landmark_saved))
+                            } else {
+                                AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_landmark_failed))
+                            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_action_create_landmark"),
+                    ) {
+                        Text(stringResource(R.string.parcel_action_landmark))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "estate")
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_action_about_region"),
+                    ) {
+                        Text(stringResource(R.string.parcel_action_about_region))
+                    }
                 }
 
                 if (!canManage) {
@@ -950,6 +1100,32 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
         ConfirmationDialogs(p = p, bannedList = bannedList)
+
+        activeTexturePickerTarget?.let { target ->
+            val currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
+            InventoryTexturePickerDialog(
+                host = host,
+                slot = ProfilePortraitSlot.SECOND_LIFE,
+                titleOverride = stringResource(
+                    if (target == ParcelTexturePickerTarget.MEDIA_TEXTURE) {
+                        R.string.settings_parcel_admin_media_texture_picker_title
+                    } else {
+                        R.string.settings_parcel_admin_search_snapshot_picker_title
+                    },
+                ),
+                onSelectTexture = { selectedUuid ->
+                    if (canManage && currentDraft != null) {
+                        draft = if (target == ParcelTexturePickerTarget.MEDIA_TEXTURE) {
+                            currentDraft.withMediaTextureId(selectedUuid)
+                        } else {
+                            currentDraft.withSnapshotId(selectedUuid)
+                        }
+                    }
+                    activeTexturePickerTarget = null
+                },
+                onDismiss = { activeTexturePickerTarget = null },
+            )
+        }
     }
 }
 
@@ -1039,6 +1215,7 @@ private fun ParcelAdminScreenState.GeneralTabContent(
 ) {
     // Visual prim usage meter card (aligned with Stitch Parcel cockpit mockup)
     val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
+    val remainingPrims = computeRemainingPrims(p.totalPrims, p.maxPrims)
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -1088,6 +1265,60 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     .height(8.dp)
                     .testTag("parcel_prim_usage_meter"),
             )
+            Text(
+                text = stringResource(
+                    R.string.parcel_prim_remaining_label,
+                    remainingPrims?.toString() ?: "—",
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (remainingPrims == 0) cs.error else cs.onSurfaceVariant,
+                modifier = Modifier.testTag("parcel_prim_remaining"),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("parcel_prim_breakdown_grid"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_owner),
+                        count = p.ownerPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_owner"),
+                    )
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_group),
+                        count = p.groupPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_group"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_others),
+                        count = p.otherPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_others"),
+                    )
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_temp),
+                        count = p.tempPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_temp"),
+                    )
+                }
+            }
         }
     }
 
@@ -1340,6 +1571,14 @@ private fun ParcelAdminScreenState.MediaTabContent(
             .worldTextInputFocus(host.worldInput)
             .testTag("parcel_media_url_input"),
     )
+    ParcelMediaConfigCard(
+        host = host,
+        draft = activeDraft,
+        canManage = canManage,
+        hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+        onDraftChange = { draft = it },
+        onChooseTexture = { activeTexturePickerTarget = ParcelTexturePickerTarget.MEDIA_TEXTURE },
+    )
     ParcelAudioPrivacyCard(
         draft = activeDraft,
         canManage = canManage,
@@ -1384,6 +1623,8 @@ private fun ParcelAdminScreenState.MediaTabContent(
                 updateFlags =
                 ParcelUpdateFlags.MUSIC_URL or
                     ParcelUpdateFlags.MEDIA_URL or
+                    ParcelUpdateFlags.MEDIA_ID or
+                    ParcelUpdateFlags.MEDIA_AUTO_SCALE or
                     ParcelUpdateFlags.PARCEL_FLAGS,
                 confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
             )
@@ -1568,6 +1809,14 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
         }
     }
 
+    ParcelSearchListingCard(
+        host = host,
+        draft = activeDraft,
+        canManage = canManage,
+        onDraftChange = { draft = it },
+        onChooseSnapshot = { activeTexturePickerTarget = ParcelTexturePickerTarget.PLACE_SNAPSHOT },
+    )
+
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =
         listOf(
@@ -1580,7 +1829,6 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
             ParcelFlags.ALLOW_OTHER_SCRIPTS to "Allow Scripts (Everyone)",
             ParcelFlags.ALLOW_GROUP_SCRIPTS to "Allow Group Scripts",
             ParcelFlags.ALLOW_LANDMARK to "Allow Creating Landmarks",
-            ParcelFlags.SHOW_DIRECTORY to "Show Place in Search",
             ParcelFlags.ALLOW_VOICE_CHAT to "Enable Parcel Voice",
             ParcelFlags.RESTRICT_PUSHOBJECT to "Restrict Push",
             ParcelFlags.ALLOW_DAMAGE to "Allow Damage (Combat)",
@@ -1605,7 +1853,10 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
         onClick = {
             saveParcelProperties(
                 action = ParcelSaveAction.FLAGS,
-                updateFlags = ParcelUpdateFlags.OPTIONS_FLAGS,
+                updateFlags =
+                ParcelUpdateFlags.OPTIONS_FLAGS or
+                    ParcelUpdateFlags.CATEGORY or
+                    ParcelUpdateFlags.SNAPSHOT_ID,
                 confirmedMessageRes = R.string.settings_parcel_admin_permissions_confirmed,
             )
         },
@@ -3775,6 +4026,434 @@ private fun ParcelDirtyBackGuard(
 }
 
 @Composable
+private fun ParcelTextureSelectorRow(
+    host: ViewerHost,
+    label: String,
+    textureId: UUID?,
+    canManage: Boolean,
+    chooseTag: String,
+    clearTag: String,
+    valueTag: String,
+    onChoose: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val inventory by host.session.inventory.collectAsState()
+    val validTextureId = textureId?.takeUnless { it == Messages.NULL_UUID }
+    val inventoryName = remember(inventory.items, validTextureId) {
+        validTextureId?.let { id ->
+            inventory.items.values
+                .asSequence()
+                .flatten()
+                .firstOrNull { it.assetId == id }
+                ?.name
+                ?.takeIf { it.isNotBlank() }
+        }
+    }
+    val displayTitle = inventoryName
+        ?: validTextureId?.toString()?.take(8)?.plus("…")
+        ?: stringResource(R.string.settings_parcel_admin_media_texture_none)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileTexturePreview(
+                    host = host,
+                    textureId = validTextureId,
+                    contentDescription = label,
+                    previewSize = 48.dp,
+                    modifier = Modifier.size(48.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayTitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(valueTag),
+                    )
+                    if (validTextureId != null) {
+                        Text(
+                            text = validTextureId.toString(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ThemedButton(
+                    onClick = onChoose,
+                    enabled = canManage,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(chooseTag),
+                ) {
+                    Text(stringResource(R.string.settings_parcel_admin_media_texture_choose))
+                }
+                ThemedButton(
+                    onClick = onClear,
+                    enabled = canManage && validTextureId != null,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(clearTag),
+                ) {
+                    Text(stringResource(R.string.settings_parcel_admin_media_texture_clear))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParcelMediaConfigCard(
+    host: ViewerHost,
+    draft: ParcelEditDraft,
+    canManage: Boolean,
+    hasParcelPropertiesUpdateCap: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+    onChooseTexture: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val capEditable = canManage && hasParcelPropertiesUpdateCap
+    var mimeMenuExpanded by remember { mutableStateOf(false) }
+    val mimeOptions = remember(draft.mediaType) {
+        val trimmed = draft.mediaType.trim()
+        if (trimmed.isNotEmpty() && trimmed !in PARCEL_MEDIA_MIME_PRESETS) {
+            PARCEL_MEDIA_MIME_PRESETS + trimmed
+        } else {
+            PARCEL_MEDIA_MIME_PRESETS
+        }
+    }
+    val mimeAutoLabel = stringResource(R.string.settings_parcel_admin_media_mime_none)
+    val selectedMimeLabel = draft.mediaType.trim().ifBlank { mimeAutoLabel }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_media_config_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_media_config_title))
+            if (!hasParcelPropertiesUpdateCap) {
+                Text(
+                    text = stringResource(R.string.settings_parcel_admin_media_cap_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_media_cap_unsupported_note"),
+                )
+            }
+            ParcelTextureSelectorRow(
+                host = host,
+                label = stringResource(R.string.settings_parcel_admin_media_replace_texture),
+                textureId = draft.mediaTextureId,
+                canManage = canManage,
+                chooseTag = "parcel_media_texture_choose",
+                clearTag = "parcel_media_texture_clear",
+                valueTag = "parcel_media_texture_value",
+                onChoose = onChooseTexture,
+                onClear = {
+                    if (canManage) {
+                        onDraftChange(draft.withMediaTextureId(null))
+                    }
+                },
+            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .audioClickable(
+                            enabled = capEditable,
+                            role = Role.DropdownList,
+                            onClick = { mimeMenuExpanded = true },
+                        )
+                        .testTag("parcel_media_mime_dropdown"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_parcel_admin_media_mime_type),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = selectedMimeLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (capEditable) cs.onSurface else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                ThemedDropdownMenu(
+                    expanded = mimeMenuExpanded,
+                    onDismissRequest = { mimeMenuExpanded = false },
+                ) {
+                    for (mime in mimeOptions) {
+                        val optionLabel = mime.ifBlank { mimeAutoLabel }
+                        val tagSuffix = mime.ifBlank { "none" }.replace("/", "_")
+                        ThemedDropdownMenuItem(
+                            text = { Text(optionLabel) },
+                            onClick = {
+                                mimeMenuExpanded = false
+                                if (capEditable) {
+                                    onDraftChange(draft.withMediaType(mime))
+                                }
+                            },
+                            modifier = Modifier.testTag("parcel_media_mime_option_$tagSuffix"),
+                        )
+                    }
+                }
+            }
+            ThemedTextField(
+                value = draft.mediaDescription,
+                onValueChange = { if (capEditable) onDraftChange(draft.withMediaDescription(it)) },
+                enabled = capEditable,
+                readOnly = !capEditable,
+                label = { Text(stringResource(R.string.settings_parcel_admin_media_description)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("parcel_media_desc_input"),
+            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_parcel_admin_media_auto_scale),
+                    checked = draft.mediaAutoScale,
+                    onCheckedChange = { on ->
+                        if (canManage) {
+                            onDraftChange(draft.withMediaAutoScale(on))
+                        }
+                    },
+                    enabled = canManage,
+                    modifier = Modifier.testTag("parcel_media_auto_scale_switch"),
+                )
+                HorizontalDivider(color = cs.outlineVariant)
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_parcel_admin_media_loop),
+                    checked = draft.mediaLoop,
+                    onCheckedChange = { on ->
+                        if (capEditable) {
+                            onDraftChange(draft.withMediaLoop(on))
+                        }
+                    },
+                    enabled = capEditable,
+                    modifier = Modifier.testTag("parcel_media_loop_switch"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ThemedTextField(
+                    value = draft.mediaWidthText,
+                    onValueChange = { if (capEditable) onDraftChange(draft.withMediaWidthText(it)) },
+                    enabled = capEditable,
+                    readOnly = !capEditable,
+                    label = { Text(stringResource(R.string.settings_parcel_admin_media_width)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("parcel_media_width_input"),
+                )
+                ThemedTextField(
+                    value = draft.mediaHeightText,
+                    onValueChange = { if (capEditable) onDraftChange(draft.withMediaHeightText(it)) },
+                    enabled = capEditable,
+                    readOnly = !capEditable,
+                    label = { Text(stringResource(R.string.settings_parcel_admin_media_height)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("parcel_media_height_input"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParcelSearchListingCard(
+    host: ViewerHost,
+    draft: ParcelEditDraft,
+    canManage: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+    onChooseSnapshot: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    val showDirectory = (draft.flags and ParcelFlags.SHOW_DIRECTORY) != 0L
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_search_listing_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_search_listing_title))
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_search_show_directory),
+                checked = showDirectory,
+                onCheckedChange = { on ->
+                    if (canManage) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.SHOW_DIRECTORY
+                            } else {
+                                draft.flags and ParcelFlags.SHOW_DIRECTORY.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_search_show_directory_switch"),
+            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .audioClickable(
+                            enabled = canManage,
+                            role = Role.DropdownList,
+                            onClick = { categoryMenuExpanded = true },
+                        )
+                        .testTag("parcel_search_category_dropdown"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_parcel_admin_search_category),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = draft.searchCategory.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (canManage) cs.onSurface else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                ThemedDropdownMenu(
+                    expanded = categoryMenuExpanded,
+                    onDismissRequest = { categoryMenuExpanded = false },
+                ) {
+                    for (category in ParcelCategory.entries) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(category.label) },
+                            onClick = {
+                                categoryMenuExpanded = false
+                                if (canManage) {
+                                    onDraftChange(draft.withSearchCategory(category))
+                                }
+                            },
+                            modifier = Modifier.testTag("parcel_search_category_option_${category.code}"),
+                        )
+                    }
+                }
+            }
+            ParcelTextureSelectorRow(
+                host = host,
+                label = stringResource(R.string.settings_parcel_admin_search_snapshot),
+                textureId = draft.snapshotId,
+                canManage = canManage,
+                chooseTag = "parcel_search_snapshot_choose",
+                clearTag = "parcel_search_snapshot_clear",
+                valueTag = "parcel_search_snapshot_value",
+                onChoose = onChooseSnapshot,
+                onClear = {
+                    if (canManage) {
+                        onDraftChange(draft.withSnapshotId(null))
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
 private fun ParcelAudioPrivacyCard(
     draft: ParcelEditDraft,
     canManage: Boolean,
@@ -4035,6 +4714,77 @@ private fun ParcelAccountVerificationGatesCard(
                 }
                 Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
             }
+        }
+    }
+}
+
+@Composable
+private fun ParcelMaturityBadge(
+    label: String,
+    access: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val (containerColor, contentColor) = when (access) {
+        13 -> cs.primaryContainer to cs.onPrimaryContainer
+        21 -> cs.secondaryContainer to cs.onSecondaryContainer
+        42 -> cs.errorContainer to cs.onErrorContainer
+        else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = MaterialTheme.shapes.extraSmall,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        useDefaultBorder = false,
+        modifier = modifier
+            .semantics(mergeDescendants = true) {}
+            .testTag("parcel_maturity_badge"),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun ParcelPrimBreakdownTile(
+    label: String,
+    count: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.surfaceContainer,
+        modifier = modifier.semantics(mergeDescendants = true) {},
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = count?.toString() ?: "—",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

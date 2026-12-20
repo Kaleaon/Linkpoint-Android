@@ -21,11 +21,14 @@
         <item quantity="many">%1$d mentions</item>
         <item quantity="other">%1$d mentions</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Mentions reçues</string>
+    <string name="chat_ai_digest_open_slurl_cd">Ouvrir le SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="many">%1$d SLURLs</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">SLURL partagés</string>
     <string name="chat_ai_thread_opt_out">Mettre l\'aide IA en pause dans ce chat</string>
     <string name="chat_ai_thread_resume">Reprendre l\'aide IA dans ce chat</string>
     <string name="chat_ai_tier_aicore">Résumé IA sur l\'appareil</string>
@@ -244,6 +247,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Accès au microphone pour l\'enregistrement audio</string>
     <string name="mic_permission_recovery_voice_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de parler dans le chat vocal et les appels.</string>
     <string name="mic_permission_recovery_voice_title">Accès au microphone pour la voix</string>
+    <string name="notif_action_mark_as_read">Marquer comme lu</string>
     <string name="notif_action_reply">Réponse</string>
     <string name="notif_catch_up_sender_label">Résumé rapide</string>
     <string name="notif_channel_group_chat_desc">Messages de chat de groupe et avis de groupe entrants lorsque Linkpoint est en arrière-plan</string>
@@ -595,6 +599,8 @@
     <string name="social_display_name_format_title">Afficher le format du nom</string>
     <string name="social_groups_grid_sent_no_groups">La grille n\'a pas (encore) envoyé vos groupes.</string>
     <string name="social_info_activate_gesture">Activer la gestuelle</string>
+    <string name="social_info_active_group_title_none">Aucun titre de groupe actif</string>
+    <string name="social_info_active_group_title_tag">Étiquette de titre de groupe active</string>
     <string name="social_info_add_event_ics">Ajouter événement (.ics)</string>
     <string name="social_info_add_layer">Ajouter un calque</string>
     <string name="social_info_add_stack">Ajouter (Stack)</string>
@@ -606,6 +612,7 @@
     <string name="social_info_assign_to_stand_walk_run">Assigner à se tenir debout, marcher, courir, voler, s\'asseoir, ou autre emplacement AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Remplace les vêtements et pièces jointes actuels par ce dossier</string>
     <string name="social_info_attached_badge">Attaché</string>
+    <string name="social_info_back_to_groups">Retour aux groupes</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Dossier actuel</string>
     <string name="social_info_by_sender">Par %1$s</string>
     <string name="social_info_cancel">Annuler</string>
@@ -651,6 +658,7 @@
     <string name="social_info_folder_actions">Actions du dossier</string>
     <string name="social_info_folder_fallback">dossier</string>
     <string name="social_info_folder_name">Nom du dossier</string>
+    <string name="social_info_group_action_roles">Rôles</string>
     <string name="social_info_group_active_tag_prefix">Tag actif · </string>
     <string name="social_info_group_active_title_header">%1$s · Titre actif</string>
     <string name="social_info_group_chat_active_suffix"> · Discussion active</string>
@@ -662,7 +670,9 @@
     <string name="social_info_group_notice_fallback">Annonce de groupe</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avis de groupe (%1$d)</string>
+    <string name="social_info_group_notices_muted">Avis coupés</string>
     <string name="social_info_group_notices_off">Annonces désactivées</string>
+    <string name="social_info_group_notices_on">Avis activés</string>
     <string name="social_info_group_receives_notices">Reçoit les annonces du groupe</string>
     <string name="social_info_group_roles_count">Rôles du groupe (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Touchez un groupe pour sa charte et ses annonces, ouvrez le chat ou activez votre titre</string>
@@ -912,6 +922,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Connectez-vous avec Remember coché pour ajouter des comptes pour une commutation rapide.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · Lignes stockées %2$s</string>
     <string name="social_presence_and_logs_switch">Commutateur</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Téléporter automatiquement lorsqu\'un ami envoie une invitation</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Accepter automatiquement les téléportations des amis</string>
     <string name="social_presence_auto_away_background_summary">Passer immédiatement en Absent lors d\'un changement d\'application et revenir En ligne au retour</string>
     <string name="social_presence_auto_away_background_title">Absent automatique en arrière-plan</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
@@ -928,6 +940,8 @@
     <string name="social_presence_busy_decline_inventory_title">Refuser les offres d\'inventaire en mode Occupé</string>
     <string name="social_presence_busy_decline_tp_summary">Refuse automatiquement les offres de téléportation entrantes lorsque vous êtes Occupé</string>
     <string name="social_presence_busy_decline_tp_title">Refuser les téléportations en mode Occupé</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Garder les invitations des amis actives en mode Occupé</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Exempter les amis du refus en mode Occupé</string>
     <string name="social_presence_collapse_away_busy_messages">Réduire les messages personnalisés Absent et Occupé</string>
     <string name="social_presence_custom_away_busy_replies_summary">Appuyez pour personnaliser les réponses automatiques Absent et Occupé</string>
     <string name="social_presence_custom_away_busy_replies_title">Réponses personnalisées Absent et Occupé</string>
@@ -1255,6 +1269,15 @@
     <string name="social_social_and_rlva_requests">Demandes : %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">L\'API RestrainedLove (RLVa) est désactivée par défaut. Activez-le dans Paramètres → Advanced &amp; Safety si vous utilisez des pièces jointes compatibles avec RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa est actif. Aucun objet n\'impose actuellement de restrictions à votre spectateur.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Téléportations entrantes des amis</string>
+    <string name="social_teleport_dialog_offer_helper">Laisser vide pour envoyer \'Join me\' (254 octets max)</string>
+    <string name="social_teleport_dialog_recipient">À : %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">À : %1$s (Ami)</string>
+    <string name="social_teleport_dialog_request_helper">Laisser vide pour envoyer \'Could you send me a teleport?\' (254 octets max)</string>
+    <string name="social_teleport_dialog_send_offer">Envoyer l\'offre</string>
+    <string name="social_teleport_dialog_send_request">Envoyer la demande</string>
+    <string name="social_teleport_offer_dialog_title">Offrir une téléportation</string>
+    <string name="social_teleport_request_dialog_title">Demander une téléportation</string>
     <string name="social_texture_picker_empty">Aucune texture trouvée dans les dossiers d\'inventaire chargés.</string>
     <string name="social_texture_picker_load_more">Dossier de chargement des textures</string>
     <string name="social_texture_picker_loading">Chargement des textures de l\'inventaire…</string>

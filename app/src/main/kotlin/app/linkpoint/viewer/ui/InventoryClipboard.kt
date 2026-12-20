@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
@@ -60,6 +61,18 @@ data class InventoryPasteLinkPayload(
     val name: String,
     val description: String,
 )
+
+/** Result of executing a single or bulk Paste as Link batch into a destination folder. */
+data class InventoryPasteLinkBatchResult(
+    val succeededPayloads: List<InventoryPasteLinkPayload>,
+    val failedPayloads: List<Pair<InventoryPasteLinkPayload, Exception>>,
+) {
+    val succeededCount: Int get() = succeededPayloads.size
+    val failedCount: Int get() = failedPayloads.size
+    val totalCount: Int get() = succeededCount + failedCount
+    val hasFailures: Boolean get() = failedPayloads.isNotEmpty()
+    val allFailed: Boolean get() = succeededPayloads.isEmpty() && failedPayloads.isNotEmpty()
+}
 
 /**
  * Outcome of executing a batch clipboard paste or paste-as-link operation.
@@ -333,6 +346,66 @@ object InventoryClipboardPolicy {
         clipboard
             .mapNotNull { resolvePasteLinkTarget(state, it, activeGridCacheKey, activeAgentId) }
             .distinctBy { it.targetId }
+    }
+
+    /**
+     * Executes [createLink] for each payload in [payloads], isolating non-cancellation failures
+     * per payload so one failed link never cancels the remaining entries in a bulk paste.
+     */
+    suspend fun executePasteLinkBatch(
+        payloads: List<InventoryPasteLinkPayload>,
+        createLink: suspend (InventoryPasteLinkPayload) -> UUID,
+    ): InventoryPasteLinkBatchResult {
+        val succeeded = mutableListOf<InventoryPasteLinkPayload>()
+        val failed = mutableListOf<Pair<InventoryPasteLinkPayload, Exception>>()
+        for (payload in payloads) {
+            try {
+                val _ = createLink(payload)
+                succeeded += payload
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed += payload to e
+            }
+        }
+        return InventoryPasteLinkBatchResult(
+            succeededPayloads = succeeded,
+            failedPayloads = failed,
+        )
+    }
+
+    /**
+     * Formats the completion notice for a Paste as Link batch into [folderName], or returns `null`
+     * when no payloads succeeded (callers should surface an error banner in that case).
+     */
+    fun formatPasteLinkNotice(
+        result: InventoryPasteLinkBatchResult,
+        folderName: String,
+    ): UiText? {
+        if (result.succeededCount == 0) return null
+        val folderLabel = folderName.ifBlank { "My Inventory" }
+        return when {
+            !result.hasFailures && result.succeededCount == 1 -> UiText.StringResource(
+                R.string.inventory_clipboard_pasted_link,
+                result.succeededPayloads.single().name,
+                folderLabel,
+            )
+
+            !result.hasFailures -> UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_many,
+                result.succeededCount,
+                result.succeededCount,
+                folderLabel,
+            )
+
+            else -> UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_partial,
+                result.succeededCount,
+                result.succeededCount,
+                result.failedCount,
+                folderLabel,
+            )
+        }
     }
 
     /**

@@ -458,4 +458,60 @@ class RlvaConventionTest {
         engine.releaseObject(controllerA)
         assertTrue(engine.canTouchHud(hudBeta))
     }
+
+    @Test
+    fun `canRez and canShare enforce rez and share restrictions with per-resident exceptions`() {
+        val controllerA = UUID.fromString("aaaa0000-0000-4000-8000-000000000011")
+        val controllerB = UUID.fromString("bbbb0000-0000-4000-8000-000000000022")
+        val exemptResident = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val otherResident = UUID.fromString("22222222-2222-4222-8222-222222222222")
+
+        // Disabled engine never restricts
+        val disabled = RlvaEngine(enabled = false)
+        assertTrue(disabled.canRez())
+        assertTrue(disabled.canShare())
+        assertTrue(disabled.canShare(exemptResident))
+        assertTrue(disabled.canShareWithAnyResident())
+
+        val engine = RlvaEngine(enabled = true)
+        assertTrue(engine.canRez())
+        assertTrue(engine.canShare())
+        assertTrue(engine.canShare(exemptResident))
+        assertTrue(engine.canShareWithAnyResident())
+
+        // @rez=n blocks rezzing until lifted with @rez=y
+        assertTrue(engine.processCommand(controllerA, "Collar", "@rez=n").isEmpty())
+        assertFalse(engine.canRez())
+        assertTrue(engine.processCommand(controllerA, "Collar", "@rez=y").isEmpty())
+        assertTrue(engine.canRez())
+
+        // @share=n blocks all recipients and canShareWithAnyResident()
+        assertTrue(engine.processCommand(controllerA, "Collar", "@share=n").isEmpty())
+        assertFalse(engine.canShare())
+        assertFalse(engine.canShare(exemptResident))
+        assertFalse(engine.canShare(otherResident))
+        assertFalse(engine.canShareWithAnyResident())
+
+        // Non-UUID @share:<invalid>=add does not unlock canShareWithAnyResident()
+        assertTrue(engine.processCommand(controllerB, "Helper", "@share:not-a-uuid=add").isEmpty())
+        assertFalse(engine.canShareWithAnyResident())
+
+        // @share:<uuid>=add unlocks only the exempted resident and keeps canShareWithAnyResident() true
+        assertTrue(engine.processCommand(controllerB, "Helper", "@share:$exemptResident=add").isEmpty())
+        assertTrue(engine.canShare(exemptResident))
+        assertFalse(engine.canShare(otherResident))
+        assertFalse(engine.canShare(null))
+        assertTrue(engine.canShareWithAnyResident())
+
+        // Removing the exception re-blocks both the resident and canShareWithAnyResident()
+        assertTrue(engine.processCommand(controllerB, "Helper", "@share:$exemptResident=rem").isEmpty())
+        assertFalse(engine.canShare(exemptResident))
+        assertFalse(engine.canShareWithAnyResident())
+
+        // Lifting @share=y restores unrestricted sharing
+        assertTrue(engine.processCommand(controllerA, "Collar", "@share=y").isEmpty())
+        assertTrue(engine.canShare())
+        assertTrue(engine.canShare(otherResident))
+        assertTrue(engine.canShareWithAnyResident())
+    }
 }

@@ -95,6 +95,7 @@ class AppearanceBakeCoordinator(
     )
 
     private val regionGeneration = AtomicLong(0L)
+    private val bakeGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
     private val cofVersionStale = AtomicBoolean(false)
     internal val isCofVersionStale: Boolean
@@ -119,6 +120,7 @@ class AppearanceBakeCoordinator(
     fun onRegionChanging(): Long {
         val gen = synchronized(scheduleLock) {
             val nextGen = regionGeneration.incrementAndGet()
+            val _ = bakeGeneration.incrementAndGet()
             regionConfigured.set(false)
             _regionConfig.value = RegionSsaConfig()
             bakeJob?.cancel()
@@ -262,7 +264,8 @@ class AppearanceBakeCoordinator(
     /** Reset all coordinator state and cancel in-flight retries on disconnect/teardown. */
     fun onDisconnected() {
         synchronized(scheduleLock) {
-            regionGeneration.incrementAndGet()
+            val _ = regionGeneration.incrementAndGet()
+            val _ = bakeGeneration.incrementAndGet()
             regionConfigured.set(false)
             _regionConfig.value = RegionSsaConfig()
             cofVersionStale.set(false)
@@ -315,8 +318,11 @@ class AppearanceBakeCoordinator(
             pendingMutations++
             if (triggerSync) {
                 pendingSyncNeeded = true
-                bakeJob?.cancel()
-                bakeJob = null
+                if (bakeJob != null) {
+                    val _ = bakeGeneration.incrementAndGet()
+                    bakeJob?.cancel()
+                    bakeJob = null
+                }
                 cancelLegacyBake = true
             }
             syncEpoch
@@ -407,8 +413,11 @@ class AppearanceBakeCoordinator(
             pendingMutations++
             if (triggerSync) {
                 pendingSyncNeeded = true
-                bakeJob?.cancel()
-                bakeJob = null
+                if (bakeJob != null) {
+                    val _ = bakeGeneration.incrementAndGet()
+                    bakeJob?.cancel()
+                    bakeJob = null
+                }
                 cancelLegacyBake = true
             }
             syncEpoch
@@ -435,6 +444,21 @@ class AppearanceBakeCoordinator(
     }
 
     /**
+     * Cancel any in-flight or debounced background SSA bake and advance [bakeGeneration] so stale
+     * callbacks from the cancelled bake cannot overwrite an explicit appearance save's sync state.
+     */
+    fun cancelPendingBackgroundBake() {
+        synchronized(scheduleLock) {
+            val _ = bakeGeneration.incrementAndGet()
+            bakeJob?.cancel()
+            bakeJob = null
+            if (pendingMutations == 0) {
+                pendingSyncNeeded = false
+            }
+        }
+    }
+
+    /**
      * Execute a Server-Side Appearance bake (`UpdateAvatarAppearance`) serialized under
      * [mutationMutex] and await its completion.
      *
@@ -445,22 +469,31 @@ class AppearanceBakeCoordinator(
     suspend fun requestBakeAndAwait(emitBakeState: Boolean = false): Boolean {
         if (!isConnected() || !isSsaEnabled) return false
         val generation = regionGeneration.get()
-        synchronized(scheduleLock) {
+        var myBakeGeneration = synchronized(scheduleLock) {
+            val nextBakeGen = bakeGeneration.incrementAndGet()
             bakeJob?.cancel()
             bakeJob = null
             if (pendingMutations == 0) {
                 pendingSyncNeeded = false
             }
+            nextBakeGen
         }
         return mutationMutex.withLock {
             synchronized(scheduleLock) {
                 if (pendingMutations == 0) {
                     pendingSyncNeeded = false
-                    bakeJob?.cancel()
-                    bakeJob = null
+                    if (bakeJob != null) {
+                        myBakeGeneration = bakeGeneration.incrementAndGet()
+                        bakeJob?.cancel()
+                        bakeJob = null
+                    }
                 }
             }
-            executeSsaBake(generation = generation, emitBakeState = emitBakeState)
+            executeSsaBake(
+                generation = generation,
+                bakeGen = myBakeGeneration,
+                emitBakeState = emitBakeState,
+            )
         }
     }
 
@@ -484,8 +517,11 @@ class AppearanceBakeCoordinator(
                         pendingSyncNeeded = true
                         if (isRebake) pendingRebake = true
                         pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
-                        bakeJob?.cancel()
-                        bakeJob = null
+                        if (bakeJob != null) {
+                            val _ = bakeGeneration.incrementAndGet()
+                            bakeJob?.cancel()
+                            bakeJob = null
+                        }
                         true
                     } else {
                         false
@@ -498,8 +534,11 @@ class AppearanceBakeCoordinator(
         }
         if (!ssaEnabled && immediate) {
             val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
-                bakeJob?.cancel()
-                bakeJob = null
+                if (bakeJob != null) {
+                    val _ = bakeGeneration.incrementAndGet()
+                    bakeJob?.cancel()
+                    bakeJob = null
+                }
                 pendingSyncNeeded = false
                 syncEpoch++
                 val r = pendingRebake || isRebake
@@ -543,12 +582,18 @@ class AppearanceBakeCoordinator(
                 pendingSyncNeeded = true
                 if (isRebake) pendingRebake = true
                 pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
-                bakeJob?.cancel()
-                bakeJob = null
+                if (bakeJob != null) {
+                    val _ = bakeGeneration.incrementAndGet()
+                    bakeJob?.cancel()
+                    bakeJob = null
+                }
                 return
             }
-            bakeJob?.cancel()
-            bakeJob = null
+            if (bakeJob != null) {
+                val _ = bakeGeneration.incrementAndGet()
+                bakeJob?.cancel()
+                bakeJob = null
+            }
             syncEpoch++
             val effectiveRebake = pendingRebake || isRebake
             pendingRebake = false
@@ -587,13 +632,16 @@ class AppearanceBakeCoordinator(
             val effectiveRebake = pendingRebake || isRebake
             pendingRebake = effectiveRebake
             pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
+            val myBakeGeneration = bakeGeneration.incrementAndGet()
             bakeJob?.cancel()
             bakeJob =
                 scope.launch {
                     if (!immediate && debounceMs > 0L) {
                         delay(debounceMs)
                     }
-                    if (!isActive || !isConnected() || regionGeneration.get() != generation) return@launch
+                    if (!isActive || !isConnected() || regionGeneration.get() != generation || bakeGeneration.get() != myBakeGeneration) {
+                        return@launch
+                    }
                     val ssaEnabled = isSsaEnabled
                     val shouldSerializeWithCof = ssaEnabled || awaitCofBeforeLegacySync()
                     val (rebake, indices) =
@@ -614,7 +662,11 @@ class AppearanceBakeCoordinator(
                         return@launch
                     }
                     mutationMutex.withLock {
-                        val _ = executeSsaBake(generation = generation, emitBakeState = true)
+                        val _ = executeSsaBake(
+                            generation = generation,
+                            bakeGen = myBakeGeneration,
+                            emitBakeState = true,
+                        )
                     }
                 }
         }
@@ -622,22 +674,27 @@ class AppearanceBakeCoordinator(
 
     private suspend fun executeSsaBake(
         generation: Long,
+        bakeGen: Long,
         emitBakeState: Boolean,
     ): Boolean {
         if (!isConnected() || regionGeneration.get() != generation) return false
+        if (emitBakeState && bakeGeneration.get() != bakeGen) return false
         val capUrl = effectiveSsaUrl() ?: return false
 
         if (emitBakeState) {
+            if (bakeGeneration.get() != bakeGen) return false
             onBakeState(AppearanceSyncState.Baking("Requesting grid bake…"))
         }
         var terminalStateEmitted = false
         try {
             var cofVersion = resolveInitialCofVersion(generation)
             if (!isConnected() || regionGeneration.get() != generation) return false
+            if (emitBakeState && bakeGeneration.get() != bakeGen) return false
 
             var attempt = 0
             while (attempt <= maxRetries) {
                 if (!isConnected() || regionGeneration.get() != generation) return false
+                if (emitBakeState && bakeGeneration.get() != bakeGen) return false
                 val payload = Llsd.toXml(mapOf("cof_version" to cofVersion)).toByteArray(Charsets.UTF_8)
                 val response =
                     try {
@@ -653,7 +710,7 @@ class AppearanceBakeCoordinator(
                     } catch (e: IOException) {
                         onBakeEvent("UpdateAvatarAppearance network error (attempt ${attempt + 1}): ${e.message}")
                         if (attempt >= maxRetries) {
-                            if (emitBakeState) {
+                            if (emitBakeState && bakeGeneration.get() == bakeGen) {
                                 terminalStateEmitted = true
                                 onBakeState(
                                     AppearanceSyncState.Failed(
@@ -671,11 +728,12 @@ class AppearanceBakeCoordinator(
                     }
 
                 if (!isConnected() || regionGeneration.get() != generation) return false
+                if (emitBakeState && bakeGeneration.get() != bakeGen) return false
 
                 if (response.status in 500..599) {
                     onBakeEvent("UpdateAvatarAppearance HTTP ${response.status} (attempt ${attempt + 1})")
                     if (attempt >= maxRetries) {
-                        if (emitBakeState) {
+                        if (emitBakeState && bakeGeneration.get() == bakeGen) {
                             terminalStateEmitted = true
                             onBakeState(
                                 AppearanceSyncState.Failed(
@@ -694,7 +752,7 @@ class AppearanceBakeCoordinator(
 
                 if (response.status !in 200..299) {
                     onBakeEvent("UpdateAvatarAppearance non-retryable HTTP ${response.status}")
-                    if (emitBakeState) {
+                    if (emitBakeState && bakeGeneration.get() == bakeGen) {
                         terminalStateEmitted = true
                         onBakeState(
                             AppearanceSyncState.Failed(
@@ -725,7 +783,7 @@ class AppearanceBakeCoordinator(
 
                 if (!versionMismatch && success != false) {
                     onBakeEvent("UpdateAvatarAppearance succeeded for cof_version=$cofVersion")
-                    if (emitBakeState) {
+                    if (emitBakeState && bakeGeneration.get() == bakeGen) {
                         terminalStateEmitted = true
                         onBakeState(AppearanceSyncState.Succeeded("Appearance baked on grid"))
                     }
@@ -737,7 +795,7 @@ class AppearanceBakeCoordinator(
                         "expected=$expectedVersion, cof_version=$reportedCofVersion, error=$errorText)",
                 )
                 if (attempt >= maxRetries) {
-                    if (emitBakeState) {
+                    if (emitBakeState && bakeGeneration.get() == bakeGen) {
                         terminalStateEmitted = true
                         onBakeState(
                             AppearanceSyncState.Failed(
@@ -755,7 +813,7 @@ class AppearanceBakeCoordinator(
             }
             return false
         } finally {
-            if (emitBakeState && !terminalStateEmitted) {
+            if (emitBakeState && !terminalStateEmitted && bakeGeneration.get() == bakeGen) {
                 onBakeState(AppearanceSyncState.Idle)
             }
         }
