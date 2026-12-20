@@ -62,18 +62,19 @@ class QuickReplyToastHostTest {
         },
         title: String = "Ada Resident",
         text: String = "See you at the landing",
+        nowMs: Long = System.currentTimeMillis(),
     ) {
         val _ = controller.offer(
             candidate = QuickReplyToastCandidate(
                 kind = kind,
                 conversationKey = conversationKey,
                 senderId = peerId.toString(),
-                messageTimestampMs = 100_000L,
+                messageTimestampMs = nowMs,
             ),
             title = title,
             text = text,
             context = QuickReplyToastContext(
-                nowMs = 100_000L,
+                nowMs = nowMs,
                 appInForeground = true,
                 doNotDisturb = false,
             ),

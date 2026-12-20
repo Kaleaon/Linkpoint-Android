@@ -6,12 +6,16 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -53,10 +57,13 @@ import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.safeTopBarPadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+private val QUICK_REPLY_COMPACT_STACK_THRESHOLD = 360.dp
 private val SWIPE_DISMISS_THRESHOLD_DP = 96.dp
 private const val SWIPE_DISMISS_VELOCITY_PX_PER_SEC = 800f
 private const val SWIPE_VELOCITY_MIN_OFFSET_PX = 24f
@@ -142,6 +149,7 @@ fun QuickReplyToastHost(
     modifier: Modifier = Modifier,
     draftStore: ChatDraftStore? = null,
     sendUnavailableReason: (QuickReplyToastItem) -> QuickReplySendFailure? = { null },
+    applyTopInsetPadding: Boolean = true,
 ) {
     val items by controller.items.collectAsState()
     if (draftStore != null) {
@@ -156,11 +164,26 @@ fun QuickReplyToastHost(
         val _ = controller.pruneExpired(System.currentTimeMillis())
     }
     if (items.isEmpty()) return
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = modifier
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.safeTopBarPadding()
+                } else {
+                    Modifier
+                },
+            )
+            .widthIn(max = 460.dp)
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.padding(densityTokens.screenContentPadding)
+                } else {
+                    Modifier
+                },
+            ),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         items.forEach { item ->
             key(item.coalesceKey) {
@@ -201,6 +224,7 @@ fun QuickReplyToastHost(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickReplyToastCard(
     item: QuickReplyToastItem,
@@ -211,6 +235,7 @@ private fun QuickReplyToastCard(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val moreMessagesLabel = if (item.messageCount > 1) {
         pluralStringResource(R.plurals.quick_reply_new_messages, item.messageCount, item.messageCount)
     } else {
@@ -245,8 +270,13 @@ private fun QuickReplyToastCard(
             .testTag("quick_reply_toast_${item.conversationKey}"),
     ) {
         Column(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(
+                start = densityTokens.cardPadding,
+                end = densityTokens.listSpacing,
+                top = densityTokens.listSpacing,
+                bottom = densityTokens.cardPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
         ) {
             // Scope horizontal swipe-to-dismiss to the header/preview region above the composer
             // so horizontal dragging inside ThemedTextField text selection never dismisses the card.
@@ -277,7 +307,7 @@ private fun QuickReplyToastCard(
                         },
                     )
                     .testTag("quick_reply_swipe_area_${item.conversationKey}"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -317,13 +347,16 @@ private fun QuickReplyToastCard(
                         Text(
                             text = moreMessagesLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(horizontal = densityTokens.listSpacing / 2),
                         )
                     }
                     ThemedIconButton(
                         onClick = onDismiss,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(
+                                minWidth = densityTokens.minTouchTarget,
+                                minHeight = densityTokens.minTouchTarget,
+                            )
                             .testTag("quick_reply_dismiss_${item.conversationKey}"),
                     ) {
                         Icon(
@@ -338,7 +371,7 @@ private fun QuickReplyToastCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(end = 8.dp)
+                        .padding(end = densityTokens.listSpacing)
                         .semantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription = announcement
@@ -350,7 +383,7 @@ private fun QuickReplyToastCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier
-                            .padding(end = 8.dp)
+                            .padding(end = densityTokens.listSpacing)
                             .semantics {
                                 liveRegion = LiveRegionMode.Polite
                             }
@@ -358,45 +391,75 @@ private fun QuickReplyToastCard(
                     )
                 }
             }
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(top = densityTokens.listSpacing / 2, end = densityTokens.listSpacing),
             ) {
-                ThemedTextField(
-                    value = item.draft,
-                    onValueChange = onDraftChange,
-                    placeholder = { Text(stringResource(R.string.quick_reply_hint)) },
-                    accessibilityLabel = stringResource(R.string.quick_reply_hint),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = { if (sendEnabled) onSend() },
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { onFocusChange(it.isFocused) }
-                        .testTag("quick_reply_field_${item.conversationKey}"),
-                )
-                ThemedButton(
-                    onClick = onOpen,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_reply_open_${item.conversationKey}"),
-                ) {
-                    Text(stringResource(R.string.quick_reply_open))
+                val stackActions = maxWidth < QUICK_REPLY_COMPACT_STACK_THRESHOLD
+                val field: @Composable (Modifier) -> Unit = { fieldModifier ->
+                    ThemedTextField(
+                        value = item.draft,
+                        onValueChange = onDraftChange,
+                        placeholder = { Text(stringResource(R.string.quick_reply_hint)) },
+                        accessibilityLabel = stringResource(R.string.quick_reply_hint),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = { if (sendEnabled) onSend() },
+                        ),
+                        modifier = fieldModifier
+                            .onFocusChanged { onFocusChange(it.isFocused) }
+                            .testTag("quick_reply_field_${item.conversationKey}"),
+                    )
                 }
-                ThemedButton(
-                    onClick = onSend,
-                    enabled = sendEnabled,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_reply_send_${item.conversationKey}"),
-                ) {
-                    Text(stringResource(R.string.quick_reply_send))
+                val openButton: @Composable () -> Unit = {
+                    ThemedButton(
+                        onClick = onOpen,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                            .testTag("quick_reply_open_${item.conversationKey}"),
+                    ) {
+                        Text(stringResource(R.string.quick_reply_open))
+                    }
+                }
+                val sendButton: @Composable () -> Unit = {
+                    ThemedButton(
+                        onClick = onSend,
+                        enabled = sendEnabled,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                            .testTag("quick_reply_send_${item.conversationKey}"),
+                    ) {
+                        Text(stringResource(R.string.quick_reply_send))
+                    }
+                }
+                if (stackActions) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        field(Modifier.fillMaxWidth())
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            openButton()
+                            sendButton()
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        field(Modifier.weight(1f))
+                        openButton()
+                        sendButton()
+                    }
                 }
             }
         }

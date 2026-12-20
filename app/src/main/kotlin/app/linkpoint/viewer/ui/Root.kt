@@ -2831,6 +2831,7 @@ internal fun TopOverlayStack(
             onOpen = host::openQuickReply,
             draftStore = host.chatDrafts,
             sendUnavailableReason = quickReplySendUnavailableReason,
+            applyTopInsetPadding = false,
         )
         if (showScreenshotBanner) {
             PrivacyShieldScreenshotBanner(
