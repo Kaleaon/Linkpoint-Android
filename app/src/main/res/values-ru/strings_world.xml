@@ -2231,6 +2231,7 @@
     <string name="world_minimap_mark_color_purple">Отметить фиолетовым</string>
     <string name="world_minimap_mark_color_red">Отметить красным</string>
     <string name="world_minimap_mark_color_yellow">Отметить жёлтым</string>
+    <string name="world_minimap_masked_resident_name">Житель</string>
     <string name="world_minimap_menu_cd">Параметры миникарты</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d аватар рядом</item>
@@ -2242,6 +2243,8 @@
     <string name="world_minimap_north_up">Север сверху</string>
     <string name="world_minimap_north_up_short">С↑</string>
     <string name="world_minimap_recenter">В центр</string>
+    <string name="world_minimap_relationship_blocked">Заблокирован</string>
+    <string name="world_minimap_relationship_friend">Друг</string>
     <string name="world_minimap_resident_fallback">Резидент</string>
     <string name="world_minimap_ring_chat">Кольцо чата</string>
     <string name="world_minimap_ring_shout">Кольцо крика</string>
@@ -2251,6 +2254,10 @@
     <string name="world_minimap_show_objects">Показать объекты</string>
     <string name="world_minimap_show_parcels_for_sale">Показать участки на продажу</string>
     <string name="world_minimap_show_property_lines">Показать границы участков</string>
+    <string name="world_minimap_state_camera_up">Камера сверху</string>
+    <string name="world_minimap_state_north_up">Север сверху</string>
+    <string name="world_minimap_state_with_waypoint">%1$s, путевая точка %2$s</string>
+    <string name="world_minimap_state_with_waypoint_active">%1$s, путевая точка активна</string>
     <string name="world_minimap_stop_autopilot_cd">Остановить автопилот</string>
     <string name="world_minimap_stop_tracking">Остановить отслеживание</string>
     <string name="world_minimap_track">Отслеживать</string>

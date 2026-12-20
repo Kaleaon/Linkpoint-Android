@@ -2164,6 +2164,7 @@
     <string name="world_minimap_mark_color_purple">Marcar en morado</string>
     <string name="world_minimap_mark_color_red">Marcar en rojo</string>
     <string name="world_minimap_mark_color_yellow">Marcar en amarillo</string>
+    <string name="world_minimap_masked_resident_name">Un residente</string>
     <string name="world_minimap_menu_cd">Opciones del minimapa</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d avatar cercano</item>
@@ -2174,6 +2175,8 @@
     <string name="world_minimap_north_up">Norte arriba</string>
     <string name="world_minimap_north_up_short">N↑</string>
     <string name="world_minimap_recenter">Volver a centrar</string>
+    <string name="world_minimap_relationship_blocked">Bloqueado</string>
+    <string name="world_minimap_relationship_friend">Amigo</string>
     <string name="world_minimap_resident_fallback">Residente</string>
     <string name="world_minimap_ring_chat">Anillo de chat</string>
     <string name="world_minimap_ring_shout">Anillo de grito</string>
@@ -2183,6 +2186,10 @@
     <string name="world_minimap_show_objects">Mostrar objetos</string>
     <string name="world_minimap_show_parcels_for_sale">Mostrar parcelas en venta</string>
     <string name="world_minimap_show_property_lines">Mostrar líneas de propiedad</string>
+    <string name="world_minimap_state_camera_up">Cámara arriba</string>
+    <string name="world_minimap_state_north_up">Norte arriba</string>
+    <string name="world_minimap_state_with_waypoint">%1$s, punto de ruta %2$s</string>
+    <string name="world_minimap_state_with_waypoint_active">%1$s, punto de ruta activo</string>
     <string name="world_minimap_stop_autopilot_cd">Detener piloto automático</string>
     <string name="world_minimap_stop_tracking">Dejar de rastrear</string>
     <string name="world_minimap_track">Rastrear</string>
