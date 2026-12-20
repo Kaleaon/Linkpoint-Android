@@ -1213,6 +1213,8 @@
     <string name="social_recent_time_just_now">Gerade eben</string>
     <string name="social_recent_time_minutes_ago">vor %1$d Min.</string>
     <string name="social_resident_loading">Bewohner wird geladen…</string>
+    <string name="social_resident_source_directory_offline">Verzeichnis · Offline</string>
+    <string name="social_resident_source_directory_online">Verzeichnis · Online</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d aktive Einschränkung</item>
         <item quantity="other">%1$d aktive Einschränkungen</item>

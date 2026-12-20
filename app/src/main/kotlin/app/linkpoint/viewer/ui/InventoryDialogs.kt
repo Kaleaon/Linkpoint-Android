@@ -181,8 +181,9 @@ internal fun ResidentPickerDialog(
                 )
         }
 
+    val residentSourceLabels = residentSuggestionSourceLabels()
     val directoryOptions =
-        remember(query, gridSearch.people, nearby, friends, knownNames, host.session.selfId) {
+        remember(query, gridSearch.people, nearby, friends, knownNames, host.session.selfId, residentSourceLabels) {
             buildResidentSuggestions(
                 query = query,
                 directoryPeople = gridSearch.people,
@@ -190,6 +191,7 @@ internal fun ResidentPickerDialog(
                 friends = friends,
                 knownNames = knownNames,
                 selfId = host.session.selfId,
+                sourceLabels = residentSourceLabels,
             ).take(12).map { suggestion ->
                 ShareRecipientOption(
                     id = suggestion.agentId,

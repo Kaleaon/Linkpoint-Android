@@ -1260,6 +1260,8 @@
     <string name="social_recent_time_just_now">Agora mesmo</string>
     <string name="social_recent_time_minutes_ago">há %1$d min</string>
     <string name="social_resident_loading">Carregando residente…</string>
+    <string name="social_resident_source_directory_offline">Diretório · Offline</string>
+    <string name="social_resident_source_directory_online">Diretório · Online</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d restrição ativa</item>
         <item quantity="many">%1$d restrições ativas</item>
