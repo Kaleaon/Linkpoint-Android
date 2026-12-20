@@ -24,8 +24,8 @@ class PhototoolsAndEepStudioTest {
     fun worldScreenWiresAllPhototoolsCallbacksAndMountsEepEditorDialog() {
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
-        val drawerStart = world.indexOf("ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(")
-        assertTrue("WorldScreen must render PhototoolsDrawer for ActiveWorldTool.PHOTOTOOLS", drawerStart >= 0)
+        val drawerStart = world.indexOf("\n    PhototoolsDrawer(")
+        assertTrue("WorldScreen must render PhototoolsDrawer", drawerStart >= 0)
         val drawerBlock = world.substring(drawerStart, (drawerStart + 1_200).coerceAtMost(world.length))
 
         for (requiredArg in listOf(
@@ -42,30 +42,24 @@ class PhototoolsAndEepStudioTest {
             )
         }
 
-        assertTrue(
-            "WorldScreen must save 2D snapshots with SnapshotCapture.save2dSnapshot",
-            world.contains("SnapshotCapture.save2dSnapshot("),
-        )
-        assertTrue(
-            "WorldScreen must still update cached viewport snapshot for bug reports",
-            world.contains("updateCachedViewportSnapshot"),
-        )
-        assertTrue(
-            "WorldScreen must capture a frozen surface frame with SnapshotCapture.captureSurfaceBitmap for SL upload preview",
-            world.contains("SnapshotCapture.captureSurfaceBitmap("),
-        )
-        assertTrue(
-            "WorldScreen must route SL snapshot uploads through SnapshotPreviewSheet",
-            world.contains("SnapshotPreviewSheet("),
-        )
-        assertTrue(
-            "WorldScreen must mount EepEditorDialog via ActiveWorldTool.EEP_EDITOR",
-            world.contains("ActiveWorldTool.EEP_EDITOR -> EepEditorDialog("),
-        )
-        assertTrue(
-            "WorldScreen must dismiss active tools (including EEP editor) when zenMode activates",
-            world.contains("activeTool = ActiveWorldTool.NONE"),
-        )
+        for ((message, snippet) in listOf(
+            "WorldScreen must render WorldPhototoolsDrawer for ActiveWorldTool.PHOTOTOOLS" to
+                "ActiveWorldTool.PHOTOTOOLS -> WorldPhototoolsDrawer(",
+            "WorldScreen must save 2D snapshots with SnapshotCapture.save2dSnapshot" to
+                "SnapshotCapture.save2dSnapshot(",
+            "WorldScreen must still update cached viewport snapshot for bug reports" to
+                "updateCachedViewportSnapshot",
+            "WorldScreen must capture a frozen surface frame with SnapshotCapture.captureSurfaceBitmap for SL upload preview" to
+                "SnapshotCapture.captureSurfaceBitmap(",
+            "WorldScreen must route SL snapshot uploads through SnapshotPreviewSheet" to
+                "SnapshotPreviewSheet(",
+            "WorldScreen must mount EepEditorDialog via ActiveWorldTool.EEP_EDITOR" to
+                "ActiveWorldTool.EEP_EDITOR -> EepEditorDialog(",
+            "WorldScreen must dismiss active tools (including EEP editor) when zenMode activates" to
+                "activeTool = ActiveWorldTool.NONE",
+        )) {
+            assertTrue(message, world.contains(snippet))
+        }
     }
 
     @Test

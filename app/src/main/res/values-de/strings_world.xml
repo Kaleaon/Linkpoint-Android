@@ -972,6 +972,7 @@
     <string name="world_build_studio_local_texture_load_failed">Das ausgewählte Bild konnte nicht als lokale Textur geladen werden.</string>
     <string name="world_build_studio_local_texture_pick_photo">Foto auswählen</string>
     <string name="world_build_studio_local_texture_remove">Entfernen</string>
+    <string name="world_build_studio_local_texture_removed_status">Lokale Textur "%1$s" entfernt.</string>
     <string name="world_build_studio_local_texture_revert">Zurücksetzen</string>
     <string name="world_build_studio_local_texture_reverted_status">Vorschau der lokalen Textur auf die Server-Textur zurückgesetzt.</string>
     <string name="world_build_studio_local_texture_subtitle">Zeige Bilder von deinem Gerät oder der Kamera clientseitig kostenlos (L$0) auf dieser Prim-Fläche an. Nur du siehst lokale Texturen, bis du sie hochlädst.</string>
@@ -2352,6 +2353,19 @@
     <string name="world_upload_selected_image_preview_cd">Vorschau des ausgewählten Bildes</string>
     <string name="world_upload_step_choose_file">2. Lokale Datei auswählen</string>
     <string name="world_upload_step_select_category">1. Asset-Kategorie wählen</string>
+    <string name="world_video_error_encoder_drain_failed">Entleeren des Video-Encoders fehlgeschlagen</string>
+    <string name="world_video_error_encoder_failed">Video-Encoder fehlgeschlagen</string>
+    <string name="world_video_error_encoder_init_failed">Initialisierung des Video-Encoders fehlgeschlagen</string>
+    <string name="world_video_error_encoder_worker_unavailable">Video-Encoder-Worker nicht verfügbar</string>
+    <string name="world_video_error_finalize_failed">Finalisieren des Videos fehlgeschlagen</string>
+    <string name="world_video_error_replay_encoder_init_failed">Initialisierung des Replay-Encoders fehlgeschlagen</string>
+    <string name="world_video_error_replay_save_worker_unavailable">Replay-Speicher-Worker nicht verfügbar</string>
+    <string name="world_video_error_save_failed">Videoclip konnte nicht gespeichert werden</string>
+    <string name="world_video_error_save_failed_movies">Videoclip konnte nicht in Movies/Linkpoint gespeichert werden</string>
+    <string name="world_video_error_save_replay_failed">Replay-Clip konnte nicht gespeichert werden</string>
+    <string name="world_video_error_save_replay_failed_movies">Replay-Clip konnte nicht in Movies/Linkpoint gespeichert werden</string>
+    <string name="world_video_error_storage_record">Nicht genug freier Speicher zum Aufnehmen von Video (mindestens %1$d MB frei erforderlich)</string>
+    <string name="world_video_error_storage_save_replay">Nicht genug freier Speicher zum Speichern des Replays (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_viewport_3d_cd">3D-Weltansicht</string>
     <string name="world_world_action_beacon">Leuchtfeuer</string>
     <string name="world_world_action_cancel">Abbrechen</string>

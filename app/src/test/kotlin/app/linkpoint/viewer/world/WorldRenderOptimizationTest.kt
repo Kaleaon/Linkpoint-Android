@@ -297,6 +297,58 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveEffectiveMaxDrawnObjects scales object cap with safety floor and handles invalid scales`() {
+        // Standard default (1000) across FULL (1.0f), BALANCED (0.75f), CONSERVE (0.50f)
+        assertEquals(1000, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, 1.0f))
+        assertEquals(750, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, 0.75f))
+        assertEquals(500, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, 0.50f))
+
+        // DeviceTier.CONSTRAINED default (350) scales down without collapsing
+        assertEquals(350, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(350, 1.0f))
+        assertEquals(263, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(350, 0.75f))
+        assertEquals(175, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(350, 0.50f))
+
+        // MIN_DRAWN_OBJECTS (300) hits MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR (150) at CONSERVE and lower scales
+        assertEquals(225, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(300, 0.75f))
+        assertEquals(
+            WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(300, 0.50f),
+        )
+        assertEquals(
+            WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(300, 0.10f),
+        )
+
+        // Clamps out-of-range user cap before scaling
+        assertEquals(
+            WorldRenderOptimization.MIN_DRAWN_OBJECTS,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(50, 1.0f),
+        )
+        assertEquals(
+            WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(50, 0.50f),
+        )
+        assertEquals(1250, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(9999, 0.50f))
+
+        // Invalid and extreme scale values are safely coerced
+        assertEquals(
+            WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, 0.0f),
+        )
+        assertEquals(
+            WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, -0.5f),
+        )
+        assertEquals(
+            WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, Float.NEGATIVE_INFINITY),
+        )
+        assertEquals(1000, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, 1.5f))
+        assertEquals(1000, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, Float.POSITIVE_INFINITY))
+        assertEquals(1000, WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(1000, Float.NaN))
+    }
+
+    @Test
     fun `battery saver caps Choreographer frame pacing to 30 FPS on 60Hz 90Hz and 120Hz displays`() {
         for (refreshHz in listOf(60, 90, 120)) {
             val vsyncNs = 1_000_000_000L / refreshHz
