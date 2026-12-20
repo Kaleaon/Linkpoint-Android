@@ -28,6 +28,7 @@ import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
+import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
@@ -11938,29 +11939,103 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireItemNotInCurrentOutfit(source, "Cannot create a link from an item inside Current Outfit.", SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK))
-        if (state.isItemInTrash(source)) {
-            val msg = "Restore \"${source.name}\" from Trash before creating a link."
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(source.name, TrashBlockedAction.CREATE_LINK)))
-            throw IllegalArgumentException(msg)
+        return createInventoryLinkInternal(
+            targetId = source.id,
+            targetFolderId = targetFolderId,
+            source = source,
+            invType = source.invType,
+            name = name,
+            description = source.description,
+        )
+    }
+
+    /**
+     * Creates an `AT_LINK` (assetType = 24) inventory link to [targetId] inside [targetFolderId]
+     * using caller-supplied metadata when the target item is not yet loaded in memory.
+     *
+     * When [targetId] is already present in [inventory], all local safety checks (not in Current
+     * Outfit, not in Trash, not already a link) are enforced and the loaded item's metadata is
+     * preferred. When [targetId] is not loaded in memory, connection state, target UUID, asset
+     * type, and destination folder are validated before sending the link creation request.
+     */
+    suspend fun createInventoryLinkWithMetadataAsync(
+        targetId: UUID,
+        targetFolderId: UUID,
+        invType: Int,
+        name: String,
+        description: String = "",
+        assetType: Int = InventoryLinkScanner.ASSET_LINK,
+    ): UUID {
+        requireConnected()
+        require(targetId != Messages.NULL_UUID) { "Cannot create a link to a null UUID." }
+        require(assetType != InventoryLinkScanner.ASSET_LINK_FOLDER) {
+            "Folder links (AT_LINK_FOLDER) are not supported by item link creation."
         }
-        require(!source.isLink) { "Cannot create a link to an existing link." }
+        require(assetType == InventoryLinkScanner.ASSET_LINK) {
+            "Unsupported link asset type: $assetType"
+        }
+        val state = _inventory.value
+        require(targetId !in state.folders) {
+            "Cannot create an item link targeting a folder: $targetId"
+        }
+        val source = state.findItem(targetId)
+        return createInventoryLinkInternal(
+            targetId = source?.id ?: targetId,
+            targetFolderId = targetFolderId,
+            source = source,
+            invType = invType,
+            name = name,
+            description = description,
+        )
+    }
+
+    private suspend fun createInventoryLinkInternal(
+        targetId: UUID,
+        targetFolderId: UUID,
+        source: InventoryItem?,
+        invType: Int,
+        name: String,
+        description: String,
+    ): UUID {
+        val state = _inventory.value
+        if (source != null) {
+            requireItemNotInCurrentOutfit(
+                source,
+                "Cannot create a link from an item inside Current Outfit.",
+                SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK),
+            )
+            if (state.isItemInTrash(source)) {
+                val msg = "Restore \"${source.name}\" from Trash before creating a link."
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        msg,
+                        typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
+                            source.name,
+                            TrashBlockedAction.CREATE_LINK,
+                        ),
+                    ),
+                )
+                throw IllegalArgumentException(msg)
+            }
+            require(!source.isLink) { "Cannot create a link to an existing link." }
+        }
         requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
-        val cleanName = name.trim().ifBlank { source.name }.take(63)
-        val linkAssetType = 24
-        val linkInvType = source.invType
+        val cleanName = name.trim().ifBlank { source?.name.orEmpty() }.take(63)
+        val linkAssetType = InventoryLinkScanner.ASSET_LINK
+        val linkInvType = source?.invType ?: invType
+        val linkDescription = source?.description ?: description
         val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
         val returnedIdStr = inventoryRepository().createLink(
             folderId = targetFolderId.toString(),
-            targetId = source.id.toString(),
+            targetId = targetId.toString(),
             assetType = linkAssetType,
             invType = linkInvType,
             name = cleanName,
-            description = source.description,
+            description = linkDescription,
         )
         val linkId = returnedIdStr
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            ?.takeIf { it != Messages.NULL_UUID && it != source.id && it != targetFolderId }
+            ?.takeIf { it != Messages.NULL_UUID && it != targetId && it != targetFolderId }
         if (linkId != null) {
             recordLocalInventoryIds(linkId)
             val linkItem = InventoryItem(
@@ -11969,14 +12044,14 @@ class ViewerSession(
                 name = cleanName,
                 assetType = linkAssetType,
                 invType = linkInvType,
-                description = source.description,
-                assetId = source.id,
-                flags = source.flags,
-                creatorId = source.creatorId,
-                ownerId = source.ownerId,
-                lastOwnerId = source.lastOwnerId,
-                groupId = source.groupId,
-                groupOwned = source.groupOwned,
+                description = linkDescription,
+                assetId = targetId,
+                flags = source?.flags ?: 0,
+                creatorId = source?.creatorId ?: Messages.NULL_UUID,
+                ownerId = source?.ownerId ?: Messages.NULL_UUID,
+                lastOwnerId = source?.lastOwnerId ?: Messages.NULL_UUID,
+                groupId = source?.groupId ?: Messages.NULL_UUID,
+                groupOwned = source?.groupOwned ?: false,
             )
             updateInventoryState { st, index ->
                 val currentDest = st.items[targetFolderId].orEmpty()
@@ -11998,16 +12073,16 @@ class ViewerSession(
         }
         val candidates = _inventory.value.items[targetFolderId].orEmpty().filter { candidate ->
             candidate.id != Messages.NULL_UUID &&
-                candidate.id != source.id &&
+                candidate.id != targetId &&
                 candidate.id != targetFolderId &&
                 candidate.id !in beforeIds &&
                 candidate.assetType == linkAssetType &&
-                candidate.assetId == source.id
+                candidate.assetId == targetId
         }
         val matched = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
             ?: candidates.firstOrNull()
             ?: throw java.io.IOException(
-                "Server did not confirm inventory link for \"${source.name}\".",
+                "Server did not confirm inventory link for \"${source?.name ?: cleanName}\".",
                 refreshError,
             )
         recordLocalInventoryIds(matched.id)

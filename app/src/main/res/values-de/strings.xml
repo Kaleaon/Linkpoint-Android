@@ -741,6 +741,10 @@
         <item quantity="one">Links zu %1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">Links zu %1$d Objekten in %2$s eingefügt.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">%1$d Link in %3$s eingefügt (%2$d fehlgeschlagen).</item>
+        <item quantity="other">%1$d Links in %3$s eingefügt (%2$d fehlgeschlagen).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
