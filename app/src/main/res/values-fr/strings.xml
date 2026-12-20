@@ -157,6 +157,7 @@
     <string name="core_notice_editable_no_modify">Vous n\'avez pas l\'autorisation de modifier cet élément.</string>
     <string name="core_notice_event_queue_error">Erreur de la file d\'événements : %1$s</string>
     <string name="core_notice_event_queue_gone">La file d\'événements de la région n\'est plus disponible</string>
+    <string name="core_notice_gestures_disabled">Les gestes sont actuellement désactivés. Activez-les dans Gestes pour les jouer.</string>
     <string name="core_notice_group_ban_failed">Impossible de mettre à jour la liste des bannissements du groupe.</string>
     <string name="core_notice_group_ban_failed_detail">Impossible de mettre à jour la liste des bannissements du groupe : %1$s</string>
     <string name="core_notice_group_ban_http_failed">Échec de la demande de bannissement du groupe (HTTP %1$d).</string>
@@ -657,7 +658,11 @@
     <string name="inventory_action_cleanup_broken_links">Nettoyer les liens cassés…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspecter et supprimer les liens orphelins de tenues ou d’inventaire</string>
     <string name="inventory_action_copy">Copier</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">Garder dans le presse-papiers pour coller comme lien</string>
+    <string name="inventory_action_copy_clipboard_subtitle">Garder dans le presse-papiers pour coller dans un dossier</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Choisir un dossier de destination maintenant</string>
     <string name="inventory_action_copy_to_my_inventory">Copier dans Mon inventaire…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Choisir un dossier dans Mon inventaire maintenant</string>
     <string name="inventory_action_find_all_links">Trouver tous les liens</string>
     <string name="inventory_action_find_all_links_subtitle">Lister chaque tenue et dossier qui renvoie à cet élément</string>
     <string name="inventory_action_find_original">Trouver l\'original</string>
@@ -727,7 +732,16 @@
     <string name="inventory_bulk_verb_sharing">Partage</string>
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
+    <string name="inventory_clipboard_bar_item">Presse-papiers : %1$s</string>
+    <string name="inventory_clipboard_clear">Effacer</string>
+    <string name="inventory_clipboard_clear_cd">Effacer le presse-papiers d\'inventaire</string>
     <string name="inventory_clipboard_copied">« %1$s » copié — ouvrez un dossier et choisissez Coller.</string>
+    <string name="inventory_clipboard_copied_link_only">« %1$s » copié — ouvrez un dossier et choisissez Coller comme lien.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">%1$d élément copié — ouvrez un dossier et choisissez Coller comme lien.</item>
+        <item quantity="many">%1$d éléments copiés — ouvrez un dossier et choisissez Coller comme lien.</item>
+        <item quantity="other">%1$d éléments copiés — ouvrez un dossier et choisissez Coller comme lien.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">%1$d élément copiés — ouvrez un dossier et choisissez Coller.</item>
         <item quantity="many">%1$d éléments copiés — ouvrez un dossier et choisissez Coller.</item>
@@ -738,6 +752,8 @@
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">Coller %1$s dans %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">Coller un lien vers %1$s dans %2$s</string>
     <string name="inventory_clipboard_pasted">« %1$s » collé dans %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Lien vers « %1$s » collé dans %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -750,6 +766,7 @@
         <item quantity="many">%1$d éléments collés dans %2$s.</item>
         <item quantity="other">%1$d éléments collés dans %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">Ce dossier ne peut pas recevoir de collage</string>
     <string name="inventory_empty_filtered">Aucun élément ne correspond à la recherche ou aux filtres actuels.</string>
     <string name="inventory_empty_inbox">Aucun article n \' a encore été reçu.</string>
     <string name="inventory_empty_library">Cette grille n\'a pas fourni de bibliothèque.</string>
@@ -1449,6 +1466,10 @@
     <string name="snapshot_preview_close_cd">Fermer Aperçu instantané</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmer le téléchargement (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirmer le téléchargement (gratuit)</string>
+    <string name="snapshot_preview_cutout_label">Détourage transparent</string>
+    <string name="snapshot_preview_cutout_summary">Supprime le fond vert chroma et atténue les reflets verts sur les bords</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Sensibilité de détourage</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Réduisez pour préserver les yeux verts ou les accents verts</string>
     <string name="snapshot_preview_default_folder">Album de photos</string>
     <string name="snapshot_preview_description_label">Désignation des marchandises</string>
     <string name="snapshot_preview_destination">Destination: %1$s</string>
@@ -1481,6 +1502,10 @@
     <string name="snapshot_preview_share_chooser_title">Partager la capture</string>
     <string name="snapshot_preview_share_failed">Impossible de préparer la capture pour le partage.</string>
     <string name="snapshot_preview_sharing">Partage…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Impossible d’exporter le sticker WebP transparent</string>
+    <string name="snapshot_preview_sticker_webp_format">Autocollant WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Autocollant WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Exporter un sticker WebP transparent 512×512 pour les messageries</string>
     <string name="snapshot_preview_title">Aperçu instantané</string>
     <string name="snapshot_preview_unavailable_disconnected">Connectez-vous dans une région pour télécharger des instantanés.</string>
     <string name="snapshot_preview_unavailable_region">Téléchargement d\'actifs Grid non disponible dans cette région.</string>

@@ -226,7 +226,7 @@
     },
     {
       "name": "MAC_AQUA",
-      "surfaceTreatment": "FROSTED",
+      "surfaceTreatment": "GLOSS",
       "webCardLook": "soft",
       "requiresExplicitControlBranch": true,
       "description": "Classic Mac Aqua glossy titlebar and pill control chrome."

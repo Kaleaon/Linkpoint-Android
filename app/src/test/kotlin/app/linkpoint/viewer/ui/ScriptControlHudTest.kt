@@ -339,11 +339,11 @@ class ScriptControlHudTest {
         val continuousTurnBody = world.substringAfter("val activeTurnRate = when {")
             .substringBefore("val activeZoomRate = resolveActiveZoomRate(")
         assertTrue(
-            "Continuous turn loop must resolve localTurnRate via resolveLocalTurnRate before cameraRig.orbit and decoupledYawState.step",
+            "Continuous turn loop must resolve localTurnRate via resolveLocalTurnRate before cameraRig.applyLocomotionTurn and decoupledYawState.step",
             continuousTurnBody.contains("val currentScriptControls = host.session.scriptControls.value") &&
                 continuousTurnBody.contains("val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)") &&
                 continuousTurnBody.contains("if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading)") &&
-                continuousTurnBody.contains("renderer.cameraRig.orbit(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)") &&
+                continuousTurnBody.contains("renderer.cameraRig.applyLocomotionTurn(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt)") &&
                 continuousTurnBody.contains("activeTurnRate = localTurnRate,") &&
                 continuousTurnBody.contains("!isLocalTurnBlocked(touchHorizontal.stepTurn, currentScriptControls)"),
         )

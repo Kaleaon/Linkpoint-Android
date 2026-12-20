@@ -57,7 +57,7 @@ class SharedViewportPickCoordinatorDoubleTapTest {
             }
         },
         pickHud = { _, _, _, _, _ -> null },
-        onTap = { _, _, _, _ -> false },
+        onTap = { _, _, _, _ -> HudTapOutcome.MISS },
         activateVirtualPrim = { _, _, _, _, _ -> false },
         beginTouchObject = { _, _, _, _, _, _, _ -> false },
         updateTouchObject = { _, _, _, _, _, _, _ -> },

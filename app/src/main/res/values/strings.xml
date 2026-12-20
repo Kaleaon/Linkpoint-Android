@@ -159,6 +159,7 @@
     <string name="core_notice_event_queue_error">Event queue error: %1$s</string>
     <string name="core_notice_event_queue_gone">Region event queue is no longer available</string>
     <string name="core_notice_generic_detail" translatable="false">%1$s</string>
+    <string name="core_notice_gestures_disabled">Gestures are currently disabled. Enable them in Gestures to play.</string>
     <string name="core_notice_group_ban_failed">Could not update the group ban list.</string>
     <string name="core_notice_group_ban_failed_detail">Could not update the group ban list: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Group ban request failed (HTTP %1$d).</string>
@@ -644,7 +645,11 @@
     <string name="inventory_action_cleanup_broken_links">Clean Up Broken Links…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspect and remove dangling outfit or inventory links</string>
     <string name="inventory_action_copy">Copy</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">Hold on clipboard to paste as a link</string>
+    <string name="inventory_action_copy_clipboard_subtitle">Hold on clipboard to paste in any folder</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Choose a destination folder now</string>
     <string name="inventory_action_copy_to_my_inventory">Copy to My Inventory…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Choose a folder in My Inventory now</string>
     <string name="inventory_action_find_all_links">Find All Links</string>
     <string name="inventory_action_find_all_links_subtitle">List every outfit and folder linking to this item</string>
     <string name="inventory_action_find_original">Find Original</string>
@@ -709,7 +714,15 @@
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
+    <string name="inventory_clipboard_bar_item">Clipboard: %1$s</string>
+    <string name="inventory_clipboard_clear">Clear</string>
+    <string name="inventory_clipboard_clear_cd">Clear inventory clipboard</string>
     <string name="inventory_clipboard_copied">Copied \"%1$s\" — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_copied_link_only">Copied \"%1$s\" — open a folder and choose Paste as Link.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">%1$d item copied — open a folder and choose Paste as Link.</item>
+        <item quantity="other">%1$d items copied — open a folder and choose Paste as Link.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">%1$d item copied — open a folder and choose Paste.</item>
         <item quantity="other">%1$d items copied — open a folder and choose Paste.</item>
@@ -718,6 +731,8 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">Paste %1$s into %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">Paste link to %1$s into %2$s</string>
     <string name="inventory_clipboard_pasted">Pasted \"%1$s\" into %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Pasted link to \"%1$s\" into %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -728,6 +743,7 @@
         <item quantity="one">Pasted %1$d item into %2$s.</item>
         <item quantity="other">Pasted %1$d items into %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">This folder can\'t receive pastes</string>
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
     <string name="inventory_empty_library">This grid did not provide a Library.</string>
@@ -1405,6 +1421,10 @@
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirm Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirm Upload (Free)</string>
+    <string name="snapshot_preview_cutout_label">Transparent cutout</string>
+    <string name="snapshot_preview_cutout_summary">Key out chroma-green backdrop and suppress edge green spill</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Key sensitivity</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Lower to preserve green eyes or outfit accents</string>
     <string name="snapshot_preview_default_folder">Photo Album</string>
     <string name="snapshot_preview_description_label">Description</string>
     <string name="snapshot_preview_destination">Destination: %1$s</string>
@@ -1437,6 +1457,10 @@
     <string name="snapshot_preview_share_chooser_title">Share snapshot</string>
     <string name="snapshot_preview_share_failed">Could not prepare snapshot for sharing.</string>
     <string name="snapshot_preview_sharing">Sharing…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Could not export transparent WebP sticker</string>
+    <string name="snapshot_preview_sticker_webp_format">Sticker WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Sticker WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Export a transparent 512×512 WebP sticker for chat apps</string>
     <string name="snapshot_preview_title">Snapshot Preview</string>
     <string name="snapshot_preview_unavailable_disconnected">Sign in to a region to upload snapshots.</string>
     <string name="snapshot_preview_unavailable_region">Grid asset upload unavailable in this region.</string>
