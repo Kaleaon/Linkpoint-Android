@@ -1256,29 +1256,25 @@ class ViewerHost(
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
 
     /** Localized cache-operation status message shown in cache settings. */
-    private fun cacheOperationMessage(resId: Int, vararg args: Any): String =
-        LocalizedContextProvider.wrap(app).getString(resId, *args)
+    private fun cacheOperationMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Localized login-failure message shown on the login screen. */
-    private fun loginFailureMessage(resId: Int, vararg args: Any): String =
-        LocalizedContextProvider.wrap(app).getString(resId, *args)
+    private fun loginFailureMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Localized local-region start failure message. */
-    private fun localRegionStartMessage(resId: Int, vararg args: Any): String =
-        LocalizedContextProvider.wrap(app).getString(resId, *args)
+    private fun localRegionStartMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Localized cache-bucket name for cache-operation messages. */
-    private fun cacheBucketLabel(bucket: CacheBucket): String =
-        cacheOperationMessage(
-            when (bucket) {
-                CacheBucket.SOUNDS -> R.string.enum_cache_bucket_sounds
-                CacheBucket.TEXTURES -> R.string.enum_cache_bucket_textures
-                CacheBucket.MESHES_ASSETS -> R.string.enum_cache_bucket_meshes_assets
-                CacheBucket.GLTF_ASSETS -> R.string.enum_cache_bucket_gltf_assets
-                CacheBucket.DOWNLOADS -> R.string.enum_cache_bucket_downloads
-                CacheBucket.STREAMING -> R.string.enum_cache_bucket_streaming
-            },
-        )
+    private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
+        when (bucket) {
+            CacheBucket.SOUNDS -> R.string.enum_cache_bucket_sounds
+            CacheBucket.TEXTURES -> R.string.enum_cache_bucket_textures
+            CacheBucket.MESHES_ASSETS -> R.string.enum_cache_bucket_meshes_assets
+            CacheBucket.GLTF_ASSETS -> R.string.enum_cache_bucket_gltf_assets
+            CacheBucket.DOWNLOADS -> R.string.enum_cache_bucket_downloads
+            CacheBucket.STREAMING -> R.string.enum_cache_bucket_streaming
+        },
+    )
 
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
@@ -6100,7 +6096,7 @@ class ViewerHost(
                             serviceRunning = LocalGridService.activeInstance != null,
                         ),
                         backgroundStartMessage =
-                            localRegionStartMessage(R.string.login_local_region_background_start),
+                        localRegionStartMessage(R.string.login_local_region_background_start),
                         startTimeoutMessage = { seconds ->
                             localRegionStartMessage(
                                 R.string.login_local_region_start_timeout,
@@ -6864,15 +6860,15 @@ class ViewerHost(
         val targetKey = activeGridCacheKey.value
         val _ = cacheOperationCoordinator.launchGuarded(
             runningLabel =
-                cacheOperationMessage(
-                    R.string.settings_cache_operation_clear_running,
-                    cacheBucketLabel(bucket),
-                ),
+            cacheOperationMessage(
+                R.string.settings_cache_operation_clear_running,
+                cacheBucketLabel(bucket),
+            ),
             failureFallback =
-                cacheOperationMessage(
-                    R.string.settings_cache_operation_clear_failed,
-                    cacheBucketLabel(bucket),
-                ),
+            cacheOperationMessage(
+                R.string.settings_cache_operation_clear_failed,
+                cacheBucketLabel(bucket),
+            ),
         ) {
             gridCacheMutex.withLock {
                 if (targetKey != caches.activeGridKey()) {
@@ -10656,9 +10652,9 @@ class ViewerHost(
             updateStatus = { LocalGridRuntime.update(it) },
             startForegroundService = { app.startForegroundService(intent) },
             backgroundStartMessage =
-                localRegionStartMessage(R.string.login_local_region_background_start),
+            localRegionStartMessage(R.string.login_local_region_background_start),
             foregroundServiceFailureMessage =
-                localRegionStartMessage(R.string.login_local_region_foreground_service_failed),
+            localRegionStartMessage(R.string.login_local_region_foreground_service_failed),
         )
     }
 
@@ -11191,7 +11187,7 @@ class ViewerHost(
             val job = scope.launch(Dispatchers.IO) {
                 cacheOperationCoordinator.runAcquired(
                     failureFallback =
-                        cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
+                    cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
                 ) {
                     if (removedCacheKeyInUse) {
                         if (exclusiveScopesToPurge.isNotEmpty()) {
@@ -12934,7 +12930,11 @@ class ViewerHost(
         return if (loco.isMouselook == mouselook) loco else loco.copy(isMouselook = mouselook)
     }
 
-    private fun evaluateAoNow(
+    private fun evaluateAoNow(forceNextStand: Boolean = false) {
+        evaluateAoNowInternal(forceNextStand = forceNextStand)
+    }
+
+    private fun evaluateAoNowInternal(
         forceNextStand: Boolean = false,
         forceStepDirection: AoStepDirection? = null,
         selectSlot: AoSlot? = null,
@@ -13228,7 +13228,7 @@ class ViewerHost(
 
     fun stepAoSlotNow(direction: AoStepDirection) {
         if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
-            evaluateAoNow(forceStepDirection = direction)
+            evaluateAoNowInternal(forceStepDirection = direction)
         }
     }
 
@@ -13237,7 +13237,7 @@ class ViewerHost(
             aoController.selectSlotIndex(aoProfile.value.activeSet(), slot, assetId, System.currentTimeMillis())
         }
         if (selected && session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
-            evaluateAoNow(selectSlot = slot, selectAssetId = assetId)
+            evaluateAoNowInternal(selectSlot = slot, selectAssetId = assetId)
         }
     }
 

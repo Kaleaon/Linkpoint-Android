@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +58,8 @@ import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -970,10 +971,9 @@ private fun AoTransportBar(
         else -> stringResource(R.string.world_ao_transport_idle_format, activeSet.name)
     }
 
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        containerColor = cs.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("ao_transport_bar"),
@@ -1109,10 +1109,10 @@ private fun AoSelectedSlotPane(
         ) {
             slotAnims.forEachIndexed { index, anim ->
                 val isPlaying = runtime.playingAssetId == anim.assetId
-                Surface(
+                ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    color = if (isPlaying) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow,
-                    border = if (isPlaying) BorderStroke(1.dp, cs.primary.copy(alpha = 0.6f)) else null,
+                    containerColor = if (isPlaying) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                    useDefaultBorder = isPlaying,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("ao_anim_row_${anim.assetId}"),
