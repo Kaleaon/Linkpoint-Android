@@ -174,7 +174,7 @@ internal fun rememberGridLiveInfoState(
         } catch (e: Exception) {
             liveInfo = null
             infoError = e.message?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.shell_grid_splash_live_status_load_failed)
+                ?: context.getString(R.string.shell_grid_splash_live_status_load_failed)
         } finally {
             loadingInfo = false
         }
