@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -95,6 +95,7 @@ internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+    restoreFocusRequester: FocusRequester? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -119,6 +120,7 @@ internal fun CameraTextureCaptureDialog(
     ThemedDialog(
         title = stringResource(R.string.upload_camera_dialog_title),
         onDismissRequest = onDismiss,
+        restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
