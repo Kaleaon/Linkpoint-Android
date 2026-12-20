@@ -835,11 +835,13 @@
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
     <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
+    <string name="shell_grid_splash_live_status_load_failed">Не удалось загрузить живой статус сетки.</string>
     <string name="shell_grid_splash_live_status_unavailable">Текущий статус недоступен</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">URL путеводителя мест для %1$s не настроен.</string>
     <string name="shell_grid_splash_note">Примечание: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Открыть путеводитель мест</string>
     <string name="shell_grid_splash_open_in_browser">Открыть в браузере</string>
+    <string name="shell_grid_splash_open_link_failed">Не удалось открыть ссылку во внешнем браузере.</string>
     <string name="shell_grid_splash_open_splash_page">Открыть страницу заставки</string>
     <string name="shell_grid_splash_querying_live_grid_status">Запрос статуса грида…</string>
     <string name="shell_grid_splash_refresh_info_cd">Обновить сведения о гриде</string>
@@ -1177,8 +1179,12 @@
     <string name="shell_slider_value_pill_cd">Изменить значение %1$s, сейчас %2$s</string>
     <string name="shell_slurl_webview_back_cd">Вернуться на предыдущую страницу</string>
     <string name="shell_slurl_webview_default_cd">Встроенная веб-страница грида</string>
+    <string name="shell_slurl_webview_http_error">Страница вернула HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">Загрузка страницы…</string>
     <string name="shell_slurl_webview_loading_progress">Загрузка страницы (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">Не удалось загрузить веб-предпросмотр</string>
+    <string name="shell_slurl_webview_preview_unavailable">Веб-предпросмотр недоступен</string>
+    <string name="shell_slurl_webview_renderer_closed">Рендерер веб-предпросмотра закрылся — нажмите «Перезагрузить» или «Открыть в браузере».</string>
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>
     <string name="shell_split_cockpit_pane_voice">Голос</string>

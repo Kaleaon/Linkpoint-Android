@@ -757,11 +757,13 @@
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
     <string name="shell_grid_splash_endpoints">端点</string>
     <string name="shell_grid_splash_link_clipboard_label">网格链接</string>
+    <string name="shell_grid_splash_live_status_load_failed">无法加载实时网格状态。</string>
     <string name="shell_grid_splash_live_status_unavailable">实时状态不可用</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">没有为 %1$s 配置目标指南 URL 。</string>
     <string name="shell_grid_splash_note">注:%1$s号</string>
     <string name="shell_grid_splash_open_destinations_guide">打开目标指南</string>
     <string name="shell_grid_splash_open_in_browser">在浏览器中打开</string>
+    <string name="shell_grid_splash_open_link_failed">无法在外部浏览器中打开链接。</string>
     <string name="shell_grid_splash_open_splash_page">打开溅出页面</string>
     <string name="shell_grid_splash_querying_live_grid_status">查询网络直播状态…</string>
     <string name="shell_grid_splash_refresh_info_cd">刷新网格信息</string>
@@ -1084,8 +1086,12 @@
     <string name="shell_slider_value_pill_cd">编辑 %1$s 数值，当前为 %2$s</string>
     <string name="shell_slurl_webview_back_cd">返回上一页</string>
     <string name="shell_slurl_webview_default_cd">嵌入式网格网页</string>
+    <string name="shell_slurl_webview_http_error">页面返回 HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">正在加载页面…</string>
     <string name="shell_slurl_webview_loading_progress">正在加载页面（%1$d%%）…</string>
+    <string name="shell_slurl_webview_preview_load_failed">无法加载网页预览</string>
+    <string name="shell_slurl_webview_preview_unavailable">网页预览不可用</string>
+    <string name="shell_slurl_webview_renderer_closed">网页预览渲染器已关闭 — 点按重新加载或在浏览器中打开。</string>
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>
     <string name="shell_split_cockpit_pane_voice">语音</string>
