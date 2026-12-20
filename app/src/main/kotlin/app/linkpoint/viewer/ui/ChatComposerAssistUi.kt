@@ -92,7 +92,6 @@ internal fun rememberChatComposerAssistController(
 
     var recallIndex by remember(threadKey, historyLines) { mutableStateOf<Int?>(null) }
     var savedDraft by remember(threadKey, historyLines) { mutableStateOf<String?>(null) }
-    var deferredMention by remember(threadKey) { mutableStateOf<MentionCandidate?>(null) }
 
     val fieldValue = autoReplace.fieldValue
 
@@ -154,6 +153,7 @@ internal fun rememberChatComposerAssistController(
                 TextFieldValue(
                     text = replacement.text,
                     selection = TextRange(replacement.cursorPosition),
+                    composition = null,
                 ),
             )
         }
@@ -164,32 +164,7 @@ internal fun rememberChatComposerAssistController(
             recallIndex = null
             savedDraft = null
         }
-        val queued = deferredMention
-        if (queued != null && incoming.composition == null) {
-            deferredMention = null
-            val query = ChatMentionMatcher.extractMentionQuery(
-                text = incoming.text,
-                cursorPosition = incoming.selection.end,
-                selectionStart = incoming.selection.start,
-            )
-            if (query != null) {
-                val replacement = ChatMentionMatcher.applyMention(
-                    text = incoming.text,
-                    query = query,
-                    candidate = queued,
-                )
-                autoReplace.replaceFieldValue(
-                    TextFieldValue(
-                        text = replacement.text,
-                        selection = TextRange(replacement.cursorPosition),
-                    ),
-                )
-            } else {
-                autoReplace.onFieldValueChange(incoming)
-            }
-        } else {
-            autoReplace.onFieldValueChange(incoming)
-        }
+        autoReplace.onFieldValueChange(incoming)
     }
 
     val canRecallPrevious = historyLines.isNotEmpty() && (recallIndex == null || recallIndex!! > 0)
@@ -210,7 +185,6 @@ internal fun rememberChatComposerAssistController(
             }
             if (targetIndex != null) {
                 recallIndex = targetIndex
-                deferredMention = null
                 val line = historyLines[targetIndex]
                 autoReplace.replaceFieldValue(
                     TextFieldValue(
@@ -225,7 +199,6 @@ internal fun rememberChatComposerAssistController(
     val onRecallNext: () -> Unit = {
         val current = recallIndex
         if (current != null) {
-            deferredMention = null
             if (current < historyLines.lastIndex) {
                 val nextIndex = current + 1
                 recallIndex = nextIndex
@@ -251,13 +224,7 @@ internal fun rememberChatComposerAssistController(
     }
 
     val onSelectMention: (MentionCandidate) -> Unit = { candidate ->
-        // Never mutate composer text while an Android IME composing span is active.
-        if (fieldValue.composition != null) {
-            deferredMention = candidate
-        } else {
-            deferredMention = null
-            applyMentionNow(fieldValue, candidate)
-        }
+        applyMentionNow(fieldValue, candidate)
     }
 
     val handlePreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
@@ -293,7 +260,6 @@ internal fun rememberChatComposerAssistController(
     val recordSent: (String) -> Unit = { sentText ->
         recallIndex = null
         savedDraft = null
-        deferredMention = null
         host.chatSentHistory.record(threadKey, sentText)
     }
 
@@ -421,8 +387,8 @@ private fun buildMentionCandidates(
 /**
  * Compact suggestion and history-recall strip sitting above chat composers.
  *
- * Displays wrapping `@mention` chips with optional nearby distance badges and 48dp touch
- * targets, alongside Previous/Next sent-message recall controls when history is available.
+ * Renders only while `@mention` suggestions or active sent-message history recall are present,
+ * collapsing to zero height when idle.
  */
 @Composable
 internal fun ChatComposerAssistStrip(
@@ -430,7 +396,7 @@ internal fun ChatComposerAssistStrip(
     modifier: Modifier = Modifier,
 ) {
     val showMentions = controller.mentionSuggestions.isNotEmpty()
-    val showHistory = controller.hasHistory
+    val showHistory = controller.isRecalling
     if (!showMentions && !showHistory) return
 
     val cs = MaterialTheme.colorScheme
@@ -470,11 +436,7 @@ internal fun ChatComposerAssistStrip(
                 }
             } else {
                 Text(
-                    text = if (controller.isRecalling) {
-                        stringResource(R.string.social_chat_history_recalling)
-                    } else {
-                        ""
-                    },
+                    text = stringResource(R.string.social_chat_history_recalling),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
