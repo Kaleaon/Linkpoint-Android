@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
@@ -89,7 +90,7 @@ object SafDocumentReader {
             val stream = context.contentResolver.openInputStream(uri)
                 ?: return SafDocumentReadResult.Unreadable(
                     displayName = displayName,
-                    message = "Unable to open selected file.",
+                    message = context.getString(R.string.picker_file_error_unable_to_open),
                 )
             stream.use { input ->
                 val initialCapacity = reportedSize
@@ -124,33 +125,33 @@ object SafDocumentReader {
         } catch (e: FileNotFoundException) {
             SafDocumentReadResult.Unreadable(
                 displayName = displayName,
-                message = "Selected file could not be found or is unavailable offline.",
+                message = context.getString(R.string.picker_file_error_not_found_offline),
                 cause = e,
             )
         } catch (e: SecurityException) {
             SafDocumentReadResult.Unreadable(
                 displayName = displayName,
-                message = "Permission denied while reading the selected file.",
+                message = context.getString(R.string.picker_file_error_permission_denied),
                 cause = e,
             )
         } catch (e: IllegalArgumentException) {
             SafDocumentReadResult.Unreadable(
                 displayName = displayName,
-                message = "Selected file URI is invalid or unsupported.",
+                message = context.getString(R.string.picker_file_error_invalid_uri),
                 cause = e,
             )
         } catch (e: IOException) {
             SafDocumentReadResult.Unreadable(
                 displayName = displayName,
                 message = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Failed to read the selected file.",
+                    ?: context.getString(R.string.picker_file_error_read_failed),
                 cause = e,
             )
         } catch (e: Exception) {
             SafDocumentReadResult.Unreadable(
                 displayName = displayName,
                 message = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Selected file could not be read.",
+                    ?: context.getString(R.string.picker_file_error_could_not_be_read),
                 cause = e,
             )
         }
