@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -191,14 +190,11 @@ private fun AsyncFailureCard(
         modifier = modifier
             .fillMaxWidth()
             .then(if (cardTag != null) Modifier.testTag(cardTag) else Modifier),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = if (isTimeout) Icons.Filled.Schedule else Icons.Filled.ErrorOutline,
@@ -292,14 +288,11 @@ fun LinkpointInlineStatusBanner(
                 modifier = modifier
                     .fillMaxWidth()
                     .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = if (isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,

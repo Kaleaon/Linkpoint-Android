@@ -2317,6 +2317,8 @@
     <string name="world_poser_enable_local_title">Activar posador local</string>
     <string name="world_poser_export_anim_action">Exportar .anim</string>
     <string name="world_poser_export_failed">No se pudo exportar el archivo .anim: %1$s</string>
+    <string name="world_poser_export_io_error">Error de E/S</string>
+    <string name="world_poser_export_open_failed">No se pudo abrir el documento de destino para escribir.</string>
     <plurals name="world_poser_export_success">
         <item quantity="one">Archivo .anim v1.0 validado exportado (%1$d articulación).</item>
         <item quantity="many">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
@@ -2618,6 +2620,12 @@
     <string name="world_sound_stereo_test">Prueba estéreo I→D</string>
     <string name="world_sound_stop_media">Detener medios</string>
     <string name="world_sound_stream_status">Estado de la corriente: %1$s</string>
+    <string name="world_sound_stream_status_connecting">Conectando…</string>
+    <string name="world_sound_stream_status_could_not_play">No se pudo reproducir</string>
+    <string name="world_sound_stream_status_idle">Inactivo</string>
+    <string name="world_sound_stream_status_off_muted">Apagado / Silenciado</string>
+    <string name="world_sound_stream_status_paused">Pausado</string>
+    <string name="world_sound_stream_status_playing">Reproduciendo</string>
     <string name="world_sound_streaming_media">Medios de transmisión: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(solo textura, sin URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Este paquete no tiene corriente de medios.</string>

@@ -93,7 +93,7 @@ fun interface LiveFaceCameraSessionFactory {
 }
 
 /**
- * Production CameraX + MediaPipe [FaceLandmarker] (`RunningMode.LIVE_STREAM`) session that runs
+ * Production CameraX + MediaPipe [FaceLandmarker] (synchronous `RunningMode.VIDEO`) session that runs
  * strictly on device with zero disk caching or network transmission.
  */
 class CameraXLiveFaceSessionFactory(
@@ -113,12 +113,6 @@ class CameraXLiveFaceSessionFactory(
         val mainExecutor = ContextCompat.getMainExecutor(appContext)
         val landmarkerResult = FaceCaptureBridge.createStreamLandmarker(
             context = appContext,
-            onFrame = { frame ->
-                if (!closed.get()) onFrame(frame)
-            },
-            onError = { err ->
-                if (!closed.get()) onError(err)
-            },
         )
         val landmarker: FaceLandmarker? = landmarkerResult.getOrNull()
         if (landmarker == null) {
@@ -151,6 +145,9 @@ class CameraXLiveFaceSessionFactory(
                                     FaceCaptureBridge.processImageProxy(
                                         landmarker = landmarker,
                                         imageProxy = imageProxy,
+                                        onFrame = { frame ->
+                                            if (!closed.get()) onFrame(frame)
+                                        },
                                         onError = { err ->
                                             if (!closed.get()) onError(err)
                                         },
@@ -217,7 +214,7 @@ class CameraXLiveFaceSessionFactory(
  * Controller coordinating on-device live face puppeteering during normal world play.
  *
  * - Streams CameraX `ImageAnalysis` frames through [FaceCaptureBridge.createStreamLandmarker]
- *   (`RunningMode.LIVE_STREAM`) and retargets them via [FaceBlendshapeRetargeter.retarget] with
+ *   (synchronous `RunningMode.VIDEO`) and retargets them via [FaceBlendshapeRetargeter.retarget] with
  *   [FaceRetargetOptions.LIVE_STREAM_SMOOTHING_ALPHA] (`0.4f`).
  * - Emits ephemeral [LiveFacialOverride]s that never touch Poser Studio's `AvatarPoseState` or
  *   `EditHistoryStack`.

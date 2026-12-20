@@ -998,6 +998,7 @@
     <string name="more_profile_subtitle">简介、精选地点、群组与居民详情</string>
     <string name="my_environments_active_badge">当前</string>
     <string name="my_environments_empty">已加载的物品栏文件夹中未找到 EEP 设置资产。</string>
+    <string name="my_environments_error_load_failed">加载设置资源失败</string>
     <string name="my_environments_filter_all">全部</string>
     <string name="my_environments_filter_day_cycle">昼夜循环</string>
     <string name="my_environments_filter_sky">天空</string>

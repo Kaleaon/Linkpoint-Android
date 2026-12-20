@@ -198,7 +198,7 @@ class LandAndEstateExperiencesTest {
                 }
             }
 
-            val s = ViewerSession(
+            val s = createTestViewerSession(
                 scope = sc,
                 http = http,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -320,7 +320,7 @@ class LandAndEstateExperiencesTest {
                 }
             }
 
-            val s = ViewerSession(
+            val s = createTestViewerSession(
                 scope = sc,
                 http = http,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -386,7 +386,7 @@ class LandAndEstateExperiencesTest {
                 }
             }
 
-            val s = ViewerSession(
+            val s = createTestViewerSession(
                 scope = sc,
                 http = http,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,

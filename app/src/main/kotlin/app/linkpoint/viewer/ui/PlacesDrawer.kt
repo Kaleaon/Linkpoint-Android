@@ -614,12 +614,13 @@ fun FavoritesBar(
         useDefaultBorder = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val density = LocalLinkpointLook.current.densityTokens
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (favorites.isEmpty()) {
                     ThemedClickableSurface(
@@ -648,7 +649,7 @@ fun FavoritesBar(
                 } else {
                     LazyRow(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         contentPadding = PaddingValues(end = 4.dp),
                     ) {
                         items(favorites, key = { it.id }) { item ->
@@ -2979,7 +2980,7 @@ private fun PlacesTabStrip(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
             PlacesTabChip(
@@ -3330,50 +3331,6 @@ private fun PlacesPanelHeaderActions(
             onToggle = onToggleCollapsed,
             testTag = "places_collapse_toggle",
         )
-    }
-}
-
-@Composable
-private fun PlacesTabStrip(
-    effectiveTab: PlacesTab,
-    onSelectTab: (PlacesTab) -> Unit,
-) {
-    val tabItems = listOf(
-        Triple(
-            PlacesTab.FAVORITES,
-            stringResource(R.string.world_places_tab_favorites),
-            "places_tab_favorites",
-        ),
-        Triple(
-            PlacesTab.LANDMARKS,
-            stringResource(R.string.world_places_tab_landmarks),
-            "places_tab_landmarks",
-        ),
-        Triple(
-            PlacesTab.HISTORY,
-            stringResource(R.string.world_places_tab_history),
-            "places_tab_history",
-        ),
-        Triple(
-            PlacesTab.DESTINATIONS,
-            stringResource(R.string.world_places_tab_destinations),
-            "places_tab_destinations",
-        ),
-    )
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
-            PlacesTabChip(
-                label = label,
-                selected = effectiveTab == tab,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.testTag(tag),
-            )
-        }
     }
 }
 

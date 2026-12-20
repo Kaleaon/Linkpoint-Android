@@ -802,8 +802,15 @@
         <item quantity="many">Attention : « %1$s » enregistré avec %2$d lié(s) et %3$d échec(s) ; tenue active inchangée (%4$s)</item>
         <item quantity="other">Attention : « %1$s » enregistré avec %2$d liés et %3$d échecs ; tenue active inchangée (%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">Entrant</string>
+    <string name="social_logs_author_outgoing">Sortant</string>
+    <string name="social_logs_author_you">Vous</string>
+    <string name="social_logs_channel_all">Tous</string>
+    <string name="social_logs_channel_all_channels">Tous les canaux</string>
+    <string name="social_logs_channel_all_count">Tous (%1$d)</string>
     <string name="social_logs_clear_cd">Effacer les journaux de chat</string>
     <string name="social_logs_clear_search_cd">Effacer la recherche dans les journaux</string>
+    <string name="social_logs_export_open_failed">Impossible d\'ouvrir le fichier de destination.</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Charger les entrées plus anciennes (%1$d de plus)</item>
         <item quantity="many">Charger les entrées plus anciennes (%1$d de plus)</item>
@@ -814,6 +821,8 @@
     <string name="social_logs_record_summary">Enregistré en privé sur cet appareil par compte résident</string>
     <string name="social_logs_record_title">Enregistrer le chat local, les MI et le chat de groupe</string>
     <string name="social_logs_save_text_cd">Enregistrer les journaux en fichier texte</string>
+    <string name="social_logs_share_chooser_title">Partager les journaux de discussion</string>
+    <string name="social_logs_share_subject">Journal de discussion Linkpoint — %1$s</string>
     <string name="social_logs_status_export_failed">Échec de l\'exportation : %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="one">%1$d ligne de journal enregistrée.</item>

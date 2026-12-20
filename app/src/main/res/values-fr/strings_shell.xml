@@ -126,6 +126,7 @@
     <string name="event_action_remind_me">Me rappeler</string>
     <string name="event_action_reminder_set">Rappel actif</string>
     <string name="event_action_save_to_calendar">Enregistrer dans l’agenda</string>
+    <string name="event_error_share_failed">Impossible de partager l’événement du calendrier sur cet appareil.</string>
     <string name="event_planner_manual_form_title">Créer un événement manuel</string>
     <string name="event_planner_reminder_meta">%1$s · Alerte %2$d min avant</string>
     <string name="event_planner_upcoming_empty">Aucun rappel programmé. Ajoutez un rappel depuis la recherche ou une annonce de groupe.</string>
@@ -559,6 +560,7 @@
     <string name="report_abuse_confirmation_note">Les rapports d\'abus ne sont soumis que lorsque vous appuyez sur Soumettre un rapport.</string>
     <string name="report_abuse_details_label">Détails</string>
     <string name="report_abuse_details_placeholder">Décrivez ce qui s\'est passé, y compris tout contexte pertinent</string>
+    <string name="report_abuse_error_submit_failed">Échec de l’envoi du signalement d’abus.</string>
     <string name="report_abuse_location_label">Région et coordonnées</string>
     <string name="report_abuse_object_label">Objet</string>
     <string name="report_abuse_offender_label">Abandon/propriétaire</string>
@@ -856,9 +858,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_error_recovery_view_chat">Affichage du dialogue</string>
     <string name="shell_grid_console_logs_clipboard_label">Journaux de la console de grille</string>
     <string name="shell_grid_destinations_webview_cd">Guide des destinations de %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Guide des destinations</string>
     <string name="shell_grid_splash_endpoint_help">Aide</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI de connexion</string>
     <string name="shell_grid_splash_endpoint_reset_password">Réinitialiser le mot de passe</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscription</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL de la page d\'accueil</string>
     <string name="shell_grid_splash_endpoints">Points de terminaison</string>
     <string name="shell_grid_splash_link_clipboard_label">Lien de grille</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossible de charger l\'état en direct de la grille.</string>

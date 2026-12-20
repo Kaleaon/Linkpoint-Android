@@ -1213,6 +1213,7 @@
     <string name="more_profile_subtitle">السيرة الذاتية والمفضلات والمجموعات وتفاصيل المقيم</string>
     <string name="my_environments_active_badge">نشط</string>
     <string name="my_environments_empty">لم يتم العثور على أصول إعدادات EEP في مجلدات المخزون المحمّلة.</string>
+    <string name="my_environments_error_load_failed">تعذّر تحميل أصل الإعدادات</string>
     <string name="my_environments_filter_all">الكل</string>
     <string name="my_environments_filter_day_cycle">دورة اليوم</string>
     <string name="my_environments_filter_sky">السماء</string>

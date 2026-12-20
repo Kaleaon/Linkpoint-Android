@@ -652,6 +652,7 @@ private fun AutoReplaceEntriesCard(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
+        // guardrail-allow-zero-padding: full-bleed dividers between clickable entry rows with per-row padding
         contentPadding = PaddingValues(0.dp),
     ) {
         val entryList = selectedList.entries.entries.toList()

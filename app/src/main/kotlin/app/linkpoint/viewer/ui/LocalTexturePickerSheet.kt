@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -137,9 +138,10 @@ internal fun LocalTexturePickerSheet(
         },
         confirmButton = {},
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth().testTag("local_texture_picker_sheet"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.world_build_studio_local_texture_subtitle),
@@ -148,7 +150,7 @@ internal fun LocalTexturePickerSheet(
             )
 
             ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
+                horizontalSpacing = density.listSpacing,
                 verticalSpacing = 6.dp,
             ) {
                 ThemedButton(
@@ -235,7 +237,7 @@ internal fun LocalTexturePickerSheet(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().height(380.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     items(entries.reversed(), key = { it.id }) { entry ->
                         LocalTextureEntryRow(
@@ -304,6 +306,7 @@ private fun LocalTextureEntryRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val thumbSizePx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
     val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id, key2 = thumbSizePx) {
         value = withContext(Dispatchers.Default) {
@@ -321,13 +324,13 @@ private fun LocalTextureEntryRow(
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 thumb?.let { thumbBitmap ->
                     Image(
@@ -357,7 +360,7 @@ private fun LocalTextureEntryRow(
                 }
             }
             ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
+                horizontalSpacing = density.listSpacing,
                 verticalSpacing = 6.dp,
             ) {
                 ThemedEntityActionButton(
