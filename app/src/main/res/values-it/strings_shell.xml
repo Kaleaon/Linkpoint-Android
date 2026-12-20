@@ -46,6 +46,9 @@
     <string name="dest_grid_console_empty_query_no_match">Nessun registro nel buffer corrisponde a \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERRORI: %1$d</string>
     <string name="dest_grid_console_errors_empty">Nessun errore di telemetria registrato.</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore ha rifiutato di creare %1$s in Download.</string>
+    <string name="dest_grid_console_export_open_failed">Impossibile aprire il flusso di output Download per %1$s.</string>
+    <string name="dest_grid_console_export_unknown_error">Errore sconosciuto</string>
     <string name="dest_grid_console_filter_label">Filtra registri di telemetria</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
     <string name="dest_grid_console_pause">PAUSA</string>

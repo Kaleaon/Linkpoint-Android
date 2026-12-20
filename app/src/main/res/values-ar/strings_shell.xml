@@ -55,6 +55,9 @@
     <string name="dest_grid_console_empty_query_no_match">لا توجد سجلات مخزنة تطابق \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">أخطاء: %1$d</string>
     <string name="dest_grid_console_errors_empty">لا يوجد خطأ في القيد في القياس عن بعد.</string>
+    <string name="dest_grid_console_export_create_failed">رفض MediaStore إنشاء %1$s في التنزيلات.</string>
+    <string name="dest_grid_console_export_open_failed">تعذر فتح تدفق إخراج التنزيلات لـ %1$s.</string>
+    <string name="dest_grid_console_export_unknown_error">خطأ غير معروف</string>
     <string name="dest_grid_console_filter_label">سجلات القياس عن بعد للملفات</string>
     <string name="dest_grid_console_info_count">معلومات: %1$d</string>
     <string name="dest_grid_console_pause">إيقاف مؤقت</string>

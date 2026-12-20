@@ -42,6 +42,9 @@
     <string name="dest_grid_console_empty_query_no_match">No buffered logs match \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$d</string>
     <string name="dest_grid_console_errors_empty">No error telemetry entries recorded.</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore declined creating %1$s in Downloads.</string>
+    <string name="dest_grid_console_export_open_failed">Could not open Downloads output stream for %1$s.</string>
+    <string name="dest_grid_console_export_unknown_error">Unknown error</string>
     <string name="dest_grid_console_filter_label">Filter telemetry logs</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
     <string name="dest_grid_console_pause">PAUSE</string>

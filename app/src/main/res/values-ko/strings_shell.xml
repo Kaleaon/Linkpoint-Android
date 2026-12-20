@@ -40,6 +40,9 @@
     <string name="dest_grid_console_empty_query_no_match">\"%1$s\"와(과) 일치하는 버퍼된 로그가 없습니다.</string>
     <string name="dest_grid_console_errors_count">오류: %1$d</string>
     <string name="dest_grid_console_errors_empty">오류 telemetry 항목이 기록되지 않습니다.</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore에서 다운로드에 %1$s을(를) 만들지 못했습니다.</string>
+    <string name="dest_grid_console_export_open_failed">%1$s의 다운로드 출력 스트림을 열 수 없습니다.</string>
+    <string name="dest_grid_console_export_unknown_error">알 수 없는 오류</string>
     <string name="dest_grid_console_filter_label">필터 telemetry 로그</string>
     <string name="dest_grid_console_info_count">정보: %1$d</string>
     <string name="dest_grid_console_pause">일시정지</string>
