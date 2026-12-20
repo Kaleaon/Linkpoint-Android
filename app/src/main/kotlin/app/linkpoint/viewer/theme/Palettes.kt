@@ -160,6 +160,13 @@ object Palettes {
 const val MAP_LABEL_SCRIM_ALPHA: Float = 0.78f
 
 /**
+ * Alpha at which the minimap scrim wash is drawn over terrain tiles.
+ * Single-sourced here so `WorldMinimapOverlay` and contrast tests share
+ * the exact same wash composite.
+ */
+const val MINIMAP_OVERLAY_SCRIM_ALPHA: Float = 0.42f
+
+/**
  * Cartographic colours shared by the world map and the minimap, derived once
  * from the active theme tokens instead of each surface picking its own
  * scrim/ink/badge combination.

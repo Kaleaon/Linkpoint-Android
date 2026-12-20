@@ -5100,6 +5100,33 @@ internal fun BuildStudioContentsTab(
         }
     }
 
+    BuildStudioBulkScriptConfirmDialog(
+        pendingBulkScriptAction = pendingBulkScriptAction,
+        onPendingBulkScriptActionChange = { pendingBulkScriptAction = it },
+        scriptItems = scriptItems,
+        objId = objId,
+        boxName = boxName,
+        canModify = canModify,
+        readOnlyMsg = readOnlyMsg,
+        session = session,
+        disconnectedMsg = disconnectedMsg,
+        onStatus = onStatus,
+    )
+}
+
+@Composable
+private fun BuildStudioBulkScriptConfirmDialog(
+    pendingBulkScriptAction: BulkScriptAction?,
+    onPendingBulkScriptActionChange: (BulkScriptAction?) -> Unit,
+    scriptItems: List<TaskInventoryItem>,
+    objId: UUID?,
+    boxName: String,
+    canModify: Boolean,
+    readOnlyMsg: String,
+    session: ViewerSession,
+    disconnectedMsg: String,
+    onStatus: (String, Boolean) -> Unit,
+) {
     val bulkAction = pendingBulkScriptAction
     if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
         val count = scriptItems.size
@@ -5146,7 +5173,7 @@ internal fun BuildStudioContentsTab(
             message = message,
             confirmLabel = confirmLabel,
             onConfirm = {
-                pendingBulkScriptAction = null
+                onPendingBulkScriptActionChange(null)
                 if (!canModify) {
                     onStatus(readOnlyMsg, true)
                 } else {
@@ -5171,7 +5198,7 @@ internal fun BuildStudioContentsTab(
                     }
                 }
             },
-            onDismiss = { pendingBulkScriptAction = null },
+            onDismiss = { onPendingBulkScriptActionChange(null) },
             confirmTestTag = "contents_scripts_confirm_action",
             dismissTestTag = "contents_scripts_dismiss_action",
         )
