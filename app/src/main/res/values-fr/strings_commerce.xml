@@ -313,6 +313,8 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Pipeline Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Copié</string>
     <string name="commerce_upload_copy_uuid">Copier l\'UUID</string>
+    <string name="commerce_upload_default_asset_description">Téléversé depuis Linkpoint</string>
+    <string name="commerce_upload_default_asset_name">Élément téléversé</string>
     <string name="commerce_upload_default_shared_note">Note partagée</string>
     <string name="commerce_upload_error_audio_transcode_failed">Échec du transcodage audio en Ogg Vorbis.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Échec de la conversion Collada (.dae) %1$s glTF 2.0.</string>
