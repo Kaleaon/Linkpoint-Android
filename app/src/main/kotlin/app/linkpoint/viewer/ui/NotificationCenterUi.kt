@@ -7,7 +7,6 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -107,7 +105,6 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
-import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
@@ -122,12 +119,13 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -457,7 +455,7 @@ fun AlertToastHost(
                     Modifier
                         .fillMaxWidth()
                         .alertToastLiveRegion(item)
-                        .clickable(
+                        .audioClickable(
                             role = Role.Button,
                             onClickLabel = toastClickLabel,
                             onClick = {
@@ -832,7 +830,6 @@ fun NotificationCenterDrawer(
     onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
     val notifications by host.session.notifications.collectAsState()
     val unreadCount by host.session.unreadNotificationCount.collectAsState()
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
@@ -994,12 +991,11 @@ fun NotificationCenterDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .toggleable(
+                            .audioToggleable(
                                 value = doNotDisturb,
                                 role = Role.Switch,
                                 onValueChange = { next ->
                                     host.session.setDoNotDisturb(next)
-                                    LinkpointUiAudio.performToggle(performUiAudio, next)
                                 },
                             )
                             .testTag("notification_dnd_row"),
@@ -1059,10 +1055,12 @@ fun NotificationCenterDrawer(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(filterTabShape)
-                                    .clickable(role = Role.Tab) {
+                                    .audioClickable(
+                                        role = Role.Tab,
+                                        sound = if (selectedFilter != tab) UiInteractionSound.SELECTION_TICK else null,
+                                    ) {
                                         if (selectedFilter != tab) {
                                             selectedFilter = tab
-                                            performUiAudio(UiInteractionSound.SELECTION_TICK)
                                         }
                                     }
                                     .testTag("notification_filter_${tab.name.lowercase()}"),
@@ -1219,7 +1217,7 @@ private fun NotificationCard(
             .clip(LocalLinkpointLook.current.cardShape)
             .then(
                 if (isUnread) {
-                    Modifier.clickable(role = Role.Button) { host.session.markNotificationRead(item.id) }
+                    Modifier.audioClickable(role = Role.Button) { host.session.markNotificationRead(item.id) }
                 } else {
                     Modifier
                 },

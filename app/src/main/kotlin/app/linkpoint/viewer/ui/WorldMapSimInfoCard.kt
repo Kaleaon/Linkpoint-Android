@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -44,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.audioClickable
 
 /** Aggregated display snapshot for a simulator selected on the World Map. */
 internal data class WorldMapSimInfoSnapshot(
@@ -292,7 +292,7 @@ internal fun WorldMapSimInfoCard(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .minimumInteractiveComponentSize()
-                                .clickable(role = Role.Button) { onSelectMapItem(item) }
+                                .audioClickable(role = Role.Button) { onSelectMapItem(item) }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
