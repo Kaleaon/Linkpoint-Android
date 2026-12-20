@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +88,9 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import java.util.Locale
 import java.util.UUID
 
@@ -212,7 +214,10 @@ internal fun ContactSetFilterBar(
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
                     .semantics { this.selected = selected }
-                    .clickable(role = Role.Button) {
+                    .audioClickable(
+                        role = Role.Button,
+                        sound = UiInteractionSound.SELECTION_TICK,
+                    ) {
                         onSelectSet(if (selected) null else set.id)
                     }
                     .testTag("contact_sets_filter_${set.id}"),
@@ -938,7 +943,10 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .clickable(role = Role.Button) { selectedColor = argb }
+                                    .audioClickable(
+                                        role = Role.Button,
+                                        sound = UiInteractionSound.SELECTION_TICK,
+                                    ) { selectedColor = argb }
                                     .semantics {
                                         this.selected = isPicked
                                         contentDescription = swatchCd
@@ -1088,8 +1096,11 @@ internal fun ContactSetsManagerContent(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
                                     .semantics { selected = isMember }
-                                    .clickable(role = Role.Checkbox) {
-                                        selectedIds = if (isMember) selectedIds - friend.id else selectedIds + friend.id
+                                    .audioToggleable(
+                                        value = isMember,
+                                        role = Role.Checkbox,
+                                    ) { next ->
+                                        selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
                                     }
                                     .testTag("contact_set_member_toggle_${friend.id}"),
                             )

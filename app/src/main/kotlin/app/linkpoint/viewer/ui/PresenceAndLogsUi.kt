@@ -8,7 +8,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,6 +125,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -208,7 +208,7 @@ fun PresenceStatusChip(
                     stateDescription = autoResponseActiveState
                 }
             }
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = clickLabel,
                 onClick = onClick,
@@ -524,7 +524,7 @@ fun PresenceSettingsDialog(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(MaterialTheme.shapes.small)
-                    .clickable(
+                    .audioClickable(
                         role = Role.Button,
                         onClickLabel = if (awayBusyMessagesExpanded) {
                             stringResource(R.string.social_presence_collapse_away_busy_messages)
@@ -1178,7 +1178,7 @@ fun ChatLogHistorySheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .themedEnabledState(canNavigate)
                                     .clip(MaterialTheme.shapes.medium)
-                                    .clickable(
+                                    .audioClickable(
                                         enabled = canNavigate,
                                         role = Role.Button,
                                         onClickLabel = openLabel,
