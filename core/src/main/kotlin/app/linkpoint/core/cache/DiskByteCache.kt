@@ -921,6 +921,46 @@ class AssetCacheManager(
     }
 
     /**
+     * Read-only lookup for a cached asset entry under [gridKey] and [bucket] without switching the
+     * active grid, modifying timestamps, or performing any network I/O.
+     */
+    fun readCachedBytesForGrid(
+        gridKey: String,
+        bucket: CacheBucket,
+        key: String,
+    ): ByteArray? {
+        if (bucket == CacheBucket.STREAMING || key.isBlank()) return null
+        val sanitizedGrid = GridCacheKey.sanitize(gridKey)
+        val activeGrid = synchronized(lock) { activeGridKey }
+        if (sanitizedGrid == activeGrid) {
+            diskCacheFor(bucket)?.let { cache ->
+                return cache.get(key)
+            }
+        }
+        val bucketDir = File(gridDirectory(sanitizedGrid), bucket.dirName)
+        if (!bucketDir.isDirectory) return null
+        val file = File(bucketDir, DiskByteCache.hashedFileName(key))
+        if (!file.isFile) return null
+        return runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Read-only presence check for a cached asset entry under [gridKey] and [bucket] without
+     * switching the active grid or opening any network sockets.
+     */
+    fun hasCachedEntryForGrid(
+        gridKey: String,
+        bucket: CacheBucket,
+        key: String,
+    ): Boolean {
+        if (bucket == CacheBucket.STREAMING || key.isBlank()) return false
+        val bucketDir = File(gridDirectory(gridKey), bucket.dirName)
+        if (!bucketDir.isDirectory) return false
+        val file = File(bucketDir, DiskByteCache.hashedFileName(key))
+        return file.isFile && file.length() > 0L
+    }
+
+    /**
      * Switch all managed disk cache buckets to [gridKey]'s isolated subdirectory without deleting
      * the previous grid's cached files. Returns `true` if the active grid actually changed.
      */
