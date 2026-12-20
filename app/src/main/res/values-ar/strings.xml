@@ -1204,7 +1204,14 @@
     <string name="login_failed_unknown_error">خطأ غير معروف</string>
     <string name="login_local_region_background_start">لا يمكن بدء المنطقة المحلية أثناء وجود Linkpoint في الخلفية. عد إلى التطبيق للمتابعة.</string>
     <string name="login_local_region_foreground_service_failed">تعذر بدء خدمة المقدمة للمنطقة المحلية</string>
-    <string name="login_local_region_start_timeout">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثانية.</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="zero">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثانية.</item>
+        <item quantity="one">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثانية.</item>
+        <item quantity="two">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثانيتين.</item>
+        <item quantity="few">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثوانٍ.</item>
+        <item quantity="many">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثانية.</item>
+        <item quantity="other">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثانية.</item>
+    </plurals>
     <string name="login_reconnect_generic">إعادة الاتصال</string>
     <string name="login_reconnect_region">إعادة الاتصال بـ %1$s</string>
     <string name="media_action_pause">إيقاف مؤقت</string>

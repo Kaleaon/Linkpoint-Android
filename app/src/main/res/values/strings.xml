@@ -1036,7 +1036,10 @@
     <string name="login_failed_unknown_error">Unknown error</string>
     <string name="login_local_region_background_start">Local Region cannot start while Linkpoint is in the background. Return to the app to resume.</string>
     <string name="login_local_region_foreground_service_failed">Could not start Local Region foreground service</string>
-    <string name="login_local_region_start_timeout">Local region simulator did not start within %1$d seconds.</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="one">Local region simulator did not start within %1$d second.</item>
+        <item quantity="other">Local region simulator did not start within %1$d seconds.</item>
+    </plurals>
     <string name="login_reconnect_generic">Reconnect</string>
     <string name="login_reconnect_region">Reconnect to %1$s</string>
     <string name="media_action_pause">Pause</string>

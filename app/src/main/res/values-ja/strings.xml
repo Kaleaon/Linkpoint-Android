@@ -989,7 +989,9 @@
     <string name="login_failed_unknown_error">不明なエラー</string>
     <string name="login_local_region_background_start">Linkpoint がバックグラウンドにある間はローカルリージョンを開始できません。アプリに戻って再開してください。</string>
     <string name="login_local_region_foreground_service_failed">ローカルリージョンのフォアグラウンドサービスを開始できませんでした</string>
-    <string name="login_local_region_start_timeout">ローカルリージョンのシミュレーターが %1$d 秒以内に開始しませんでした。</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="other">ローカルリージョンのシミュレーターが %1$d 秒以内に開始しませんでした。</item>
+    </plurals>
     <string name="login_reconnect_generic">再接続</string>
     <string name="login_reconnect_region">%1$s への再接続</string>
     <string name="media_action_pause">一時停止</string>
