@@ -49,6 +49,7 @@ class UiAudioPolicyCoordinatorTest {
         var mediaRequestCount: Int = 0
         var mediaAbandonCount: Int = 0
         var invalidateCount: Int = 0
+        var lastSpokenReadoutFocusChangeListener: ((Int) -> Unit)? = null
 
         override fun getAudioMode(): Int {
             if (throwOnGetAudioMode) error("AudioManager mode query failed")
@@ -79,6 +80,14 @@ class UiAudioPolicyCoordinatorTest {
         ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
         override fun abandonVoiceFocus(token: Long) = Unit
+
+        override fun requestSpokenReadoutFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
+            lastSpokenReadoutFocusChangeListener = onFocusChange
+            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
 
         override fun requestMediaFocus(
             token: Long,
@@ -998,6 +1007,98 @@ class UiAudioPolicyCoordinatorTest {
             assertEquals(0, pool.playedStreamIds.size)
             assertEquals(0, bridge.focusRequestCount)
             focusCoordinator.abandonRingtoneFocus(ringtoneOwner)
+        }
+    }
+
+    @Test
+    fun suppressesUiInteractionsAndChimesWhileSpokenReadoutFocusIsActiveOrTransientlyLost() = withTempDir { dir ->
+        runTest {
+            val bridge = FakeSystemAudioBridge()
+            val focusCoordinator = AppAudioFocusCoordinator(bridge)
+            val readoutOwner = Any()
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                focusCoordinator.requestSpokenReadoutFocus(readoutOwner) {},
+            )
+            assertTrue(focusCoordinator.isSpokenReadoutFocusActive)
+            assertTrue(focusCoordinator.hasHigherThanMediaFocus)
+
+            val coordinator = createCoordinator(
+                bridge = bridge,
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val pool = FakeUiSoundPoolHandle()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val sounds = LocalUiSounds(
+                scope = this,
+                settings = MutableStateFlow(
+                    AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f, uiInteractionSoundsOn = true),
+                ),
+                cacheDir = dir,
+                policyCoordinator = coordinator,
+                poolFactory = { pool },
+                clockMs = { testScheduler.currentTime },
+                ioDispatcher = dispatcher,
+            )
+
+            // Active spoken readout focus suppresses both passive and user-initiated interaction cues and chimes.
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = false))
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = true))
+            assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+            assertFalse(coordinator.canPlay(UiSoundEffect.ALERT, 0.7f, userInitiated = true))
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+            sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY, userInitiated = true)
+            assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+            assertFalse(sounds.play(UiSoundEffect.ALERT, userInitiated = true))
+            advanceUntilIdle()
+
+            assertEquals(0, pool.playedStreamIds.size)
+            assertEquals(0, bridge.focusRequestCount)
+
+            // Transient loss of spoken readout focus keeps higher-priority suppression active until abandoned.
+            val listener = bridge.lastSpokenReadoutFocusChangeListener
+            assertNotNull(listener)
+            listener!!.invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertFalse(focusCoordinator.isSpokenReadoutFocusActive)
+            assertTrue(focusCoordinator.hasHigherThanMediaFocus)
+
+            advanceTimeBy(1_000L)
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = false))
+            assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = true))
+            assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+            assertFalse(coordinator.canPlay(UiSoundEffect.ALERT, 0.7f, userInitiated = true))
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+            sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY, userInitiated = true)
+            assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+            assertFalse(sounds.play(UiSoundEffect.ALERT, userInitiated = true))
+            advanceUntilIdle()
+
+            assertEquals(0, pool.playedStreamIds.size)
+            assertEquals(0, bridge.focusRequestCount)
+
+            // Abandoning spoken readout focus restores both interaction cues (without focus lease) and chimes.
+            focusCoordinator.abandonSpokenReadoutFocus(readoutOwner)
+            assertFalse(focusCoordinator.isSpokenReadoutFocusActive)
+            assertFalse(focusCoordinator.hasHigherThanMediaFocus)
+
+            advanceTimeBy(1_000L)
+            assertTrue(coordinator.canPlayInteraction(0.7f, userInitiated = false))
+            assertTrue(coordinator.canPlayInteraction(0.7f, userInitiated = true))
+            assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+            advanceUntilIdle()
+
+            assertEquals(1, pool.playedStreamIds.size)
+            assertEquals(0, bridge.focusRequestCount)
+
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+            advanceUntilIdle()
+
+            assertEquals(2, pool.playedStreamIds.size)
+            assertEquals(1, bridge.focusRequestCount)
+            assertEquals(1, bridge.focusAbandonCount)
         }
     }
 
