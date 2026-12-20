@@ -80,13 +80,15 @@ object PointerCapturePolicy {
         textInputFocused: Boolean,
         isInPip: Boolean = false,
         dockedPanelOpen: Boolean = false,
+        theaterCockpitActive: Boolean = false,
     ): Boolean = isMouselook &&
         worldActive &&
         windowHasFocus &&
         !overlayOpen &&
         !dockedPanelOpen &&
         !textInputFocused &&
-        !isInPip
+        !isInPip &&
+        !theaterCockpitActive
 }
 
 /**

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,11 +20,16 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
@@ -49,6 +57,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
@@ -903,5 +912,95 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
             val missing = requiredKeys - presentKeys
             assertTrue("Locale $localeDir/strings_world.xml missing keys: $missing", missing.isEmpty())
         }
+    }
+
+    @Test
+    fun poseCaptureDialogPermanentDenialOpensSettingsAndAutoResumesLiveCapture() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+
+        val fakeLifecycleOwner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        var livePreviewOpened = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PoseCaptureDialog(
+                        onLandmarksCaptured = { _, _ -> },
+                        onDismiss = {},
+                        hasCameraHardwareOverride = true,
+                        hasRequestedCameraPermission = { true },
+                        markCameraPermissionRequested = {},
+                        liveCameraPreviewOverride = { _, _ -> livePreviewOpened = true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals(Uri.fromParts("package", app.packageName, null), started.data)
+        assertFalse(livePreviewOpened)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Live camera preview should auto-resume after Settings grant", livePreviewOpened)
+    }
+
+    @Test
+    fun poseCaptureDialogRecoveryDismissShowsDeniedMessageAndKeepsPickPhotoUsable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PoseCaptureDialog(
+                    onLandmarksCaptured = { _, _ -> },
+                    onDismiss = {},
+                    hasCameraHardwareOverride = true,
+                    hasRequestedCameraPermission = { true },
+                    markCameraPermissionRequested = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("poser_capture_status_message")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.world_poser_capture_camera_denied))
+        val _ = composeRule.onNodeWithTag("poser_capture_pick_photo_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
     }
 }
