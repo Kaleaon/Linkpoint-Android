@@ -809,7 +809,7 @@ class LocaleFormattersTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_buy_land_err_insufficient_balance,
+                app.linkpoint.viewer.R.string.commerce_buy_land_validation_insufficient_balance,
                 LocaleFormatters.formatLinden(1_250, locale = enUs),
             ),
             BuyLandModalDefaults.validationSummary(shortfallReason, locale = enUs),
@@ -817,7 +817,7 @@ class LocaleFormattersTest {
         val arShortfall = LocaleFormatters.formatLinden(1_250, locale = ar)
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_buy_land_err_insufficient_balance,
+                app.linkpoint.viewer.R.string.commerce_buy_land_validation_insufficient_balance,
                 arShortfall,
             ),
             BuyLandModalDefaults.validationSummary(shortfallReason, locale = ar),

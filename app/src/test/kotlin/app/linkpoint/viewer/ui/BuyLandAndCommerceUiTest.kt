@@ -79,13 +79,13 @@ class BuyLandAndCommerceUiTest {
         )
         assertEquals(
             UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_buy_land_err_insufficient_balance,
+                app.linkpoint.viewer.R.string.commerce_buy_land_validation_insufficient_balance,
                 app.linkpoint.viewer.ui.components.LocaleFormatters.formatLinden(4_500, locale = Locale.US),
             ),
             shortfallMsg,
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_buy_land_err_covenant_not_accepted),
+            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_buy_land_validation_covenant_not_accepted),
             BuyLandModalDefaults.validationSummary(ParcelPurchaseValidationResult.CovenantNotAccepted),
         )
     }

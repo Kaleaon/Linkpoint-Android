@@ -573,7 +573,7 @@ fun EstateToolsSection(
                                         AsyncActionFeedback.Error(
                                             context.getString(
                                                 R.string.commerce_buy_land_rejected,
-                                                BuyLandModalDefaults.validationSummary(res.reason)?.asString(context).orEmpty(),
+                                                BuyLandModalDefaults.validationSummary(context, res.reason),
                                             ),
                                         ),
                                     )
@@ -628,13 +628,11 @@ fun EstateToolsSection(
         ) {
             Text(body)
             if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
-                BuyLandModalDefaults.validationSummary(passValidation)?.let { summary ->
-                    Text(
-                        text = summary.asString(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                Text(
+                    text = BuyLandModalDefaults.validationSummary(context, passValidation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }

@@ -117,44 +117,51 @@ object BuyLandModalDefaults {
         is ParcelPurchaseValidationResult.Valid -> null
 
         ParcelPurchaseValidationResult.NoParcelSelected ->
-            UiText.StringResource(R.string.commerce_buy_land_err_no_parcel)
+            UiText.StringResource(R.string.commerce_buy_land_validation_no_parcel)
 
         ParcelPurchaseValidationResult.NotForSale ->
-            UiText.StringResource(R.string.commerce_buy_land_err_not_for_sale)
+            UiText.StringResource(R.string.commerce_buy_land_validation_not_for_sale)
 
         ParcelPurchaseValidationResult.InvalidPrice ->
-            UiText.StringResource(R.string.commerce_buy_land_err_invalid_price)
+            UiText.StringResource(R.string.commerce_buy_land_validation_invalid_price)
 
         is ParcelPurchaseValidationResult.RestrictedToAnotherBuyer ->
-            UiText.StringResource(R.string.commerce_buy_land_err_reserved_buyer)
+            UiText.StringResource(R.string.commerce_buy_land_validation_restricted_buyer)
 
         ParcelPurchaseValidationResult.BalanceUnavailable ->
-            UiText.StringResource(R.string.commerce_buy_land_err_balance_unavailable)
+            UiText.StringResource(R.string.commerce_buy_land_validation_balance_unavailable)
 
         is ParcelPurchaseValidationResult.InsufficientBalance ->
             UiText.StringResource(
-                R.string.commerce_buy_land_err_insufficient_balance,
+                R.string.commerce_buy_land_validation_insufficient_balance,
                 LocaleFormatters.formatLinden(reason.shortfall, locale = locale),
             )
 
         ParcelPurchaseValidationResult.CovenantNotLoaded ->
-            UiText.StringResource(R.string.commerce_buy_land_err_covenant_not_loaded)
+            UiText.StringResource(R.string.commerce_buy_land_validation_covenant_not_loaded)
 
         ParcelPurchaseValidationResult.CovenantNotAccepted ->
-            UiText.StringResource(R.string.commerce_buy_land_err_covenant_not_accepted)
+            UiText.StringResource(R.string.commerce_buy_land_validation_covenant_not_accepted)
 
         ParcelPurchaseValidationResult.NoEligibleGroupSelected ->
-            UiText.StringResource(R.string.commerce_buy_land_err_no_eligible_group)
+            UiText.StringResource(R.string.commerce_buy_land_validation_no_eligible_group)
 
         is ParcelPurchaseValidationResult.MissingGroupLandDeedPower ->
             UiText.StringResource(
-                R.string.commerce_buy_land_err_missing_group_deed_power,
+                R.string.commerce_buy_land_validation_missing_group_power,
                 reason.groupName,
             )
 
         ParcelPurchaseValidationResult.PassNotEnabled ->
-            UiText.StringResource(R.string.commerce_buy_land_err_pass_not_enabled)
+            UiText.StringResource(R.string.commerce_buy_land_validation_pass_not_enabled)
     }
+
+    /** Localized [validationSummary] for production UI. */
+    fun validationSummary(
+        context: Context,
+        reason: ParcelPurchaseValidationResult,
+        locale: Locale = Locale.getDefault(),
+    ): String = validationSummary(reason, locale)?.asString(context).orEmpty()
 }
 
 /** Open a validated `https://` URL in the system browser; returns false if rejected or unable to launch. */
@@ -725,7 +732,7 @@ fun BuyLandModal(
                             is ParcelPurchaseSubmissionResult.Rejected -> {
                                 val message = context.getString(
                                     R.string.commerce_buy_land_rejected,
-                                    BuyLandModalDefaults.validationSummary(result.reason)?.asString(context).orEmpty(),
+                                    BuyLandModalDefaults.validationSummary(context, result.reason),
                                 )
                                 submissionError = message
                                 onStatus(message)
