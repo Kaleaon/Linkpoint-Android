@@ -310,13 +310,16 @@
     <string name="commerce_upload_default_shared_note">共有ノート</string>
     <string name="commerce_upload_error_audio_transcode_failed">Ogg Vorbis への音声トランスコードに失敗しました。</string>
     <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0 変換に失敗しました。</string>
+    <string name="commerce_upload_error_decode_image_file">画像ファイル &quot;%1$s&quot; をデコードできませんでした。</string>
     <string name="commerce_upload_error_empty_payload">エンコード済みデータが空です。アセットファイルを再選択してください。</string>
     <string name="commerce_upload_error_invalid_material_json">glTF PBR マテリアル JSON が無効です。</string>
     <string name="commerce_upload_error_load_selected_asset">選択したアセットの読み込みに失敗しました。</string>
+    <string name="commerce_upload_error_open_image_file">画像ファイル &quot;%1$s&quot; を開けませんでした。</string>
     <string name="commerce_upload_error_open_output_stream">出力ストリームを開けませんでした。</string>
     <string name="commerce_upload_error_parse_gltf">glTF 3D モデルの解析に失敗しました。</string>
     <string name="commerce_upload_error_quote_failed">グリッドからアップロード料金の見積もりを取得できませんでした。</string>
     <string name="commerce_upload_error_save_glb">.glbを保存できませんでした: %1$s</string>
+    <string name="commerce_upload_error_selected_file_empty">選択したファイルが空か読み取れません。</string>
     <string name="commerce_upload_error_write_failed">書き込みに失敗しました</string>
     <string name="commerce_upload_folder_scripts">スクリプト</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 メッシュパイプライン</string>

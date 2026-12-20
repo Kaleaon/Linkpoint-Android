@@ -318,6 +318,9 @@ internal fun decodeAndEncodeImageFromUri(
     reportedByteSize: Long?,
     maxBytes: Long = AssetUploadLogic.MAX_IMAGE_INGESTION_BYTES,
     options: J2kEncodeOptions = J2kEncodeOptions(),
+    emptyFileError: String = "Selected file is empty or unreadable.",
+    openImageError: (String) -> String = { "Could not open image file \"$it\"." },
+    decodeImageError: (String) -> String = { "Could not decode image file \"$it\"." },
 ): Pair<AssetInspection.Image, Bitmap?> {
     if (reportedByteSize != null && reportedByteSize > maxBytes) {
         throw AssetTooLargeStreamException(maxBytes)
@@ -328,7 +331,7 @@ internal fun decodeAndEncodeImageFromUri(
             AssetUploadLogic.readStreamBounded(stream, maxBytes = maxBytes)
         } ?: BoundedReadResult.Empty
         return when (readResult) {
-            BoundedReadResult.Empty -> throw IllegalArgumentException("Selected file is empty or unreadable.")
+            BoundedReadResult.Empty -> throw IllegalArgumentException(emptyFileError)
             is BoundedReadResult.TooLarge -> throw AssetTooLargeStreamException(readResult.maxBytes)
             is BoundedReadResult.Success -> inspectRawJ2cForUpload(readResult.bytes, fileName)
         }
@@ -347,12 +350,12 @@ internal fun decodeAndEncodeImageFromUri(
             throw err
         }
         if (bounded.exceeded) throw AssetTooLargeStreamException(maxBytes)
-    } ?: throw IllegalArgumentException("Could not open image file \"$fileName\".")
+    } ?: throw IllegalArgumentException(openImageError(fileName))
 
     val origW = boundsOpts.outWidth
     val origH = boundsOpts.outHeight
     if (origW <= 0 || origH <= 0) {
-        throw IllegalArgumentException("Could not decode image file \"$fileName\".")
+        throw IllegalArgumentException(decodeImageError(fileName))
     }
 
     val sampleSize = AssetUploadLogic.computeDecodeSampleSize(origW, origH, options.maxDimension)
@@ -385,7 +388,7 @@ internal fun decodeAndEncodeImageFromUri(
         }
         streamedBytes = bounded.bytesRead
         bmp
-    } ?: throw IllegalArgumentException("Could not decode image file \"$fileName\".")
+    } ?: throw IllegalArgumentException(decodeImageError(fileName))
 
     val sourceByteSize = (reportedByteSize ?: streamedBytes)
         .coerceIn(0L, Int.MAX_VALUE.toLong())
@@ -424,6 +427,7 @@ internal fun decodeAndEncodeImageForUpload(
     bytes: ByteArray,
     fileName: String,
     options: J2kEncodeOptions = J2kEncodeOptions(),
+    decodeImageError: (String) -> String = { "Could not decode image file \"$it\"." },
 ): Pair<AssetInspection.Image, Bitmap?> {
     if (AssetUploadLogic.isRawJ2cHeader(bytes)) {
         return inspectRawJ2cForUpload(bytes, fileName)
@@ -434,7 +438,7 @@ internal fun decodeAndEncodeImageForUpload(
     val origW = boundsOpts.outWidth
     val origH = boundsOpts.outHeight
     if (origW <= 0 || origH <= 0) {
-        throw IllegalArgumentException("Could not decode image file \"$fileName\".")
+        throw IllegalArgumentException(decodeImageError(fileName))
     }
 
     val sampleSize = AssetUploadLogic.computeDecodeSampleSize(origW, origH, options.maxDimension)
@@ -449,7 +453,7 @@ internal fun decodeAndEncodeImageForUpload(
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
     val decodedBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
-        ?: throw IllegalArgumentException("Could not decode image file \"$fileName\".")
+        ?: throw IllegalArgumentException(decodeImageError(fileName))
 
     val (previewBitmap, components, interleaved) = buildPreviewAndExtractPixels(
         decodedBitmap = decodedBitmap,
@@ -701,7 +705,7 @@ fun AssetUploadScreen(
                         AssetUploadLogic.readHeaderBytes(stream, maxHeaderBytes = headerMaxBytes)
                     } ?: ByteArray(0)
                     if (headerBytes.isEmpty()) {
-                        return@withContext PickedUriIngestion.Failure("Selected file is empty or unreadable.")
+                        return@withContext PickedUriIngestion.Failure(ctx.getString(R.string.commerce_upload_error_selected_file_empty))
                     }
 
                     val resolvedKind = if (preferredKind == UploadAssetKind.IMAGE) {
@@ -726,6 +730,13 @@ fun AssetUploadScreen(
                             headerBytes = headerBytes,
                             reportedByteSize = reportedSize,
                             maxBytes = maxBytes,
+                            emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
+                            openImageError = { name ->
+                                ctx.getString(R.string.commerce_upload_error_open_image_file, name)
+                            },
+                            decodeImageError = { name ->
+                                ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
+                            },
                         )
                         PickedUriIngestion.ImageReady(
                             fileName = resolvedName,
@@ -738,7 +749,7 @@ fun AssetUploadScreen(
                         } ?: BoundedReadResult.Empty
                         when (readResult) {
                             BoundedReadResult.Empty ->
-                                PickedUriIngestion.Failure("Selected file is empty or unreadable.")
+                                PickedUriIngestion.Failure(ctx.getString(R.string.commerce_upload_error_selected_file_empty))
 
                             is BoundedReadResult.TooLarge ->
                                 PickedUriIngestion.Failure(
@@ -951,7 +962,15 @@ fun AssetUploadScreen(
         scope.launch {
             transcodingBusy = true
             val encodedResult = withContext(Dispatchers.Default) {
-                runCatching { decodeAndEncodeImageForUpload(pngBytes, displayName) }
+                runCatching {
+                    decodeAndEncodeImageForUpload(
+                        pngBytes,
+                        displayName,
+                        decodeImageError = { name ->
+                            ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
+                        },
+                    )
+                }
             }
             transcodingBusy = false
             encodedResult.onSuccess { (info, preview) ->

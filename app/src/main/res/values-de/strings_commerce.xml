@@ -313,13 +313,16 @@
     <string name="commerce_upload_default_shared_note">Geteilte Notiz</string>
     <string name="commerce_upload_error_audio_transcode_failed">Audio-Transkodierung zu Ogg Vorbis fehlgeschlagen.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0-Konvertierung fehlgeschlagen.</string>
+    <string name="commerce_upload_error_decode_image_file">Bilddatei &quot;%1$s&quot; konnte nicht dekodiert werden.</string>
     <string name="commerce_upload_error_empty_payload">Kodierte Nutzdaten sind leer; Asset-Datei erneut auswählen.</string>
     <string name="commerce_upload_error_invalid_material_json">Ungültiges glTF-PBR-Material-JSON.</string>
     <string name="commerce_upload_error_load_selected_asset">Ausgewähltes Asset konnte nicht geladen werden.</string>
+    <string name="commerce_upload_error_open_image_file">Bilddatei &quot;%1$s&quot; konnte nicht geöffnet werden.</string>
     <string name="commerce_upload_error_open_output_stream">Ausgabestream konnte nicht geöffnet werden.</string>
     <string name="commerce_upload_error_parse_gltf">glTF-3D-Modell konnte nicht analysiert werden.</string>
     <string name="commerce_upload_error_quote_failed">Angebot für Upload-Gebühr konnte nicht vom Grid abgerufen werden.</string>
     <string name="commerce_upload_error_save_glb">.glb konnte nicht gespeichert werden: %1$s</string>
+    <string name="commerce_upload_error_selected_file_empty">Die ausgewählte Datei ist leer oder nicht lesbar.</string>
     <string name="commerce_upload_error_write_failed">Schreibvorgang fehlgeschlagen</string>
     <string name="commerce_upload_folder_scripts">Skripte</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF-2.0-Mesh-Pipeline</string>
