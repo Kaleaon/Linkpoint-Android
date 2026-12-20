@@ -3898,6 +3898,115 @@ class ViewerSession(
         pruneMediaImpls()
     }
 
+    /**
+     * Author or remove Shared Media (MoaP) on [faceIndices] of [localId] via the
+     * `ObjectMedia` `UPDATE` capability.
+     *
+     * Preserves untouched faces on the same object, updates `FaceAppearance.hasMedia`
+     * (`TEM_MEDIA_MASK`) via [updateObjectTextureEntry] (rolling back on HTTP failure),
+     * POSTs `{verb: "UPDATE", object_id, object_media_data}` as LLSD XML, and applies the
+     * simulator response to [SceneStore.applyObjectMedia] and [startObjectMedia].
+     */
+    suspend fun updateObjectMedia(
+        localId: Long,
+        faceIndices: List<Int>,
+        entry: MediaEntry?,
+    ): Result<List<MediaEntry?>> {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return Result.failure(IllegalStateException("Not connected"))
+        }
+        val capUrl = _capabilities.value["ObjectMedia"]?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("ObjectMedia capability unavailable"))
+        val obj = scene.get(localId)
+            ?: return Result.failure(IllegalArgumentException("Object $localId not found in scene"))
+        val fullId = obj.fullId
+            ?: return Result.failure(IllegalStateException("Object UUID unavailable"))
+        if (faceIndices.isEmpty() || faceIndices.any { it < 0 }) {
+            return Result.failure(IllegalArgumentException("Invalid target face indices"))
+        }
+        if (entry != null && !ObjectMediaPlayback.isValidEntrySize(entry.widthPx, entry.heightPx)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Media size ${entry.widthPx}x${entry.heightPx} exceeds 0..${ObjectMediaPlayback.MAX_TEXTURE_SIZE}",
+                ),
+            )
+        }
+
+        val resolvedFaces = obj.resolvedFaceCount().coerceAtLeast(1)
+        val totalFaces = maxOf(resolvedFaces, obj.mediaEntries.size, faceIndices.max() + 1)
+        val targetSet = faceIndices.toSet()
+        val updatedEntries = List(totalFaces) { idx ->
+            if (idx in targetSet) entry else obj.mediaEntries.getOrNull(idx)
+        }
+
+        val previousTe = obj.textures ?: TextureEntry(
+            FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            emptyMap(),
+        )
+        val hasMediaFlag = entry != null
+        val targetingAllFaces = targetSet.size >= resolvedFaces && (0 until resolvedFaces).all { it in targetSet }
+        var updatedTe = if (targetingAllFaces) {
+            previousTe.copyWithDefault(previousTe.default.copy(hasMedia = hasMediaFlag))
+        } else {
+            previousTe
+        }
+        for (idx in targetSet) {
+            val currentFace = updatedTe.face(idx)
+            updatedTe = updatedTe.withFace(idx, currentFace.copy(hasMedia = hasMediaFlag))
+        }
+
+        try {
+            updateObjectTextureEntry(localId, updatedTe)
+            val response = http.post(
+                capUrl,
+                Llsd.toXml(ObjectMedia.updatePayload(fullId, updatedEntries)).toByteArray(),
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                30_000,
+            )
+            if (!response.ok) {
+                throw java.io.IOException("ObjectMedia UPDATE answered HTTP ${response.status}")
+            }
+            val parsedBody = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+            val responseMap = parsedBody.asLlsdMap()
+            val finalEntries: List<MediaEntry?>
+            val finalVersionRaw: String
+            val parsedVersion: app.linkpoint.core.scene.MediaVersion?
+            if (responseMap != null) {
+                val (respEntries, respVersion) = ObjectMedia.parseResponse(responseMap)
+                finalEntries = if (respEntries.isNotEmpty()) respEntries else updatedEntries
+                finalVersionRaw = (responseMap["media_version"] as? String) ?: obj.mediaVersion.orEmpty()
+                parsedVersion = respVersion ?: ObjectMedia.parseMediaVersion(finalVersionRaw)
+            } else if (parsedBody is String) {
+                finalEntries = updatedEntries
+                finalVersionRaw = parsedBody
+                parsedVersion = ObjectMedia.parseMediaVersion(parsedBody)
+            } else {
+                finalEntries = updatedEntries
+                finalVersionRaw = obj.mediaVersion.orEmpty()
+                parsedVersion = ObjectMedia.parseMediaVersion(finalVersionRaw)
+            }
+            if (parsedVersion != null) {
+                val _ = lastFetchedMediaVersion.compute(fullId) { _, last ->
+                    if (ObjectMedia.isNewerVersion(parsedVersion, last)) parsedVersion else last
+                }
+            }
+            scene.applyObjectMedia(fullId, finalEntries, finalVersionRaw)
+            startObjectMedia(fullId, finalEntries)
+            return Result.success(finalEntries)
+        } catch (e: CancellationException) {
+            if (_state.value == ConnectionState.CONNECTED && circuit != null) {
+                val _ = runCatching { updateObjectTextureEntry(localId, previousTe) }
+            }
+            throw e
+        } catch (e: Exception) {
+            if (_state.value == ConnectionState.CONNECTED && circuit != null) {
+                val _ = runCatching { updateObjectTextureEntry(localId, previousTe) }
+            }
+            return Result.failure(e)
+        }
+    }
+
     /** Drop impls for objects that left the region (the viewer's cleanUpMediaImpls). */
     private fun pruneMediaImpls() {
         if (mediaImpls.isEmpty()) return

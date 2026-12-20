@@ -1868,7 +1868,9 @@ fun BuildStudioSheet(
                         capabilities = capabilities,
                         assetDisplayNames = assetDisplayNames,
                         isConnected = isConnected,
+                        canModifyObject = canModifyObject,
                         disconnectedMsg = disconnectedMsg,
+                        readOnlyMsg = readOnlyObjectMsg,
                         onOpenAssetPicker = { assetType, title, onPicked ->
                             activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
                         },
@@ -4207,10 +4209,11 @@ private fun TextureModeToggle(
         ) {
             val modes =
                 listOf(
-                    TextureEditMode.LEGACY to R.string.world_build_studio_mode_legacy,
-                    TextureEditMode.PBR to R.string.world_build_studio_mode_pbr,
+                    Triple(TextureEditMode.LEGACY, R.string.world_build_studio_mode_legacy, "build_texture_mode_legacy"),
+                    Triple(TextureEditMode.PBR, R.string.world_build_studio_mode_pbr, "build_texture_mode_pbr"),
+                    Triple(TextureEditMode.MEDIA, R.string.world_build_studio_mode_media, "build_texture_mode_media"),
                 )
-            modes.forEach { (entry, labelRes) ->
+            modes.forEach { (entry, labelRes, tag) ->
                 val active = mode == entry
                 val shape = MaterialTheme.shapes.small
                 Box(
@@ -4232,20 +4235,14 @@ private fun TextureModeToggle(
                             role = Role.Tab,
                             sound = if (active) null else UiInteractionSound.TAB_SWITCH,
                         ) { onModeChange(entry) }
-                        .testTag(
-                            if (entry ==
-                                TextureEditMode.LEGACY
-                            ) {
-                                "build_texture_mode_legacy"
-                            } else {
-                                "build_texture_mode_pbr"
-                            },
-                        ),
+                        .testTag(tag),
                 ) {
                     Text(
                         text = stringResource(labelRes),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (active) cs.primary else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -5055,7 +5052,9 @@ private fun BuildStudioTextureTab(
     capabilities: Map<String, String>,
     assetDisplayNames: Map<UUID, String>,
     isConnected: Boolean,
+    canModifyObject: Boolean,
     disconnectedMsg: String,
+    readOnlyMsg: String,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
@@ -5581,6 +5580,29 @@ private fun BuildStudioTextureTab(
                 isConnected = isConnected,
                 disconnectedMsg = disconnectedMsg,
                 onOpenAssetPicker = onOpenAssetPicker,
+                onStatus = onStatus,
+                onSceneVersionRefresh = { sceneVersion = session.scene.version },
+            )
+        }
+
+        TextureEditMode.MEDIA -> {
+            BuildStudioMediaSection(
+                host = host,
+                liveObject = liveObject,
+                faceIdx = faceIdx,
+                faceCount = faceCount,
+                textureEntry = te,
+                capabilities = capabilities,
+                isConnected = isConnected,
+                canModifyObject = canModifyObject,
+                disconnectedMsg = disconnectedMsg,
+                readOnlyMsg = readOnlyMsg,
+                onTextureEntryUpdated = { prevTe, nextTe ->
+                    val prevSnap = BuildTextureSnapshot.from(prevTe)
+                    val nextSnap = BuildTextureSnapshot.from(nextTe)
+                    extendedFields.textureSnapshot = nextSnap
+                    onRecordTextureEdit(prevSnap, nextSnap)
+                },
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
             )
