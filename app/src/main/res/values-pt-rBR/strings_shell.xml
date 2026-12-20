@@ -418,6 +418,8 @@
     <string name="offline_outbox_review_sync_all">Sincronizar tudo (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sincronizar selecionados (%1$d)</string>
     <string name="offline_outbox_review_syncing">Sincronizando…</string>
+    <string name="offline_outbox_select_item_cd">Selecionar %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Selecionar item na fila</string>
     <string name="offline_outbox_stale_badge">Mais de 24 h</string>
     <string name="offline_outbox_status_failed">Falhou</string>
     <string name="offline_outbox_status_pending">Pendente</string>
@@ -455,6 +457,13 @@
         <item quantity="many">%1$d itens na fila sincronizados.</item>
         <item quantity="other">%1$d itens na fila sincronizados.</item>
     </plurals>
+    <string name="parcel_action_about_region">Sobre a região</string>
+    <string name="parcel_action_landmark">Marco</string>
+    <string name="parcel_action_landmark_failed">Não foi possível salvar o marco aqui</string>
+    <string name="parcel_action_landmark_saved">Marco salvo</string>
+    <string name="parcel_action_teleport_here">Teleportar aqui</string>
+    <string name="parcel_action_teleport_started">Teleportando para o terreno…</string>
+    <string name="parcel_action_teleport_unavailable">Teleporte indisponível no momento</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Permitir áudio da parcela em rede limitada</string>
     <string name="parcel_audio_bar_badge_buffering">CARREGANDO</string>
@@ -477,6 +486,11 @@
     <string name="parcel_audio_play">Toque.</string>
     <string name="parcel_audio_stop">Pare.</string>
     <string name="parcel_audio_volume_label">Volume de música parcel</string>
+    <string name="parcel_prim_breakdown_group">Grupo</string>
+    <string name="parcel_prim_breakdown_others">Outros</string>
+    <string name="parcel_prim_breakdown_owner">Proprietário</string>
+    <string name="parcel_prim_breakdown_temp">Temporários</string>
+    <string name="parcel_prim_remaining_label">%1$s restantes</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
@@ -687,7 +701,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Relatório de diagnóstico de malha 3D copiado para a área de transferência.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue pré-preenchida do GitHub aberta com varredura de metadados de malha 3D.</string>
-    <string name="shell_bug_report_mesh_scanned">%1$d recurso(s) 3D varrido(s): %2$d sinalizado(s), %3$d saudável(is).</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">%1$d recurso 3D varrido: %2$d sinalizado(s), %3$d saudável(is).</item>
+        <item quantity="many">%1$d recursos 3D varridos: %2$d sinalizado(s), %3$d saudável(is).</item>
+        <item quantity="other">%1$d recursos 3D varridos: %2$d sinalizado(s), %3$d saudável(is).</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de metadados 3D e integridade de malhas</string>
     <string name="shell_bug_report_meshes_only">Apenas malhas</string>
     <string name="shell_bug_report_metadata">Metadados</string>
@@ -724,7 +742,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Salvar relatório em Downloads</string>
     <string name="shell_bug_report_save_snapshot">Salvar o Instantâneo</string>
     <string name="shell_bug_report_save_to_downloads">Salvar em Downloads</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Relatório de bug salvo com diagnóstico completo (%1$d objetos de cena%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Relatório de bug salvo com diagnóstico completo (%1$d objeto de cena%2$s).</item>
+        <item quantity="many">Relatório de bug salvo com diagnóstico completo (%1$d objetos de cena%2$s).</item>
+        <item quantity="other">Relatório de bug salvo com diagnóstico completo (%1$d objetos de cena%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Relatório de bug salvo localmente%1$s.</string>
     <string name="shell_bug_report_saved_to">Salvo em %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Escanear malhas 3D carregadas</string>
@@ -834,9 +856,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros do console da grade</string>
     <string name="shell_grid_destinations_webview_cd">Guia de destinos de %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinos</string>
     <string name="shell_grid_splash_endpoint_help">Socorro!</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI de login</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reiniciar senha</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscrição</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL da tela inicial</string>
     <string name="shell_grid_splash_endpoints">Endpoints de rede</string>
     <string name="shell_grid_splash_link_clipboard_label">Link da grade</string>
     <string name="shell_grid_splash_live_status_load_failed">Não foi possível carregar o status ao vivo da grade.</string>
@@ -965,6 +990,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Senhas salvas e hashes MFA são criptografados em repouso no Android Keystore e enviados somente à grade selecionada.</string>
     <string name="shell_login_qr_destination_set">Destino definido: %1$s</string>
     <string name="shell_login_qr_mcp_hint">Os códigos QR MCP são escaneados pelo seu cliente de IA externo.</string>
+    <string name="shell_login_qr_routine_hint">Faça login primeiro para executar tags de gatilho de rotina.</string>
     <string name="shell_login_read_the_terms_of_service">Leia os Termos de Serviço %1$s.</string>
     <string name="shell_login_region_region_x_y_z">Região, Região/x/y/z, ou SLurl</string>
     <string name="shell_login_remember_name">Lembrar meu nome neste dispositivo</string>
@@ -1076,6 +1102,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
     <string name="shell_notification_center_clear_read">Leitura Livre</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">%1$d notificação limpa</item>
+        <item quantity="many">%1$d notificações limpas</item>
+        <item quantity="other">%1$d notificações limpas</item>
+    </plurals>
     <string name="shell_notification_center_decline">Declínio</string>
     <string name="shell_notification_center_deny">Negar</string>
     <string name="shell_notification_center_destination_host">Hospedeiro do destino: %1$s</string>
@@ -1191,6 +1222,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d não lido</item>
         <item quantity="many">%1$d não lido</item>
         <item quantity="other">%1$d não lido</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">%1$d teleporte recente limpo</item>
+        <item quantity="many">%1$d teleportes recentes limpos</item>
+        <item quantity="other">%1$d teleportes recentes limpos</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Nenhum lugar corresponde ao \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Nenhuma localização de teletransporte recente ainda.</string>

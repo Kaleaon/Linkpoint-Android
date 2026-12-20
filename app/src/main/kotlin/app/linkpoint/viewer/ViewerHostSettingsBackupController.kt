@@ -135,6 +135,7 @@ internal class ViewerHostSettingsBackupController(
         host.keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
         host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
         host.showRenderStats.value = prefs.showRenderStats
+        host.showLagMeter.value = prefs.showLagMeter
         host.xrIpdMm.value = prefs.xrIpdMm
         host.xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
         host.savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
@@ -247,6 +248,8 @@ internal class ViewerHostSettingsBackupController(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                autoAcceptFriendTp = prefs.autoAcceptFriendTp,
+                busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
                 autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
                 autoAwayOnBackground = prefs.autoAwayOnBackground,

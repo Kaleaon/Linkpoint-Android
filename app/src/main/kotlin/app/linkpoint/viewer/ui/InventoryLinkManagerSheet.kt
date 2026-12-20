@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Checkroom
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +79,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -93,6 +96,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -133,12 +138,12 @@ private enum class LinkManagerPickerMode {
     REPLACEMENT,
 }
 
-private enum class LinkBulkAttemptMode {
+internal enum class LinkBulkAttemptMode {
     DELETE,
     REPLACE,
 }
 
-private data class LinkBulkAttempt(
+internal data class LinkBulkAttempt(
     val mode: LinkBulkAttemptMode,
     val linkIds: List<UUID>,
     val replacementTargetId: UUID? = null,
@@ -270,7 +275,7 @@ internal val LinkManagerLaunchRequestSaver: Saver<LinkManagerLaunchRequest?, Any
     },
 )
 
-private fun computeRetryableLinks(
+internal fun computeRetryableLinks(
     inv: InventoryState,
     attempt: LinkBulkAttempt,
 ): Pair<List<InventoryItem>, InventoryItem?> = when (attempt.mode) {
@@ -292,7 +297,11 @@ private fun computeRetryableLinks(
         } else {
             val remaining = attempt.linkIds.mapNotNull { id ->
                 val item = inv.findItem(id) ?: return@mapNotNull null
-                if (!item.isLink || inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item) || inv.isLibraryItem(item)) {
+                if (item.assetType != InventoryActionLogic.ASSET_LINK ||
+                    inv.isItemInTrash(item) ||
+                    inv.isItemInCurrentOutfit(item) ||
+                    inv.isLibraryItem(item)
+                ) {
                     return@mapNotNull null
                 }
                 if (inv.linkTargetId(item) == target.id) {
@@ -307,27 +316,37 @@ private fun computeRetryableLinks(
 
 /** Build a [LinkManagerSource] from an inventory item or link in [state]. */
 internal fun linkManagerSourceForItem(state: InventoryState, item: InventoryItem): LinkManagerSource {
-    val resolved = if (item.isLink) state.resolveItem(item) else item
-    val isBrokenLink = item.isLink && (
-        (item.assetType == InventoryActionLogic.ASSET_LINK && resolved.id == item.id) ||
-            (item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER && state.resolveLinkedFolderId(item) == null)
+    if (item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) {
+        val linkedFolderId = state.resolveLinkedFolderId(item)
+        if (linkedFolderId != null) {
+            return linkManagerSourceForFolder(state, linkedFolderId)
+        }
+        return LinkManagerSource(
+            targetId = item.assetId ?: item.id,
+            displayName = item.name,
+            folderBreadcrumb = InventoryLinkScanner.folderBreadcrumb(state, item.parentId),
+            isFolder = true,
+            isBrokenSource = true,
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
         )
-    val targetId = when {
-        item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER -> item.assetId ?: item.id
-        item.assetType == InventoryActionLogic.ASSET_LINK -> state.linkTargetId(item)
-        else -> item.id
+    }
+    val resolved = if (item.isLink) state.resolveItem(item) else item
+    val isBrokenLink = item.isLink && item.assetType == InventoryActionLogic.ASSET_LINK && resolved.id == item.id
+    val targetId = if (item.assetType == InventoryActionLogic.ASSET_LINK) {
+        state.linkTargetId(item)
+    } else {
+        item.id
     }
     val breadcrumb = if (isBrokenLink) {
         InventoryLinkScanner.folderBreadcrumb(state, item.parentId)
     } else {
         InventoryLinkScanner.folderBreadcrumb(state, resolved.parentId)
     }
-    val isFolder = item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER
     return LinkManagerSource(
         targetId = targetId,
         displayName = if (isBrokenLink) item.name else resolved.name.ifBlank { item.name },
         folderBreadcrumb = breadcrumb,
-        isFolder = isFolder,
+        isFolder = false,
         isBrokenSource = isBrokenLink,
         assetType = if (isBrokenLink) item.assetType else state.effectiveAssetType(resolved),
     )
@@ -858,6 +877,8 @@ internal fun InventoryLinkManagerSheetContent(
 
     // Nested inventory item picker for Source or Replacement item
     pickerMode?.let { mode ->
+        val allowFolderLinks = mode == LinkManagerPickerMode.SOURCE &&
+            (activeTab != LinkManagerTab.REPLACE || deleteLinksOnly)
         LinkManagerItemPickerSheet(
             inv = inv,
             title = if (mode == LinkManagerPickerMode.SOURCE) {
@@ -866,6 +887,7 @@ internal fun InventoryLinkManagerSheetContent(
                 stringResource(R.string.link_manager_picker_replacement_title)
             },
             allowLinks = mode == LinkManagerPickerMode.SOURCE,
+            allowFolderLinks = allowFolderLinks,
             excludeItemId = if (mode == LinkManagerPickerMode.REPLACEMENT) source?.targetId else null,
             scanDispatcher = scanDispatcher,
             onSelect = { item ->
@@ -903,11 +925,13 @@ private fun ColumnScope.LinkManagerReplaceTab(
     val selectedReplaceLinks = remember(mutableMatches, selectedReplaceLinkIds) {
         mutableMatches.filter { it.linkItem.id in selectedReplaceLinkIds }.map { it.linkItem }
     }
+    val isFolderReplaceBlocked = source?.isFolder == true ||
+        (selectedReplaceLinks.isNotEmpty() && selectedReplaceLinks.all { it.assetType == InventoryActionLogic.ASSET_LINK_FOLDER })
     val validReplacement = replacementItem?.takeIf { !it.isLink && it.id != source?.targetId }
     val canExecute = !isRunning &&
         source != null &&
         selectedReplaceLinks.isNotEmpty() &&
-        (deleteLinksOnly || validReplacement != null)
+        (deleteLinksOnly || (!isFolderReplaceBlocked && validReplacement != null))
 
     LazyColumn(
         modifier = Modifier
@@ -939,15 +963,16 @@ private fun ColumnScope.LinkManagerReplaceTab(
             )
         }
 
-        // Replacement item card (dimmed when Delete links only is active)
+        // Replacement item card (dimmed when Delete links only is active or folder replacement is blocked)
         item(key = "replace_target_card") {
             val replacementBreadcrumb = replacementItem?.let {
                 InventoryLinkScanner.folderBreadcrumb(inv, it.parentId)
             }
+            val replacementDisabled = deleteLinksOnly || isFolderReplaceBlocked
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (deleteLinksOnly) 0.42f else 1f),
+                    .alpha(if (replacementDisabled) 0.42f else 1f),
             ) {
                 LinkManagerItemCard(
                     label = stringResource(R.string.link_manager_replacement_item),
@@ -958,11 +983,45 @@ private fun ColumnScope.LinkManagerReplaceTab(
                     isBroken = false,
                     accentIcon = replacementItem != null,
                     actionLabel = stringResource(R.string.link_manager_change),
-                    actionEnabled = !deleteLinksOnly && !isRunning,
-                    onAction = { if (!deleteLinksOnly && !isRunning) onPickReplacement() },
+                    actionEnabled = !replacementDisabled && !isRunning,
+                    onAction = { if (!replacementDisabled && !isRunning) onPickReplacement() },
                     cardTestTag = "link_manager_replacement_card",
                     actionTestTag = "link_manager_change_replacement",
                 )
+            }
+        }
+
+        if (isFolderReplaceBlocked) {
+            item(key = "replace_folder_links_note") {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("link_manager_folder_replace_note"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.link_manager_folder_links_replace_blocked_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 
@@ -1014,6 +1073,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                 text = stringResource(R.string.link_manager_affected_folders, mutableMatches.size),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointHeading(),
             )
         }
 
@@ -1099,7 +1159,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
             onClick = {
                 if (deleteLinksOnly) {
                     onRequestDelete(selectedReplaceLinks)
-                } else if (validReplacement != null) {
+                } else if (!isFolderReplaceBlocked && validReplacement != null) {
                     onLaunchReplace(selectedReplaceLinks, validReplacement)
                 }
             },
@@ -1146,7 +1206,8 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 10.dp),
+                .padding(bottom = 10.dp)
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ThemedChip(
@@ -1187,7 +1248,9 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
                             text = breadcrumb,
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                            modifier = Modifier
+                                .padding(top = 4.dp, bottom = 2.dp)
+                                .linkpointHeading(),
                         )
                     }
                     items(items = entries, key = { it.linkItem.id }) { entry ->
@@ -1249,7 +1312,8 @@ private fun LinkManagerSegmentedTabs(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(2.dp),
+                .padding(2.dp)
+                .selectableGroup(),
         ) {
             val findLabel = if (findCount != null) {
                 stringResource(R.string.link_manager_tab_find_count, findCount)
@@ -1481,10 +1545,7 @@ private fun LinkManagerResultBanner(
             LocalLinkpointLook.current.controlBorderWidth,
             if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f),
         ),
-        modifier = modifier
-            .semantics(mergeDescendants = true) {}
-            .linkpointPoliteStatus()
-            .testTag("link_manager_result_banner"),
+        modifier = modifier.testTag("link_manager_result_banner"),
     ) {
         Column(
             modifier = Modifier
@@ -1512,6 +1573,15 @@ private fun LinkManagerResultBanner(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
+                modifier = Modifier
+                    .then(
+                        if (isError) {
+                            Modifier.linkpointAssertiveAlert()
+                        } else {
+                            Modifier.linkpointPoliteStatus()
+                        },
+                    )
+                    .testTag("link_manager_result_summary"),
             )
 
             if (result.errors.isNotEmpty() || onRetryFailed != null) {
@@ -1524,8 +1594,16 @@ private fun LinkManagerResultBanner(
                         ThemedButton(
                             onClick = { detailsExpanded = !detailsExpanded },
                             variant = ThemedButtonVariant.TEXT,
+                            stateDescription = stringResource(
+                                if (detailsExpanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .linkpointExpandableState(
+                                    expanded = detailsExpanded,
+                                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                                )
                                 .testTag("link_manager_result_details_toggle"),
                         ) {
                             Text(
@@ -1714,11 +1792,19 @@ private fun FindLinkRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                action = selectLabel,
+                entity = match.linkItem.name,
+                fallbackEntity = match.folderBreadcrumb,
+            )
             ThemedCheckbox(
                 checked = selected,
                 onCheckedChange = { onToggleSelect() },
                 enabled = enabled && match.isMutableInBulk,
-                modifier = Modifier.testTag("link_manager_find_cb_${match.linkItem.id}"),
+                modifier = Modifier
+                    .semantics { contentDescription = checkboxContentDescription }
+                    .testTag("link_manager_find_cb_${match.linkItem.id}"),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1784,7 +1870,7 @@ internal fun ReplaceAffectedRow(
     ) {
         ThemedCheckbox(
             checked = checked,
-            onCheckedChange = { onToggle() },
+            onCheckedChange = null,
             enabled = enabled,
             modifier = Modifier.testTag("link_manager_replace_cb_${match.linkItem.id}"),
         )
@@ -1840,11 +1926,19 @@ private fun BrokenLinkRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                action = selectLabel,
+                entity = entry.linkItem.name,
+                fallbackEntity = entry.folderBreadcrumb,
+            )
             ThemedCheckbox(
                 checked = selected,
                 onCheckedChange = { onToggleSelect() },
                 enabled = enabled && entry.isDeletableInBulk,
-                modifier = Modifier.testTag("link_manager_broken_cb_${entry.linkItem.id}"),
+                modifier = Modifier
+                    .semantics { contentDescription = checkboxContentDescription }
+                    .testTag("link_manager_broken_cb_${entry.linkItem.id}"),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1930,6 +2024,7 @@ private fun LinkManagerItemPickerSheet(
     inv: InventoryState,
     title: String,
     allowLinks: Boolean,
+    allowFolderLinks: Boolean = allowLinks,
     excludeItemId: UUID?,
     scanDispatcher: CoroutineDispatcher,
     onSelect: (InventoryItem) -> Unit,
@@ -1940,13 +2035,14 @@ private fun LinkManagerItemPickerSheet(
     var query by rememberSaveable { mutableStateOf("") }
     var scanResult by remember { mutableStateOf(PickerScanResult()) }
 
-    LaunchedEffect(inv, query, allowLinks, excludeItemId) {
+    LaunchedEffect(inv, query, allowLinks, allowFolderLinks, excludeItemId) {
         val q = query.trim().lowercase()
         scanResult = withContext(scanDispatcher) {
             val matched = ArrayList<InventoryItem>()
             for ((_, items) in inv.items) {
                 for (item in items) {
                     if (!allowLinks && item.isLink) continue
+                    if (!allowFolderLinks && item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) continue
                     if (excludeItemId != null && item.id == excludeItemId) continue
                     if (inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item)) continue
                     if (q.isNotEmpty() && !item.name.lowercase().contains(q)) continue

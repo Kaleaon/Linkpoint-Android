@@ -102,6 +102,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -187,8 +189,6 @@ internal const val TRACKPAD_KEY_ORBIT_STEP_PX = 24f
 fun WorldTouchCockpit(
     presentationState: ExternalPresentationState,
     cameraRig: CameraRig,
-    lookSensitivity: Float,
-    invertLookY: Boolean,
     bodyYawRadians: Float,
     onToggleShowWornHuds: (Boolean) -> Unit,
     onExitTheaterMode: () -> Unit,
@@ -256,8 +256,6 @@ fun WorldTouchCockpit(
                 when (activeTab) {
                     TouchCockpitTab.TRACKPAD -> CameraTrackpadPane(
                         cameraRig = cameraRig,
-                        lookSensitivity = lookSensitivity,
-                        invertLookY = invertLookY,
                         bodyYawRadians = bodyYawRadians,
                         showWornHuds = presentationState.showWornHudsOnExternalDisplay,
                         worldKeyboardFocusActive = worldKeyboardFocusActive,
@@ -310,8 +308,6 @@ fun WorldTouchCockpit(
     host: ViewerHost,
     presentationState: ExternalPresentationState,
     cameraRig: CameraRig,
-    lookSensitivity: Float,
-    invertLookY: Boolean,
     phototoolsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     selectedTab: TouchCockpitTab? = null,
@@ -324,8 +320,6 @@ fun WorldTouchCockpit(
     WorldTouchCockpit(
         presentationState = presentationState,
         cameraRig = cameraRig,
-        lookSensitivity = lookSensitivity,
-        invertLookY = invertLookY,
         bodyYawRadians = host.session.bodyYawRadians,
         onToggleShowWornHuds = host::setExternalDisplayShowWornHuds,
         onExitTheaterMode = { host.setTheaterModeEnabled(false) },
@@ -580,8 +574,6 @@ private fun TouchCockpitTabStrip(
 @Composable
 private fun CameraTrackpadPane(
     cameraRig: CameraRig,
-    lookSensitivity: Float,
-    invertLookY: Boolean,
     bodyYawRadians: Float,
     showWornHuds: Boolean,
     worldKeyboardFocusActive: Boolean,
@@ -602,12 +594,10 @@ private fun CameraTrackpadPane(
     val zoomOutLabel = stringResource(R.string.world_touch_cockpit_zoom_out)
     val resetCameraLabel = stringResource(R.string.world_touch_cockpit_preset_reset)
 
-    val orbitStepPx = TRACKPAD_KEY_ORBIT_STEP_PX * lookSensitivity
-    val verticalSign = if (invertLookY) -1f else 1f
-    val orbitLeft = { cameraRig.handleTouchDrag(deltaXPx = -orbitStepPx, deltaYPx = 0f) }
-    val orbitRight = { cameraRig.handleTouchDrag(deltaXPx = orbitStepPx, deltaYPx = 0f) }
-    val orbitUp = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -orbitStepPx * verticalSign) }
-    val orbitDown = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = orbitStepPx * verticalSign) }
+    val orbitLeft = { cameraRig.handleTouchDrag(deltaXPx = -TRACKPAD_KEY_ORBIT_STEP_PX, deltaYPx = 0f) }
+    val orbitRight = { cameraRig.handleTouchDrag(deltaXPx = TRACKPAD_KEY_ORBIT_STEP_PX, deltaYPx = 0f) }
+    val orbitUp = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -TRACKPAD_KEY_ORBIT_STEP_PX) }
+    val orbitDown = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = TRACKPAD_KEY_ORBIT_STEP_PX) }
     val zoomIn = { cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS) }
     val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
     val resetCamera = { cameraRig.resetToDefault(bodyYawRadians) }
@@ -635,10 +625,12 @@ private fun CameraTrackpadPane(
                 driveCallbacks = driveCallbacks,
                 driveInteractions = driveInteractions,
             )
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
                 shape = look.panelShape,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(look.controlBorderWidth.coerceAtLeast(1.dp), cs.outlineVariant),
+                containerColor = cs.surfaceContainerLow,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -681,13 +673,12 @@ private fun CameraTrackpadPane(
                             else -> false
                         }
                     }
-                    .pointerInput(cameraRig, lookSensitivity, invertLookY) {
+                    .pointerInput(cameraRig) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             if (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f) {
-                                val signedDy = if (invertLookY) -pan.y else pan.y
                                 cameraRig.handleTouchDrag(
-                                    deltaXPx = pan.x * lookSensitivity,
-                                    deltaYPx = signedDy * lookSensitivity,
+                                    deltaXPx = pan.x,
+                                    deltaYPx = pan.y,
                                 )
                             }
                             if (abs(zoom - 1f) > 0.001f) {

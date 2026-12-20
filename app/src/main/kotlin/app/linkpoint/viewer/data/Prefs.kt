@@ -20,6 +20,8 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -120,6 +122,14 @@ class Prefs(
     var layoutKey: String
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
+
+    var inventoryLayoutMode: String
+        get() = sp.getString(KEY_INVENTORY_LAYOUT_MODE, "list") ?: "list"
+        set(v) = sp.edit { putString(KEY_INVENTORY_LAYOUT_MODE, v) }
+
+    var inventoryRecentsStripCollapsed: Boolean
+        get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
+        set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
 
     /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
     var customThemeJson: String
@@ -690,6 +700,7 @@ class Prefs(
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
+        internal const val EXTERNAL_ROUTINE_TRIGGER_TOKEN = "external_routine_trigger_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
         const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
@@ -728,6 +739,8 @@ class Prefs(
         const val LOCALE_PREFS_NAME = "locale_prefs"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
+        const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
+        const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
@@ -793,6 +806,14 @@ class Prefs(
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
         const val KEY_FAVORITES_ORDER_V1_PREFIX = "favorites_order_v1_"
         const val KEY_BUG_UPLOAD_ENDPOINT = "bug_upload_endpoint"
+        const val KEY_BUILD_GRID_FRAME = "build_grid_frame"
+        const val KEY_BUILD_GRID_SNAP_ENABLED = "build_grid_snap_enabled"
+        const val KEY_BUILD_GRID_UNIT_METERS = "build_grid_unit_meters"
+        const val KEY_BUILD_GRID_SNAP_SUB_UNITS = "build_grid_snap_sub_units"
+        const val KEY_BUILD_GRID_ROTATION_STEP_DEG = "build_grid_rotation_step_deg"
+        const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
+        const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
+        const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -1465,6 +1486,11 @@ class Prefs(
     var showRenderStats: Boolean
         get() = sp.getBoolean("show_render_stats", false)
         set(v) = sp.edit { putBoolean("show_render_stats", v) }
+
+    /** Unified in-world Lag Meter pill and expandable Statistics HUD toggled from World Tools. */
+    var showLagMeter: Boolean
+        get() = sp.getBoolean("show_lag_meter", false)
+        set(v) = sp.edit { putBoolean("show_lag_meter", v) }
 
     /** Controls self avatar and attachment visibility when camera is in Mouselook mode. */
     var mouselookSelfVisibility: MouselookSelfVisibility
@@ -2529,8 +2555,12 @@ class Prefs(
         )
         set(v) = sp.edit { putString("display_name_format", v.key) }
 
-    private fun localizedDefaultString(@StringRes resId: Int, fallback: String): String {
-        val ctx = defaultContext ?: return fallback
+    private fun localizedDefaultString(
+        @StringRes resId: Int,
+        fallback: String,
+        contextOverride: Context? = null,
+    ): String {
+        val ctx = contextOverride ?: defaultContext ?: return fallback
         return runCatching { LocalizedContextProvider.wrap(ctx).getString(resId) }.getOrDefault(fallback)
     }
 
@@ -2538,10 +2568,11 @@ class Prefs(
         key: String,
         @StringRes defaultResId: Int,
         fallback: String,
+        contextOverride: Context? = null,
     ): String {
         val stored = sp.getString(key, null)
         if (!stored.isNullOrBlank()) return stored
-        return localizedDefaultString(defaultResId, fallback)
+        return localizedDefaultString(defaultResId, fallback, contextOverride)
     }
 
     private fun writePresenceMessage(
@@ -2593,6 +2624,16 @@ class Prefs(
     var busyAutoDeclineTp: Boolean
         get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
+
+    /** Automatically accept live incoming teleport lures from friends. */
+    var autoAcceptFriendTp: Boolean
+        get() = sp.getBoolean("presence_auto_accept_friend_tp", false)
+        set(v) = sp.edit { putBoolean("presence_auto_accept_friend_tp", v) }
+
+    /** Exempt friends from Busy auto-decline of incoming teleport lures. */
+    var busyExemptFriendsFromTpDecline: Boolean
+        get() = sp.getBoolean("presence_busy_exempt_friends_tp_decline", false)
+        set(v) = sp.edit { putBoolean("presence_busy_exempt_friends_tp_decline", v) }
 
     /** Automatically decline live inventory offers while in Busy mode. */
     var busyAutoDeclineInventory: Boolean
@@ -2673,6 +2714,46 @@ class Prefs(
             defaultResId = R.string.social_presence_default_auto_response_muted_message,
             fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
         )
+
+    /** Resolves [awayMessage] using [context] for localized default fallback when uncustomized. */
+    fun awayMessage(context: Context): String = readPresenceMessage(
+        key = "presence_away_message",
+        defaultResId = R.string.social_presence_default_away_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [busyMessage] using [context] for localized default fallback when uncustomized. */
+    fun busyMessage(context: Context): String = readPresenceMessage(
+        key = "presence_busy_message",
+        defaultResId = R.string.social_presence_default_busy_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_message",
+        defaultResId = R.string.social_presence_default_auto_response_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseNonFriendsMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseNonFriendsMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_non_friends_message",
+        defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMutedMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMutedMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_muted_message",
+        defaultResId = R.string.social_presence_default_auto_response_muted_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        contextOverride = context,
+    )
 
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(
@@ -3117,6 +3198,15 @@ class Prefs(
         get() = readMcpAppFunctionsEnabled()
         set(v) = writeMcpAppFunctionsEnabled(v)
 
+    var externalRoutineIntentEnabled: Boolean
+        get() = readExternalRoutineIntentEnabled()
+        set(v) = writeExternalRoutineIntentEnabled(v)
+
+    val externalRoutineTriggerToken: String
+        get() = readOrGenerateExternalRoutineTriggerToken()
+
+    fun rotateExternalRoutineTriggerToken(): String = rotateExternalRoutineTriggerTokenInternal()
+
     var mcpLanEnabled: Boolean
         get() = readMcpLanEnabled()
         set(v) = writeMcpLanEnabled(v)
@@ -3555,6 +3645,31 @@ class Prefs(
             is TypedPrefValue.IntVal -> putInt(key, typed.value)
             is TypedPrefValue.LongVal -> putLong(key, typed.value)
             is TypedPrefValue.FloatVal -> putFloat(key, typed.value)
+        }
+    }
+
+    fun loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
+        frame = BuildCoordinateFrame.fromKey(sp.getString(KEY_BUILD_GRID_FRAME, BuildCoordinateFrame.WORLD.name)),
+        snapEnabled = sp.getBoolean(KEY_BUILD_GRID_SNAP_ENABLED, false),
+        gridUnitMeters = sp.getFloat(KEY_BUILD_GRID_UNIT_METERS, BuildGridSettings.DEFAULT_GRID_UNIT_METERS),
+        snapToSubUnits = sp.getBoolean(KEY_BUILD_GRID_SNAP_SUB_UNITS, false),
+        rotationStepDegrees = sp.getFloat(KEY_BUILD_GRID_ROTATION_STEP_DEG, BuildGridSettings.DEFAULT_ROTATION_STEP_DEGREES),
+        decimalPrecision = sp.getInt(KEY_BUILD_GRID_DECIMAL_PRECISION, BuildGridSettings.DEFAULT_DECIMAL_PRECISION),
+        stretchBothSides = sp.getBoolean(KEY_BUILD_STRETCH_BOTH_SIDES, true),
+        stretchTextures = sp.getBoolean(KEY_BUILD_STRETCH_TEXTURES, false),
+    ).sanitized()
+
+    fun saveBuildGridSettings(settings: BuildGridSettings) {
+        val clean = settings.sanitized()
+        sp.edit {
+            putString(KEY_BUILD_GRID_FRAME, clean.frame.name)
+            putBoolean(KEY_BUILD_GRID_SNAP_ENABLED, clean.snapEnabled)
+            putFloat(KEY_BUILD_GRID_UNIT_METERS, clean.gridUnitMeters)
+            putBoolean(KEY_BUILD_GRID_SNAP_SUB_UNITS, clean.snapToSubUnits)
+            putFloat(KEY_BUILD_GRID_ROTATION_STEP_DEG, clean.rotationStepDegrees)
+            putInt(KEY_BUILD_GRID_DECIMAL_PRECISION, clean.decimalPrecision)
+            putBoolean(KEY_BUILD_STRETCH_BOTH_SIDES, clean.stretchBothSides)
+            putBoolean(KEY_BUILD_STRETCH_TEXTURES, clean.stretchTextures)
         }
     }
 

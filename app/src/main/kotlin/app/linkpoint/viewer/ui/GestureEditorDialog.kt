@@ -1212,6 +1212,7 @@ internal fun GestureEditorDialogContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("gesture_editor_preview_button"),
                     variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                    selected = previewing,
                 ) {
                     Icon(
                         imageVector = if (previewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,

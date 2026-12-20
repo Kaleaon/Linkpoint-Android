@@ -6,6 +6,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
@@ -56,6 +57,7 @@ data class MemoryBudgetProfile(
     // JVM heap audio PCM & UI image caches
     val soundPcmCacheBytes: Long,
     val coilMemoryCacheBytes: Long,
+    val localTextureCacheBytes: Long = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
     // JVM heap shared render resource pools
     val sharedTexturePoolBytes: Long,
     val sharedGeometryPoolBytes: Long,
@@ -69,6 +71,8 @@ data class MemoryBudgetProfile(
     val gpuTextureBudgetBytes: Long,
     val gpuPrimCacheBytes: Long,
     val gpuPrimCacheEntries: Int,
+    val gpuFoliageCacheBytes: Long,
+    val gpuFoliageCacheEntries: Int,
     val gpuMeshCacheBytes: Long,
     val gpuMeshCacheEntries: Int,
     val gpuRiggedMeshCacheBytes: Long,
@@ -86,7 +90,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 15 independent JVM-heap-resident caches.
+     * Sum of all 16 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -105,6 +109,7 @@ data class MemoryBudgetProfile(
             soundRawCacheBytes +
             soundPcmCacheBytes +
             coilMemoryCacheBytes +
+            localTextureCacheBytes +
             sharedTexturePoolBytes +
             sharedGeometryPoolBytes
 
@@ -112,9 +117,13 @@ data class MemoryBudgetProfile(
     val totalNativeStagingPoolBytes: Long
         get() = textureStagingPoolBytes + geometryScratchPoolBytes
 
-    /** Sum of GPU geometry caches (prim + mesh + rigged mesh + sculpt). */
+    /** Sum of GPU geometry caches (prim + foliage + mesh + rigged mesh + sculpt). */
     val totalGpuGeometryCacheBytes: Long
-        get() = gpuPrimCacheBytes + gpuMeshCacheBytes + gpuRiggedMeshCacheBytes + gpuSculptCacheBytes
+        get() = gpuPrimCacheBytes +
+            gpuFoliageCacheBytes +
+            gpuMeshCacheBytes +
+            gpuRiggedMeshCacheBytes +
+            gpuSculptCacheBytes
 
     companion object {
         private const val MIB: Long = 1024L * 1024L
@@ -213,6 +222,7 @@ data class MemoryBudgetProfile(
                     soundRawCacheBytes = SoundFetcher.DEFAULT_MAX_CACHE_BYTES,
                     soundPcmCacheBytes = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
                     coilMemoryCacheBytes = DEFAULT_COIL_MEMORY_CACHE_BYTES,
+                    localTextureCacheBytes = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
                     sharedTexturePoolBytes = sharedTexBytes,
                     sharedGeometryPoolBytes = sharedGeomBytes,
                     sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
@@ -223,6 +233,8 @@ data class MemoryBudgetProfile(
                     gpuTextureBudgetBytes = effVramMb * MIB,
                     gpuPrimCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES,
                     gpuPrimCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES,
+                    gpuFoliageCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES,
+                    gpuFoliageCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES,
                     gpuMeshCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES,
                     gpuMeshCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES,
                     gpuRiggedMeshCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES,
@@ -273,7 +285,7 @@ data class MemoryBudgetProfile(
             val textureMip = heapShare(3L, TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
             val textureStagedRaw = heapShare(3L, TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
             val meshRaw = heapShare(5L, MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
-            val meshDecoded = heapShare(11L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            val meshDecoded = heapShare(10L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
             val meshDecodedEntries = (MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(24, MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
@@ -292,10 +304,11 @@ data class MemoryBudgetProfile(
             val soundRaw = heapShare(7L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
             val soundPcm = heapShare(7L, AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
             val coilMem = heapShare(7L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
+            val localTextures = heapShare(3L, LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES)
 
             val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
-            val maxSharedTex = heapShare(19L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedTex = heapShare(17L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
             val maxSharedGeom = heapShare(15L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val sharedTexBytes = minOf(
                 maxSharedTex,
@@ -333,6 +346,9 @@ data class MemoryBudgetProfile(
             val gpuPrimBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+            val gpuFoliageBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(1L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES)
             val gpuMeshBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(8L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
@@ -346,6 +362,9 @@ data class MemoryBudgetProfile(
             val gpuPrimEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES * unifiedScale)
                 .toInt()
                 .coerceIn(64, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
+            val gpuFoliageEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(48, BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES)
             val gpuMeshEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES * unifiedScale)
                 .toInt()
                 .coerceIn(96, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
@@ -388,6 +407,7 @@ data class MemoryBudgetProfile(
                 soundRawCacheBytes = soundRaw,
                 soundPcmCacheBytes = soundPcm,
                 coilMemoryCacheBytes = coilMem,
+                localTextureCacheBytes = localTextures,
                 sharedTexturePoolBytes = sharedTexBytes,
                 sharedGeometryPoolBytes = sharedGeomBytes,
                 sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
@@ -398,6 +418,8 @@ data class MemoryBudgetProfile(
                 gpuTextureBudgetBytes = gpuTextureBytes,
                 gpuPrimCacheBytes = gpuPrimBytes,
                 gpuPrimCacheEntries = gpuPrimEntries,
+                gpuFoliageCacheBytes = gpuFoliageBytes,
+                gpuFoliageCacheEntries = gpuFoliageEntries,
                 gpuMeshCacheBytes = gpuMeshBytes,
                 gpuMeshCacheEntries = gpuMeshEntries,
                 gpuRiggedMeshCacheBytes = gpuRiggedMeshBytes,

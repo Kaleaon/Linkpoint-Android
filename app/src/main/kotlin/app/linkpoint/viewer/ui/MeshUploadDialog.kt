@@ -1134,12 +1134,27 @@ fun AssetUploadScreen(
             is PendingInboundUpload.LocalTexturePromotion -> {
                 val entry = host.session.localTextures.get(pending.localTextureId)
                 if (entry != null) {
-                    ingestCapturedImageBytes(
-                        pngBytes = entry.pngBytes,
-                        displayName = "${entry.displayName}.png",
-                        localTextureId = entry.id,
-                        localTextureDisplayName = entry.displayName,
-                    )
+                    val pngBytes = if (entry.pngBytes.isNotEmpty()) {
+                        entry.pngBytes
+                    } else {
+                        withContext(Dispatchers.Default) {
+                            LocalTextureBitmapHelper.encodeTextureDataToPngBytes(entry.textureData)
+                        }
+                    }
+                    if (pngBytes.isNotEmpty()) {
+                        ingestCapturedImageBytes(
+                            pngBytes = pngBytes,
+                            displayName = "${entry.displayName}.png",
+                            localTextureId = entry.id,
+                            localTextureDisplayName = entry.displayName,
+                        )
+                    } else {
+                        clearImageQueue()
+                        kind = UploadAssetKind.IMAGE
+                        promotingLocalTextureId = null
+                        promotingLocalTextureName = null
+                        parseError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+                    }
                 } else {
                     clearImageQueue()
                     kind = UploadAssetKind.IMAGE
@@ -1752,6 +1767,7 @@ fun AssetUploadScreen(
     }
 
     AssetUploadCaptureDialogs(
+        host = host,
         showCameraCaptureDialog = showCameraCaptureDialog,
         showMicRecordDialog = showMicRecordDialog,
         audioFocusCoordinator = host.audioFocusCoordinator,
@@ -2093,6 +2109,7 @@ private fun UploadStudioSharedSourceBanner(
 
 @Composable
 private fun AssetUploadCaptureDialogs(
+    host: ViewerHost,
     showCameraCaptureDialog: Boolean,
     showMicRecordDialog: Boolean,
     audioFocusCoordinator: app.linkpoint.viewer.audio.AppAudioFocusCoordinator? = null,
@@ -2115,9 +2132,10 @@ private fun AssetUploadCaptureDialogs(
     }
     if (showMicRecordDialog) {
         MicSoundRecorderDialog(
+            host = host,
             onRecorded = onMicRecorded,
             onDismiss = onDismissMic,
-            audioFocusCoordinator = audioFocusCoordinator,
+            audioFocusCoordinator = audioFocusCoordinator ?: host.audioFocusCoordinator,
         )
     }
 }

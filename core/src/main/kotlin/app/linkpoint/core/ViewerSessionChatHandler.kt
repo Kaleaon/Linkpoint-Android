@@ -231,7 +231,14 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.LURE_USER -> {
                     val cfg = _presenceConfig.value
-                    if (!isOffline && cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
+                    val isFriend = _friends.value.any { it.id == from }
+                    val exemptFromBusyDecline = isFriend && cfg.busyExemptFriendsFromTpDecline
+                    if (!isOffline &&
+                        cfg.status == PresenceStatus.BUSY &&
+                        cfg.busyAutoDeclineTp &&
+                        !exemptFromBusyDecline &&
+                        _state.value == ConnectionState.CONNECTED
+                    ) {
                         circuit?.send(
                             Messages.instantMessage(
                                 agentId = agentId,
@@ -245,10 +252,21 @@ internal class ViewerSessionChatHandler(
                         )
                         system("Auto-declined teleport offer from ${m.fromName} while Busy")
                     } else {
-                        system("${m.fromName} offered you a teleport: $text")
                         val lure = PendingOffer.Lure(m.sessionId, m.fromName, text, from)
-                        _offers.update { it + lure }
-                        recordOfferNotification(lure)
+                        val canAutoAccept = !isOffline &&
+                            isFriend &&
+                            cfg.autoAcceptFriendTp &&
+                            _state.value == ConnectionState.CONNECTED &&
+                            rlva.canAcceptTeleportLure(from) &&
+                            checkManualTeleportAllowedWhileSeated()
+                        if (canAutoAccept) {
+                            system("Auto-accepted teleport offer from ${m.fromName}")
+                            acceptOffer(lure)
+                        } else {
+                            system("${m.fromName} offered you a teleport: $text")
+                            _offers.update { it + lure }
+                            recordOfferNotification(lure)
+                        }
                     }
                 }
 
@@ -931,13 +949,22 @@ internal class ViewerSessionChatHandler(
             val payload = Llsd.toXml(requestMap)
             return try {
                 val r = http.post(capUrl, payload.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 15_000)
-                if (!r.ok) return ViewerSession.ChatSessionRequestResult(ok = false)
+                if (!r.ok) {
+                    return ViewerSession.ChatSessionRequestResult(
+                        ok = false,
+                        httpCode = r.status,
+                        errorDetail = "ChatSessionRequest failed (HTTP ${r.status})",
+                    )
+                }
                 val (parsed, channelInfo) = parseChatSessionResponse(r.body)
-                ViewerSession.ChatSessionRequestResult(ok = true, body = parsed, voiceChannelInfo = channelInfo)
+                ViewerSession.ChatSessionRequestResult(ok = true, body = parsed, voiceChannelInfo = channelInfo, httpCode = r.status)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                ViewerSession.ChatSessionRequestResult(ok = false)
+            } catch (e: Exception) {
+                ViewerSession.ChatSessionRequestResult(
+                    ok = false,
+                    errorDetail = e.message?.takeIf { it.isNotBlank() },
+                )
             }
         }
     }

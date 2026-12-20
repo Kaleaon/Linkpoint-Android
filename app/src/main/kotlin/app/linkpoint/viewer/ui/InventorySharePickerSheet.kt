@@ -127,7 +127,8 @@ internal object InventorySharePickerLogic {
         isConnected: Boolean,
         selfId: UUID?,
         recipientId: UUID,
-    ): Boolean = isConnected && recipientId != Messages.NULL_UUID && recipientId != selfId
+        rlvaAllowsShare: Boolean = true,
+    ): Boolean = isConnected && rlvaAllowsShare && recipientId != Messages.NULL_UUID && recipientId != selfId
 
     /** Resolves direct child folders and direct items inside [currentFolderId] without scanning other folders. */
     fun browseFolderEntries(
@@ -258,10 +259,11 @@ internal object InventorySharePickerLogic {
     fun evaluateItem(
         state: InventoryState,
         item: InventoryItem,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryShareCandidateEvaluation {
         val target = InventoryTarget.Item(item)
-        val caps = InventoryActionLogic.capabilitiesFor(state, target)
-        val validationError = InventoryActionLogic.shareValidationError(state, target)
+        val caps = InventoryActionLogic.capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
+        val validationError = InventoryActionLogic.shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
         val canGive = InventoryActionLogic.canGiveItem(item)
         val blockedReason = validationError
             ?: if (!canGive) {
@@ -288,10 +290,11 @@ internal object InventorySharePickerLogic {
     fun evaluateFolder(
         state: InventoryState,
         folder: InventoryFolder,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryShareCandidateEvaluation {
         val target = InventoryTarget.Folder(folder)
-        val caps = InventoryActionLogic.capabilitiesFor(state, target)
-        val validationError = InventoryActionLogic.shareValidationError(state, target)
+        val caps = InventoryActionLogic.capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
+        val validationError = InventoryActionLogic.shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
         val blockedReason = validationError
             ?: if (!caps.canShare) {
                 InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED
@@ -325,6 +328,11 @@ internal fun InventorySharePickerSheet(
     val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions, target.recipientId) {
+        !rlvaEnabled || session.rlva.canShare(target.recipientId)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.inventory_share_picker_title, target.recipientName)
 
@@ -340,6 +348,7 @@ internal fun InventorySharePickerSheet(
             selfId = session.selfId,
             recipientId = target.recipientId,
             recipientName = target.recipientName,
+            rlvaAllowsShare = rlvaAllowsShare,
             onFetchFolder = { folderId -> session.fetchInventoryFolder(folderId) },
             onFetchSubtree = { folderId -> session.fetchInventorySubtreeAsync(folderId) },
             onShareItem = { itemId, recipientId, recipientName ->
@@ -469,6 +478,7 @@ internal fun InventorySharePickerSheetContent(
     modifier: Modifier = Modifier,
     searchFieldModifier: Modifier = Modifier,
     isCrawling: Boolean = false,
+    rlvaAllowsShare: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -477,6 +487,7 @@ internal fun InventorySharePickerSheetContent(
     val closeCd = stringResource(R.string.inventory_share_picker_close_cd)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val invalidRecipientMsg = stringResource(R.string.inventory_share_picker_invalid_recipient)
+    val rlvaBlockedMsg = stringResource(R.string.core_notice_rlva_share_restricted)
     val shareFailedMsg = stringResource(R.string.inventory_share_failed)
     val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
 
@@ -488,10 +499,12 @@ internal fun InventorySharePickerSheetContent(
         isConnected = isConnected,
         selfId = selfId,
         recipientId = recipientId,
+        rlvaAllowsShare = rlvaAllowsShare,
     )
     val guardMessage = when {
         !isConnected -> disconnectedMsg
         recipientId == Messages.NULL_UUID || recipientId == selfId -> invalidRecipientMsg
+        !rlvaAllowsShare -> rlvaBlockedMsg
         else -> null
     }
 
@@ -500,7 +513,7 @@ internal fun InventorySharePickerSheetContent(
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
         }
-        val eval = InventorySharePickerLogic.evaluateItem(inv, item)
+        val eval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
         if (!eval.canShare) {
             inlineFeedback = AsyncActionFeedback.Error(
                 eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
@@ -529,7 +542,7 @@ internal fun InventorySharePickerSheetContent(
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
         }
-        val eval = InventorySharePickerLogic.evaluateFolder(inv, folder)
+        val eval = InventorySharePickerLogic.evaluateFolder(inv, folder, rlvaAllowsShare = rlvaAllowsShare)
         if (!eval.canShare) {
             inlineFeedback = AsyncActionFeedback.Error(
                 eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
@@ -564,8 +577,8 @@ internal fun InventorySharePickerSheetContent(
     pendingTarget?.let { target ->
         when (target) {
             is InventoryTarget.Item -> {
-                val eval = remember(inv, target.item) {
-                    InventorySharePickerLogic.evaluateItem(inv, target.item)
+                val eval = remember(inv, target.item, rlvaAllowsShare) {
+                    InventorySharePickerLogic.evaluateItem(inv, target.item, rlvaAllowsShare = rlvaAllowsShare)
                 }
                 val blocked = guardMessage ?: eval.blockedReason?.let { stringResource(it.messageResId) }
                 val showNoCopyWarning = blocked == null && eval.requiresNoCopyConfirm
@@ -656,8 +669,8 @@ internal fun InventorySharePickerSheetContent(
             }
 
             is InventoryTarget.Folder -> {
-                val eval = remember(inv, target.folder) {
-                    InventorySharePickerLogic.evaluateFolder(inv, target.folder)
+                val eval = remember(inv, target.folder, rlvaAllowsShare) {
+                    InventorySharePickerLogic.evaluateFolder(inv, target.folder, rlvaAllowsShare = rlvaAllowsShare)
                 }
                 var subtreeLoadInProgress by remember(target.id) { mutableStateOf(false) }
                 var subtreeLoadError by remember(target.id) { mutableStateOf<String?>(null) }
@@ -793,7 +806,7 @@ internal fun InventorySharePickerSheetContent(
         onDismiss = onDismiss,
         itemActionEnabled = recipientEligible && !sending,
         evaluateItem = { item ->
-            val eval = InventorySharePickerLogic.evaluateItem(inv, item)
+            val eval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
             InventoryPickerItemPresentation(
                 isEligible = eval.canShare,
                 blockedReason = eval.blockedReason?.let { context.getString(it.messageResId) },
@@ -801,7 +814,7 @@ internal fun InventorySharePickerSheetContent(
         },
         onItemClick = { item ->
             if (!sending) {
-                val itemEval = InventorySharePickerLogic.evaluateItem(inv, item)
+                val itemEval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
                 inlineFeedback = AsyncActionFeedback.Error(
                     guardMessage
                         ?: itemEval.blockedReason?.let { context.getString(it.messageResId) }
@@ -810,7 +823,7 @@ internal fun InventorySharePickerSheetContent(
             }
         },
         itemActionFor = { item ->
-            val itemEval = InventorySharePickerLogic.evaluateItem(inv, item)
+            val itemEval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
             InventoryPickerItemAction(
                 canTrigger = itemEval.canShare && recipientEligible,
                 enabled = !sending && recipientEligible,
@@ -834,7 +847,7 @@ internal fun InventorySharePickerSheetContent(
             )
         },
         folderActionFor = { folder ->
-            val folderEval = InventorySharePickerLogic.evaluateFolder(inv, folder)
+            val folderEval = InventorySharePickerLogic.evaluateFolder(inv, folder, rlvaAllowsShare = rlvaAllowsShare)
             InventoryPickerFolderAction(
                 canTrigger = folderEval.canShare && recipientEligible,
                 enabled = !sending && recipientEligible,
@@ -910,6 +923,7 @@ internal fun InventoryPickerBrowserContent(
     var loadingFolder by remember { mutableStateOf(false) }
     var folderLoadError by remember { mutableStateOf<String?>(null) }
     var refreshNonce by remember { mutableIntStateOf(0) }
+    var handledRefreshNonce by remember { mutableIntStateOf(0) }
     var asyncSearchVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
     var lastSearchQuery by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -920,7 +934,9 @@ internal fun InventoryPickerBrowserContent(
         folderLoadError = null
         if (!isConnected) return@LaunchedEffect
         val folderId = activeFolderId ?: return@LaunchedEffect
-        val shouldFetch = refreshNonce > 0 || folderId !in inv.loaded
+        val isManualRefresh = refreshNonce != handledRefreshNonce
+        handledRefreshNonce = refreshNonce
+        val shouldFetch = isManualRefresh || folderId !in inv.loaded
         if (!shouldFetch) return@LaunchedEffect
         loadingFolder = true
         try {

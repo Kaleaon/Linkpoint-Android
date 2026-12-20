@@ -128,7 +128,7 @@ private fun WorldActionSharedMediaBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
-    val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
+    val stateLabel = stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state))
     ThemedClickableSurface(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
@@ -335,12 +335,17 @@ internal fun resolveObjectOwnerName(
 internal fun objectGeometryKindLabel(
     obj: SimObject,
     genericLabel: String = "Object",
+    treeLabel: String = "Tree",
+    grassLabel: String = "Grass",
+    meshLabel: String = "Mesh",
+    sculptLabel: String = "Sculpt",
+    primLabel: String = "Prim",
 ): String = when {
-    obj.isTree -> "Tree"
-    obj.isGrass -> "Grass"
-    obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
-    obj.sculpt != null -> "Sculpt"
-    obj.pcode == PCode.PRIM -> "Prim"
+    obj.isTree -> treeLabel
+    obj.isGrass -> grassLabel
+    obj.sculpt?.kind == SculptKind.MESH -> meshLabel
+    obj.sculpt != null -> sculptLabel
+    obj.pcode == PCode.PRIM -> primLabel
     else -> genericLabel
 }
 
@@ -538,6 +543,7 @@ fun WorldActionSheet(
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
     var showProfile by remember(hit) { mutableStateOf(false) }
+    var pendingTeleportPrompt by remember(hit) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
@@ -636,12 +642,7 @@ fun WorldActionSheet(
                                 label = stringResource(R.string.social_profile_extras_offer_tp),
                                 icon = Icons.Filled.TravelExplore,
                                 onClick = {
-                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.offerTeleport(targetId)
-                                        }
-                                    ) {
-                                        statusMsg = context.getString(R.string.world_action_status_tp_offer_sent)
-                                    }
+                                    pendingTeleportPrompt = PendingTeleportPrompt(targetId, displayName, TeleportMessageMode.OFFER, session.friends.value.any { it.id == targetId })
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
                             )
@@ -1669,6 +1670,34 @@ fun WorldActionSheet(
     if (showProfile && targetId != null) {
         ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
     }
+    WorldActionTeleportPromptHost(host, pendingTeleportPrompt, disconnectedMsg, { statusMsg = it }) { pendingTeleportPrompt = null }
+}
+
+@Composable
+private fun WorldActionTeleportPromptHost(
+    host: ViewerHost,
+    prompt: PendingTeleportPrompt?,
+    disconnectedMsg: String,
+    onStatus: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    prompt?.let { active ->
+        HostTeleportMessageDialog(
+            host = host,
+            prompt = active,
+            onConfirm = { msg ->
+                onDismiss()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.offerTeleport(active.targetId, msg)
+                    }
+                ) {
+                    onStatus(context.getString(R.string.world_action_status_tp_offer_sent))
+                }
+            },
+            onDismiss = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -1708,27 +1737,62 @@ internal fun ObjectDetailsSummary(
     var showWeightsBreakdown by remember(obj.localId, targetId) { mutableStateOf(false) }
     val resolvedMedia = mediaFace ?: SharedMediaLogic.resolveMediaFace(obj, hit.faceIndex)
     val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
-    val kind = objectGeometryKindLabel(obj)
+    val kind =
+        objectGeometryKindLabel(
+            obj,
+            genericLabel = stringResource(R.string.world_object_kind_object),
+            treeLabel = stringResource(R.string.world_object_kind_tree),
+            grassLabel = stringResource(R.string.world_object_kind_grass),
+            meshLabel = stringResource(R.string.world_object_kind_mesh),
+            sculptLabel = stringResource(R.string.world_object_kind_sculpt),
+            primLabel = stringResource(R.string.world_object_kind_prim),
+        )
+    val permModifyLabel = stringResource(R.string.world_build_studio_perm_modify)
+    val permCopyLabel = stringResource(R.string.world_build_studio_perm_copy)
+    val permTransferLabel = stringResource(R.string.world_build_studio_perm_transfer)
+    val permNoneLabel = stringResource(R.string.world_object_perm_none)
+    val traitChildOf = stringResource(R.string.world_object_trait_child_of, obj.parentId)
+    val traitRoot = stringResource(R.string.world_object_trait_root)
+    val traitParticles = stringResource(R.string.world_object_trait_particles)
+    val traitLight = stringResource(R.string.world_object_trait_light)
+    val traitAnimesh = stringResource(R.string.world_object_trait_animesh)
+    val traitSharedMedia = stringResource(R.string.world_object_trait_shared_media)
+    val traitForSale =
+        if (props?.isForSale == true) {
+            stringResource(
+                R.string.world_object_trait_for_sale,
+                LocaleFormatters.isolateLtr("L$${props.salePrice}"),
+                props.saleTypeLabel,
+            )
+        } else {
+            null
+        }
     val traits =
         buildList {
-            if (obj.parentId != 0L) add("Child of #${obj.parentId}") else add("Root")
-            if (obj.particles != null) add("Particles")
-            if (obj.light != null) add("Light")
-            if (obj.isAnimesh) add("Animesh")
-            if (resolvedMedia != null) add("Shared Media")
-            if (props?.isForSale == true) add("For Sale ${LocaleFormatters.isolateLtr("L$${props.salePrice}")} (${props.saleTypeLabel})")
+            if (obj.parentId != 0L) add(traitChildOf) else add(traitRoot)
+            if (obj.particles != null) add(traitParticles)
+            if (obj.light != null) add(traitLight)
+            if (obj.isAnimesh) add(traitAnimesh)
+            if (resolvedMedia != null) add(traitSharedMedia)
+            if (traitForSale != null) add(traitForSale)
         }.joinToString(" · ")
 
     Column(
         modifier = Modifier.fillMaxWidth().testTag("world_object_details_section"),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        DetailRow("Description", description)
-        DetailRow("Owner", ownerName)
-        DetailRow("Creator", creatorName)
+        DetailRow(stringResource(R.string.world_object_detail_description), description)
+        DetailRow(stringResource(R.string.world_object_detail_owner), ownerName)
+        DetailRow(stringResource(R.string.world_object_detail_creator), creatorName)
         if (props != null) {
-            DetailRow("Your Perms", formatPermMask(props.ownerMask))
-            DetailRow("Next Owner", formatPermMask(props.nextOwnerMask))
+            DetailRow(
+                stringResource(R.string.world_object_detail_your_perms),
+                formatPermMask(props.ownerMask, permModifyLabel, permCopyLabel, permTransferLabel, permNoneLabel),
+            )
+            DetailRow(
+                stringResource(R.string.world_object_detail_next_owner),
+                formatPermMask(props.nextOwnerMask, permModifyLabel, permCopyLabel, permTransferLabel, permNoneLabel),
+            )
             if (onEditPermissions != null) {
                 ThemedButton(
                     onClick = onEditPermissions,
@@ -1742,19 +1806,19 @@ internal fun ObjectDetailsSummary(
                 }
             }
             DetailRow(
-                "Sale",
-                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else "Not for sale",
+                stringResource(R.string.world_object_detail_sale),
+                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else stringResource(R.string.world_object_detail_not_for_sale),
             )
         }
         DetailRow(
-            "Distance",
+            stringResource(R.string.world_object_detail_distance),
             stringResource(
                 R.string.world_unit_meters_format,
                 LocaleFormatters.formatDecimal(hit.distance, decimals = 2),
             ),
         )
         DetailRow(
-            "Hit Face",
+            stringResource(R.string.world_object_detail_hit_face),
             stringResource(
                 R.string.world_action_sheet_hit_face_uv_st,
                 hit.faceIndex,
@@ -1766,13 +1830,13 @@ internal fun ObjectDetailsSummary(
         )
         if (resolvedMedia != null) {
             val currentMediaUrl = SharedMediaLogic.activeUrlFor(resolvedMedia.entry, mediaImpl)
-            DetailRow("Media Face", "Face ${resolvedMedia.faceIndex}")
-            DetailRow("Media URL", currentMediaUrl.ifBlank { "—" })
-            DetailRow("Home URL", resolvedMedia.entry.homeUrl.ifBlank { "—" })
-            DetailRow("Media State", SharedMediaLogic.formatPlaybackState(mediaImpl?.state))
+            DetailRow(stringResource(R.string.world_shared_media_detail_face), stringResource(R.string.world_shared_media_face_chip, resolvedMedia.faceIndex))
+            DetailRow(stringResource(R.string.world_shared_media_url_label), currentMediaUrl.ifBlank { "—" })
+            DetailRow(stringResource(R.string.world_shared_media_detail_home_url), resolvedMedia.entry.homeUrl.ifBlank { "—" })
+            DetailRow(stringResource(R.string.world_shared_media_detail_state), stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state)))
         }
         DetailRow(
-            "Geometry",
+            stringResource(R.string.world_object_detail_geometry),
             stringResource(
                 R.string.world_action_sheet_geometry_dimensions,
                 kind,
@@ -1782,7 +1846,7 @@ internal fun ObjectDetailsSummary(
             ),
         )
         DetailRow(
-            "Position",
+            stringResource(R.string.world_object_detail_position),
             LocaleFormatters.format(
                 "(%1\$s, %2\$s, %3\$s)",
                 LocaleFormatters.formatDecimal(hit.worldPoint.x, decimals = 1),
@@ -1790,7 +1854,7 @@ internal fun ObjectDetailsSummary(
                 LocaleFormatters.formatDecimal(hit.worldPoint.z, decimals = 1),
             ),
         )
-        DetailRow("Traits", traits)
+        DetailRow(stringResource(R.string.world_object_detail_traits), traits)
         val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
         if (effectiveCostState != null) {
             val loadedCost = (effectiveCostState as? ResourceLoadState.Loaded)?.data
@@ -2199,12 +2263,18 @@ fun ObjectDetailsDialog(
     }
 }
 
-private fun formatPermMask(mask: Long): String {
+private fun formatPermMask(
+    mask: Long,
+    modifyLabel: String = "Modify",
+    copyLabel: String = "Copy",
+    transferLabel: String = "Transfer",
+    noneLabel: String = "None",
+): String {
     val parts =
         buildList {
-            if ((mask and 0x00004000L) != 0L) add("Modify")
-            if ((mask and 0x00008000L) != 0L) add("Copy")
-            if ((mask and 0x00002000L) != 0L) add("Transfer")
+            if ((mask and 0x00004000L) != 0L) add(modifyLabel)
+            if ((mask and 0x00008000L) != 0L) add(copyLabel)
+            if ((mask and 0x00002000L) != 0L) add(transferLabel)
         }
-    return if (parts.isEmpty()) "None" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) noneLabel else parts.joinToString(" · ")
 }

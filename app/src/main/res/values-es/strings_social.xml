@@ -21,11 +21,14 @@
         <item quantity="many">%1$d menciones</item>
         <item quantity="other">%1$d menciones</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Menciones</string>
+    <string name="chat_ai_digest_open_slurl_cd">Abrir SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="many">%1$d SLURLs</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">SLURLs compartidos</string>
     <string name="chat_ai_thread_opt_out">Pausar ayuda de IA en este chat</string>
     <string name="chat_ai_thread_resume">Reanudar ayuda de IA en este chat</string>
     <string name="chat_ai_tier_aicore">Resumen de IA en el dispositivo</string>
@@ -244,6 +247,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Acceso al micrófono para grabación de sonido</string>
     <string name="mic_permission_recovery_voice_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y hablar en el chat de voz y las llamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acceso al micrófono para voz</string>
+    <string name="notif_action_mark_as_read">Marcar como leído</string>
     <string name="notif_action_reply">Responder</string>
     <string name="notif_catch_up_sender_label">Resumen rápido</string>
     <string name="notif_channel_group_chat_desc">Mensajes entrantes de chat grupal y avisos de grupo mientras Linkpoint está en segundo plano</string>
@@ -595,6 +599,8 @@
     <string name="social_display_name_format_title">Formato de nombre de pantalla</string>
     <string name="social_groups_grid_sent_no_groups">La red (todavía) no ha enviado tus grupos.</string>
     <string name="social_info_activate_gesture">Activar Gesture</string>
+    <string name="social_info_active_group_title_none">Sin título de grupo activo</string>
+    <string name="social_info_active_group_title_tag">Etiqueta de título de grupo activa</string>
     <string name="social_info_add_event_ics">Agregar evento (.ics)</string>
     <string name="social_info_add_layer">Añadir capa</string>
     <string name="social_info_add_stack">Añadir (apilar)</string>
@@ -606,6 +612,7 @@
     <string name="social_info_assign_to_stand_walk_run">Asignar a Stand, Walk, Run, Fly, Sit, u otra ranura AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Reemplaza la ropa y los accesorios actuales con esta carpeta</string>
     <string name="social_info_attached_badge">Acoplado</string>
+    <string name="social_info_back_to_groups">Volver a grupos</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Carpeta actual</string>
     <string name="social_info_by_sender">Por %1$s</string>
     <string name="social_info_cancel">Cancelar</string>
@@ -651,6 +658,7 @@
     <string name="social_info_folder_actions">Acciones de carpeta</string>
     <string name="social_info_folder_fallback">carpeta</string>
     <string name="social_info_folder_name">Nombre de carpeta</string>
+    <string name="social_info_group_action_roles">Cargos</string>
     <string name="social_info_group_active_tag_prefix">Etiqueta activa · </string>
     <string name="social_info_group_active_title_header">%1$s · Título activo</string>
     <string name="social_info_group_chat_active_suffix"> · Chat activo</string>
@@ -662,7 +670,9 @@
     <string name="social_info_group_notice_fallback">Aviso de grupo</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avisos de grupo (%1$d)</string>
+    <string name="social_info_group_notices_muted">Avisos silenciados</string>
     <string name="social_info_group_notices_off">Avisos desactivados</string>
+    <string name="social_info_group_notices_on">Avisos activados</string>
     <string name="social_info_group_receives_notices">Recibe avisos del grupo</string>
     <string name="social_info_group_roles_count">Roles del grupo (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Toca un grupo para ver su carta y avisos, abrir el chat grupal o activar tu título</string>
@@ -792,8 +802,15 @@
         <item quantity="many">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió (%4$s)</item>
         <item quantity="other">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió (%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">Entrante</string>
+    <string name="social_logs_author_outgoing">Saliente</string>
+    <string name="social_logs_author_you">Tú</string>
+    <string name="social_logs_channel_all">Todos</string>
+    <string name="social_logs_channel_all_channels">Todos los canales</string>
+    <string name="social_logs_channel_all_count">Todos (%1$d)</string>
     <string name="social_logs_clear_cd">Borrar registros de chat</string>
     <string name="social_logs_clear_search_cd">Borrar búsqueda de registros</string>
+    <string name="social_logs_export_open_failed">No se pudo abrir el archivo de destino.</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Cargar entradas anteriores (%1$d más)</item>
         <item quantity="many">Cargar entradas anteriores (%1$d más)</item>
@@ -804,6 +821,8 @@
     <string name="social_logs_record_summary">Guardado de forma privada en este dispositivo por cuenta de residente</string>
     <string name="social_logs_record_title">Registrar chat local, MI y chat de grupo</string>
     <string name="social_logs_save_text_cd">Guardar registros como archivo de texto</string>
+    <string name="social_logs_share_chooser_title">Compartir registros de chat</string>
+    <string name="social_logs_share_subject">Registro de chat de Linkpoint — %1$s</string>
     <string name="social_logs_status_export_failed">Error al exportar: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="one">Se guardó %1$d línea de registro.</item>
@@ -912,6 +931,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Inicie sesión con Recuerde chequeado para añadir cuentas aquí para cambiar rápidamente.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s líneas almacenadas</string>
     <string name="social_presence_and_logs_switch">Interruptor</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Teletransportarse automáticamente cuando un amigo envíe una oferta</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Aceptar teletransportes de amigos automáticamente</string>
     <string name="social_presence_auto_away_background_summary">Marcar Ausente al instante al cambiar de aplicación y restaurar En línea al volver</string>
     <string name="social_presence_auto_away_background_title">Ausente automático en segundo plano</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
@@ -928,6 +949,8 @@
     <string name="social_presence_busy_decline_inventory_title">Rechazar ofertas de inventario al estar Ocupado</string>
     <string name="social_presence_busy_decline_tp_summary">Rechaza automáticamente ofertas de teletransporte entrantes mientras estás Ocupado</string>
     <string name="social_presence_busy_decline_tp_title">Rechazar teletransportes al estar Ocupado</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Mantener activas las ofertas de amigos en modo Ocupado</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Eximir a los amigos del rechazo en Ocupado</string>
     <string name="social_presence_collapse_away_busy_messages">Contraer mensajes personalizados de Ausente y Ocupado</string>
     <string name="social_presence_custom_away_busy_replies_summary">Toca para personalizar los mensajes automáticos de Ausente y Ocupado</string>
     <string name="social_presence_custom_away_busy_replies_title">Respuestas personalizadas de Ausente y Ocupado</string>
@@ -1249,12 +1272,21 @@
     <string name="social_script_perm_deny_cd">Denegar %1$s para %2$s (Propietario: %3$s)</string>
     <string name="social_script_perm_grant_cd">Conceder %1$s a %2$s (Propietario: %3$s)</string>
     <string name="social_script_perm_ignore_cd">Ignorar solicitud de %1$s de %2$s (Propietario: %3$s)</string>
-    <string name="social_social_and_rlva_active_rlva_3_4_guards">Active RLVa 3.4+ guardias: %1$s</string>
+    <string name="social_social_and_rlva_active_rlva_3_4_guards">Protecciones RLVa 3.4+ activas: %1$s</string>
     <string name="social_social_and_rlva_deny">Negación</string>
     <string name="social_social_and_rlva_grant">Conceder</string>
     <string name="social_social_and_rlva_requests">Solicitudes: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">La API RestrainedLove (RLVa) está desactivada por defecto. Actívala en Ajustes → Avanzado y seguridad si utilizas accesorios compatibles con RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa está activo. Ningún objeto está imponiendo restricciones a su espectador.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Teletransportes entrantes de amigos</string>
+    <string name="social_teleport_dialog_offer_helper">Déjalo vacío para enviar \'Join me\' (máx. 254 bytes)</string>
+    <string name="social_teleport_dialog_recipient">Para: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">Para: %1$s (Amigo)</string>
+    <string name="social_teleport_dialog_request_helper">Déjalo vacío para enviar \'Could you send me a teleport?\' (máx. 254 bytes)</string>
+    <string name="social_teleport_dialog_send_offer">Enviar oferta</string>
+    <string name="social_teleport_dialog_send_request">Enviar solicitud</string>
+    <string name="social_teleport_offer_dialog_title">Ofrecer teletransporte</string>
+    <string name="social_teleport_request_dialog_title">Solicitar teletransporte</string>
     <string name="social_texture_picker_empty">No hay texturas encontradas en carpetas de inventario cargadas.</string>
     <string name="social_texture_picker_load_more">Carga de texturas Carga</string>
     <string name="social_texture_picker_loading">Cargando texturas de inventario…</string>
