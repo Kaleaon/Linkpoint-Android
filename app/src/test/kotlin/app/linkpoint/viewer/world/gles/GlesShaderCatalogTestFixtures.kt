@@ -24,12 +24,15 @@ internal object GlesShaderCatalogTestFixtures {
             listOf(
                 "uViewProj",
                 "uComposition",
-                "uDetail0",
-                "uDetail1",
-                "uDetail2",
-                "uDetail3",
                 "uDetailUse",
-                "uDetailFlipY",
+                "uBaseColorFactor0",
+                "uBaseColorFactor1",
+                "uBaseColorFactor2",
+                "uBaseColorFactor3",
+                "uEmissiveFactor0",
+                "uEmissiveFactor1",
+                "uEmissiveFactor2",
+                "uEmissiveFactor3",
                 "uTileScale",
                 "uLightDir",
                 "uLightColor",
@@ -284,7 +287,24 @@ internal object GlesShaderCatalogTestFixtures {
         }
 
         GlesShaderProgramId.TERRAIN -> {
-            listOf("uLightViewProj", "uShadowMap", "uShadowParams", "uLinearOutput")
+            listOf(
+                "uDetailArray",
+                "uNormalArray",
+                "uMrArray",
+                "uEmissiveArray",
+                "uNormalUse",
+                "uMrUse",
+                "uEmissiveUse",
+                "uMetallicFactors",
+                "uRoughnessFactors",
+                "uNormalScales",
+                "uOcclusionStrengths",
+                "uUseTriplanar",
+                "uLightViewProj",
+                "uShadowMap",
+                "uShadowParams",
+                "uLinearOutput",
+            )
         }
 
         GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH -> {
