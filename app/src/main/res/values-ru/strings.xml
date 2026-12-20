@@ -1009,6 +1009,7 @@
     <string name="link_manager_error_unexpected_delete">Непредвиденная ошибка при удалении ссылок.</string>
     <string name="link_manager_error_unexpected_replace">Непредвиденная ошибка при замене ссылок.</string>
     <string name="link_manager_error_unknown_folder">неизвестная папка</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Ссылки на папки можно удалять, но нельзя заменять предметами. Включите «Удалять только ссылки», чтобы убрать их.</string>
     <string name="link_manager_hide_error_details">Скрыть подробности</string>
     <string name="link_manager_jump">Перейти</string>
     <plurals name="link_manager_picker_cap_notice">

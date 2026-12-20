@@ -975,6 +975,7 @@
     <string name="link_manager_error_unexpected_delete">Erro inesperado ao excluir os links.</string>
     <string name="link_manager_error_unexpected_replace">Erro inesperado ao substituir os links.</string>
     <string name="link_manager_error_unknown_folder">pasta desconhecida</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Links de pasta podem ser excluídos, mas não substituídos por itens. Ative “Excluir apenas links” para removê-los.</string>
     <string name="link_manager_hide_error_details">Ocultar detalhes</string>
     <string name="link_manager_jump">Ir</string>
     <plurals name="link_manager_picker_cap_notice">

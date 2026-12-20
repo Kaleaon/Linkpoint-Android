@@ -975,6 +975,7 @@
     <string name="link_manager_error_unexpected_delete">Error inesperado al eliminar los enlaces.</string>
     <string name="link_manager_error_unexpected_replace">Error inesperado al reemplazar los enlaces.</string>
     <string name="link_manager_error_unknown_folder">carpeta desconocida</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Los enlaces de carpeta se pueden eliminar, pero no reemplazar por elementos. Activa «Solo eliminar enlaces» para quitarlos.</string>
     <string name="link_manager_hide_error_details">Ocultar detalles</string>
     <string name="link_manager_jump">Ir</string>
     <plurals name="link_manager_picker_cap_notice">

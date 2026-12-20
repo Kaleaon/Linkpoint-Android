@@ -975,6 +975,7 @@
     <string name="link_manager_error_unexpected_delete">Erreur inattendue lors de la suppression des liens.</string>
     <string name="link_manager_error_unexpected_replace">Erreur inattendue lors du remplacement des liens.</string>
     <string name="link_manager_error_unknown_folder">dossier inconnu</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Les liens de dossier peuvent être supprimés, mais pas remplacés par des objets. Activez « Supprimer les liens uniquement » pour les retirer.</string>
     <string name="link_manager_hide_error_details">Masquer les détails</string>
     <string name="link_manager_jump">Aller</string>
     <plurals name="link_manager_picker_cap_notice">

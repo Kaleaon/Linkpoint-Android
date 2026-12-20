@@ -907,6 +907,7 @@
     <string name="link_manager_error_unexpected_delete">删除链接时发生意外错误。</string>
     <string name="link_manager_error_unexpected_replace">替换链接时发生意外错误。</string>
     <string name="link_manager_error_unknown_folder">未知文件夹</string>
+    <string name="link_manager_folder_links_replace_blocked_note">文件夹链接可以删除，但不能替换为物品。请启用“仅删除链接”以将其移除。</string>
     <string name="link_manager_hide_error_details">隐藏详情</string>
     <string name="link_manager_jump">跳转</string>
     <plurals name="link_manager_picker_cap_notice">

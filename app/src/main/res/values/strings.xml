@@ -945,6 +945,7 @@
     <string name="link_manager_error_unexpected_delete">Unexpected error while deleting links.</string>
     <string name="link_manager_error_unexpected_replace">Unexpected error while replacing links.</string>
     <string name="link_manager_error_unknown_folder">unknown folder</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Folder links can be deleted, but cannot be replaced with items. Enable “Delete links only” to remove them.</string>
     <string name="link_manager_hide_error_details">Hide details</string>
     <string name="link_manager_jump">Jump</string>
     <plurals name="link_manager_picker_cap_notice">

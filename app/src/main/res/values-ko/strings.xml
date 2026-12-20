@@ -907,6 +907,7 @@
     <string name="link_manager_error_unexpected_delete">링크를 삭제하는 중 예기치 않은 오류가 발생했습니다.</string>
     <string name="link_manager_error_unexpected_replace">링크를 교체하는 중 예기치 않은 오류가 발생했습니다.</string>
     <string name="link_manager_error_unknown_folder">알 수 없는 폴더</string>
+    <string name="link_manager_folder_links_replace_blocked_note">폴더 링크는 삭제할 수 있지만 항목으로 교체할 수는 없습니다. 제거하려면 “링크만 삭제”를 활성화하세요.</string>
     <string name="link_manager_hide_error_details">세부 정보 숨기기</string>
     <string name="link_manager_jump">이동</string>
     <plurals name="link_manager_picker_cap_notice">

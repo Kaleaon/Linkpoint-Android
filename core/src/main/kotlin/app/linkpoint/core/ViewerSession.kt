@@ -11892,6 +11892,18 @@ class ViewerSession(
     ): LinkBulkOperationResult {
         requireConnected()
         require(!replacementTarget.isLink) { "Replacement target cannot be another link." }
+        val uniqueLinks = links.distinctBy { it.id }
+        val itemLinks = uniqueLinks.filter { it.assetType == InventoryLinkScanner.ASSET_LINK }
+        val nonItemLinkSkippedCount = uniqueLinks.size - itemLinks.size
+        if (itemLinks.isEmpty()) {
+            return LinkBulkOperationResult(
+                succeededCount = 0,
+                skippedCount = nonItemLinkSkippedCount,
+                failedCount = 0,
+                cancelled = false,
+                affectedFolderIds = emptySet(),
+            )
+        }
         val coordinator = InventoryLinkManagerCoordinator(
             repository = inventoryRepository(),
             onApplyCategoryVersions = { versions ->
@@ -11903,12 +11915,20 @@ class ViewerSession(
         )
         val result = coordinator.replaceLinks(
             state = _inventory.value,
-            links = links,
+            links = itemLinks,
             replacementTarget = replacementTarget,
-            onProgress = onProgress,
+            onProgress = { progress ->
+                onProgress(
+                    progress.copy(skippedCount = progress.skippedCount + nonItemLinkSkippedCount),
+                )
+            },
         )
         refreshMutatedLinkFolders(result.affectedFolderIds)
-        return result
+        return if (nonItemLinkSkippedCount == 0) {
+            result
+        } else {
+            result.copy(skippedCount = result.skippedCount + nonItemLinkSkippedCount)
+        }
     }
 
     /**

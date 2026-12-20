@@ -941,6 +941,7 @@
     <string name="link_manager_error_unexpected_delete">Unerwarteter Fehler beim Löschen von Links.</string>
     <string name="link_manager_error_unexpected_replace">Unerwarteter Fehler beim Ersetzen von Links.</string>
     <string name="link_manager_error_unknown_folder">unbekannter Ordner</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Ordner-Links können gelöscht, aber nicht durch Objekte ersetzt werden. Aktiviere „Nur Links löschen“, um sie zu entfernen.</string>
     <string name="link_manager_hide_error_details">Details ausblenden</string>
     <string name="link_manager_jump">Springen</string>
     <plurals name="link_manager_picker_cap_notice">
