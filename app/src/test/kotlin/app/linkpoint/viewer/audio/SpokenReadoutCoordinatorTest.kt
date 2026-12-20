@@ -12,6 +12,7 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.viewer.AlertBackgroundChannel
 import app.linkpoint.viewer.AlertClassification
 import app.linkpoint.viewer.AlertPriority
+import app.linkpoint.viewer.PrivacyShieldRedactedSpokenStrings
 import app.linkpoint.viewer.RadarAlertStrings
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
@@ -175,6 +176,8 @@ class SpokenReadoutCoordinatorTest {
         headsetConnected: () -> Boolean = { true },
         translations: () -> Map<Long, MessageTranslationState> = { emptyMap() },
         detectedLanguages: () -> Map<String, String> = { emptyMap() },
+        redactedSpokenStrings: () -> PrivacyShieldRedactedSpokenStrings =
+            { PrivacyShieldRedactedSpokenStrings() },
         clockMs: () -> Long = { 10_000L },
     ): Triple<SpokenReadoutCoordinator, FakeTtsEngine, AppAudioFocusCoordinator> {
         val focus = AppAudioFocusCoordinator(focusBridge)
@@ -190,6 +193,7 @@ class SpokenReadoutCoordinatorTest {
             translationStatesProvider = translations,
             detectedLanguagesProvider = detectedLanguages,
             radarStringsProvider = { RadarAlertStrings() },
+            redactedSpokenStringsProvider = redactedSpokenStrings,
             clockMs = clockMs,
         )
         return Triple(coordinator, tts, focus)
@@ -409,6 +413,34 @@ class SpokenReadoutCoordinatorTest {
         assertFalse(tts.spoken[0].text.contains("SecretSender"))
         assertFalse(tts.spoken[0].text.contains("password"))
         assertEquals("New local message", tts.spoken[0].text)
+    }
+
+    @Test
+    fun privacyShieldSpokenRedactionUsesLocalizedStringsProvider() {
+        val tts = FakeTtsEngine()
+        val (coordinator, _, _) = createCoordinator(
+            tts = tts,
+            privacyShield = { true },
+            redactedSpokenStrings = {
+                PrivacyShieldRedactedSpokenStrings(localMessage = "Mensaje local nuevo")
+            },
+        )
+
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(
+                    id = 12L,
+                    kind = ChatKind.LOCAL,
+                    fromId = UUID.randomUUID(),
+                    fromName = "SecretSender",
+                    text = "My secret password is 1234",
+                    timestampMs = 6_000L,
+                ),
+                classification = classification(AlertPriority.NORMAL, UiSoundEffect.CHAT_MESSAGE),
+            ),
+        )
+        assertEquals(1, tts.spoken.size)
+        assertEquals("Mensaje local nuevo", tts.spoken[0].text)
     }
 
     @Test

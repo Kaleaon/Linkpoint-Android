@@ -518,6 +518,10 @@
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Новое групповое сообщение</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Новое локальное сообщение</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Оповещение о присутствии на радаре</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Новый диалог скрипта</string>
     <string name="privacy_shield_screenshot_banner_body">Щит приватности выключен. Включите его, чтобы скрыть баланс, названия регионов и предпросмотр чата.</string>
     <string name="privacy_shield_screenshot_banner_enable">Включить</string>
     <string name="privacy_shield_screenshot_banner_title">Обнаружен снимок экрана</string>
@@ -922,6 +926,8 @@
     <string name="shell_classic_app_playlist">ПЛЕЙЛИСТ</string>
     <string name="shell_classic_start">Пуск</string>
     <string name="shell_classic_start_menu">Меню «Пуск»</string>
+    <string name="shell_crystal_loader_content_description">Загрузка</string>
+    <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>
@@ -1154,6 +1160,8 @@
     <string name="shell_login_world_offline_planet_desc">Ваша собственная офлайн-планета, созданная из сида %1$d. Пройдите её вокруг — через оба полюса. Аккаунт не нужен.</string>
     <string name="shell_login_world_seed">Мир · сид %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Доступ к гриду</string>
+    <string name="shell_logo_content_description">Логотип Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint, коммуникатор SecondLife</string>
     <string name="shell_logs_cleared">Сохранённые журналы очищены.</string>
     <string name="shell_logs_share_failed">Ошибка отправки: %1$s</string>
     <string name="shell_logs_share_unavailable">Отправка недоступна на этом устройстве.</string>
@@ -1362,6 +1370,7 @@
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Ход перехода телепортации</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">Очищена %1$d недавняя телепортация</item>
         <item quantity="few">Очищены %1$d недавние телепортации</item>

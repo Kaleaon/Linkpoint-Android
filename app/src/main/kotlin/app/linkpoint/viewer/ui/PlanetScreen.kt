@@ -541,7 +541,10 @@ fun PlanetScreen(
         }
     }
 
-    val viewportDescription = PlanetScreenAccessibility.viewportContentDescription(session.params.name)
+    val viewportDescription = stringResource(
+        PlanetScreenAccessibility.viewportContentDescriptionRes(session.params.name),
+        session.params.name.trim(),
+    )
     val groundedLabel = stringResource(
         if (readoutSnapshot.grounded) R.string.planet_readout_grounded else R.string.planet_readout_airborne,
     )

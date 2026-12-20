@@ -1898,6 +1898,7 @@ private fun ColumnScope.LoginGridSelectorField(
                 ThemedDropdownMenuItem(
                     text = { Text(g.label) },
                     onClick = { onSelectGrid(g.key) },
+                    modifier = Modifier.testTag("login_preset_grid_${g.key}"),
                 )
             }
             if (customGrids.isNotEmpty()) {
@@ -3371,7 +3372,8 @@ private fun LoginResponsiveLayout(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .testTag("login_scroll_container"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Startup top bar: Master audio mute first (WCAG 1.4.2 / G170) + Sound mixer + Appearance + Settings.

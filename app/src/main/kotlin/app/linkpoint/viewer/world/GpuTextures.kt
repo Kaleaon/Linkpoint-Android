@@ -323,12 +323,18 @@ class GpuTextures(
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
 
+    internal val localUploadStagingPoolPooledBytes: Long
+        get() = if (sharedPool == null) uploadStagingPool.pooledBytes else 0L
+
     /** Evict GPU textures according to [tier] via [SharedTextureCacheCoordinator.trimMemory]. */
     fun trimMemory(
         tier: MemoryTrimTier,
         protectActiveFrame: Boolean = true,
     ) {
         coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
+        if (tier.isAggressive && sharedPool == null) {
+            uploadStagingPool.clear()
+        }
     }
 
     /** Total textures promoted in-place from a predictive preview mipmap to full resolution on the GPU. */

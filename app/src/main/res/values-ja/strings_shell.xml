@@ -464,6 +464,10 @@
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>
     <string name="privacy_shield_redacted_notification_title">非公開の通知</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">新しいグループメッセージ</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">新しいローカルメッセージ</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">レーダーの存在アラート</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">新しいスクリプトダイアログ</string>
     <string name="privacy_shield_screenshot_banner_body">プライバシー保護はオフです。オンにすると残高・地域名・チャットプレビューを隠せます。</string>
     <string name="privacy_shield_screenshot_banner_enable">有効にする</string>
     <string name="privacy_shield_screenshot_banner_title">スクリーンショットを検出しました</string>
@@ -814,6 +818,8 @@
     <string name="shell_classic_app_playlist">プレイリスト</string>
     <string name="shell_classic_start">スタート</string>
     <string name="shell_classic_start_menu">スタートメニュー</string>
+    <string name="shell_crystal_loader_content_description">読み込み中</string>
+    <string name="shell_crystal_logo_content_description">Linkpointクリスタルロゴ</string>
     <string name="shell_design_pack_chevron">シボロン %1$s・%2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // ロック</string>
     <string name="shell_design_pack_link">リンクについて</string>
@@ -1034,6 +1040,8 @@
     <string name="shell_login_world_offline_planet_desc">シード %1$d から生成されたあなた専用のオフライン惑星です。両極を越えて一周できます。アカウント不要です。</string>
     <string name="shell_login_world_seed">ワールド · シード %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM クロスメディア・グリッドアクセス</string>
+    <string name="shell_logo_content_description">Linkpointのロゴ</string>
+    <string name="shell_logo_full_content_description">Linkpoint、SecondLifeコミュニケーター</string>
     <string name="shell_logs_cleared">保存済みログを消去しました。</string>
     <string name="shell_logs_share_failed">共有に失敗しました: %1$s</string>
     <string name="shell_logs_share_unavailable">この端末では共有を利用できません。</string>
@@ -1224,6 +1232,7 @@
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">テレポート遷移の進行状況</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="other">%1$d 件の最近のテレポートを消去しました</item>
     </plurals>

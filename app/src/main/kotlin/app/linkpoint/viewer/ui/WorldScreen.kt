@@ -623,6 +623,9 @@ fun WorldScreen(
                     glesMinor = glesMinor,
                     filamentApiPreference = filamentGraphicsApi,
                     vulkanCapability = vulkanCapability,
+                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                        host.prefs.vulkanAutoFallbackFingerprint,
+                    ),
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
@@ -3902,6 +3905,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                 lastAvatarYaw = step.avatarYaw
                 cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
                 val cameraHeadingOnly = !hasInput && !stateChanged
+                host.setMouselookActive(isMouselook)
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
@@ -4142,121 +4146,126 @@ private fun WorldScreenState.WorldViewportSurface(
             if (selection.second.requestedBackend == renderEngineBackend &&
                 selection.second.requestedFilamentApi == filamentGraphicsApi
             ) {
-                AndroidView(
-                    factory = { c ->
-                        WorldSurfaceView(c).also { sv ->
-                            if (transparentSurfaceActive) {
-                                sv.setZOrderMediaOverlay(true)
-                                sv.holder.setFormat(PixelFormat.TRANSLUCENT)
-                            } else {
-                                sv.setZOrderMediaOverlay(false)
-                                sv.holder.setFormat(PixelFormat.OPAQUE)
-                            }
-                            val baseVisibility = if (isActive) View.VISIBLE else View.GONE
-                            sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
-                            surfaceViewRef = sv
-                            sv.onViewportFocusChanged = { gained ->
-                                surfaceHasViewFocus = gained
-                            }
-                            sv.onWindowFocusStateChanged = { newFocus ->
-                                surfaceHasViewFocus = newFocus == null || newFocus === sv
-                            }
-                            sv.onViewportTouchDown = {
-                                requestViewportFocus(clearComposeFocus = true)
-                            }
-                            sv.onStylusHover = { action, x, y ->
-                                dragAndStylusState.onStylusHover(
-                                    action = action,
-                                    x = x,
-                                    y = y,
-                                    enabled = latestIsActive && !latestIsInPip && !currentAnyOverlayOpen,
-                                    renderer = renderer,
-                                    host = host,
-                                    scope = scope,
-                                )
-                            }
-                            sv.onStylusHoverPrimaryButton = { x, y ->
-                                if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
-                                    val _ = renderer.requestStylusContextPick(x, y)
-                                }
-                            }
-                            sv.onCapturedPointerDelta = { dx, dy ->
-                                renderer.cameraRig.handleTouchDrag(dx, dy)
-                            }
-                            sv.onCapturedPointerPrimaryAction = { pressed ->
-                                if (pressed) {
-                                    val scriptControls = host.session.scriptControls.value
-                                    if (scriptControls.hasButtonCapture) {
-                                        touchFirePressed = true
-                                    } else if (diagnosticPickMode) {
-                                        val _ = renderer.pickDiagnosticCenter()
-                                    } else if (!renderer.activateFocusedHudPrim()) {
-                                        val hit = renderer.pickCenter()
-                                        if (hit != null) {
-                                            val targetId = hit.fullId ?: hit.obj.fullId
-                                            if (!hit.isAvatar) {
-                                                host.session.requestObjectProperties(hit.obj.localId, targetId)
-                                            }
-                                            openPick(hit)
-                                        } else {
-                                            touchFirePressed = true
-                                        }
-                                    }
-                                } else {
-                                    touchFirePressed = false
-                                }
-                            }
-                            sv.onCapturedPointerScroll = { vscroll ->
-                                val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
-                            }
-                            sv.onMouseScroll = { vscroll ->
-                                host.worldInput.dispatchMouseScrollDirect(vscroll)
-                            }
-                            sv.onPointerCaptureStateChanged = { hasCapture ->
-                                host.worldInput.setPointerCaptured(hasCapture)
-                            }
-                            renderer.attach(sv)
-                            if (isActive && !anyOverlayOpen) {
-                                sv.post {
-                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                        sv.requestFocus()
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    update = { sv ->
-                        val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
-                        if (sv.visibility != desiredVisibility) {
-                            sv.visibility = desiredVisibility
-                            if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                sv.post {
-                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                        sv.requestFocus()
-                                    }
-                                }
-                            }
-                        }
-                        if (showPrimarySurface) {
-                            val currentFocus = hostWindowView.findFocus()
-                            if (currentFocus == null || currentFocus === sv) {
-                                surfaceHasViewFocus = true
-                            }
-                        }
-                    },
-                    onRelease = { sv ->
-                        sv.onStylusHover = null
-                        sv.onStylusHoverPrimaryButton = null
-                        sv.onMouseScroll = null
-                        sv.syncPointerCapture(false)
-                        if (surfaceViewRef === sv) {
-                            surfaceViewRef = null
-                        }
-                    },
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .semantics(mergeDescendants = false) {}
                         .testTag("world_surface_view"),
-                )
+                ) {
+                    AndroidView(
+                        factory = { c ->
+                            WorldSurfaceView(c).also { sv ->
+                                if (transparentSurfaceActive) {
+                                    sv.setZOrderMediaOverlay(true)
+                                    sv.holder.setFormat(PixelFormat.TRANSLUCENT)
+                                } else {
+                                    sv.setZOrderMediaOverlay(false)
+                                    sv.holder.setFormat(PixelFormat.OPAQUE)
+                                }
+                                val baseVisibility = if (isActive) View.VISIBLE else View.GONE
+                                sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
+                                surfaceViewRef = sv
+                                sv.onViewportFocusChanged = { gained ->
+                                    surfaceHasViewFocus = gained
+                                }
+                                sv.onWindowFocusStateChanged = { newFocus ->
+                                    surfaceHasViewFocus = newFocus == null || newFocus === sv
+                                }
+                                sv.onViewportTouchDown = {
+                                    requestViewportFocus(clearComposeFocus = true)
+                                }
+                                sv.onStylusHover = { action, x, y ->
+                                    dragAndStylusState.onStylusHover(
+                                        action = action,
+                                        x = x,
+                                        y = y,
+                                        enabled = latestIsActive && !latestIsInPip && !currentAnyOverlayOpen,
+                                        renderer = renderer,
+                                        host = host,
+                                        scope = scope,
+                                    )
+                                }
+                                sv.onStylusHoverPrimaryButton = { x, y ->
+                                    if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
+                                        val _ = renderer.requestStylusContextPick(x, y)
+                                    }
+                                }
+                                sv.onCapturedPointerDelta = { dx, dy ->
+                                    renderer.cameraRig.handleTouchDrag(dx, dy)
+                                }
+                                sv.onCapturedPointerPrimaryAction = { pressed ->
+                                    if (pressed) {
+                                        val scriptControls = host.session.scriptControls.value
+                                        if (scriptControls.hasButtonCapture) {
+                                            touchFirePressed = true
+                                        } else if (diagnosticPickMode) {
+                                            val _ = renderer.pickDiagnosticCenter()
+                                        } else if (!renderer.activateFocusedHudPrim()) {
+                                            val hit = renderer.pickCenter()
+                                            if (hit != null) {
+                                                val targetId = hit.fullId ?: hit.obj.fullId
+                                                if (!hit.isAvatar) {
+                                                    host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                                }
+                                                openPick(hit)
+                                            } else {
+                                                touchFirePressed = true
+                                            }
+                                        }
+                                    } else {
+                                        touchFirePressed = false
+                                    }
+                                }
+                                sv.onCapturedPointerScroll = { vscroll ->
+                                    val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
+                                }
+                                sv.onMouseScroll = { vscroll ->
+                                    host.worldInput.dispatchMouseScrollDirect(vscroll)
+                                }
+                                sv.onPointerCaptureStateChanged = { hasCapture ->
+                                    host.worldInput.setPointerCaptured(hasCapture)
+                                }
+                                renderer.attach(sv)
+                                if (isActive && !anyOverlayOpen) {
+                                    sv.post {
+                                        if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            sv.requestFocus()
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        update = { sv ->
+                            val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
+                            if (sv.visibility != desiredVisibility) {
+                                sv.visibility = desiredVisibility
+                                if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                    sv.post {
+                                        if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            sv.requestFocus()
+                                        }
+                                    }
+                                }
+                            }
+                            if (showPrimarySurface) {
+                                val currentFocus = hostWindowView.findFocus()
+                                if (currentFocus == null || currentFocus === sv) {
+                                    surfaceHasViewFocus = true
+                                }
+                            }
+                        },
+                        onRelease = { sv ->
+                            sv.onStylusHover = null
+                            sv.onStylusHoverPrimaryButton = null
+                            sv.onMouseScroll = null
+                            sv.syncPointerCapture(false)
+                            if (surfaceViewRef === sv) {
+                                surfaceViewRef = null
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }

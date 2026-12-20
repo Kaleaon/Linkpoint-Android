@@ -173,7 +173,11 @@ internal fun InventoryQuickRecentsStrip(
                     role = Role.Button,
                     onClick = onToggleCollapsed,
                 )
-                .linkpointExpandableState(expanded = !collapsed)
+                .linkpointExpandableState(
+                    expanded = !collapsed,
+                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                )
                 .padding(horizontal = 4.dp)
                 .testTag("inventory_quick_recents_toggle"),
             verticalAlignment = Alignment.CenterVertically,

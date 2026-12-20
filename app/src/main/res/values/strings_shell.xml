@@ -484,6 +484,10 @@
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_notification_title">Private notification</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">New group message</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">New local message</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Radar presence alert</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">New script dialog</string>
     <string name="privacy_shield_screenshot_banner_body">Privacy Shield is off. Enable it to mask balances, region names, and chat previews.</string>
     <string name="privacy_shield_screenshot_banner_enable">Enable</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot detected</string>
@@ -852,6 +856,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_crystal_loader_content_description">Loading</string>
+    <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // LOCKED</string>
     <string name="shell_design_pack_link">LINK</string>
@@ -1077,6 +1083,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Your own offline planet, generated from seed %1$d. Walk all the way around it — over both poles. No account needed.</string>
     <string name="shell_login_world_seed">World · seed %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Grid Access</string>
+    <string name="shell_logo_content_description">Linkpoint logo</string>
+    <string name="shell_logo_full_content_description">Linkpoint, SecondLife Communicator</string>
     <string name="shell_logs_cleared">Cleared saved logs.</string>
     <string name="shell_logs_share_failed">Share failed: %1$s</string>
     <string name="shell_logs_share_unavailable">Share unavailable on this device.</string>
@@ -1275,6 +1283,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Teleport transition progress</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">Cleared %1$d recent teleport</item>
         <item quantity="other">Cleared %1$d recent teleports</item>

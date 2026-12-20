@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Uso de prims de la parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto mientras el Escudo de privacidad está activo</string>
     <string name="privacy_shield_redacted_notification_title">Notificación privada</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nuevo mensaje de grupo</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nuevo mensaje local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerta de presencia en el radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nuevo diálogo de script</string>
     <string name="privacy_shield_screenshot_banner_body">El Escudo de privacidad está desactivado. Actívalo para ocultar saldos, nombres de región y vistas previas de chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Activar</string>
     <string name="privacy_shield_screenshot_banner_title">Captura de pantalla detectada</string>
@@ -886,6 +890,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUCCIÓN</string>
     <string name="shell_classic_start">Comienzo</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
+    <string name="shell_crystal_loader_content_description">Cargando</string>
+    <string name="shell_crystal_logo_content_description">Logotipo de cristal de Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">ENLACE</string>
@@ -1114,6 +1120,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Tu propio planeta sin conexión, generado a partir de la semilla %1$d. Recórrelo por completo, pasando por ambos polos. No requiere cuenta.</string>
     <string name="shell_login_world_seed">Mundo · semilla %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM Cross Media · Acceso a la parrilla</string>
+    <string name="shell_logo_content_description">Logotipo de Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint, comunicador de SecondLife</string>
     <string name="shell_logs_cleared">Registros guardados borrados.</string>
     <string name="shell_logs_share_failed">Error al compartir: %1$s</string>
     <string name="shell_logs_share_unavailable">Compartir no está disponible en este dispositivo.</string>
@@ -1316,6 +1324,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Progreso de la transición de teletransporte</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">Se borró %1$d teletransporte reciente</item>
         <item quantity="many">Se borraron %1$d teletransportes recientes</item>

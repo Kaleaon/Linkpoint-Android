@@ -182,6 +182,8 @@ import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.AoSlotConfig
+import app.linkpoint.core.tools.AoStepDirection
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
@@ -1797,6 +1799,7 @@ class ViewerHost(
         translationStatesProvider = { chatTranslationControllerRef?.messageStates?.value ?: emptyMap() },
         detectedLanguagesProvider = { chatTranslationControllerRef?.conversationDetectedLanguages?.value ?: emptyMap() },
         radarStringsProvider = { RadarAlertStrings.fromContext(LocalizedContextProvider.wrap(app)) },
+        redactedSpokenStringsProvider = { PrivacyShieldRedactedSpokenStrings.fromContext(app) },
         canShowRadarNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canShowRadarLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
     )
@@ -2236,6 +2239,7 @@ class ViewerHost(
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoLock = Any()
     private val aoController = ClientAoController()
+    private val _aoMouselookActive = MutableStateFlow(false)
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
@@ -3639,6 +3643,9 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
+                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                        prefs.vulkanAutoFallbackFingerprint,
+                    ),
                 )
             }
         },
@@ -4888,9 +4895,17 @@ class ViewerHost(
             ) { st, region, animationEpoch -> Triple(st, region?.handle, animationEpoch) }
             val aoInputsFlow = combine(
                 session.locomotion,
+                _aoMouselookActive,
                 aoProfile,
                 session.selfAnimationSources,
-            ) { locomotion, profile, sources -> Triple(locomotion, profile, sources) }
+            ) { locomotion, mouselook, profile, sources ->
+                val effectiveLocomotion = if (mouselook && !locomotion.isMouselook) {
+                    locomotion.copy(isMouselook = true)
+                } else {
+                    locomotion
+                }
+                Triple(effectiveLocomotion, profile, sources)
+            }
             combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
                 .collect { (st, regionHandle, animationEpoch) ->
                     if (st == ConnectionState.CONNECTED) {
@@ -4925,18 +4940,19 @@ class ViewerHost(
                     }
                 }
         }
-        // Event-driven stand-cycling scheduler: wakes only when connected, foregrounded, enabled,
-        // standing, not yielded to a HUD AO, and configured with at least two stand animations.
+        // Event-driven per-slot cycling scheduler: wakes only when connected, foregrounded, enabled,
+        // not yielded/suppressed, and the active slot has cycling enabled with at least two animations.
         scope.launch {
-            runAoStandCycleScheduler(
+            runAoSlotCycleScheduler(
                 connectionState = session.state,
                 powerProfile = session.powerProfile,
                 aoProfile = aoProfile,
                 locomotion = session.locomotion,
                 aoRuntime = aoRuntime,
-                remainingDelayMs = {
+                mouselookActive = _aoMouselookActive,
+                remainingDelayMs = { slot, _ ->
                     synchronized(aoLock) {
-                        aoController.remainingStandCycleMs(aoProfile.value.activeSet(), System.currentTimeMillis())
+                        aoController.remainingSlotCycleMs(aoProfile.value.activeSet(), slot, System.currentTimeMillis())
                     }
                 },
             ) {
@@ -6099,7 +6115,7 @@ class ViewerHost(
                         startTimeoutMessage = { seconds ->
                             localRegionStartQuantityMessage(
                                 R.plurals.login_local_region_start_timeout,
-                                seconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                                seconds.toInt(),
                                 seconds,
                             )
                         },
@@ -6635,6 +6651,7 @@ class ViewerHost(
         batchTeleportJob?.cancel()
         batchTeleportJob = null
         aoProfile.value = AoProfile()
+        _aoMouselookActive.value = false
         synchronized(aoLock) {
             aoController.reset()
             aoRuntime.value = AoRuntimeState()
@@ -10737,6 +10754,9 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                prefs.vulkanAutoFallbackFingerprint,
+            ),
         )
     }
 
@@ -10750,6 +10770,9 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                prefs.vulkanAutoFallbackFingerprint,
+            ),
         )
     }
 
@@ -10790,6 +10813,9 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
+                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                    prefs.vulkanAutoFallbackFingerprint,
+                ),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
@@ -12918,7 +12944,28 @@ class ViewerHost(
         return session.objectProperties.value[src.sourceId]?.name?.takeIf { it.isNotBlank() }
     }
 
+    fun setMouselookActive(active: Boolean) {
+        if (_aoMouselookActive.value != active) {
+            _aoMouselookActive.value = active
+        }
+    }
+
+    private fun currentAoLocomotion(): AoLocomotionState {
+        val loco = session.locomotion.value
+        val mouselook = loco.isMouselook || _aoMouselookActive.value
+        return if (loco.isMouselook == mouselook) loco else loco.copy(isMouselook = mouselook)
+    }
+
     private fun evaluateAoNow(forceNextStand: Boolean = false) {
+        evaluateAoNowInternal(forceNextStand = forceNextStand)
+    }
+
+    private fun evaluateAoNowInternal(
+        forceNextStand: Boolean = false,
+        forceStepDirection: AoStepDirection? = null,
+        selectSlot: AoSlot? = null,
+        selectAssetId: UUID? = null,
+    ) {
         if (session.state.value != ConnectionState.CONNECTED) return
         val hudSources = session.scene.activeHudAnimationSources(session.selfId)
         val hudConflict = hudSources.isNotEmpty()
@@ -12935,13 +12982,16 @@ class ViewerHost(
             if (session.state.value != ConnectionState.CONNECTED) return
             val (pendingUpdates, runtime) = aoController.evaluate(
                 profile = aoProfile.value,
-                locomotion = session.locomotion.value,
+                locomotion = currentAoLocomotion(),
                 nowMs = System.currentTimeMillis(),
                 forceNextStand = forceNextStand,
                 hudAoConflictDetected = hudConflict,
                 hudAoConflictSourceName = hudSourceName,
                 worldAnimationSourceActive = worldSourceActive,
                 worldAnimationSourceName = worldSourceName,
+                forceStepDirection = forceStepDirection,
+                selectSlot = selectSlot,
+                selectAssetId = selectAssetId,
             )
             aoRuntime.value = runtime
             pendingUpdates
@@ -13115,17 +13165,56 @@ class ViewerHost(
         randomizeStands: Boolean? = null,
         sitOverrideMode: AoSitOverrideMode? = null,
         yieldToHudAo: Boolean? = null,
+        mouselookStandDisable: Boolean? = null,
     ) = updateAoProfile { profile ->
         profile.copy(
             sets = profile.sets.map { set ->
                 if (set.id != setId) {
                     set
                 } else {
-                    set.copy(
-                        standCycleSeconds = standCycleSeconds?.coerceIn(5, 600) ?: set.standCycleSeconds,
-                        randomizeStands = randomizeStands ?: set.randomizeStands,
+                    var updated = set.copy(
                         sitOverrideMode = sitOverrideMode ?: set.sitOverrideMode,
                         yieldToHudAo = yieldToHudAo ?: set.yieldToHudAo,
+                        mouselookStandDisable = mouselookStandDisable ?: set.mouselookStandDisable,
+                    )
+                    if (standCycleSeconds != null || randomizeStands != null) {
+                        val currentStand = updated.slotConfigFor(AoSlot.STAND)
+                        updated = updated.withSlotConfig(
+                            AoSlot.STAND,
+                            currentStand.copy(
+                                cycleSeconds = (standCycleSeconds ?: currentStand.cycleSeconds)
+                                    .coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS),
+                                randomize = randomizeStands ?: currentStand.randomize,
+                            ),
+                        )
+                    }
+                    updated
+                }
+            },
+        )
+    }
+
+    fun updateAoSlotConfig(
+        setId: String,
+        slot: AoSlot,
+        cycleEnabled: Boolean? = null,
+        randomize: Boolean? = null,
+        cycleSeconds: Int? = null,
+    ) = updateAoProfile { profile ->
+        profile.copy(
+            sets = profile.sets.map { set ->
+                if (set.id != setId) {
+                    set
+                } else {
+                    val current = set.slotConfigFor(slot)
+                    set.withSlotConfig(
+                        slot,
+                        current.copy(
+                            cycleEnabled = cycleEnabled ?: current.cycleEnabled,
+                            randomize = randomize ?: current.randomize,
+                            cycleSeconds = (cycleSeconds ?: current.cycleSeconds)
+                                .coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS),
+                        ),
                     )
                 }
             },
@@ -13154,11 +13243,35 @@ class ViewerHost(
         )
     }
 
-    fun cycleAoStandNow() {
+    fun moveAoAnimation(slot: AoSlot, fromIndex: Int, toIndex: Int) = updateAoProfile { profile ->
+        val activeId = profile.activeSet().id
+        profile.copy(
+            sets = profile.sets.map { set ->
+                if (set.id == activeId) set.withAnimationMoved(slot, fromIndex, toIndex) else set
+            },
+        )
+    }
+
+    fun stepAoSlotNow(direction: AoStepDirection) {
         if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
-            evaluateAoNow(forceNextStand = true)
+            evaluateAoNowInternal(forceStepDirection = direction)
         }
     }
+
+    fun selectAoSlotAnimation(slot: AoSlot, assetId: UUID) {
+        val selected = synchronized(aoLock) {
+            aoController.selectSlotIndex(aoProfile.value.activeSet(), slot, assetId, System.currentTimeMillis())
+        }
+        if (selected && session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
+            evaluateAoNowInternal(selectSlot = slot, selectAssetId = assetId)
+        }
+    }
+
+    internal fun selectedAoIndexForSlot(slot: AoSlot): Int = synchronized(aoLock) {
+        aoController.selectedIndexForSlot(slot)
+    }
+
+    fun cycleAoStandNow() = stepAoSlotNow(AoStepDirection.NEXT)
 
     /**
      * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
@@ -14330,27 +14443,96 @@ internal fun shouldReportSessionErrorNotice(
     notice: ViewerNotice.Error,
 ): Boolean = !shouldSuppressSessionErrorBugReport(notice, state) && !notice.expectedUserError
 
-internal data class AoStandCycleScheduleState(
+internal data class AoSlotCycleScheduleState(
     val connected: Boolean,
     val foregroundCycleEnabled: Boolean,
     val aoEnabled: Boolean,
-    val isStanding: Boolean,
+    val activeSlot: AoSlot,
     val yieldedToHudAo: Boolean = false,
-    val standCount: Int,
-    val standCycleSeconds: Int,
+    val mouselookSuppressed: Boolean = false,
+    val sitSuppressed: Boolean = false,
+    val cycleEnabled: Boolean,
+    val slotAnimationCount: Int,
+    val cycleSeconds: Int,
 ) {
     val shouldCycle: Boolean
-        get() = connected && foregroundCycleEnabled && aoEnabled && isStanding && !yieldedToHudAo && standCount >= 2
+        get() = connected &&
+            foregroundCycleEnabled &&
+            aoEnabled &&
+            !yieldedToHudAo &&
+            !mouselookSuppressed &&
+            !sitSuppressed &&
+            cycleEnabled &&
+            slotAnimationCount >= 2
 
     val cycleIntervalMs: Long
-        get() = standCycleSeconds.coerceIn(5, 600) * 1_000L
+        get() = cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS) * 1_000L
 }
 
 /**
- * Event-driven scheduler for client-side AO stand cycling.
- * Suspends with zero wakeups whenever disconnected, backgrounded, AO-disabled, not standing,
- * yielded to a worn HUD AO, or configured with fewer than two stand animations. When all
- * conditions hold, sleeps for the exact remaining `standCycleSeconds` duration before invoking [onCycle].
+ * Event-driven scheduler for client-side AO per-slot cycling.
+ * Suspends with zero wakeups whenever disconnected, backgrounded, AO-disabled, yielded to a worn
+ * HUD AO, suppressed in Mouselook, yielded on Sit, or in a slot with cycling disabled or fewer
+ * than two animations. When all conditions hold, sleeps for the exact remaining slot cycle
+ * duration before invoking [onCycle].
+ */
+internal suspend fun runAoSlotCycleScheduler(
+    connectionState: StateFlow<ConnectionState>,
+    powerProfile: StateFlow<BackgroundPowerProfile>,
+    aoProfile: StateFlow<AoProfile>,
+    locomotion: StateFlow<AoLocomotionState>,
+    aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
+    mouselookActive: StateFlow<Boolean> = MutableStateFlow(false),
+    remainingDelayMs: (slot: AoSlot, cycleIntervalMs: Long) -> Long = { _, intervalMs -> intervalMs },
+    onCycle: () -> Unit,
+) {
+    val effectiveLocomotion = combine(locomotion, mouselookActive) { loco, mouselook ->
+        if (mouselook && !loco.isMouselook) loco.copy(isMouselook = true) else loco
+    }
+    combine(
+        connectionState,
+        powerProfile,
+        aoProfile,
+        effectiveLocomotion,
+        aoRuntime,
+    ) { conn, power, profile, loco, runtime ->
+        val activeSet = profile.activeSet()
+        val detectedSlot = loco.detectSlot()
+        val (resolvedSlot, candidates) = ClientAoController.resolveFallbackSlotAndCandidates(activeSet, detectedSlot)
+        val slotConfig = activeSet.slotConfigFor(resolvedSlot)
+        val mouselookSuppressed = detectedSlot == AoSlot.STAND && loco.isMouselook && activeSet.mouselookStandDisable
+        val sitMode = activeSet.resolvedSitOverrideMode()
+        val sitSuppressed = detectedSlot == AoSlot.SIT && (
+            sitMode == AoSitOverrideMode.OFF ||
+                (sitMode == AoSitOverrideMode.SMART && runtime.yieldedToFurnitureSit)
+            )
+        AoSlotCycleScheduleState(
+            connected = conn == ConnectionState.CONNECTED,
+            foregroundCycleEnabled = power.aoStandCycleEnabled,
+            aoEnabled = profile.enabled,
+            activeSlot = resolvedSlot,
+            yieldedToHudAo = runtime.yieldedToHudAo,
+            mouselookSuppressed = mouselookSuppressed,
+            sitSuppressed = sitSuppressed,
+            cycleEnabled = slotConfig.cycleEnabled,
+            slotAnimationCount = candidates.size,
+            cycleSeconds = slotConfig.cycleSeconds,
+        )
+    }
+        .distinctUntilChanged()
+        .collectLatest { schedule ->
+            if (!schedule.shouldCycle) return@collectLatest
+            val intervalMs = schedule.cycleIntervalMs
+            while (currentCoroutineContext().isActive) {
+                val waitMs = remainingDelayMs(schedule.activeSlot, intervalMs).coerceIn(1L, intervalMs)
+                delay(waitMs)
+                onCycle()
+            }
+        }
+}
+
+/**
+ * Backward-compatible delegate to [runAoSlotCycleScheduler].
  */
 internal suspend fun runAoStandCycleScheduler(
     connectionState: StateFlow<ConnectionState>,
@@ -14360,36 +14542,15 @@ internal suspend fun runAoStandCycleScheduler(
     aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
     remainingDelayMs: (cycleIntervalMs: Long) -> Long = { it },
     onCycle: () -> Unit,
-) {
-    combine(
-        connectionState,
-        powerProfile,
-        aoProfile,
-        locomotion,
-        aoRuntime,
-    ) { conn, power, profile, loco, runtime ->
-        val activeSet = profile.activeSet()
-        AoStandCycleScheduleState(
-            connected = conn == ConnectionState.CONNECTED,
-            foregroundCycleEnabled = power.aoStandCycleEnabled,
-            aoEnabled = profile.enabled,
-            isStanding = loco.detectSlot() == AoSlot.STAND,
-            yieldedToHudAo = runtime.yieldedToHudAo,
-            standCount = activeSet.animationsFor(AoSlot.STAND).size,
-            standCycleSeconds = activeSet.standCycleSeconds,
-        )
-    }
-        .distinctUntilChanged()
-        .collectLatest { schedule ->
-            if (!schedule.shouldCycle) return@collectLatest
-            val intervalMs = schedule.cycleIntervalMs
-            while (currentCoroutineContext().isActive) {
-                val waitMs = remainingDelayMs(intervalMs).coerceIn(1L, intervalMs)
-                delay(waitMs)
-                onCycle()
-            }
-        }
-}
+) = runAoSlotCycleScheduler(
+    connectionState = connectionState,
+    powerProfile = powerProfile,
+    aoProfile = aoProfile,
+    locomotion = locomotion,
+    aoRuntime = aoRuntime,
+    remainingDelayMs = { _, intervalMs -> remainingDelayMs(intervalMs) },
+    onCycle = onCycle,
+)
 
 /**
  * Returns `true` when starting a login should immediately clear queued outbound chat and session

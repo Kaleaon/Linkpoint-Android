@@ -385,11 +385,17 @@ internal class GlesTextureCache(
     val previewMipCount: Int get() = coordinator.previewMipCount
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
 
+    internal val localUploadPoolPooledBytes: Long
+        get() = if (sharedPool == null) uploadPool.pooledBytes else 0L
+
     fun trimMemory(
         tier: MemoryTrimTier,
         protectActiveFrame: Boolean = true,
     ) {
         coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
+        if (tier.isAggressive && sharedPool == null) {
+            uploadPool.clear()
+        }
     }
 
     fun initFallbacks() {

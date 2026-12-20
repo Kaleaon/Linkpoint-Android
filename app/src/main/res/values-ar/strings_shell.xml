@@ -554,6 +554,10 @@
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">رسالة مجموعة جديدة</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">رسالة محلية جديدة</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">تنبيه حضور الرادار</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">مربع حوار برمجي جديد</string>
     <string name="privacy_shield_screenshot_banner_body">درع الخصوصية متوقف. فعّله لإخفاء الرصيد وأسماء المناطق ومعاينات الدردشة.</string>
     <string name="privacy_shield_screenshot_banner_enable">تفعيل</string>
     <string name="privacy_shield_screenshot_banner_title">تم اكتشاف لقطة شاشة</string>
@@ -994,6 +998,8 @@
     <string name="shell_classic_app_playlist">قائمة التشغيل</string>
     <string name="shell_classic_start">ابدأ</string>
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
+    <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
+    <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s ; %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>
@@ -1234,6 +1240,8 @@
     <string name="shell_login_world_offline_planet_desc">كوكبك الخاص دون اتصال، تم إنشاؤه من البذرة %1$d. تجوّل حوله بالكامل — عبر كلا القطبين. لا يلزم حساب.</string>
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ وسائط متعددة · الوصول للشبكة</string>
+    <string name="shell_logo_content_description">شعار Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint، أداة التواصل SecondLife</string>
     <string name="shell_logs_cleared">تم مسح السجلات المحفوظة.</string>
     <string name="shell_logs_share_failed">فشلت المشاركة: %1$s</string>
     <string name="shell_logs_share_unavailable">المشاركة غير متاحة على هذا الجهاز.</string>
@@ -1454,6 +1462,7 @@
         <item quantity="many">%1$d غير مقروءة</item>
         <item quantity="other">%1$d غير مقروءة</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">تقدم انتقال النقل الآني</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="zero">تم مسح %1$d موقع انتقال حديث</item>
         <item quantity="one">تم مسح موقع انتقال حديث واحد (%1$d)</item>

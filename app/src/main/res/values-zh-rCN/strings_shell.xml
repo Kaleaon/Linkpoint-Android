@@ -464,6 +464,10 @@
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">新的群组消息</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">新的本地消息</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">雷达存在提醒</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">新的脚本对话框</string>
     <string name="privacy_shield_screenshot_banner_body">隐私护盾已关闭。开启后可隐藏余额、区域名称和聊天预览。</string>
     <string name="privacy_shield_screenshot_banner_enable">开启</string>
     <string name="privacy_shield_screenshot_banner_title">检测到截屏</string>
@@ -814,6 +818,8 @@
     <string name="shell_classic_app_playlist">玩家 游戏</string>
     <string name="shell_classic_start">开始</string>
     <string name="shell_classic_start_menu">开始菜单</string>
+    <string name="shell_crystal_loader_content_description">正在加载</string>
+    <string name="shell_crystal_logo_content_description">Linkpoint 水晶标志</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s - %2$s (中文(简体) ).</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // 锁起</string>
     <string name="shell_design_pack_link">链接</string>
@@ -1034,6 +1040,8 @@
     <string name="shell_login_world_offline_planet_desc">由种子 %1$d 生成的专属离线星球。您可以徒步环绕整颗星球——跨越两极。无需账号。</string>
     <string name="shell_login_world_seed">世界 · 种子 %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM 跨媒体 \ 网格访问</string>
+    <string name="shell_logo_content_description">Linkpoint 标志</string>
+    <string name="shell_logo_full_content_description">Linkpoint，SecondLife 通讯工具</string>
     <string name="shell_logs_cleared">已清除保存的日志。</string>
     <string name="shell_logs_share_failed">分享失败：%1$s</string>
     <string name="shell_logs_share_unavailable">此设备不支持分享功能。</string>
@@ -1224,6 +1232,7 @@
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">传送过渡进度</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="other">已清除 %1$d 条最近传送记录</item>
     </plurals>

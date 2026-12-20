@@ -1740,7 +1740,7 @@ class GlesWorldRenderer(
             bytes += scaled * scaled * 4L
         }
         val post = postBloomPass
-        if (post != null && !post.isFboBroken && viewportWidth > 0 && viewportHeight > 0 && (glowOn || appliedDynamicResolutionActive)) {
+        if (post != null && !post.isFboBroken && post.hasAllocatedTargets && viewportWidth > 0 && viewportHeight > 0 && (glowOn || appliedDynamicResolutionActive)) {
             bytes += viewportWidth.toLong() * viewportHeight.toLong() * 8L
         }
         return bytes
@@ -5855,52 +5855,113 @@ class GlesWorldRenderer(
     }
 
     private fun drainPendingTrimWhenStopped() {
-        if (destroyed || !pendingTrim.isPending) return
-        if (!glInitialized) {
-            val _ = pendingTrim.consumeTier()
-            return
-        }
-        when (glContext.makeCurrentOffscreenStatus()) {
-            GlesEglStatus.OK -> {
-                drainPendingTrim(fromStoppedHandler = true)
-                GLES20.glFlush()
-            }
-
-            GlesEglStatus.CONTEXT_LOST -> {
-                val _ = pendingTrim.consumeTier()
-                handleContextLost()
-            }
-
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
-        }
+        runGlesStoppedTrimDrain(
+            destroyed = destroyed,
+            isPending = pendingTrim.isPending,
+            glInitialized = glInitialized,
+            consumePendingTier = { val _ = pendingTrim.consumeTier() },
+            makeCurrentOffscreenStatus = { glContext.makeCurrentOffscreenStatus() },
+            drainTrim = { drainPendingTrim(fromStoppedHandler = true) },
+            finishGl = { GLES20.glFinish() },
+            onContextLost = ::handleContextLost,
+        )
     }
 
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
-        val tier = pendingTrim.consumeTier() ?: return
-        val aggressive = tier.isAggressive
-        textures?.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
-        if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier) && legacyBumpCache.clearLuminanceCache()) {
-            retainedDrawCache.invalidate()
-        }
-        val activeBuffers = collectActiveMeshBuffers()
-        primCache.trim(aggressive, activeBuffers)
-        foliageCache.trim(aggressive, activeBuffers)
-        meshCache.trim(aggressive, activeBuffers)
-        riggedMeshCache.trim(aggressive, activeBuffers)
-        sculptCache.trim(aggressive, activeBuffers)
-        primCache.sweepPending(activeBuffers) { it.destroy() }
-        foliageCache.sweepPending(activeBuffers) { it.destroy() }
-        meshCache.sweepPending(activeBuffers) { it.destroy() }
-        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
-        sculptCache.sweepPending(activeBuffers) { it.destroy() }
-        envPasses?.releaseParticleBuffers()
-        envPasses?.releaseWeatherBuffers()
-        if (aggressive) {
-            pickingSupport.clearSculptFaceCache()
-            postBloomPass?.releaseTargets()
-            envPasses?.releaseShadowTargets()
-        }
+        val trimTier = pendingTrim.consumeTier() ?: return
+        runGlesMemoryTrim(
+            tier = trimTier,
+            protectActiveFrame = !fromStoppedHandler && started,
+            trimTextures = { tier, protect -> textures?.trimMemory(tier, protectActiveFrame = protect) },
+            clearLegacyBumpLuminanceCache = {
+                if (legacyBumpCache.clearLuminanceCache()) {
+                    retainedDrawCache.invalidate()
+                }
+            },
+            trimAndSweepGeometry = { aggressive ->
+                val activeBuffers = collectActiveMeshBuffers()
+                primCache.trim(aggressive, activeBuffers)
+                foliageCache.trim(aggressive, activeBuffers)
+                meshCache.trim(aggressive, activeBuffers)
+                riggedMeshCache.trim(aggressive, activeBuffers)
+                sculptCache.trim(aggressive, activeBuffers)
+                primCache.sweepPending(activeBuffers) { it.destroy() }
+                foliageCache.sweepPending(activeBuffers) { it.destroy() }
+                meshCache.sweepPending(activeBuffers) { it.destroy() }
+                riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+                sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            },
+            releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
+            releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
+            releaseTerrainStagingBuffers = { envPasses?.releaseTerrainStagingBuffers() },
+            releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+            clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
+            releasePostTargets = { postBloomPass?.releaseTargets() },
+            releaseShadowTargets = { envPasses?.releaseShadowTargets() },
+            refreshGpuMemoryStats = ::refreshGpuMemoryStatsAfterTrim,
+        )
+        refreshStatsAfterTrim(trimTier.isAggressive)
+    }
+
+    /**
+     * [stats] VRAM fields are normally refreshed only by the render loop's
+     * one-second FPS window, so after [stop] they keep reporting the
+     * pre-trim value even though [drainPendingTrim] released the caches
+     * and (on aggressive trim) the post/shadow pass targets. Recompute
+     * them from the caches that actually remain so trim consumers (HUD,
+     * PSS soak evaluator) see reclaimed residency instead of a stale
+     * pre-trim snapshot.
+     */
+    private fun refreshStatsAfterTrim(aggressive: Boolean) {
+        val textureBytes = (textures?.textureBytesUsed ?: 0L) +
+            (textures?.mediaTextureBytesUsed ?: 0L)
+        val geometryBytes = primCache.totalEstimatedBytes +
+            foliageCache.totalEstimatedBytes +
+            meshCache.totalEstimatedBytes +
+            riggedMeshCache.totalEstimatedBytes +
+            sculptCache.totalEstimatedBytes
+        // Aggressive trim released the post/shadow targets above; the
+        // estimator keys off feature flags, not live allocations, so it
+        // would still count them. Non-aggressive trim keeps the targets.
+        val passBufferBytes = if (aggressive) 0L else estimateShadowAndPassBufferBytes()
+        val mib = 1024L * 1024L
+        val trackedGpuMb = ((textureBytes + geometryBytes + passBufferBytes) / mib).toInt()
+        stats = stats.copy(
+            vramUsedMb = trackedGpuMb,
+            trackedGpuMemoryMb = trackedGpuMb,
+            textureMemoryMb = (textureBytes / mib).toInt(),
+            geometryMemoryMb = (geometryBytes / mib).toInt(),
+            shadowBufferMemoryMb = (passBufferBytes / mib).toInt(),
+        )
+    }
+
+    private fun refreshGpuMemoryStatsAfterTrim() {
+        val tex = textures
+        val textureBytes = (tex?.textureBytesUsed ?: 0L) + (tex?.mediaTextureBytesUsed ?: 0L)
+        val geometryBytes =
+            primCache.totalEstimatedBytes +
+                foliageCache.totalEstimatedBytes +
+                meshCache.totalEstimatedBytes +
+                riggedMeshCache.totalEstimatedBytes +
+                sculptCache.totalEstimatedBytes
+        val shadowBufferBytes = estimateShadowAndPassBufferBytes()
+        frameTelemetry.recordGpuMemory(
+            textureBytes = textureBytes,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = shadowBufferBytes,
+        )
+        val snap = frameTelemetry.snapshot(System.nanoTime())
+        stats =
+            stats.copy(
+                vramUsedMb = snap.trackedGpuMemoryMb,
+                textureMemoryMb = snap.textureMemoryMb,
+                geometryMemoryMb = snap.geometryMemoryMb,
+                shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+                trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
+                predictivePreloadedMips = tex?.previewMipCount ?: 0,
+                predictiveUpgradedMips = tex?.upgradedOnGpuCount ?: 0,
+            )
     }
 
     internal fun drainPendingDeviceTier() {
@@ -7541,3 +7602,81 @@ internal fun resolveGlesFaceSlotTexture(
     usage = usage,
     onPendingTexture = onPendingTexture,
 )
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrimWhenStopped].
+ *
+ * Ensures that when a stopped GLES renderer drains an `onTrimMemory` / `onLowMemory` request on
+ * the offscreen EGL context, all queued `glDelete*` commands complete synchronously via
+ * [finishGl] (`GLES20.glFinish()`) before returning so software and hardware GL drivers release
+ * backing native/GPU allocations promptly.
+ */
+internal fun runGlesStoppedTrimDrain(
+    destroyed: Boolean,
+    isPending: Boolean,
+    glInitialized: Boolean,
+    consumePendingTier: () -> Unit,
+    makeCurrentOffscreenStatus: () -> GlesEglStatus,
+    drainTrim: () -> Unit,
+    finishGl: () -> Unit,
+    onContextLost: () -> Unit,
+) {
+    if (destroyed || !isPending) return
+    if (!glInitialized) {
+        consumePendingTier()
+        return
+    }
+    when (makeCurrentOffscreenStatus()) {
+        GlesEglStatus.OK -> {
+            drainTrim()
+            finishGl()
+        }
+
+        GlesEglStatus.CONTEXT_LOST -> {
+            consumePendingTier()
+            onContextLost()
+        }
+
+        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrim].
+ *
+ * Evicts GPU textures, sweeps inactive GPU geometry caches, releases direct native staging
+ * buffers (particle, weather, terrain, and geometry scratch pools), and under
+ * [MemoryTrimTier.AGGRESSIVE] releases offscreen bloom and shadow targets.
+ */
+internal fun runGlesMemoryTrim(
+    tier: MemoryTrimTier,
+    protectActiveFrame: Boolean,
+    trimTextures: (MemoryTrimTier, Boolean) -> Unit,
+    clearLegacyBumpLuminanceCache: () -> Unit,
+    trimAndSweepGeometry: (Boolean) -> Unit,
+    releaseParticleBuffers: () -> Unit,
+    releaseWeatherBuffers: () -> Unit,
+    releaseTerrainStagingBuffers: () -> Unit,
+    releaseGeometryScratchBuffers: () -> Unit,
+    clearSculptFaceCache: () -> Unit,
+    releasePostTargets: () -> Unit,
+    releaseShadowTargets: () -> Unit,
+    refreshGpuMemoryStats: () -> Unit = {},
+) {
+    val aggressive = tier.isAggressive
+    trimTextures(tier, protectActiveFrame)
+    if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
+        clearLegacyBumpLuminanceCache()
+    }
+    trimAndSweepGeometry(aggressive)
+    releaseParticleBuffers()
+    releaseWeatherBuffers()
+    releaseTerrainStagingBuffers()
+    releaseGeometryScratchBuffers()
+    if (aggressive) {
+        clearSculptFaceCache()
+        releasePostTargets()
+        releaseShadowTargets()
+    }
+    refreshGpuMemoryStats()
+}

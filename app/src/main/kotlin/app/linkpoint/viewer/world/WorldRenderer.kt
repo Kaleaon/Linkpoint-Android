@@ -3727,7 +3727,12 @@ class WorldRenderer(
         frameUiPhaseNs = 0L
         frameSwapPhaseNs = 0L
         pssSampler.requestSampleIfDue(frameTimeNanos)
+        if (!beginFrameBackoff.shouldAttemptBeginFrame(bypassForCapture = capturingCubemap)) {
+            return
+        }
         if (renderer.beginFrame(extSc, frameTimeNanos)) {
+            beginFrameBackoff.onBeginFrameAccepted()
+            consecutiveSkippedBeginFrames = 0L
             if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 firstFrameCallbackTracker.attachIfNeeded(extSc)
             }
@@ -3802,6 +3807,9 @@ class WorldRenderer(
             applyPostFrameGovernorResult(frameResult)
             frames++
         } else {
+            skippedBeginFrameCount++
+            beginFrameBackoff.onBeginFrameSkipped()
+            consecutiveSkippedBeginFrames = beginFrameBackoff.consecutiveSkippedFrames
             val skippedWorkNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordSkippedFrame(
                 batterySaverEnabled = batterySaverEnabled,
@@ -3833,7 +3841,13 @@ class WorldRenderer(
     private fun runPreViewFramePasses(renderer: Renderer) {
         // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
         // active beginFrame / endFrame window before offscreen passes and main rendering.
-        applyReadyReflections(renderer)
+        // Defer optional sky prefilter work when the GPU has already fallen behind so we do
+        // not stack additional offscreen render passes onto a saturated command queue.
+        if (!beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = renderer.hasGpuFallenBehind()) ||
+            reflections.reflections == null
+        ) {
+            applyReadyReflections(renderer)
+        }
         val boundProjector = activeBoundProjector
         if (projectorShadowEnabledThisFrame && boundProjector != null) {
             val structuralVer = session.scene.structuralVersion
@@ -4403,6 +4417,8 @@ class WorldRenderer(
         started = false
         lastFrame = 0L
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+        beginFrameBackoff.reset()
+        consecutiveSkippedBeginFrames = 0L
         projectedLabels.reset()
         gizmoController.reset()
         frameMetricsBridge.detach()
@@ -4426,11 +4442,15 @@ class WorldRenderer(
     @Volatile internal var consecutiveSkippedBeginFrames: Long = 0L
         private set
 
+    private val beginFrameBackoff = FilamentBeginFrameBackoff()
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
+            beginFrameBackoff.reset()
+            consecutiveSkippedBeginFrames = 0L
             // On software OpenGL ES (SwiftShader/llvmpipe/emulator), defer SwapChain creation until
             // surfaceChanged confirms dimensions are within SOFTWARE_GL_MAX_SURFACE_DIMENSION so
             // holder.setFixedSize() never mutates an ANativeWindow with a live EGLSurface bound on
@@ -4608,8 +4628,12 @@ class WorldRenderer(
         frameUiPhaseNs = 0L
         frameSwapPhaseNs = 0L
         pssSampler.requestSampleIfDue(frameTimeNanos)
+        if (!beginFrameBackoff.shouldAttemptBeginFrame(bypassForCapture = capturingCubemap)) {
+            return
+        }
         if (renderer.beginFrame(sc, frameTimeNanos)) {
             renderedFrameCount++
+            beginFrameBackoff.onBeginFrameAccepted()
             consecutiveSkippedBeginFrames = 0L
             if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 firstFrameCallbackTracker.attachIfNeeded(sc)
@@ -4840,11 +4864,13 @@ class WorldRenderer(
             if (cubemapRenderedThisFrame) {
                 cubemapCapture.markFrameRendered(frameCubemapToken)
             }
+            val gpuFallenBehindNow = renderer.hasGpuFallenBehind()
             if (!externalDisplayOnlyMode &&
                 extSc != null &&
                 isExternalSurfaceReady() &&
                 cubemapPoseOverride == null &&
-                !stereoPreviewEnabled
+                !stereoPreviewEnabled &&
+                !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindNow)
             ) {
                 renderSecondaryExternalFrame(extSc, frameTimeNanos)
             }
@@ -4862,7 +4888,7 @@ class WorldRenderer(
                 batterySaverEnabled = batterySaverEnabled,
                 thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
                 capturingCubemap = capturingCubemap,
-                explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
+                explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
             )
             recordRenderedFrameTelemetry(frameResult)
@@ -4880,7 +4906,8 @@ class WorldRenderer(
             // Do not enqueue more update() uploads onto the backed-up command stream,
             // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
             skippedBeginFrameCount++
-            consecutiveSkippedBeginFrames++
+            beginFrameBackoff.onBeginFrameSkipped()
+            consecutiveSkippedBeginFrames = beginFrameBackoff.consecutiveSkippedFrames
             val skippedWorkNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordSkippedFrame(
                 batterySaverEnabled = batterySaverEnabled,
@@ -12989,6 +13016,7 @@ class WorldRenderer(
         materials.trimCaches(aggressive)
         preparedStaticCandidateCache.clear()
         geometryWorker.trimMemory(aggressive)
+        Geometry.releaseScratchBuffers()
         clearReadyFlexGeometry()
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
@@ -13013,6 +13041,9 @@ class WorldRenderer(
             }
             avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
+            view.isShadowingEnabled = false
+            sunShadowsDirty = true
+            stats = stats.copy(sunShadowsActive = false)
             runAggressiveOffscreenPassTeardown(
                 unbindAndReleaseProjectorShadow = {
                     materials.bindProjectorShadowMap(null, null)
@@ -13058,6 +13089,31 @@ class WorldRenderer(
                 },
             )
         }
+        refreshGpuMemoryStatsAfterTrim()
+    }
+
+    private fun refreshGpuMemoryStatsAfterTrim() {
+        val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed
+        val geometryBytes =
+            primCache.totalEstimatedBytes +
+                foliageCache.totalEstimatedBytes +
+                meshCache.totalEstimatedBytes +
+                riggedMeshCache.totalEstimatedBytes +
+                sculptCache.totalEstimatedBytes
+        val shadowBufferBytes = estimateShadowAndPassBufferBytes()
+        frameTelemetry.recordGpuMemory(
+            textureBytes = textureBytes,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = shadowBufferBytes,
+        )
+        val snap = frameTelemetry.snapshot(System.nanoTime())
+        stats = stats.copy(
+            vramUsedMb = snap.trackedGpuMemoryMb,
+            textureMemoryMb = snap.textureMemoryMb,
+            geometryMemoryMb = snap.geometryMemoryMb,
+            shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+            trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
+        )
     }
 
     internal fun drainPendingDeviceTier() {

@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nouveau message de groupe</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nouveau message local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerte de présence radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nouvelle boîte de dialogue de script</string>
     <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
     <string name="privacy_shield_screenshot_banner_enable">Activer</string>
     <string name="privacy_shield_screenshot_banner_title">Capture d\'écran détectée</string>
@@ -886,6 +890,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_classic_app_playlist">PLAYLISTE</string>
     <string name="shell_classic_start">Démarrer</string>
     <string name="shell_classic_start_menu">Démarrer le menu</string>
+    <string name="shell_crystal_loader_content_description">Chargement</string>
+    <string name="shell_crystal_logo_content_description">Logo cristal Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // VERROUILLÉ</string>
     <string name="shell_design_pack_link">LIENS</string>
@@ -1114,6 +1120,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_world_offline_planet_desc">Votre propre planète hors ligne, générée à partir de la graine %1$d. Faites-en le tour complet en passant par les deux pôles. Aucun compte requis.</string>
     <string name="shell_login_world_seed">Monde · graine %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">Médias croisés XMBTM · Accès au réseau</string>
+    <string name="shell_logo_content_description">Logo de Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint, communicateur SecondLife</string>
     <string name="shell_logs_cleared">Journaux enregistrés effacés.</string>
     <string name="shell_logs_share_failed">Échec du partage : %1$s</string>
     <string name="shell_logs_share_unavailable">Le partage n\'est pas disponible sur cet appareil.</string>
@@ -1316,6 +1324,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Progression de la transition de téléportation</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">%1$d téléportation récente effacée</item>
         <item quantity="many">%1$d téléportations récentes effacées</item>

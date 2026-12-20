@@ -34,6 +34,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.RenderBackendProbe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -2058,13 +2059,27 @@ class AutoBugReporter(
                 } else {
                     BugReportSeverity.NATIVE_OR_ANR
                 }
+            val exitMessage = formatHistoricalExitMessage(info, reasonLabel)
+            val exitStackTrace = formatHistoricalExitStackTrace(info)
+            if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE &&
+                RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                    stackTrace = exitStackTrace,
+                    message = exitMessage,
+                )
+            ) {
+                RenderBackendProbe.recordVulkanAutoFallback(prefs)
+                Log.w(
+                    TAG,
+                    "Detected Filament Vulkan native crash in previous run; latching Auto mode to Filament OpenGL ES for current build fingerprint",
+                )
+            }
             val report =
                 buildReport(
                     severity = severity,
                     title = "$reasonLabel in ${info.processName}",
                     exceptionClass = reasonLabel,
-                    message = formatHistoricalExitMessage(info, reasonLabel),
-                    stackTrace = formatHistoricalExitStackTrace(info),
+                    message = exitMessage,
+                    stackTrace = exitStackTrace,
                     threadName = "native/system",
                     timestampMs = info.timestampMs,
                     previousContext = previousRunContext?.forExit(info.timestampMs),

@@ -1494,12 +1494,14 @@ fun Modifier.accessibleOverlayPane(
 /**
  * Exposes expanded/collapsed `stateDescription` semantics on an expandable trigger such as an
  * accordion row, panel collapse button, or popup menu trigger (WCAG 2.2 SC 4.1.2, Techniques
- * G10 & G135, avoiding Failure F15).
+ * G10 & G135, avoiding Failure F15). Callers must pass localized labels (for example
+ * `R.string.a11y_state_expanded` / `R.string.a11y_state_collapsed`); there is deliberately no
+ * English default, so a trigger cannot silently announce English state in another locale.
  */
 fun Modifier.linkpointExpandableState(
     expanded: Boolean,
-    expandedStateLabel: String = "Expanded",
-    collapsedStateLabel: String = "Collapsed",
+    expandedStateLabel: String,
+    collapsedStateLabel: String,
     mergeDescendants: Boolean = false,
 ): Modifier = semantics(
     mergeDescendants = mergeDescendants,
@@ -2304,8 +2306,9 @@ fun ThemedInlineStatusText(
 
 /**
  * Shared accessible dropdown selector wrapping a clickable [Surface] and [DropdownMenu] with
- * `Role.Button`, explicit field [label] and [selectedValue] semantics, `"Expanded"` / `"Collapsed"`
- * `stateDescription` (WCAG 2.2 SC 4.1.2, Technique G10), `48.dp` minimum height, and
+ * `Role.Button`, explicit field [label] and [selectedValue] semantics, localized expanded/collapsed
+ * `stateDescription` (`R.string.a11y_state_expanded` / `R.string.a11y_state_collapsed`, WCAG 2.2
+ * SC 4.1.2, Technique G10), `48.dp` minimum height, and
  * [Modifier.linkpointFocusRingIndicator] (WCAG 2.2 SC 2.4.7, Techniques G195 & C40).
  */
 @Composable
@@ -2316,8 +2319,8 @@ fun ThemedDropdownSelector(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    expandedStateLabel: String = "Expanded",
-    collapsedStateLabel: String = "Collapsed",
+    expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
+    collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme

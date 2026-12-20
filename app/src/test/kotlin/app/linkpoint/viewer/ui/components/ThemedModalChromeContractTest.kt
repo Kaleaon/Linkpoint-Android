@@ -733,7 +733,6 @@ class ThemedModalChromeContractTest {
         "VoiceUi.kt" to RawChromeBudget(rawSurface = 8, hardcodedBorderStroke = 6),
         "WardrobeLayerPickerSheet.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 2),
         "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "WorldAoDrawer.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "WorldChatBar.kt" to RawChromeBudget(rawSurface = 9, hardcodedBorderStroke = 0),
         "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "WorldMapSimInfoCard.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),

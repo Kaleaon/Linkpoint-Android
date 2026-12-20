@@ -464,6 +464,10 @@
     <string name="parcel_prim_usage_meter_cd">파셀 프림 사용량</string>
     <string name="privacy_shield_redacted_notification_body">개인정보 보호 실드가 켜져 있는 동안 숨겨집니다</string>
     <string name="privacy_shield_redacted_notification_title">비공개 알림</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">새 그룹 메시지</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">새 로컬 메시지</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">레이더 존재 알림</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">새 스크립트 대화 상자</string>
     <string name="privacy_shield_screenshot_banner_body">개인정보 보호 실드가 꺼져 있습니다. 켜면 잔액, 지역 이름, 채팅 미리보기가 가려집니다.</string>
     <string name="privacy_shield_screenshot_banner_enable">켜기</string>
     <string name="privacy_shield_screenshot_banner_title">스크린샷이 감지되었습니다</string>
@@ -814,6 +818,8 @@
     <string name="shell_classic_app_playlist">PLAYLIST의 특징</string>
     <string name="shell_classic_start">의 시작</string>
     <string name="shell_classic_start_menu">본문 바로가기</string>
+    <string name="shell_crystal_loader_content_description">로딩 중</string>
+    <string name="shell_crystal_logo_content_description">Linkpoint 크리스털 로고</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // 잠금</string>
     <string name="shell_design_pack_link">LINK 소개</string>
@@ -1034,6 +1040,8 @@
     <string name="shell_login_world_offline_planet_desc">시드 %1$d에서 생성된 나만의 오프라인 행성입니다. 양 극지방을 넘어 한 바퀴 모두 걸어볼 수 있습니다. 계정이 필요하지 않습니다.</string>
     <string name="shell_login_world_seed">월드 · 시드 %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM 크로스미디어 · 그리드 액세스</string>
+    <string name="shell_logo_content_description">Linkpoint 로고</string>
+    <string name="shell_logo_full_content_description">Linkpoint, SecondLife 커뮤니케이터</string>
     <string name="shell_logs_cleared">저장된 로그를 지웠습니다.</string>
     <string name="shell_logs_share_failed">공유 실패: %1$s</string>
     <string name="shell_logs_share_unavailable">이 기기에서는 공유 기능을 사용할 수 없습니다.</string>
@@ -1224,6 +1232,7 @@
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">텔레포트 전환 진행 상황</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="other">최근 텔레포트 %1$d개를 지웠습니다</item>
     </plurals>
