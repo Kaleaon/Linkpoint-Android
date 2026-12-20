@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.delay
 
@@ -230,7 +229,7 @@ private fun LagMeterHeaderRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(role = Role.Button, onClick = onToggleExpanded)
+            .audioClickable(role = Role.Button, onClick = onToggleExpanded)
             .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
             .testTag("world_lag_meter_pill"),
         verticalAlignment = Alignment.CenterVertically,
@@ -379,7 +378,7 @@ private fun LagMeterCauseSection(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .background(bgColor)
-            .border(BorderStroke(borderWidth, borderColor), MaterialTheme.shapes.small)
+            .border(width = borderWidth, color = borderColor, shape = MaterialTheme.shapes.small)
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag("world_lag_meter_causes_section"),
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -650,7 +649,11 @@ private fun LagSubsystemTile(
         .background(bgColor)
         .then(
             if (highlighted) {
-                Modifier.border(BorderStroke(borderWidth, highlightColor.copy(alpha = 0.45f)), MaterialTheme.shapes.extraSmall)
+                Modifier.border(
+                    width = borderWidth,
+                    color = highlightColor.copy(alpha = 0.45f),
+                    shape = MaterialTheme.shapes.extraSmall,
+                )
             } else {
                 Modifier
             },
@@ -700,14 +703,18 @@ private fun LagMeterCollapsibleSection(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .background(cs.surfaceContainerLow)
-            .border(BorderStroke(borderWidth, cs.outlineVariant.copy(alpha = 0.4f)), MaterialTheme.shapes.small)
+            .border(
+                width = borderWidth,
+                color = cs.outlineVariant.copy(alpha = 0.4f),
+                shape = MaterialTheme.shapes.small,
+            )
             .testTag(sectionTag),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = onToggle)
+                .audioClickable(role = Role.Button, onClick = onToggle)
                 .padding(horizontal = 10.dp, vertical = 6.dp)
                 .testTag(headerTag),
             verticalAlignment = Alignment.CenterVertically,
