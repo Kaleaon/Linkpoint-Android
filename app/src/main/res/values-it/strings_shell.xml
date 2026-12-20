@@ -766,6 +766,15 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Salvataggio non riuscito: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Salva segnalazione manuale nella cartella Download</string>
     <string name="shell_bug_report_save_report_downloads_cd">Salva segnalazione in Download</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Contesto Android non disponibile per l’esportazione in Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Contesto Android non disponibile per l’esportazione binaria in Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore ha rifiutato di creare %1$s in Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Nessuna segnalazione di bug acquisita da salvare.</string>
+    <string name="shell_bug_report_save_result_saved_reports">Salvate %1$d segnalazione/i in %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Registro sessione salvato in %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Impossibile aprire lo stream di output Downloads per %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Errore sconosciuto durante il salvataggio in Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Errore sconosciuto durante il salvataggio dell’istantanea in Downloads</string>
     <string name="shell_bug_report_save_snapshot">Salva istantanea</string>
     <string name="shell_bug_report_save_to_downloads">Salva in Download</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

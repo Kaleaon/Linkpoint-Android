@@ -766,6 +766,15 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Falha ao salvar: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Salvar relatório manual de bug na pasta Downloads</string>
     <string name="shell_bug_report_save_report_downloads_cd">Salvar relatório em Downloads</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Contexto do Android indisponível para exportar para Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Contexto do Android indisponível para exportação binária para Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">O MediaStore recusou criar %1$s em Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Nenhum relatório de bug capturado para salvar.</string>
+    <string name="shell_bug_report_save_result_saved_reports">%1$d relatório(s) salvo(s) em %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Log da sessão salvo em %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Não foi possível abrir o fluxo de saída de Downloads para %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Erro desconhecido ao salvar em Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Erro desconhecido ao salvar o instantâneo em Downloads</string>
     <string name="shell_bug_report_save_snapshot">Salvar o Instantâneo</string>
     <string name="shell_bug_report_save_to_downloads">Salvar em Downloads</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

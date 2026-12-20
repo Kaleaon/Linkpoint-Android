@@ -766,6 +766,15 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_save_failed">Échec de l\'enregistrement : %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Enregistrer le rapport manuel dans le dossier Téléchargements</string>
     <string name="shell_bug_report_save_report_downloads_cd">Enregistrer le rapport dans Téléchargements</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Contexte Android indisponible pour l’export Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Contexte Android indisponible pour l’export binaire Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore a refusé de créer %1$s dans Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Aucun rapport de bug capturé à enregistrer.</string>
+    <string name="shell_bug_report_save_result_saved_reports">%1$d rapport(s) enregistré(s) dans %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Journal de session enregistré dans %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Impossible d’ouvrir le flux de sortie Downloads pour %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Erreur inconnue lors de l’enregistrement dans Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Erreur inconnue lors de l’enregistrement de l’instantané dans Downloads</string>
     <string name="shell_bug_report_save_snapshot">Enregistrer Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Enregistrer dans les téléchargements</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

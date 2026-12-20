@@ -844,6 +844,15 @@
     <string name="shell_bug_report_save_failed">فشل الحفظ: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">حفظ تقرير الخطأ اليدوي في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_report_downloads_cd">حفظ التقرير في التنزيلات</string>
+    <string name="shell_bug_report_save_result_context_unavailable">سياق Android غير متاح لتصدير Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">سياق Android غير متاح لتصدير Downloads الثنائي.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">رفض MediaStore إنشاء %1$s في Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">لا توجد تقارير أخطاء ملتقطة لحفظها.</string>
+    <string name="shell_bug_report_save_result_saved_reports">تم حفظ %1$d تقرير إلى %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">تم حفظ سجل الجلسة إلى %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">تعذر فتح تدفق إخراج Downloads لـ %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">خطأ غير معروف أثناء الحفظ في Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">خطأ غير معروف أثناء حفظ اللقطة في Downloads</string>
     <string name="shell_bug_report_save_snapshot">انقذ (سنابشوت)</string>
     <string name="shell_bug_report_save_to_downloads">انقذوا الحمولات</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

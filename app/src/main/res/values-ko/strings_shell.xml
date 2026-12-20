@@ -714,6 +714,15 @@
     <string name="shell_bug_report_save_failed">저장 실패: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">다운로드 폴더에 수동 버그 보고서 저장</string>
     <string name="shell_bug_report_save_report_downloads_cd">다운로드에 보고서 저장</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Downloads 내보내기를 위한 Android 컨텍스트를 사용할 수 없습니다.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">바이너리 Downloads 내보내기를 위한 Android 컨텍스트를 사용할 수 없습니다.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore가 Downloads에 %1$s 만들기를 거부했습니다.</string>
+    <string name="shell_bug_report_save_result_no_captured">저장할 캡처된 버그 보고서가 없습니다.</string>
+    <string name="shell_bug_report_save_result_saved_reports">보고서 %1$d개를 %2$s에 저장했습니다</string>
+    <string name="shell_bug_report_save_result_saved_session_log">세션 로그를 %1$s에 저장했습니다</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">%1$s의 Downloads 출력 스트림을 열 수 없습니다.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Downloads에 저장하는 중 알 수 없는 오류</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">스냅샷을 Downloads에 저장하는 중 알 수 없는 오류</string>
     <string name="shell_bug_report_save_snapshot">Snapshot을 저장</string>
     <string name="shell_bug_report_save_to_downloads">다운로드</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

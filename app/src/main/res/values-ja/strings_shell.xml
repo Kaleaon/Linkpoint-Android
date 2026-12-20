@@ -714,6 +714,15 @@
     <string name="shell_bug_report_save_failed">保存に失敗しました: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">手動バグレポートをダウンロードフォルダに保存</string>
     <string name="shell_bug_report_save_report_downloads_cd">レポートをダウンロードに保存</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Downloads へのエクスポートに必要な Android コンテキストが利用できません。</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">バイナリの Downloads エクスポートに必要な Android コンテキストが利用できません。</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore が Downloads での %1$s の作成を拒否しました。</string>
+    <string name="shell_bug_report_save_result_no_captured">保存するキャプチャ済みバグレポートがありません。</string>
+    <string name="shell_bug_report_save_result_saved_reports">%1$d 件のレポートを %2$s に保存しました</string>
+    <string name="shell_bug_report_save_result_saved_session_log">セッションログを %1$s に保存しました</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">%1$s の Downloads 出力ストリームを開けませんでした。</string>
+    <string name="shell_bug_report_save_result_unknown_error">Downloads への保存中に不明なエラーが発生しました</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">スナップショットの Downloads への保存中に不明なエラーが発生しました</string>
     <string name="shell_bug_report_save_snapshot">スナップショットを保存</string>
     <string name="shell_bug_report_save_to_downloads">ダウンロードに保存</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
