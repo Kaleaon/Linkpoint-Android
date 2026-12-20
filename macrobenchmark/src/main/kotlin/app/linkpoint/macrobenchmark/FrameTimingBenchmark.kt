@@ -141,7 +141,9 @@ class FrameTimingBenchmark {
                     processResetForTest = true
                 }
                 pressHome()
-                startActivityAndWait()
+                startActivityAndWait { intent ->
+                    BenchmarkConfig.applyBenchmarkModeExtras(intent)
+                }
                 val loginReady = BenchmarkConfig.waitForLoginScreen(device)
                 if (!loginReady) {
                     val diagnostics = BenchmarkConfig.captureDiagnosticSummary(device)

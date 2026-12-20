@@ -1898,6 +1898,7 @@ private fun ColumnScope.LoginGridSelectorField(
                 ThemedDropdownMenuItem(
                     text = { Text(g.label) },
                     onClick = { onSelectGrid(g.key) },
+                    modifier = Modifier.testTag("login_preset_grid_${g.key}"),
                 )
             }
             if (customGrids.isNotEmpty()) {

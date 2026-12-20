@@ -88,4 +88,20 @@ class CoreScreensComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("login_header_swiss").assertExists()
     }
+
+    @Test
+    fun loginGridSelectorExposesLocalGridPresetTagAndClearsTosBlocker() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointApp(app.host)
+        }
+
+        val _ = composeRule.onNodeWithTag("login_grid_selector").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_preset_grid_local").assertExists().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_grid_selector").assertTextContains("On-device Local Region")
+        composeRule.onNodeWithTag("login_tos_checkbox").assertDoesNotExist()
+    }
 }

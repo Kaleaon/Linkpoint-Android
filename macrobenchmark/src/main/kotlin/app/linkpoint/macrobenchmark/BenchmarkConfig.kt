@@ -59,15 +59,20 @@ internal object BenchmarkConfig {
 
     const val TAG_LOGIN_SCROLL_CONTAINER = "login_scroll_container"
     const val TAG_LOGIN_GRID_SELECTOR = "login_grid_selector"
+    const val TAG_LOGIN_PRESET_GRID_LOCAL = "login_preset_grid_local"
     const val TAG_LOGIN_ADD_CUSTOM_GRID = "login_add_custom_grid"
     const val TAG_LOGIN_NAME_INPUT = "login_name_input"
     const val TAG_LOGIN_PASSWORD_INPUT = "login_password_input"
     const val TAG_LOGIN_SUBMIT_BUTTON = "login_submit_button"
+    const val TAG_LOGIN_SUBMIT_BLOCKER_REASON = "login_submit_blocker_reason"
     const val TAG_NAV_TAB_WORLD = "nav_tab_world"
     const val TAG_WORLD_SURFACE_VIEW = "world_surface_view"
+    const val TAG_UPDATE_AVAILABLE_DIALOG = "update_available_dialog"
+    const val TAG_UPDATE_LATER_BUTTON = "update_later_button"
 
     const val LOCAL_GRID_LABEL = "On-device Local Region"
 
+    const val EXTRA_BENCHMARK_MODE = "benchmark_mode"
     const val EXTRA_BENCHMARK_BACKEND = "benchmark_backend"
     const val EXTRA_BENCHMARK_WORKLOAD = "benchmark_workload"
     const val EXTRA_BENCHMARK_TAB = "benchmark_tab"
@@ -147,6 +152,14 @@ internal object BenchmarkConfig {
     }
 
     /**
+     * Marks a launch intent as benchmark mode so `MainActivity.handleBenchmarkIntent`
+     * suppresses automatic startup update checks/dialogs in the `benchmark` build type.
+     */
+    fun applyBenchmarkModeExtras(intent: Intent) {
+        val _ = intent.putExtra(EXTRA_BENCHMARK_MODE, true)
+    }
+
+    /**
      * Attaches benchmark-only extras consumed by `MainActivity.handleBenchmarkIntent`
      * in the `benchmark` build type (ignored in `release` builds).
      */
@@ -156,6 +169,7 @@ internal object BenchmarkConfig {
         workload: BenchmarkWorkload,
         loginUrl: String? = null,
     ) {
+        applyBenchmarkModeExtras(intent)
         val _ = intent.putExtra(EXTRA_BENCHMARK_BACKEND, backend.argValue)
         val _ = intent.putExtra(EXTRA_BENCHMARK_WORKLOAD, workload.argValue)
         val _ = intent.putExtra(EXTRA_BENCHMARK_TAB, "WORLD")
@@ -201,6 +215,25 @@ internal object BenchmarkConfig {
     }
 
     /**
+     * Defensively dismisses the in-app "Update available" modal dialog if it appears
+     * over the login or world screen (e.g. when the benchmark APK version trails GitHub releases).
+     */
+    fun dismissUpdateDialogIfPresent(device: UiDevice) {
+        val updateDialogVisible =
+            device.hasObject(By.res(TAG_UPDATE_AVAILABLE_DIALOG)) ||
+                device.hasObject(By.text("Update available"))
+        if (!updateDialogVisible) return
+        val laterButton =
+            device.findObject(By.res(TAG_UPDATE_LATER_BUTTON))
+                ?: device.findObject(By.text("Later"))
+        if (laterButton != null) {
+            laterButton.click()
+            val _ = device.wait(Until.gone(By.text("Update available")), 2_000L)
+            device.waitForIdle()
+        }
+    }
+
+    /**
      * Waits until the Linkpoint login screen is rendered and ready for interaction.
      */
     fun waitForLoginScreen(device: UiDevice, timeoutMs: Long = UI_WAIT_TIMEOUT_MS): Boolean {
@@ -213,6 +246,7 @@ internal object BenchmarkConfig {
         val deadlineMs = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadlineMs) {
             dismissPermissionDialogIfPresent(device)
+            dismissUpdateDialogIfPresent(device)
             if (device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
                 device.hasObject(By.res(TAG_LOGIN_NAME_INPUT))
             ) {
@@ -226,6 +260,7 @@ internal object BenchmarkConfig {
             )
         }
         dismissPermissionDialogIfPresent(device)
+        dismissUpdateDialogIfPresent(device)
         val found = device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
             device.wait(Until.hasObject(By.res(TAG_LOGIN_NAME_INPUT)), 2_000L)
         if (!found) {
@@ -349,6 +384,7 @@ internal object BenchmarkConfig {
         val deadlineMs = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadlineMs) {
             dismissPermissionDialogIfPresent(device)
+            dismissUpdateDialogIfPresent(device)
             if (device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))) {
                 return true
             }
@@ -376,6 +412,57 @@ internal object BenchmarkConfig {
         return found
     }
 
+    private fun ensureLocalGridSelected(device: UiDevice) {
+        dismissUpdateDialogIfPresent(device)
+        var gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+        repeat(3) {
+            if (gridSelector != null && isObjectVisiblyClickable(device, gridSelector)) {
+                return@repeat
+            }
+            val scrollContainer = findLoginScrollContainer(device) ?: return@repeat
+            val _ = scrollContainer.scroll(Direction.UP, 0.8f)
+            device.waitForIdle()
+            gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
+        }
+        val selector = gridSelector ?: return
+        val alreadyLocal =
+            selector.text?.contains(LOCAL_GRID_LABEL, ignoreCase = true) == true ||
+                selector.hasObject(By.textContains(LOCAL_GRID_LABEL))
+        if (alreadyLocal) return
+
+        selector.click()
+        device.waitForIdle()
+        val menuOpened =
+            device.wait(Until.hasObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL)), 3_000L) ||
+                device.wait(Until.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
+        val localOption =
+            device.findObject(By.res(TAG_LOGIN_PRESET_GRID_LOCAL))
+                ?: device.findObjects(By.textContains(LOCAL_GRID_LABEL)).lastOrNull()
+                ?: device.wait(Until.findObject(By.textContains(LOCAL_GRID_LABEL)), 2_000L)
+        if (menuOpened && localOption != null) {
+            localOption.click()
+            val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
+            device.waitForIdle()
+        } else if (device.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID))) {
+            val _ = device.pressBack()
+            device.waitForIdle()
+        }
+    }
+
+    private fun scrollToSubmitButton(device: UiDevice): UiObject2? {
+        var submitButton = device.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON))
+        repeat(5) {
+            if (submitButton != null && isObjectVisiblyClickable(device, submitButton)) {
+                return submitButton
+            }
+            val scrollContainer = findLoginScrollContainer(device) ?: return@repeat
+            val _ = scrollContainer.scroll(Direction.DOWN, 0.8f)
+            device.waitForIdle()
+            submitButton = device.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON))
+        }
+        return submitButton ?: device.wait(Until.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON)), 5_000L)
+    }
+
     /**
      * Selects the Local / MockGrid preset, populates credentials, submits login,
      * and waits for the 3D viewport (`world_surface_view`) to appear.
@@ -388,51 +475,22 @@ internal object BenchmarkConfig {
             return false
         }
 
-        val gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
-        val alreadyLocal = gridSelector != null && (
-            gridSelector.text?.contains(LOCAL_GRID_LABEL, ignoreCase = true) == true ||
-                gridSelector.hasObject(By.textContains(LOCAL_GRID_LABEL))
-            )
-        if (gridSelector != null && !alreadyLocal) {
-            gridSelector.click()
-            device.waitForIdle()
-            val menuOpened = device.wait(
-                Until.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)),
-                5_000L,
-            )
-            val localOption = device.findObjects(By.textContains(LOCAL_GRID_LABEL))
-                .lastOrNull()
-                ?: device.wait(Until.findObject(By.textContains(LOCAL_GRID_LABEL)), 2_000L)
-            if (menuOpened && localOption != null) {
-                localOption.click()
-                val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
-                device.waitForIdle()
-            } else if (device.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID))) {
-                val _ = device.pressBack()
-                device.waitForIdle()
-            }
-        }
-
+        ensureLocalGridSelected(device)
         setTextSafely(device, TAG_LOGIN_NAME_INPUT, resolveAvatarName())
         setTextSafely(device, TAG_LOGIN_PASSWORD_INPUT, resolveAvatarPassword())
         dismissImeIfOpen(device)
+        dismissUpdateDialogIfPresent(device)
 
-        var submitButton = device.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON))
-        repeat(5) {
-            if (submitButton != null && isObjectVisiblyClickable(device, submitButton)) {
-                return@repeat
-            }
-            val scrollContainer = findLoginScrollContainer(device) ?: return@repeat
-            val _ = scrollContainer.scroll(Direction.DOWN, 0.8f)
-            device.waitForIdle()
-            submitButton = device.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON))
-        }
-        if (submitButton == null) {
-            submitButton = device.wait(Until.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON)), 5_000L)
+        var submitButton = scrollToSubmitButton(device)
+        val hasBlocker = device.hasObject(By.res(TAG_LOGIN_SUBMIT_BLOCKER_REASON))
+        if (hasBlocker || submitButton?.isEnabled == false) {
+            Log.w("BenchmarkConfig", "Login submit blocked (hasBlocker=$hasBlocker); re-selecting local grid")
+            ensureLocalGridSelected(device)
+            submitButton = scrollToSubmitButton(device)
         }
         if (submitButton != null) {
-            if (!submitButton.isEnabled) {
-                Log.w("BenchmarkConfig", "login_submit_button is disabled before click")
+            if (!submitButton.isEnabled || device.hasObject(By.res(TAG_LOGIN_SUBMIT_BLOCKER_REASON))) {
+                Log.w("BenchmarkConfig", "login_submit_button is still disabled/blocked before click")
             }
             submitButton.click()
             device.waitForIdle()
