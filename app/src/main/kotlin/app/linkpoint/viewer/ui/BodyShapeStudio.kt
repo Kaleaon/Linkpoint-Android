@@ -1113,16 +1113,17 @@ fun BodyShapeStudioSheet(
 
 /** Localized display label for a shape-editor category; the category key itself stays the stable English id. */
 @Composable
-internal fun shapeCategoryLabel(category: String): String =
-    when (category) {
-        "Body" -> stringResource(R.string.settings_outfits_appearance_shape_category_body)
-        "Chin" -> stringResource(R.string.settings_outfits_appearance_shape_category_chin)
-        "Ears" -> stringResource(R.string.settings_outfits_appearance_shape_category_ears)
-        "Eyes" -> stringResource(R.string.settings_outfits_appearance_shape_category_eyes)
-        "Head" -> stringResource(R.string.settings_outfits_appearance_shape_category_head)
-        "Legs" -> stringResource(R.string.settings_outfits_appearance_shape_category_legs)
-        "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
-        "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
-        "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
-        else -> category
-    }
+internal fun shapeCategoryLabel(category: String): String = when (category) {
+    "Arms" -> stringResource(R.string.settings_outfits_appearance_shape_category_arms)
+    "Body" -> stringResource(R.string.settings_outfits_appearance_shape_category_body)
+    "Chin" -> stringResource(R.string.settings_outfits_appearance_shape_category_chin)
+    "Ears" -> stringResource(R.string.settings_outfits_appearance_shape_category_ears)
+    "Extremities" -> stringResource(R.string.settings_outfits_appearance_shape_category_extremities)
+    "Eyes" -> stringResource(R.string.settings_outfits_appearance_shape_category_eyes)
+    "Head" -> stringResource(R.string.settings_outfits_appearance_shape_category_head)
+    "Legs" -> stringResource(R.string.settings_outfits_appearance_shape_category_legs)
+    "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
+    "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
+    "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
+    else -> category
+}

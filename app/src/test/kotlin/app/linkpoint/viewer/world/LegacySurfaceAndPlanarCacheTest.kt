@@ -205,6 +205,66 @@ class LegacySurfaceAndPlanarCacheTest {
         )
         assertFalse(jelly.isPbr)
         assertNull(jelly.effectivePbr)
+
+        // When pbrMaterialsEnabled is false, legacy shininess and bumpiness stay on the non-PBR path.
+        val shinyPbrOff = resolveGlesFaceMaterial(
+            pbr = null,
+            legacyMaterial = null,
+            isJelly = false,
+            shininess = LegacySurfaceMaterial.SHININESS_HIGH,
+            bumpiness = LegacySurfaceMaterial.BUMP_NONE,
+            pbrMaterialsEnabled = false,
+        )
+        assertFalse(shinyPbrOff.isPbr)
+        assertNull(shinyPbrOff.effectivePbr)
+
+        val bumpyPbrOff = resolveGlesFaceMaterial(
+            pbr = null,
+            legacyMaterial = null,
+            isJelly = false,
+            shininess = LegacySurfaceMaterial.SHININESS_NONE,
+            bumpiness = LegacySurfaceMaterial.BUMP_WOODGRAIN,
+            pbrMaterialsEnabled = false,
+        )
+        assertFalse(bumpyPbrOff.isPbr)
+        assertNull(bumpyPbrOff.effectivePbr)
+
+        val shinyAndBumpyPbrOff = resolveGlesFaceMaterial(
+            pbr = null,
+            legacyMaterial = null,
+            isJelly = false,
+            shininess = LegacySurfaceMaterial.SHININESS_HIGH,
+            bumpiness = LegacySurfaceMaterial.BUMP_BRICKS,
+            pbrMaterialsEnabled = false,
+        )
+        assertFalse(shinyAndBumpyPbrOff.isPbr)
+        assertNull(shinyAndBumpyPbrOff.effectivePbr)
+
+        // Explicit pbrMaterialsEnabled = true keeps legacy shininess/bumpiness on the dielectric PBR path.
+        val shinyPbrOn = resolveGlesFaceMaterial(
+            pbr = null,
+            legacyMaterial = null,
+            isJelly = false,
+            shininess = LegacySurfaceMaterial.SHININESS_HIGH,
+            bumpiness = LegacySurfaceMaterial.BUMP_BRICKS,
+            pbrMaterialsEnabled = true,
+        )
+        assertTrue(shinyPbrOn.isPbr)
+        assertEquals(0f, shinyPbrOn.metallic, 1e-6f)
+        assertEquals(LegacySurfaceMaterial.ROUGHNESS_HIGH, shinyPbrOn.roughness, 1e-6f)
+
+        // RenderMaterials precedence remains unchanged even when pbrMaterialsEnabled is false.
+        val renderMatPbrOff = resolveGlesFaceMaterial(
+            pbr = null,
+            legacyMaterial = renderMat,
+            isJelly = false,
+            shininess = LegacySurfaceMaterial.SHININESS_HIGH,
+            bumpiness = LegacySurfaceMaterial.BUMP_BRICKS,
+            pbrMaterialsEnabled = false,
+        )
+        assertTrue(renderMatPbrOff.isPbr)
+        assertTrue(renderMatPbrOff.legacySpecularMode)
+        assertEquals(renderMat.toDielectricPbr().roughness, renderMatPbrOff.roughness, 1e-6f)
     }
 
     @Test

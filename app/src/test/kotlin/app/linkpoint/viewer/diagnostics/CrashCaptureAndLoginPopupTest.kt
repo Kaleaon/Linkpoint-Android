@@ -6,6 +6,7 @@ import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.LoginCrashPromptLogic
 import com.sun.net.httpserver.HttpServer
@@ -600,6 +601,7 @@ class CrashCaptureAndLoginPopupTest {
                     installDefaultHandler = false,
                     appKey = "test-bug-report-key",
                     ioDispatcher = testDispatcher,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
             reporter.captureEvent(
                 severity = BugReportSeverity.NATIVE_OR_ANR,
@@ -861,11 +863,17 @@ class CrashCaptureAndLoginPopupTest {
 
     @Test
     fun endpointValidationAndAutomaticReportingUploadWithRetryWorkEndToEnd() {
-        // Strict endpoint validation rules
+        // Strict endpoint validation rules under default EndpointPolicy.PUBLIC_ONLY
         assertTrue(AutoBugReporter.isValidEndpoint("https://bugs.example.com/ingest"))
         assertTrue(AutoBugReporter.isValidEndpoint("https://bugs.example.com:8443/v1/reports"))
-        assertTrue(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8080/ingest"))
-        assertTrue(AutoBugReporter.isValidEndpoint("http://localhost:9000/reports"))
+        assertFalse(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8080/ingest"))
+        assertFalse(AutoBugReporter.isValidEndpoint("http://localhost:9000/reports"))
+        assertFalse(AutoBugReporter.isValidEndpoint("https://192.168.0.1/probe"))
+        assertFalse(AutoBugReporter.isValidEndpoint("https://169.254.169.254/latest/meta-data/"))
+        assertFalse(AutoBugReporter.isValidEndpoint("https://127.0.0.1:8443/probe"))
+        assertFalse(AutoBugReporter.isValidEndpoint("https://localhost:8443/probe"))
+        assertTrue(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8080/ingest", EndpointPolicy.ALLOW_LOCAL))
+        assertTrue(AutoBugReporter.isValidEndpoint("http://localhost:9000/reports", EndpointPolicy.ALLOW_LOCAL))
         assertFalse(AutoBugReporter.isValidEndpoint(""))
         assertFalse(AutoBugReporter.isValidEndpoint("http://bugs.example.com/ingest"))
         assertFalse(AutoBugReporter.isValidEndpoint("https://user:pass@bugs.example.com/ingest"))
@@ -908,6 +916,7 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     appKey = "test-bug-report-key",
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
 
             // 1. Capture report with sensitive data, then simulate 2 consecutive HTTP 500s -> FAILED
@@ -1059,6 +1068,7 @@ class CrashCaptureAndLoginPopupTest {
                     installDefaultHandler = false,
                     appKey = "secret-worker-key",
                     ioDispatcher = testDispatcher,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 ).apply {
                     networkOnlineProvider = { online.get() }
                 }
@@ -1225,6 +1235,7 @@ class CrashCaptureAndLoginPopupTest {
                     },
                     appKey = "scene-snapshot-key",
                     ioDispatcher = testDispatcher,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 ).apply {
                     binaryDownloadsExporter = { _, fileName, bytes, mime ->
                         exportedBin += Triple(fileName, bytes, mime)
@@ -1356,6 +1367,7 @@ class CrashCaptureAndLoginPopupTest {
                     installDefaultHandler = false,
                     urlLauncher = { _, _ -> true },
                     appKey = "single-upload-test-key",
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
 
             // Non-3D severities should all upload cleanly on explicit uploadReportByIdNow
@@ -1405,6 +1417,7 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     appKey = "",
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
             val queued =
                 noKeyReporter.captureEvent(
@@ -1563,6 +1576,7 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     appKey = "embedded-prod-key-do-not-leak",
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
             loopbackReporter.captureEvent(
                 severity = BugReportSeverity.NON_FATAL_ERROR,
