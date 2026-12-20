@@ -82,12 +82,12 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(soundSrc.contains("BackgroundNotificationChannel.RADAR_ALERTS"))
         assertTrue(soundSrc.contains("BackgroundNotificationChannel.KEYWORD_ALERTS"))
         assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_switch"))
-        assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_choose_tone"))
-        assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_preview"))
-        assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_os_settings"))
+        assertTrue(soundSrc.contains("sound_notif_\${channelId}_choose_tone"))
+        assertTrue(soundSrc.contains("sound_notif_\${channelId}_preview"))
+        assertTrue(soundSrc.contains("sound_notif_\${channelId}_os_settings"))
         assertTrue(soundSrc.contains("putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)"))
         assertTrue(soundSrc.contains("R.string.sound_notif_tone_silent"))
-        assertTrue(soundSrc.contains("enabled = spec.enabled && !isSilent"))
+        assertTrue(soundSrc.contains("previewEnabled = spec.enabled && !isSilent"))
         assertFalse("Must not hardcode Color(0x literals", soundSrc.contains("Color(0x"))
     }
 

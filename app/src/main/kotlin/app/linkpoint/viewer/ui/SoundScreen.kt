@@ -1590,59 +1590,15 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                     onCheckedChange = spec.onEnabledChange,
                     modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_switch"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedButton(
-                        onClick = { launchTonePicker(spec.channel, pickerTitle) },
-                        enabled = spec.enabled,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_choose_tone"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sound_notif_choose_tone),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = { previewTone(spec.channel) },
-                        enabled = spec.enabled && !isSilent,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        playInteractionSound = false,
-                        modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_preview"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = previewCd,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.sound_notif_preview),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    ThemedButton(
-                        onClick = { openChannelSettings(spec.channel) },
-                        enabled = spec.enabled,
-                        variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_os_settings"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sound_notif_os_settings),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                NotificationChannelActionRow(
+                    channelId = spec.channel.channelId,
+                    enabled = spec.enabled,
+                    previewEnabled = spec.enabled && !isSilent,
+                    previewContentDescription = previewCd,
+                    onChooseTone = { launchTonePicker(spec.channel, pickerTitle) },
+                    onPreview = { previewTone(spec.channel) },
+                    onOpenOsSettings = { openChannelSettings(spec.channel) },
+                )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1672,59 +1628,15 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 onCheckedChange = host::setNotifyIncomingVoiceCalls,
                 modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_switch"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = { launchIncomingVoiceCallRingtonePicker(voicePickerTitle) },
-                    enabled = notifyIncomingVoiceCalls,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_choose_tone"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_choose_tone),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = ::previewIncomingVoiceCallRingtone,
-                    enabled = notifyIncomingVoiceCalls && !voiceIsSilent,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    playInteractionSound = false,
-                    modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_preview"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = voicePreviewCd,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.sound_notif_preview),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                ThemedButton(
-                    onClick = ::openIncomingVoiceCallChannelSettings,
-                    enabled = notifyIncomingVoiceCalls,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_os_settings"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_os_settings),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            NotificationChannelActionRow(
+                channelId = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                enabled = notifyIncomingVoiceCalls,
+                previewEnabled = notifyIncomingVoiceCalls && !voiceIsSilent,
+                previewContentDescription = voicePreviewCd,
+                onChooseTone = { launchIncomingVoiceCallRingtonePicker(voicePickerTitle) },
+                onPreview = ::previewIncomingVoiceCallRingtone,
+                onOpenOsSettings = ::openIncomingVoiceCallChannelSettings,
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val missedVoiceTitle = stringResource(R.string.sound_notif_channel_voice_missed_call_title)
@@ -1753,65 +1665,21 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 onCheckedChange = host::setNotifyMissedVoiceCalls,
                 modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_switch"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = {
-                        launchSpecialNotificationTonePicker(
-                            specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                            storedTone = missedVoiceCallToneUri,
-                            pickerTitle = missedVoicePickerTitle,
-                        )
-                    },
-                    enabled = notifyMissedVoiceCalls,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_choose_tone"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_choose_tone),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            NotificationChannelActionRow(
+                channelId = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                enabled = notifyMissedVoiceCalls,
+                previewEnabled = notifyMissedVoiceCalls && !missedVoiceIsSilent,
+                previewContentDescription = missedVoicePreviewCd,
+                onChooseTone = {
+                    launchSpecialNotificationTonePicker(
+                        specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                        storedTone = missedVoiceCallToneUri,
+                        pickerTitle = missedVoicePickerTitle,
                     )
-                }
-                ThemedButton(
-                    onClick = ::previewMissedVoiceCallTone,
-                    enabled = notifyMissedVoiceCalls && !missedVoiceIsSilent,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    playInteractionSound = false,
-                    modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_preview"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = missedVoicePreviewCd,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.sound_notif_preview),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                ThemedButton(
-                    onClick = ::openMissedVoiceCallChannelSettings,
-                    enabled = notifyMissedVoiceCalls,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_os_settings"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_os_settings),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                },
+                onPreview = ::previewMissedVoiceCallTone,
+                onOpenOsSettings = ::openMissedVoiceCallChannelSettings,
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val appUpdatesTitle = stringResource(R.string.sound_notif_channel_app_updates_title)
@@ -1840,65 +1708,82 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 onCheckedChange = host::setNotifyAppUpdates,
                 modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_switch"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = {
-                        launchSpecialNotificationTonePicker(
-                            specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-                            storedTone = appUpdatesToneUri,
-                            pickerTitle = appUpdatesPickerTitle,
-                        )
-                    },
-                    enabled = notifyAppUpdates,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_choose_tone"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_choose_tone),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            NotificationChannelActionRow(
+                channelId = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                enabled = notifyAppUpdates,
+                previewEnabled = notifyAppUpdates && !appUpdatesIsSilent,
+                previewContentDescription = appUpdatesPreviewCd,
+                onChooseTone = {
+                    launchSpecialNotificationTonePicker(
+                        specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                        storedTone = appUpdatesToneUri,
+                        pickerTitle = appUpdatesPickerTitle,
                     )
-                }
-                ThemedButton(
-                    onClick = ::previewAppUpdatesTone,
-                    enabled = notifyAppUpdates && !appUpdatesIsSilent,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    playInteractionSound = false,
-                    modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_preview"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = appUpdatesPreviewCd,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.sound_notif_preview),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                ThemedButton(
-                    onClick = ::openAppUpdatesChannelSettings,
-                    enabled = notifyAppUpdates,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_os_settings"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_os_settings),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                },
+                onPreview = ::previewAppUpdatesTone,
+                onOpenOsSettings = ::openAppUpdatesChannelSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationChannelActionRow(
+    channelId: String,
+    enabled: Boolean,
+    previewEnabled: Boolean,
+    previewContentDescription: String,
+    onChooseTone: () -> Unit,
+    onPreview: () -> Unit,
+    onOpenOsSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedFlowActionRow(modifier = modifier) {
+        ThemedButton(
+            onClick = onChooseTone,
+            enabled = enabled,
+            variant = ThemedButtonVariant.OUTLINED,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
+        ) {
+            Text(
+                text = stringResource(R.string.sound_notif_choose_tone),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onPreview,
+            enabled = previewEnabled,
+            variant = ThemedButtonVariant.OUTLINED,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            playInteractionSound = false,
+            modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = previewContentDescription,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.sound_notif_preview),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onOpenOsSettings,
+            enabled = enabled,
+            variant = ThemedButtonVariant.TEXT,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
+        ) {
+            Text(
+                text = stringResource(R.string.sound_notif_os_settings),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
