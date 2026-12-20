@@ -323,6 +323,11 @@ internal fun InventoryTexturePickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     layout = LinkpointLoadingLayout.Block,
                     label = stringResource(R.string.social_texture_picker_loading),
+                    // Bounded: this loader sits beside the interactive search field while
+                    // filtering runs on a background dispatcher; an unbounded crystal loop
+                    // recomposes every frame indefinitely (and never lets Compose idle)
+                    // until the result lands.
+                    boundedAnimation = true,
                 )
             }
 
