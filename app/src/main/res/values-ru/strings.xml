@@ -1369,6 +1369,8 @@
     <string name="pip_action_fullscreen_desc">Вернуть Linkpoint в полноэкранный режим</string>
     <string name="pip_action_mute">Выключить голос</string>
     <string name="pip_action_unmute">Включить голос</string>
+    <string name="pip_announcement_entered">Режим «картинка в картинке» включён</string>
+    <string name="pip_announcement_exited">Режим «картинка в картинке» выключен</string>
     <string name="presence_status_away">Отошёл</string>
     <string name="presence_status_busy">Занят</string>
     <string name="presence_status_offline">Не в сети</string>

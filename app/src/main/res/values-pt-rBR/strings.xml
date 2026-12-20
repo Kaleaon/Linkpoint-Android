@@ -1324,6 +1324,8 @@
     <string name="pip_action_fullscreen_desc">Devolva Linkpoint para tela cheia.</string>
     <string name="pip_action_mute">Voz muda.</string>
     <string name="pip_action_unmute">Voz muda.</string>
+    <string name="pip_announcement_entered">Picture-in-picture ativado</string>
+    <string name="pip_announcement_exited">Picture-in-picture desativado</string>
     <string name="presence_status_away">Ausente</string>
     <string name="presence_status_busy">Ocupado</string>
     <string name="presence_status_offline">Desconectado</string>

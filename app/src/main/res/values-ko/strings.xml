@@ -1234,6 +1234,8 @@
     <string name="pip_action_fullscreen_desc">가득 차있는 스크린에 Linkpoint를 돌려보냅니다</string>
     <string name="pip_action_mute">Mute 음성</string>
     <string name="pip_action_unmute">음주 음성</string>
+    <string name="pip_announcement_entered">화면 속 화면 모드를 시작했습니다</string>
+    <string name="pip_announcement_exited">화면 속 화면 모드를 종료했습니다</string>
     <string name="presence_status_away">자리 비움</string>
     <string name="presence_status_busy">다른 용무 중</string>
     <string name="presence_status_offline">오프라인</string>

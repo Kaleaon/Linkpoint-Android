@@ -1459,6 +1459,8 @@
     <string name="pip_action_fullscreen_desc">إرجعْ Linkpoint إلى الشاشة الكاملةِ</string>
     <string name="pip_action_mute">صوت الماعز</string>
     <string name="pip_action_unmute">صوت غير لطيف</string>
+    <string name="pip_announcement_entered">تم الدخول إلى وضع صورة داخل صورة</string>
+    <string name="pip_announcement_exited">تم الخروج من وضع صورة داخل صورة</string>
     <string name="presence_status_away">غائب</string>
     <string name="presence_status_busy">مشغول</string>
     <string name="presence_status_offline">غير متصل</string>

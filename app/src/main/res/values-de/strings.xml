@@ -1279,6 +1279,8 @@
     <string name="pip_action_fullscreen_desc">Bringen Sie Linkpoint zum Vollbild zurück</string>
     <string name="pip_action_mute">Stumme Stimme</string>
     <string name="pip_action_unmute">Unmute Stimme</string>
+    <string name="pip_announcement_entered">Bild-in-Bild aktiviert</string>
+    <string name="pip_announcement_exited">Bild-in-Bild deaktiviert</string>
     <string name="presence_status_away">Abwesend</string>
     <string name="presence_status_busy">Beschäftigt</string>
     <string name="presence_status_offline">Offline</string>
