@@ -7870,10 +7870,11 @@ internal fun PhototoolsCompositionOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (!visible || (guideMode == CompositionGuideMode.OFF && !showAspectFrameMask)) return
-    val scrimColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.60f)
-    val haloColor = Color.Black.copy(alpha = 0.58f)
-    val lineColor = Color.White.copy(alpha = 0.78f)
-    val borderColor = Color.White
+    val cs = MaterialTheme.colorScheme
+    val scrimColor = cs.surface.copy(alpha = 0.60f)
+    val haloColor = cs.scrim.copy(alpha = 0.58f)
+    val lineColor = cs.onSurface.copy(alpha = 0.78f)
+    val borderColor = cs.onSurface
     Canvas(
         modifier = modifier
             .fillMaxSize()
