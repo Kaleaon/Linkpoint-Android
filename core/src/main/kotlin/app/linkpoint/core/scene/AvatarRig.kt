@@ -2657,16 +2657,185 @@ object MeshSkinner {
     }
 
     /**
-     * Deform one rigged [MeshFace] into avatar-root space using [pose] and [skin].
-     * If the face is unrigged, transforms rigidly by `PelvisWorld * BindShape` when [skin] is present.
+     * Reusable caller-owned scratch buffers for allocation-free per-frame CPU skinning via
+     * [skinFaceInto].
      */
-    fun skinFace(face: MeshFace, skin: LlMesh.MeshSkin, pose: AvatarPose, palette: Array<FloatArray> = palette(skin, pose)): MeshFace {
+    class CpuSkinScratch {
+        var positions: FloatArray = FloatArray(0)
+            private set
+        var normals: FloatArray = FloatArray(0)
+            private set
+        var normalMatrices: FloatArray = FloatArray(0)
+            private set
+        val fallbackMatrix: FloatArray = FloatArray(16)
+        val fallbackNormalMatrix: FloatArray = FloatArray(9)
+        val boundsMinMax: FloatArray = FloatArray(6)
+
+        fun ensureVertexCapacity(vertexCount: Int) {
+            val needed = vertexCount * 3
+            if (positions.size < needed) {
+                positions = FloatArray(needed)
+                normals = FloatArray(needed)
+            }
+        }
+
+        fun ensureJointCapacity(jointCount: Int) {
+            val needed = jointCount * 9
+            if (normalMatrices.size < needed) {
+                normalMatrices = FloatArray(needed)
+            }
+        }
+    }
+
+    /**
+     * Compute the row-major 3x3 inverse-transpose normal matrix `(A^-1)^T = cof(A) / det(A)`
+     * for the upper 3x3 of a column-major 4x4 matrix stored at `m[mOffset..mOffset+15]`.
+     *
+     * Singular, near-zero, or non-finite determinants fall back cleanly to the raw upper 3x3
+     * (when finite) or zero (so vertex normalization yields unit Z) without producing `NaN`
+     * or infinite components.
+     */
+    private fun computeNormalMatrix3x3(m: FloatArray, mOffset: Int, out: FloatArray, outOffset: Int) {
+        val a00 = m[mOffset]
+        val a10 = m[mOffset + 1]
+        val a20 = m[mOffset + 2]
+        val a01 = m[mOffset + 4]
+        val a11 = m[mOffset + 5]
+        val a21 = m[mOffset + 6]
+        val a02 = m[mOffset + 8]
+        val a12 = m[mOffset + 9]
+        val a22 = m[mOffset + 10]
+
+        val c00 = a11 * a22 - a12 * a21
+        val c01 = a12 * a20 - a10 * a22
+        val c02 = a10 * a21 - a11 * a20
+
+        val c10 = a02 * a21 - a01 * a22
+        val c11 = a00 * a22 - a02 * a20
+        val c12 = a01 * a20 - a00 * a21
+
+        val c20 = a01 * a12 - a02 * a11
+        val c21 = a02 * a10 - a00 * a12
+        val c22 = a00 * a11 - a01 * a10
+
+        val det = a00 * c00 + a01 * c01 + a02 * c02
+        if (det.isFinite() && abs(det) > 1e-12f) {
+            val invDet = 1f / det
+            val n00 = c00 * invDet
+            val n01 = c01 * invDet
+            val n02 = c02 * invDet
+            val n10 = c10 * invDet
+            val n11 = c11 * invDet
+            val n12 = c12 * invDet
+            val n20 = c20 * invDet
+            val n21 = c21 * invDet
+            val n22 = c22 * invDet
+            if (invDet.isFinite() &&
+                n00.isFinite() && n01.isFinite() && n02.isFinite() &&
+                n10.isFinite() && n11.isFinite() && n12.isFinite() &&
+                n20.isFinite() && n21.isFinite() && n22.isFinite()
+            ) {
+                out[outOffset] = n00
+                out[outOffset + 1] = n01
+                out[outOffset + 2] = n02
+                out[outOffset + 3] = n10
+                out[outOffset + 4] = n11
+                out[outOffset + 5] = n12
+                out[outOffset + 6] = n20
+                out[outOffset + 7] = n21
+                out[outOffset + 8] = n22
+                return
+            }
+        }
+
+        if (a00.isFinite() && a01.isFinite() && a02.isFinite() &&
+            a10.isFinite() && a11.isFinite() && a12.isFinite() &&
+            a20.isFinite() && a21.isFinite() && a22.isFinite()
+        ) {
+            out[outOffset] = a00
+            out[outOffset + 1] = a01
+            out[outOffset + 2] = a02
+            out[outOffset + 3] = a10
+            out[outOffset + 4] = a11
+            out[outOffset + 5] = a12
+            out[outOffset + 6] = a20
+            out[outOffset + 7] = a21
+            out[outOffset + 8] = a22
+        } else {
+            for (i in 0 until 9) out[outOffset + i] = 0f
+        }
+    }
+
+    /**
+     * Deform one rigged [MeshFace] into avatar-root space using a flat column-major bone palette
+     * ([flatPalette], `jointCount * 16` floats) and reusable [scratch] buffers without allocating
+     * per-face vertex arrays after warmup.
+     *
+     * Returns the number of vertices written (`face.vertexCount`).
+     */
+    fun skinFaceInto(
+        face: MeshFace,
+        skin: LlMesh.MeshSkin,
+        pose: AvatarPose,
+        flatPalette: FloatArray,
+        scratch: CpuSkinScratch,
+    ): Int {
         val n = face.vertexCount
-        val outPos = FloatArray(n * 3)
-        val outNrm = FloatArray(n * 3)
+        if (n <= 0) return 0
+        scratch.ensureVertexCapacity(n)
+        return skinFaceInto(
+            face = face,
+            skin = skin,
+            pose = pose,
+            flatPalette = flatPalette,
+            outPositions = scratch.positions,
+            outNormals = scratch.normals,
+            scratch = scratch,
+        )
+    }
+
+    /**
+     * Deform one rigged [MeshFace] into avatar-root space using a flat column-major bone palette
+     * ([flatPalette], `jointCount * 16` floats), writing deformed positions (`face.vertexCount * 3`)
+     * into [outPositions] and unit inverse-transpose normals (`face.vertexCount * 3`) into
+     * [outNormals].
+     *
+     * When [scratch] is provided, its `normalMatrices`, `fallbackMatrix`, and
+     * `fallbackNormalMatrix` arrays are reused to avoid per-call allocations.
+     *
+     * Returns the number of vertices written (`face.vertexCount`).
+     */
+    fun skinFaceInto(
+        face: MeshFace,
+        skin: LlMesh.MeshSkin,
+        pose: AvatarPose,
+        flatPalette: FloatArray,
+        outPositions: FloatArray,
+        outNormals: FloatArray,
+        scratch: CpuSkinScratch? = null,
+    ): Int {
+        val n = face.vertexCount
+        if (n <= 0) return 0
+        require(outPositions.size >= n * 3) { "outPositions too small: ${outPositions.size} < ${n * 3}" }
+        require(outNormals.size >= n * 3) { "outNormals too small: ${outNormals.size} < ${n * 3}" }
+
+        val jointCount = flatPalette.size / 16
+        val nrmMats =
+            if (scratch != null) {
+                scratch.ensureJointCapacity(jointCount)
+                scratch.normalMatrices
+            } else {
+                FloatArray(jointCount * 9)
+            }
+        for (j in 0 until jointCount) {
+            computeNormalMatrix3x3(flatPalette, j * 16, nrmMats, j * 9)
+        }
+
         val joints = face.skinJoints
         val weights = face.skinWeights
-        val fallback = mul4(pose.pelvisMatrix(), skin.bindShape)
+        var fallbackReady = false
+        var fallbackMat: FloatArray? = null
+        var fallbackNrmMat: FloatArray? = null
 
         for (v in 0 until n) {
             val p3 = v * 3
@@ -2691,26 +2860,37 @@ object MeshSkinner {
                     val w = weights[base + k]
                     if (w <= 1e-6f) continue
                     val jIdx = joints[base + k]
-                    if (jIdx !in palette.indices) continue
-                    val m = palette[jIdx]
-                    rx += w * (m[0] * vx + m[4] * vy + m[8] * vz + m[12])
-                    ry += w * (m[1] * vx + m[5] * vy + m[9] * vz + m[13])
-                    rz += w * (m[2] * vx + m[6] * vy + m[10] * vz + m[14])
-                    rnx += w * (m[0] * nx + m[4] * ny + m[8] * nz)
-                    rny += w * (m[1] * nx + m[5] * ny + m[9] * nz)
-                    rnz += w * (m[2] * nx + m[6] * ny + m[10] * nz)
+                    if (jIdx !in 0 until jointCount) continue
+                    val mBase = jIdx * 16
+                    rx += w * (flatPalette[mBase] * vx + flatPalette[mBase + 4] * vy + flatPalette[mBase + 8] * vz + flatPalette[mBase + 12])
+                    ry += w * (flatPalette[mBase + 1] * vx + flatPalette[mBase + 5] * vy + flatPalette[mBase + 9] * vz + flatPalette[mBase + 13])
+                    rz += w * (flatPalette[mBase + 2] * vx + flatPalette[mBase + 6] * vy + flatPalette[mBase + 10] * vz + flatPalette[mBase + 14])
+                    val nBase = jIdx * 9
+                    rnx += w * (nrmMats[nBase] * nx + nrmMats[nBase + 1] * ny + nrmMats[nBase + 2] * nz)
+                    rny += w * (nrmMats[nBase + 3] * nx + nrmMats[nBase + 4] * ny + nrmMats[nBase + 5] * nz)
+                    rnz += w * (nrmMats[nBase + 6] * nx + nrmMats[nBase + 7] * ny + nrmMats[nBase + 8] * nz)
                     wSum += w
                 }
             }
 
             if (wSum <= 1e-5f) {
-                val m = fallback
+                if (!fallbackReady) {
+                    val fm = scratch?.fallbackMatrix ?: FloatArray(16)
+                    val fnm = scratch?.fallbackNormalMatrix ?: FloatArray(9)
+                    val _ = mul4(pose.matricesFlat, skin.bindShape, fm)
+                    computeNormalMatrix3x3(fm, 0, fnm, 0)
+                    fallbackMat = fm
+                    fallbackNrmMat = fnm
+                    fallbackReady = true
+                }
+                val m = fallbackMat!!
+                val fn = fallbackNrmMat!!
                 rx = m[0] * vx + m[4] * vy + m[8] * vz + m[12]
                 ry = m[1] * vx + m[5] * vy + m[9] * vz + m[13]
                 rz = m[2] * vx + m[6] * vy + m[10] * vz + m[14]
-                rnx = m[0] * nx + m[4] * ny + m[8] * nz
-                rny = m[1] * nx + m[5] * ny + m[9] * nz
-                rnz = m[2] * nx + m[6] * ny + m[10] * nz
+                rnx = fn[0] * nx + fn[1] * ny + fn[2] * nz
+                rny = fn[3] * nx + fn[4] * ny + fn[5] * nz
+                rnz = fn[6] * nx + fn[7] * ny + fn[8] * nz
             } else if (wSum < 0.999f || wSum > 1.001f) {
                 val inv = 1f / wSum
                 rx *= inv
@@ -2718,20 +2898,33 @@ object MeshSkinner {
                 rz *= inv
             }
 
-            outPos[p3] = rx
-            outPos[p3 + 1] = ry
-            outPos[p3 + 2] = rz
+            outPositions[p3] = rx
+            outPositions[p3 + 1] = ry
+            outPositions[p3 + 2] = rz
             val nLen = sqrt(rnx * rnx + rny * rny + rnz * rnz)
-            if (nLen > 1e-6f) {
-                outNrm[p3] = rnx / nLen
-                outNrm[p3 + 1] = rny / nLen
-                outNrm[p3 + 2] = rnz / nLen
+            if (nLen.isFinite() && nLen > 1e-6f) {
+                outNormals[p3] = rnx / nLen
+                outNormals[p3 + 1] = rny / nLen
+                outNormals[p3 + 2] = rnz / nLen
             } else {
-                outNrm[p3] = 0f
-                outNrm[p3 + 1] = 0f
-                outNrm[p3 + 2] = 1f
+                outNormals[p3] = 0f
+                outNormals[p3 + 1] = 0f
+                outNormals[p3 + 2] = 1f
             }
         }
-        return MeshFace(face.faceIndex, outPos, outNrm, face.uvs, face.indices, joints, weights)
+        return n
+    }
+
+    /**
+     * Deform one rigged [MeshFace] into avatar-root space using [pose] and [skin].
+     * If the face is unrigged, transforms rigidly by `PelvisWorld * BindShape` when [skin] is present.
+     */
+    fun skinFace(face: MeshFace, skin: LlMesh.MeshSkin, pose: AvatarPose, palette: Array<FloatArray> = palette(skin, pose)): MeshFace {
+        val n = face.vertexCount
+        val outPos = FloatArray(n * 3)
+        val outNrm = FloatArray(n * 3)
+        val flatPal = flattenPalette(palette)
+        val _ = skinFaceInto(face, skin, pose, flatPal, outPos, outNrm)
+        return MeshFace(face.faceIndex, outPos, outNrm, face.uvs, face.indices, face.skinJoints, face.skinWeights)
     }
 }

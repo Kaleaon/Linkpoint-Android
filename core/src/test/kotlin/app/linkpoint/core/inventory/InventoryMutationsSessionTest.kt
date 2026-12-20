@@ -2593,7 +2593,9 @@ class InventoryMutationsSessionTest {
                 assertTrue("Expected SaveOutfitResult.Failed, got $result", result is SaveOutfitResult.Failed)
                 val failed = result as SaveOutfitResult.Failed
                 assertTrue("Expected rollback to succeed", failed.rolledBack)
-                assertTrue(failed.reason.contains("403"))
+                val failureReason = failed.failureReason as? app.linkpoint.core.model.SessionNoticeReason.SaveOutfitAllLinksFailed
+                assertNotNull("Expected SaveOutfitAllLinksFailed, got ${failed.failureReason}", failureReason)
+                assertTrue(failureReason!!.detail.orEmpty().contains("403"))
 
                 // Empty folder must be purged and deleted from server and local inventory.
                 assertNull("Rolled-back folder must not remain in local inventory", session.inventory.value.folders[serverFolderId])
@@ -2680,7 +2682,10 @@ class InventoryMutationsSessionTest {
                 assertTrue("Expected SaveOutfitResult.Failed on COF 503, got $result", result is SaveOutfitResult.Failed)
                 val failed = result as SaveOutfitResult.Failed
                 assertFalse("No folder was created, so rolledBack must be false", failed.rolledBack)
-                assertTrue("Failure reason must be non-blank", failed.reason.isNotBlank())
+                assertEquals(
+                    app.linkpoint.core.model.SessionNoticeReason.CofLoadFailedBeforeSave,
+                    failed.failureReason,
+                )
                 val _ = notices.awaitState(what = "ViewerNotice.Error on COF 503") { list ->
                     list.any { it is ViewerNotice.Error }
                 }

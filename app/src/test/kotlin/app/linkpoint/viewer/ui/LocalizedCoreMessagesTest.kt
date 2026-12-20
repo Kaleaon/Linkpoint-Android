@@ -3,27 +3,39 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.AvatarHealthActionResult
+import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.login.LoginFailureReason
+import app.linkpoint.core.model.AppearanceBakeStage
+import app.linkpoint.core.model.AppearanceSyncFailureReason
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AppearanceSyncSuccessReason
+import app.linkpoint.core.model.AppearanceUploadStage
+import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.EditableInventoryItemIssue
 import app.linkpoint.core.model.EditableInventoryItemKind
+import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.LibraryItemAction
 import app.linkpoint.core.model.OutfitFolderAction
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
+import app.linkpoint.core.tools.LinkResult
+import app.linkpoint.core.tools.LinkValidationError
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
@@ -502,5 +514,149 @@ class LocalizedCoreMessagesTest {
         ).toUserFacingError(context)
         assertEquals(context.getString(R.string.core_error_generic), unknownErr)
         assertFalse(unknownErr.contains("parcel_prim_capacity"))
+    }
+
+    @Test
+    fun allAppearanceSyncStatesFormatLocalizedWithoutMissingPlaceholders() {
+        val states = listOf(
+            AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingShape),
+            AppearanceSyncState.Uploading(AppearanceUploadStage.SavingNewShape),
+            AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingWearable(WearableType.SKIN)),
+            AppearanceSyncState.Uploading(AppearanceUploadStage.SavingNewWearable(WearableType.SHIRT)),
+            AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE),
+            AppearanceSyncState.Baking(AppearanceBakeStage.SYNCING_BODY_SHAPE),
+            AppearanceSyncState.Baking(AppearanceBakeStage.BAKING_APPEARANCE),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SyncedToGrid),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.BakedOnGrid),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SyncedBodyShape),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedNewShapeBaked("Athletic")),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedNewShapeSynced("Athletic")),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedBodyShape("Athletic")),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndEquippedNewShape("Athletic")),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedWearable(WearableType.TATTOO, "Tribal")),
+            AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedWearableCopyBaked("Tribal Copy")),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.NotConnected),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.RlvaShapeRestricted),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.WornShapeMetadataUnavailable),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.WornShapeNoModify),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.ShapeUploadedBakeFailed, persisted = true),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.WearableUploadedBakeFailed, persisted = true),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeHttpError(503)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeRequestFailed(null)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeRequestFailed("timeout")),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.LegacyBakeFailed(null)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.LegacyBakeFailed("no cap")),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.ShapeSyncFailed(null)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.ShapeSyncFailed("rejected")),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveShapeFailed(isNewShape = false, detail = null)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveShapeFailed(isNewShape = false, detail = "403")),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveShapeFailed(isNewShape = true, detail = null)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveShapeFailed(isNewShape = true, detail = "quota")),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveWearableFailed(isCopy = false, detail = null)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveWearableFailed(isCopy = false, detail = "403")),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveWearableFailed(isCopy = true, detail = null)),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.SaveWearableFailed(isCopy = true, detail = "403")),
+        )
+
+        assertEquals("", AppearanceSyncState.Idle.formatLocalized(context))
+        for (state in states) {
+            val rendered = state.formatLocalized(context)
+            assertTrue("Expected non-blank text for $state", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $state -> $rendered", rendered.contains("%1$"))
+        }
+
+        val httpRendered = AppearanceSyncState.Failed(AppearanceSyncFailureReason.GridBakeHttpError(503))
+            .formatLocalized(context)
+        assertTrue(httpRendered.contains("503"))
+
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+        assertNotEquals(
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.NotConnected).formatLocalized(context),
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.NotConnected).formatLocalized(deContext),
+        )
+    }
+
+    @Test
+    fun avatarHealthOutcomesFormatLocalizedPluralsAcrossLocales() {
+        val outcomes = listOf(
+            AvatarHealthOutcome.Offline,
+            AvatarHealthOutcome.OfflineLocalSkeletonReset,
+            AvatarHealthOutcome.NoAnimationSelected,
+            AvatarHealthOutcome.StoppedActiveAnimations(1),
+            AvatarHealthOutcome.StoppedActiveAnimations(3),
+            AvatarHealthOutcome.StoppedAnimationsAndRevokedObjects(1, 1),
+            AvatarHealthOutcome.StoppedAnimationsAndRevokedObjects(2, 5),
+            AvatarHealthOutcome.StoppedSingleAnimation,
+            AvatarHealthOutcome.StoppedSingleAnimationAndRevokedSource(revokedSource = false),
+            AvatarHealthOutcome.StoppedSingleAnimationAndRevokedSource(revokedSource = true),
+            AvatarHealthOutcome.RefreshedAttachments(1),
+            AvatarHealthOutcome.RefreshedAttachments(4),
+            AvatarHealthOutcome.RequestedAppearanceUpdate,
+            AvatarHealthOutcome.FullAvatarResetComplete,
+        )
+
+        for (outcome in outcomes) {
+            val rendered = AvatarHealthActionResult(success = true, outcome = outcome).formatLocalized(context)
+            assertTrue("Expected non-blank text for $outcome", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $outcome -> $rendered", rendered.contains("%1$"))
+        }
+
+        val oneAnim = AvatarHealthOutcome.StoppedActiveAnimations(1).formatLocalized(context)
+        val manyAnims = AvatarHealthOutcome.StoppedActiveAnimations(3).formatLocalized(context)
+        assertTrue(oneAnim.contains("1"))
+        assertTrue(manyAnims.contains("3"))
+        assertNotEquals(oneAnim, manyAnims)
+
+        val composed = AvatarHealthOutcome.StoppedAnimationsAndRevokedObjects(1, 2).formatLocalized(context)
+        assertTrue(composed.contains("1"))
+        assertTrue(composed.contains("2"))
+
+        for (locale in listOf(Locale.forLanguageTag("ar"), Locale.forLanguageTag("ru"))) {
+            val locCtx = context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(locale) },
+            )
+            val locComposed = AvatarHealthOutcome.StoppedAnimationsAndRevokedObjects(2, 5).formatLocalized(locCtx)
+            assertTrue("Expected non-blank localized plural in $locale", locComposed.isNotBlank())
+            assertNotEquals(composed, locComposed)
+        }
+    }
+
+    @Test
+    fun contactLinkErrorsSaveOutfitFailedAndInvalidSaleFormatLocalized() {
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+
+        for (err in LinkValidationError.entries) {
+            val en = LinkResult.Error(err).formatLocalized(context)
+            val de = LinkResult.Error(err).formatLocalized(deContext)
+            assertTrue("Expected non-blank EN text for $err", en.isNotBlank())
+            assertTrue("Expected non-blank DE text for $err", de.isNotBlank())
+            assertNotEquals("Expected DE translation to differ from EN for $err", en, de)
+        }
+
+        val saveFailed = SaveOutfitResult.Failed(
+            failureReason = SessionNoticeReason.SaveOutfitAllLinksFailed(
+                outfitName = "Evening",
+                linkCount = 4,
+                detail = "HTTP 403",
+            ),
+            rolledBack = true,
+        )
+        val saveFailedEn = saveFailed.formatLocalized(context)
+        val saveFailedDe = saveFailed.formatLocalized(deContext)
+        assertTrue(saveFailedEn.contains("Evening"))
+        assertTrue(saveFailedEn.contains("4"))
+        assertNotEquals(saveFailedEn, saveFailedDe)
+        assertEquals(saveFailedEn, saveFailed.toUiText().asString(context))
+
+        val invalidSale = BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
+        val invalidSaleEn = invalidSale.formatLocalized(context)
+        val invalidSaleDe = invalidSale.formatLocalized(deContext)
+        assertTrue(invalidSaleEn.isNotBlank())
+        assertNotEquals(invalidSaleEn, invalidSaleDe)
     }
 }
