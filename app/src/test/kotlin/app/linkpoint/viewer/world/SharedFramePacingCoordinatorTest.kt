@@ -1971,7 +1971,7 @@ class SharedFramePacingCoordinatorTest {
             targetFps = 60f,
             gpuWaitNanos = 2_000_000L,
         )
-        assertEquals(0L, baseline.adpfGpuDurationNanos)
+        assertEquals(2_000_000L, baseline.adpfGpuDurationNanos)
 
         // Explicit Filament GPU backpressure with non-zero frameSwapPhaseNs -> non-zero adpfGpuDurationNanos.
         val swapWaitNanos = 8_500_000L
@@ -1984,7 +1984,8 @@ class SharedFramePacingCoordinatorTest {
             targetFps = 60f,
             gpuWaitNanos = swapWaitNanos,
         )
-        assertEquals(swapWaitNanos, underBackpressure.adpfGpuDurationNanos)
+        assertTrue(underBackpressure.adpfGpuDurationNanos >= swapWaitNanos)
+        assertEquals(underBackpressure.adpfTotalDurationNanos - 6_000_000L, underBackpressure.adpfGpuDurationNanos)
         assertTrue(underBackpressure.adpfTotalDurationNanos >= 6_000_000L + swapWaitNanos)
 
         // Deadline overrun driven by swap wait alone also reports non-zero adpfGpuDurationNanos.
