@@ -3,9 +3,11 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.RenderTierPolicy
 import com.google.android.filament.Material
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -67,9 +69,25 @@ class WaterShorelineAndShadowMaterialTest {
 
     @Test
     fun waterLitStartupGatingAndVariantWarmupMatchDeviceTier() {
+        assertFalse(RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
+        assertTrue(RenderTierPolicy.forTier(DeviceTier.STANDARD).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
+        assertTrue(RenderTierPolicy.forTier(DeviceTier.HIGH_END).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
+
         assertFalse(Materials.shouldLoadWaterLitAtStartup(DeviceTier.CONSTRAINED))
         assertTrue(Materials.shouldLoadWaterLitAtStartup(DeviceTier.STANDARD))
         assertTrue(Materials.shouldLoadWaterLitAtStartup(DeviceTier.HIGH_END))
+
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES)
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.TIER_STAGEABLE_MATERIAL_NAMES)
+        assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(DeviceTier.CONSTRAINED))
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(DeviceTier.STANDARD))
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(DeviceTier.HIGH_END))
+        assertFalse(
+            RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(
+                deviceTier = DeviceTier.STANDARD,
+                hasWaterLit = false,
+            ),
+        )
 
         val mask = MaterialVariantWarmupCoordinator.variantMaskFor("water_lit")
         assertTrue(
@@ -104,12 +122,31 @@ class WaterShorelineAndShadowMaterialTest {
         assertFalse(disable.useLitWater)
         assertFalse(disable.receiveShadows)
 
-        // Constrained devices without water_lit always stay unlit with receiveShadows(false).
+        // Constrained devices without water_lit stay unlit until water_lit attaches lazily.
         val constrainedState = WaterShadowSwitchState(hasLitMaterial = false)
         val constrainedEnable = constrainedState.updateShadowPreference(requestedShadows = true, isUnderwater = false)
         assertFalse(constrainedEnable.changed)
         assertFalse(constrainedEnable.useLitWater)
         assertFalse(constrainedEnable.receiveShadows)
+
+        // Once water_lit attaches after a tier upgrade, the previously requested shadow preference activates.
+        val lazyAttach = constrainedState.updateLitMaterialAvailability(hasLitMaterial = true, isUnderwater = false)
+        assertTrue(lazyAttach.changed)
+        assertTrue(lazyAttach.useLitWater)
+        assertTrue(lazyAttach.receiveShadows)
+
+        // Redundant availability update is a no-op.
+        val redundantAttach = constrainedState.updateLitMaterialAvailability(hasLitMaterial = true, isUnderwater = false)
+        assertFalse(redundantAttach.changed)
+
+        // Lazy attach while underwater marks useLitWater=true while keeping receiveShadows=false underwater.
+        val underwaterState = WaterShadowSwitchState(hasLitMaterial = false)
+        val _ = underwaterState.updateShadowPreference(requestedShadows = true, isUnderwater = true)
+        val lazyUnderwaterAttach = underwaterState.updateLitMaterialAvailability(hasLitMaterial = true, isUnderwater = true)
+        assertTrue(lazyUnderwaterAttach.changed)
+        assertTrue(lazyUnderwaterAttach.useLitWater)
+        assertFalse(lazyUnderwaterAttach.receiveShadows)
+        assertTrue(underwaterState.effectiveReceiveShadows(isUnderwater = false))
     }
 
     @Test
@@ -133,10 +170,14 @@ class WaterShorelineAndShadowMaterialTest {
         val parsed = MatFileParser.parse(src)
         assertEquals("lit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
-        assertEquals("add", parsed.postLightingBlending)
+        assertNull("water_lit.mat must omit postLightingBlending so view fog attenuates the full water surface", parsed.postLightingBlending)
         assertFalse(
             "water_lit.mat must keep shadowReceiver enabled in variantFilter",
             "shadowReceiver" in parsed.variantFilter,
+        )
+        assertFalse(
+            "water_lit.mat must keep fog enabled in variantFilter",
+            "fog" in parsed.variantFilter,
         )
         assertTrue(
             "water_lit.mat requires tangents for world-space wave normal",
@@ -145,9 +186,17 @@ class WaterShorelineAndShadowMaterialTest {
         val normalAt = parsed.fragmentCode.indexOf("material.normal = puncN;")
         val prepareAt = parsed.fragmentCode.indexOf("prepareMaterial(material);")
         assertTrue("water_lit.mat assigns material.normal before prepareMaterial", normalAt in 0 until prepareAt)
+        assertFalse(
+            "water_lit.mat must not write material.postLightingColor",
+            parsed.fragmentCode.contains("material.postLightingColor"),
+        )
         assertTrue(
-            "water_lit.mat scales postLightingColor by cameraExposure",
-            parsed.fragmentCode.contains("material.postLightingColor = vec4(unshadowedColor * alpha * cameraExposure, 0.0);"),
+            "water_lit.mat routes unshadowedColor through material.emissive with exposure weight 1.0",
+            parsed.fragmentCode.contains("material.emissive = vec4(unshadowedColor * alpha, 1.0);"),
+        )
+        assertTrue(
+            "water_lit.mat un-exposes screen-space refraction samples before Filament applies exposure once",
+            parsed.fragmentCode.contains("sampled /= max(cameraExposure, 1e-4);"),
         )
     }
 }

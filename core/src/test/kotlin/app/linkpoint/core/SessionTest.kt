@@ -689,7 +689,7 @@ class SessionTest {
         val _ = mapPut.invoke(field("picksWaits").get(session), UUID.randomUUID(), picksWait)
         val _ = mapPut.invoke(field("cachedTextureWaits").get(session), 7, cachedTextureWait)
 
-        (field("wearableSerial").get(session) as java.util.concurrent.atomic.AtomicLong).set(42L)
+        session.wornWearablesStore.setSerialForTest(42L)
         (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).set(9)
         (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).set(15L)
         field("eventQueueRecoveryAttempts").setInt(session, 3)
@@ -723,7 +723,7 @@ class SessionTest {
         assertTrue((field("picksWaits").get(session) as Map<*, *>).isEmpty())
         assertTrue((field("cachedTextureWaits").get(session) as Map<*, *>).isEmpty())
 
-        assertEquals(1L, (field("wearableSerial").get(session) as java.util.concurrent.atomic.AtomicLong).get())
+        assertEquals(1L, session.wornWearablesStore.currentSerial())
         assertEquals(1, (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).get())
         assertEquals(0L, (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).get())
         assertEquals(0, field("eventQueueRecoveryAttempts").getInt(session))

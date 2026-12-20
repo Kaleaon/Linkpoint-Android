@@ -1767,6 +1767,7 @@ fun AssetUploadScreen(
     }
 
     AssetUploadCaptureDialogs(
+        host = host,
         showCameraCaptureDialog = showCameraCaptureDialog,
         showMicRecordDialog = showMicRecordDialog,
         audioFocusCoordinator = host.audioFocusCoordinator,
@@ -2108,6 +2109,7 @@ private fun UploadStudioSharedSourceBanner(
 
 @Composable
 private fun AssetUploadCaptureDialogs(
+    host: ViewerHost,
     showCameraCaptureDialog: Boolean,
     showMicRecordDialog: Boolean,
     audioFocusCoordinator: app.linkpoint.viewer.audio.AppAudioFocusCoordinator? = null,
@@ -2130,9 +2132,10 @@ private fun AssetUploadCaptureDialogs(
     }
     if (showMicRecordDialog) {
         MicSoundRecorderDialog(
+            host = host,
             onRecorded = onMicRecorded,
             onDismiss = onDismissMic,
-            audioFocusCoordinator = audioFocusCoordinator,
+            audioFocusCoordinator = audioFocusCoordinator ?: host.audioFocusCoordinator,
         )
     }
 }

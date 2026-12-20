@@ -5,6 +5,7 @@ import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.model.ConnectionState
@@ -12,7 +13,10 @@ import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerService
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +28,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Behavioral tests verifying background Jetpack `core-telecom` `onAnswer` microphone foreground
@@ -47,10 +53,10 @@ class VoiceTelecomBackgroundMicPromotionTest {
         var fakeSdkInt: Int = Build.VERSION_CODES.VANILLA_ICE_CREAM,
         var fakeHasMicPerm: Boolean = true,
     ) : ViewerService() {
-        val foregroundCalls = mutableListOf<Pair<Int, Int>>()
+        val foregroundCalls = CopyOnWriteArrayList<Pair<Int, Int>>()
         val activitySignal = TestSignal()
-        val inPlacePosts = mutableListOf<String>()
-        val loggedWarnings = mutableListOf<String>()
+        val inPlacePosts = CopyOnWriteArrayList<String>()
+        val loggedWarnings = CopyOnWriteArrayList<String>()
         var cancelIncomingCallCount = 0
         var startForegroundThrower: ((Int, Int) -> Throwable?)? = null
 
@@ -79,6 +85,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
 
         override fun postNotificationInPlace(notification: Notification) {
             inPlacePosts += lastStatusText
+            activitySignal.signal()
         }
 
         override fun cancelIncomingCallNotification() {
@@ -125,14 +132,26 @@ class VoiceTelecomBackgroundMicPromotionTest {
         ViewerService.activeInstance = this
     }
 
-    private fun sampleIncomingCall(callId: String = "telecom-call-1"): IncomingVoiceCall = IncomingVoiceCall(
+    private fun sampleIncomingCall(
+        callId: String = "telecom-call-1",
+        channelUri: String = "",
+        channelCredentials: String = "",
+    ): IncomingVoiceCall = IncomingVoiceCall(
         callId = callId,
         sessionId = UUID.randomUUID(),
         callerId = UUID.randomUUID(),
         callerName = "Alice Resident",
         sessionName = "Alice Resident",
+        channelUri = channelUri,
+        channelCredentials = channelCredentials,
         isGroupCall = false,
     )
+
+    private fun flushMainLooper(app: Context) {
+        val done = CompletableDeferred<Unit>()
+        val _ = Handler(app.mainLooper).post { done.complete(Unit) }
+        runBlocking { withTimeout(5_000L) { done.await() } }
+    }
 
     @Test
     fun `computeBackgroundTelecomMicrophonePromotionType promotes microphone only and never adds mediaPlayback`() {
@@ -428,6 +447,236 @@ class VoiceTelecomBackgroundMicPromotionTest {
             if (startedActivity) {
                 host.onActivityStopped()
             }
+            sessionState.value = originalState
+        }
+    }
+
+    @Test
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    fun `ViewerHost background Telecom answer failing into FAILED demotes microphone, clears hold on repeated failures, and blocks later background promotion`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val sessionStateField = host.session.javaClass.getDeclaredField("_state")
+        sessionStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val originalState = sessionState.value
+
+        val voiceStateField = host.session.voice.javaClass.getDeclaredField("_state")
+        voiceStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val voiceState = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        val originalVoiceState = voiceState.value
+
+        val continuityField = host.session.voice.javaClass.getDeclaredField("_voiceContinuityActive")
+        continuityField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val voiceContinuity = continuityField.get(host.session.voice) as MutableStateFlow<Boolean>
+        val originalContinuity = voiceContinuity.value
+        val originalEngine = host.session.voice.engine
+
+        val pendingField = host.javaClass.getDeclaredField("backgroundTelecomPromotionPending")
+        pendingField.isAccessible = true
+
+        val service = startRunningService()
+        val micFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        try {
+            host.session.voice.engine = null
+            sessionState.value = ConnectionState.CONNECTED
+            voiceState.value = VoiceSessionState.IDLE
+            voiceContinuity.value = false
+            assertFalse("Host should start backgrounded", host.appInForeground.value)
+
+            // 1. First Telecom answer fails during join and leaves voice in VoiceSessionState.FAILED.
+            val failingCall1 = sampleIncomingCall(
+                callId = "telecom-bg-fail-1",
+                channelUri = "sip:fail-1@example.invalid",
+                channelCredentials = "cred-1",
+            )
+            host.session.voice.onIncomingCallInvite(failingCall1)
+            host.acceptIncomingVoiceCall(failingCall1.callId, fromTelecomAnswer = true)
+
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Failed Telecom answer must promote and then demote MICROPHONE back to REMOTE_MESSAGING " +
+                    "(voiceState=${voiceState.value}, currentFgsType=${service.currentFgsType}, calls=${service.foregroundCalls})",
+            ) {
+                voiceState.value == VoiceSessionState.FAILED &&
+                    !pendingField.getBoolean(host) &&
+                    service.foregroundCalls.any { it.second == micFgsType } &&
+                    service.foregroundCalls.lastOrNull()?.second == ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            }
+            flushMainLooper(app)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+            assertEquals(VoiceSessionState.FAILED, host.session.voice.state.value)
+            assertFalse(host.session.voice.voiceContinuityActive.value)
+            assertFalse(pendingField.getBoolean(host))
+
+            // 2. Repeated Telecom answer starting from FAILED must also clear the hold and demote
+            //    even though StateFlow conflates FAILED -> FAILED.
+            service.foregroundCalls.clear()
+            val failingCall2 = sampleIncomingCall(
+                callId = "telecom-bg-fail-2",
+                channelUri = "sip:fail-2@example.invalid",
+                channelCredentials = "cred-2",
+            )
+            host.session.voice.onIncomingCallInvite(failingCall2)
+            host.acceptIncomingVoiceCall(failingCall2.callId, fromTelecomAnswer = true)
+
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Repeated FAILED Telecom answer must demote MICROPHONE back to REMOTE_MESSAGING " +
+                    "(voiceState=${voiceState.value}, currentFgsType=${service.currentFgsType}, calls=${service.foregroundCalls})",
+            ) {
+                !pendingField.getBoolean(host) &&
+                    service.foregroundCalls.any { it.second == micFgsType } &&
+                    service.foregroundCalls.lastOrNull()?.second == ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            }
+            flushMainLooper(app)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+            assertEquals(VoiceSessionState.FAILED, host.session.voice.state.value)
+            assertFalse(pendingField.getBoolean(host))
+
+            // 3. A subsequent non-Telecom background voice join (CONNECTING) must NOT request
+            //    background microphone promotion now that the Telecom promotion hold is cleared.
+            service.foregroundCalls.clear()
+            service.inPlacePosts.clear()
+            voiceState.value = VoiceSessionState.CONNECTING
+
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Subsequent background CONNECTING update should post in place without promoting MICROPHONE",
+            ) {
+                service.inPlacePosts.isNotEmpty()
+            }
+            flushMainLooper(app)
+            assertEquals(
+                "Subsequent background voice join must not promote MICROPHONE after FAILED cleanup",
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+                service.currentFgsType,
+            )
+            assertFalse(
+                "No startForeground call should request MICROPHONE on subsequent background join",
+                service.foregroundCalls.any { (it.second and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0 },
+            )
+        } finally {
+            pendingField.setBoolean(host, false)
+            host.session.voice.engine = originalEngine
+            voiceContinuity.value = originalContinuity
+            voiceState.value = originalVoiceState
+            sessionState.value = originalState
+        }
+    }
+
+    @Test
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    fun `ViewerHost foreground service collector clears Telecom promotion hold on post-accept FAILED unless continuity is active`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val sessionStateField = host.session.javaClass.getDeclaredField("_state")
+        sessionStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val originalState = sessionState.value
+
+        val voiceStateField = host.session.voice.javaClass.getDeclaredField("_state")
+        voiceStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val voiceState = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        val originalVoiceState = voiceState.value
+
+        val continuityField = host.session.voice.javaClass.getDeclaredField("_voiceContinuityActive")
+        continuityField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val voiceContinuity = continuityField.get(host.session.voice) as MutableStateFlow<Boolean>
+        val originalContinuity = voiceContinuity.value
+
+        val pendingField = host.javaClass.getDeclaredField("backgroundTelecomPromotionPending")
+        pendingField.isAccessible = true
+        val acceptCompletedField = host.javaClass.getDeclaredField("backgroundTelecomPromotionAcceptCompleted")
+        acceptCompletedField.isAccessible = true
+
+        val micFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        val service = startRunningService(initialFgsType = micFgsType)
+        try {
+            sessionState.value = ConnectionState.CONNECTED
+            voiceContinuity.value = true
+            voiceState.value = VoiceSessionState.CONNECTING
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Initial CONNECTING snapshot should be processed by collector",
+            ) {
+                service.inPlacePosts.isNotEmpty()
+            }
+
+            pendingField.setBoolean(host, true)
+            acceptCompletedField.setBoolean(host, true)
+
+            // Post-accept transition to FAILED while continuity is active keeps microphone held.
+            service.inPlacePosts.clear()
+            voiceState.value = VoiceSessionState.FAILED
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "FAILED snapshot with continuity active should post in place without demoting MICROPHONE",
+            ) {
+                service.inPlacePosts.isNotEmpty()
+            }
+
+            assertEquals(
+                "Continuity handoff in FAILED state must keep MICROPHONE active",
+                micFgsType,
+                service.currentFgsType,
+            )
+            assertTrue(
+                "Promotion hold must remain active while voiceContinuityActive is true",
+                pendingField.getBoolean(host),
+            )
+
+            // Once continuity ends in FAILED state, collector clears the hold and demotes microphone.
+            service.foregroundCalls.clear()
+            voiceContinuity.value = false
+
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Post-accept FAILED without continuity must demote MICROPHONE " +
+                    "(currentFgsType=${service.currentFgsType}, calls=${service.foregroundCalls})",
+            ) {
+                !pendingField.getBoolean(host) &&
+                    service.foregroundCalls.lastOrNull()?.second == ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            }
+            flushMainLooper(app)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+            assertFalse(
+                "Promotion hold must be cleared after post-accept FAILED without continuity",
+                pendingField.getBoolean(host),
+            )
+
+            // Subsequent background CONNECTING must not re-promote microphone.
+            service.foregroundCalls.clear()
+            service.inPlacePosts.clear()
+            voiceState.value = VoiceSessionState.CONNECTING
+
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Subsequent background CONNECTING update should post in place without promoting MICROPHONE",
+            ) {
+                service.inPlacePosts.isNotEmpty()
+            }
+            flushMainLooper(app)
+            assertEquals(
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+                service.currentFgsType,
+            )
+            assertFalse(
+                service.foregroundCalls.any { (it.second and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0 },
+            )
+        } finally {
+            pendingField.setBoolean(host, false)
+            acceptCompletedField.setBoolean(host, false)
+            voiceContinuity.value = originalContinuity
+            voiceState.value = originalVoiceState
             sessionState.value = originalState
         }
     }
