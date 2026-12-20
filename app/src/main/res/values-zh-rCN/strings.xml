@@ -777,7 +777,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件物品</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">无法粘贴为链接</string>
     <string name="inventory_clipboard_paste_cd">将%1$s粘贴到%2$s</string>
+    <string name="inventory_clipboard_paste_failed">无法粘贴</string>
     <string name="inventory_clipboard_paste_link_cd">将指向%1$s的链接粘贴到%2$s</string>
     <string name="inventory_clipboard_pasted">已将“%1$s”粘贴到%2$s。</string>
     <string name="inventory_clipboard_pasted_link">已将指向“%1$s”的链接粘贴到%2$s。</string>
@@ -1605,6 +1607,8 @@
     <string name="thumbnail_status_synced">已同步 %1$s 的缩略图。</string>
     <string name="thumbnail_status_update_failed">无法更新 %1$s 的缩略图：%2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">此区域不可用纹理上传功能。</string>
+    <string name="thumbnail_upload_asset_description">%1$s 的缩略图</string>
+    <string name="thumbnail_upload_asset_name">%1$s 缩略图</string>
     <string name="thumbnail_upload_confirm_balance">余额：L$%1$d · 剩余：L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">将此缩略图纹理上传到 Second Life 需要花费 L$%1$d。确认即可上传并在各客户端间同步。</string>
     <string name="thumbnail_upload_confirm_body_free">上传此缩略图纹理免费（L$0）。确认即可上传并在各客户端间同步。</string>
