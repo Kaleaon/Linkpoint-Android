@@ -9,7 +9,7 @@ material {
     blending : masked,
     maskThreshold : 0.5,
     doubleSided : false,
-    variantFilter : [ shadowReceiver, vsm, ssr, stereo ],
+    variantFilter : [ shadowReceiver, vsm, stereo ],
     variables : [
         worldNrm
     ],
