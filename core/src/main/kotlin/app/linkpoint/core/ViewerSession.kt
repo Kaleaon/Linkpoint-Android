@@ -8508,7 +8508,6 @@ class ViewerSession(
             is Incoming.LeaveGroupReply -> {
                 if (m.success) {
                     if (_state.value == ConnectionState.CONNECTED) leaveGroupSession(m.groupId)
-                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
                     synchronized(groupProfilesLock) {
                         if (groupProfilesBacking.remove(m.groupId) != null) {
                             _groupProfiles.value = groupProfilesBacking.toMap()
@@ -8542,6 +8541,8 @@ class ViewerSession(
                     groupAdmin.clearGroup(m.groupId)
                     groupLandAccounting.clearGroup(m.groupId)
                     if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
+                    // Publish group removal last so observers awaiting _groups never see stale dependent caches.
+                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
                     system("Left group")
                 } else {
                     _notices.tryEmit(ViewerNotice.Error("Could not leave group", typedReason = SessionNoticeReason.GroupLeaveFailed))
@@ -8551,8 +8552,9 @@ class ViewerSession(
             is Incoming.TerminateFriendship -> {
                 val exId = m.exFriendId
                 val exName = names[exId] ?: _friends.value.firstOrNull { it.id == exId }?.name ?: "Resident"
-                _friends.update { list -> list.filterNot { it.id == exId } }
+                // Clear dependent tracking state before publishing friend removal.
                 _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
+                _friends.update { list -> list.filterNot { it.id == exId } }
                 system("Friendship with $exName ended")
             }
 

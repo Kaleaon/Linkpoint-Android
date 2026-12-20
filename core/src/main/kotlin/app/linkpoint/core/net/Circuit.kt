@@ -66,6 +66,7 @@ class Circuit @JvmOverloads constructor(
 
     private val socketLock = Any()
     private val pingLock = Any()
+    private val sendLock = Any()
 
     @Volatile private var socket = DatagramSocket()
     private val sequence = AtomicInteger(0)
@@ -229,19 +230,28 @@ class Circuit @JvmOverloads constructor(
 
     fun send(msg: Outgoing) {
         if (closed) return
-        val seq = sequence.incrementAndGet()
         val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
-        val bytes = if (msg.zeroCoded) {
-            PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
-        } else {
-            PacketCodec.encode(seq, flags, msg.id, msg.body)
+        val shouldWake = synchronized(sendLock) {
+            if (closed) return
+            val seq = sequence.incrementAndGet()
+            val bytes = if (msg.zeroCoded) {
+                PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+            } else {
+                PacketCodec.encode(seq, flags, msg.id, msg.body)
+            }
+            val wake = if (msg.reliable) {
+                pending[seq] = Pending(bytes, monotonicClock(), 0, msg.id)
+                true
+            } else {
+                false
+            }
+            packetsSentCount.incrementAndGet()
+            transmit(bytes)
+            wake
         }
-        if (msg.reliable) {
-            pending[seq] = Pending(bytes, monotonicClock(), 0, msg.id)
+        if (shouldWake) {
             wakeMaintenance()
         }
-        packetsSentCount.incrementAndGet()
-        transmit(bytes)
     }
 
     private fun transmit(bytes: ByteArray) {
