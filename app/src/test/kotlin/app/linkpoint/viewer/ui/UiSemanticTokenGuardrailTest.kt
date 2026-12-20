@@ -353,7 +353,6 @@ class UiSemanticTokenGuardrailTest {
         "BuildStudioSheet.kt" to 18,
         "BuyLandModal.kt" to 3,
         "CacheSettingsSection.kt" to 4,
-        "CanonicalPackShells.kt" to 2,
         "ChangeThumbnailSheet.kt" to 2,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatRichContent.kt" to 1,
@@ -371,7 +370,6 @@ class UiSemanticTokenGuardrailTest {
         "EstateAdminTabs.kt" to 6,
         "EstateTopObjectsSheet.kt" to 1,
         "GestureEditorDialog.kt" to 3,
-        "GesturesScreen.kt" to 2,
         "GraphicsSettingsSection.kt" to 5,
         "GridSearchScreen.kt" to 2,
         "GridSplashPanel.kt" to 8,
@@ -576,12 +574,9 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Zero-growth legacy allowlist of UI files that still invoke raw `.navigationBarsPadding()`,
      * `.statusBarsPadding()`, or `.systemBarsPadding()` instead of `safeBottomBarPadding()` /
-     * `safeTopBarPadding()`. Remove entries as each call site migrates to safe helpers.
+     * `safeTopBarPadding()`. All UI files have been migrated; no exemptions remain.
      */
-    private val legacyRawSafeAreaInsetAllowlist = mapOf(
-        "AutoReplaceSettingsScreen.kt" to 1,
-        "WorldScreen.kt" to 1,
-    )
+    private val legacyRawSafeAreaInsetAllowlist = emptyMap<String, Int>()
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",

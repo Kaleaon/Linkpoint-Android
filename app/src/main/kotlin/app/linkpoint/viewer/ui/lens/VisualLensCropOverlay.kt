@@ -7,14 +7,15 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
@@ -68,12 +69,14 @@ private enum class CropDragHandle {
  * Allows the resident to drag inside the frame to reposition it or drag any corner to resize,
  * then trigger an on-device OCR + QR scan on the framed region.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VisualLensCropOverlay(
     snapshotImage: ImageBitmap,
     cropRect: NormalizedCropRect,
     onCropChange: (NormalizedCropRect) -> Unit,
     onConfirmScan: () -> Unit,
+    onRecapture: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     fallbackBannerText: String? = null,
@@ -246,12 +249,13 @@ fun VisualLensCropOverlay(
                 .padding(density.screenPadding)
                 .fillMaxWidth(),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.visual_lens_crop_cancel),
@@ -270,13 +274,20 @@ fun VisualLensCropOverlay(
                         .testTag("visual_lens_crop_reset"),
                 )
                 ThemedHudChip(
+                    label = stringResource(R.string.visual_lens_crop_recapture),
+                    icon = Icons.Filled.CameraAlt,
+                    onClick = onRecapture,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("visual_lens_crop_recapture"),
+                )
+                ThemedHudChip(
                     label = stringResource(R.string.visual_lens_crop_scan),
                     icon = Icons.Filled.DocumentScanner,
                     active = true,
                     accent = cs.primary,
                     onClick = onConfirmScan,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("visual_lens_crop_scan"),
                 )

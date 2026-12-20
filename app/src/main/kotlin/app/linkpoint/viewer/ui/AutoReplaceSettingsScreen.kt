@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -212,6 +211,7 @@ internal fun AutoReplaceSettingsScreen(
             .fillMaxSize()
             .testTag("auto_replace_settings_screen"),
         containerColor = cs.surface,
+        contentWindowInsets = safeAreaChromeInsets(),
         topBar = {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
@@ -223,7 +223,7 @@ internal fun AutoReplaceSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
+                        .safeTopBarPadding()
                         .defaultMinSize(minHeight = 64.dp)
                         .padding(horizontal = densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
