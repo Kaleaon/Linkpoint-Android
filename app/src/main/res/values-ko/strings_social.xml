@@ -428,6 +428,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">%1$s 그룹 음성 음소거 해제</string>
     <string name="social_chat_group_session_joined_empty">그룹 세션에 참여했습니다. 연결되어 있는 동안 보낸 메시지가 여기에 표시됩니다.</string>
     <string name="social_chat_groups">그룹:</string>
+    <string name="social_chat_history_next_cd">다음 보낸 메시지</string>
+    <string name="social_chat_history_prev_cd">이전 보낸 메시지</string>
+    <string name="social_chat_history_recalling">보낸 메시지 불러오는 중</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s는 …</string>
     <string name="social_chat_landmark_save">저장</string>
@@ -441,6 +444,9 @@
     <string name="social_chat_logs_chip">로그</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
     <string name="social_chat_lure_from">%1$s에서</string>
+    <string name="social_chat_mention_chip_cd">%1$s 멘션</string>
+    <string name="social_chat_mention_chip_distance_cd">%1$s 멘션, %2$d미터 거리</string>
+    <string name="social_chat_mention_distance_short">· %1$d미터</string>
     <string name="social_chat_message_actions">메시지 활동</string>
     <string name="social_chat_messages">이름 *</string>
     <string name="social_chat_model_download_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB) 다운로드가 필요합니다. 번역은 기기에서 안전하게 실행됩니다.</string>
@@ -539,6 +545,8 @@
     <string name="social_display_name_format_title">표시 이름 형식</string>
     <string name="social_groups_grid_sent_no_groups">그리드에서 아직 그룹 목록을 보내지 않았습니다.</string>
     <string name="social_info_activate_gesture">Gesture를 활성화</string>
+    <string name="social_info_active_group_title_none">활성화된 그룹 타이틀 없음</string>
+    <string name="social_info_active_group_title_tag">활성 그룹 타이틀 태그</string>
     <string name="social_info_add_event_ics">이벤트 추가 (.ics)</string>
     <string name="social_info_add_layer">층을 추가</string>
     <string name="social_info_add_stack">추가 (Stack)</string>
@@ -550,6 +558,7 @@
     <string name="social_info_assign_to_stand_walk_run">스탠드, 워크, 실행, 비행, 앉아, 또는 다른 AO 슬롯에 할당</string>
     <string name="social_info_attach_wear_clothing_body_parts">현재 의류 및 첨부 파일을 이 폴더로 대체</string>
     <string name="social_info_attached_badge">부착됨</string>
+    <string name="social_info_back_to_groups">그룹 목록으로 돌아가기</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · 현재 폴더</string>
     <string name="social_info_by_sender">%1$s에 의하여</string>
     <string name="social_info_cancel">취소</string>
@@ -595,6 +604,7 @@
     <string name="social_info_folder_actions">폴더 작업</string>
     <string name="social_info_folder_fallback">폴더</string>
     <string name="social_info_folder_name">Folder 이름</string>
+    <string name="social_info_group_action_roles">역할</string>
     <string name="social_info_group_active_tag_prefix">활성 태그 · </string>
     <string name="social_info_group_active_title_header">%1$s · 활성 칭호</string>
     <string name="social_info_group_chat_active_suffix"> · 채팅 활성</string>
@@ -604,7 +614,9 @@
     <string name="social_info_group_notice_fallback">그룹 공지</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">그룹 공지 (%1$d)</string>
+    <string name="social_info_group_notices_muted">공지 음소거됨</string>
     <string name="social_info_group_notices_off">공지 꺼짐</string>
+    <string name="social_info_group_notices_on">공지 켜짐</string>
     <string name="social_info_group_receives_notices">그룹 공지 수신</string>
     <string name="social_info_group_roles_count">그룹 역할 (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">그룹을 탭해 헌장과 공지를 보고 그룹 채팅을 열거나 칭호 태그를 활성화하세요</string>
@@ -1143,8 +1155,10 @@
     <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">개체</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 제한 활성</string>
+    <string name="social_script_perm_block_object_cd">오브젝트 %1$s 차단 (소유자: %2$s)</string>
     <string name="social_script_perm_deny_cd">%2$s의 %1$s 거부 (소유자: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s에 %1$s 허용 (소유자: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">%2$s의 %1$s 요청 무시 (소유자: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">활동적인 RLVa 3.4+ 감시: %1$s</string>
     <string name="social_social_and_rlva_deny">거부</string>
     <string name="social_social_and_rlva_grant">주요 특징</string>
@@ -1173,6 +1187,7 @@
     <string name="social_voice_audio_paused_title">음성 오디오 일시 중지됨</string>
     <string name="social_voice_audio_processing_title">오디오 처리</string>
     <string name="social_voice_badge_muted">음소거</string>
+    <string name="social_voice_badge_silent">조용함</string>
     <string name="social_voice_badge_speaking">말하는 중</string>
     <string name="social_voice_call_accept">수락</string>
     <string name="social_voice_call_decline">팟캐스트</string>

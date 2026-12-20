@@ -470,6 +470,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">Rétablir la voix de groupe pour %1$s</string>
     <string name="social_chat_group_session_joined_empty">Session de groupe rejointe. Les messages envoyés pendant votre connexion apparaîtront ici.</string>
     <string name="social_chat_groups">Groupes</string>
+    <string name="social_chat_history_next_cd">Message envoyé suivant</string>
+    <string name="social_chat_history_prev_cd">Message envoyé précédent</string>
+    <string name="social_chat_history_recalling">Rappel du message envoyé</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s est en train de taper…</string>
     <string name="social_chat_landmark_save">Enregistrer</string>
@@ -483,6 +486,9 @@
     <string name="social_chat_logs_chip">Journaux</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
+    <string name="social_chat_mention_chip_cd">Mentionner %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Mentionner %1$s, à %2$d mètres</string>
+    <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Actions de message</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_model_download_body">La traduction entre %1$s et %2$s nécessite le téléchargement d\'un pack hors ligne (~%3$d Mo). Les traductions restent privées sur votre appareil.</string>
@@ -589,6 +595,8 @@
     <string name="social_display_name_format_title">Afficher le format du nom</string>
     <string name="social_groups_grid_sent_no_groups">La grille n\'a pas (encore) envoyé vos groupes.</string>
     <string name="social_info_activate_gesture">Activer la gestuelle</string>
+    <string name="social_info_active_group_title_none">Aucun titre de groupe actif</string>
+    <string name="social_info_active_group_title_tag">Étiquette de titre de groupe active</string>
     <string name="social_info_add_event_ics">Ajouter événement (.ics)</string>
     <string name="social_info_add_layer">Ajouter un calque</string>
     <string name="social_info_add_stack">Ajouter (Stack)</string>
@@ -600,6 +608,7 @@
     <string name="social_info_assign_to_stand_walk_run">Assigner à se tenir debout, marcher, courir, voler, s\'asseoir, ou autre emplacement AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Remplace les vêtements et pièces jointes actuels par ce dossier</string>
     <string name="social_info_attached_badge">Attaché</string>
+    <string name="social_info_back_to_groups">Retour aux groupes</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Dossier actuel</string>
     <string name="social_info_by_sender">Par %1$s</string>
     <string name="social_info_cancel">Annuler</string>
@@ -645,6 +654,7 @@
     <string name="social_info_folder_actions">Actions du dossier</string>
     <string name="social_info_folder_fallback">dossier</string>
     <string name="social_info_folder_name">Nom du dossier</string>
+    <string name="social_info_group_action_roles">Rôles</string>
     <string name="social_info_group_active_tag_prefix">Tag actif · </string>
     <string name="social_info_group_active_title_header">%1$s · Titre actif</string>
     <string name="social_info_group_chat_active_suffix"> · Discussion active</string>
@@ -656,7 +666,9 @@
     <string name="social_info_group_notice_fallback">Annonce de groupe</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avis de groupe (%1$d)</string>
+    <string name="social_info_group_notices_muted">Avis coupés</string>
     <string name="social_info_group_notices_off">Annonces désactivées</string>
+    <string name="social_info_group_notices_on">Avis activés</string>
     <string name="social_info_group_receives_notices">Reçoit les annonces du groupe</string>
     <string name="social_info_group_roles_count">Rôles du groupe (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Touchez un groupe pour sa charte et ses annonces, ouvrez le chat ou activez votre titre</string>
@@ -1239,8 +1251,10 @@
     <string name="social_rlva_guard_touch_max">Toucher ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objet</string>
     <string name="social_rlva_restriction_active_subtitle">Restriction RLVa active</string>
+    <string name="social_script_perm_block_object_cd">Bloquer l\'objet %1$s (Propriétaire : %2$s)</string>
     <string name="social_script_perm_deny_cd">Refuser %1$s pour %2$s (Propriétaire : %3$s)</string>
     <string name="social_script_perm_grant_cd">Accorder %1$s à %2$s (Propriétaire : %3$s)</string>
+    <string name="social_script_perm_ignore_cd">Ignorer la demande %1$s de %2$s (Propriétaire : %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Protections actives RLVa 3.4+: %1$s</string>
     <string name="social_social_and_rlva_deny">Refuser</string>
     <string name="social_social_and_rlva_grant">Subvention</string>
@@ -1269,6 +1283,7 @@
     <string name="social_voice_audio_paused_title">Audio vocal en pause</string>
     <string name="social_voice_audio_processing_title">Traitement audio</string>
     <string name="social_voice_badge_muted">Muet</string>
+    <string name="social_voice_badge_silent">Silencieux</string>
     <string name="social_voice_badge_speaking">Parle</string>
     <string name="social_voice_call_accept">Accepter</string>
     <string name="social_voice_call_decline">Refuser</string>
