@@ -7654,6 +7654,48 @@ class ViewerHost(
         recentTeleportLocations.value = emptyList()
     }
 
+    /**
+     * Clear persisted recent teleport locations for the active grid and return the captured
+     * `(gridKey, snapshot)` pair so callers can restore them via [restoreRecentTeleportLocations].
+     */
+    fun clearRecentTeleportLocationsWithSnapshot(): Pair<String, List<TeleportHistoryEntry>> {
+        val activeGrid = prefs.gridKey
+        val snapshot = recentTeleportLocations.value.ifEmpty {
+            prefs.loadRecentTeleportLocations(activeGrid)
+        }
+        prefs.clearRecentTeleportLocations(activeGrid)
+        recentTeleportLocations.value = emptyList()
+        return activeGrid to snapshot
+    }
+
+    /**
+     * Restore a previously cleared teleport history [snapshot] for [gridKey], merging with any
+     * newer teleports recorded in the meantime via [TeleportHistoryFilter.mergeRecent].
+     * Updates [recentTeleportLocations] only when [gridKey] is still the active grid.
+     */
+    fun restoreRecentTeleportLocations(
+        gridKey: String,
+        snapshot: List<TeleportHistoryEntry>,
+    ) {
+        if (snapshot.isEmpty()) return
+        val currentForGrid = if (prefs.gridKey == gridKey) {
+            TeleportHistoryFilter.mergeRecent(
+                incoming = recentTeleportLocations.value,
+                existing = prefs.loadRecentTeleportLocations(gridKey),
+            )
+        } else {
+            prefs.loadRecentTeleportLocations(gridKey)
+        }
+        val merged = TeleportHistoryFilter.mergeRecent(
+            incoming = currentForGrid,
+            existing = snapshot,
+        )
+        prefs.saveRecentTeleportLocations(gridKey, merged)
+        if (prefs.gridKey == gridKey) {
+            recentTeleportLocations.value = merged
+        }
+    }
+
     /** Switch to the Map tab and prefill [dest] so the resident can inspect or teleport from the map. */
     fun openLocationOnMap(dest: SlurlDestination) {
         pendingMapDestination.value = dest

@@ -24856,6 +24856,41 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Remove read, resolved, dismissed, and expired notifications from the Notification Center
+     * and return the removed snapshot in its pre-clear order so callers can offer Undo recovery.
+     */
+    fun clearReadNotificationsWithSnapshot(): List<NotificationRecord> {
+        var removed: List<NotificationRecord> = emptyList()
+        mutateNotifications { list ->
+            val (kept, cleared) = list.partition { it.status == NotificationStatus.UNREAD }
+            removed = cleared
+            kept
+        }
+        return removed
+    }
+
+    /**
+     * Restore previously cleared notifications by merging [removed] into the current list,
+     * deduplicating by ID (preserving newer entries), sorting newest-first, capping at
+     * [NotificationCodec.MAX_HISTORY], and persisting.
+     */
+    fun restoreClearedNotifications(removed: List<NotificationRecord>) {
+        if (removed.isEmpty()) return
+        mutateNotifications { current ->
+            val existingIds = current.mapTo(HashSet(current.size)) { it.id }
+            val uniqueRemoved = LinkedHashMap<String, NotificationRecord>(removed.size)
+            for (item in removed) {
+                if (item.id !in existingIds && item.id !in uniqueRemoved) {
+                    uniqueRemoved[item.id] = item
+                }
+            }
+            (current + uniqueRemoved.values)
+                .sortedByDescending { it.timestampMs }
+                .take(NotificationCodec.MAX_HISTORY)
+        }
+    }
+
     fun scriptPermissionRefId(prompt: ScriptPermissionPrompt): String = "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
 
     fun experiencePermissionRefId(prompt: ExperiencePermissionPrompt): String = "exp_perm:${prompt.experienceId}"
