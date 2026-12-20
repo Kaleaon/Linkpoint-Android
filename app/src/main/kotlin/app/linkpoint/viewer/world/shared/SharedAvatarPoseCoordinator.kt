@@ -70,6 +70,7 @@ class SharedAvatarPoseCoordinator(
         val poseWorkspace: AvatarPoseWorkspace = AvatarPoseWorkspace(),
         var overridesDirty: Boolean = false,
         var wasInFrustum: Boolean = true,
+        var wasBeyondSkinDistance: Boolean = false,
         var wasOwnerJellyDolled: Boolean = false,
     )
 
@@ -357,6 +358,7 @@ class SharedAvatarPoseCoordinator(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
+                maxSkinDistanceMeters = maxSkinDistanceMeters,
             )
         }
 
@@ -432,6 +434,7 @@ class SharedAvatarPoseCoordinator(
                     frustumCuller = frustumCuller,
                     batterySaverEnabled = batterySaverEnabled,
                     governorTier = governorTier,
+                    maxSkinDistanceMeters = maxSkinDistanceMeters,
                 )
             }
         }
@@ -454,12 +457,16 @@ class SharedAvatarPoseCoordinator(
         frustumCuller: FrustumCuller?,
         batterySaverEnabled: Boolean,
         governorTier: AdaptiveFrameGovernor.BudgetTier,
+        maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
     ) {
         val attachRoot = scene.attachmentRoot(o)
         val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
         val pos = ownerAvatar?.let { scene.interpolatedWorldTransform(it, nowNanos)?.first }
             ?: scene.interpolatedWorldTransform(o, nowNanos)?.first
             ?: o.position
+        val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
+        val camDistSq = distanceSquared(pos, cameraPos)
+        val beyondSkinDistance = cameraPos != null && camDistSq > maxSkinDistSq
         val inFrustum = if (frustumCuller != null) {
             val radius = (maxOf(o.scale.x, o.scale.y, o.scale.z) * 0.87f).coerceAtLeast(1.5f)
             frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, radius)
@@ -477,7 +484,8 @@ class SharedAvatarPoseCoordinator(
             val player = AnimationPlayer()
             val workspace = AvatarPoseWorkspace()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
-            val useWorkspaceAnim = !ownerJellyDolled && inFrustum && animFetcher != null && activeAnimSequences.isNotEmpty()
+            val useWorkspaceAnim = !ownerJellyDolled && inFrustum && !beyondSkinDistance &&
+                animFetcher != null && activeAnimSequences.isNotEmpty()
             if (useWorkspaceAnim) {
                 AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
                 stepAnimationsInto(player, activeAnimSequences, 0f, workspace)
@@ -500,6 +508,7 @@ class SharedAvatarPoseCoordinator(
                 pelvisOffsetZ = pelvisOffsetZ,
                 poseWorkspace = workspace,
                 wasInFrustum = inFrustum,
+                wasBeyondSkinDistance = beyondSkinDistance,
                 wasOwnerJellyDolled = ownerJellyDolled,
             )
         } else {
@@ -512,10 +521,15 @@ class SharedAvatarPoseCoordinator(
             }
             val reenteredFrustum = !st.wasInFrustum
             st.wasInFrustum = true
+            if (beyondSkinDistance) {
+                st.wasBeyondSkinDistance = true
+                return
+            }
+            val reenteredSkinRange = st.wasBeyondSkinDistance
+            st.wasBeyondSkinDistance = false
             val animChanged = animRevision != st.cachedAnimRevision
             val hasAnims = st.animPlayer.hasTracks() || activeAnimSequences.isNotEmpty()
             val baseCadence = if (hasAnims) ACTIVE_SKIN_INTERVAL_NS else IDLE_SKIN_INTERVAL_NS
-            val camDistSq = distanceSquared(pos, cameraPos)
             val cadence = resolveSkinCadenceNs(
                 baseCadenceNs = baseCadence,
                 isSelf = false,
@@ -525,9 +539,10 @@ class SharedAvatarPoseCoordinator(
                 governorTier = governorTier,
             )
             val shouldRecompute = if (ownerJellyDolled) {
-                reenteredFrustum || nowNanos - st.lastSkinNanos >= cadence
+                reenteredFrustum || reenteredSkinRange || nowNanos - st.lastSkinNanos >= cadence
             } else {
-                reenteredFrustum || unJellyDolled || st.overridesDirty || animChanged || nowNanos - st.lastSkinNanos >= cadence
+                reenteredFrustum || reenteredSkinRange || unJellyDolled ||
+                    st.overridesDirty || animChanged || nowNanos - st.lastSkinNanos >= cadence
             }
             if (shouldRecompute) {
                 st.overridesDirty = false
