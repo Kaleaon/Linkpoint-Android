@@ -582,4 +582,139 @@ class LLWearableAndVisualParamsTest {
             nonShapeSliders.all { it.hasLocalVisualEffect },
         )
     }
+
+    @Test
+    fun keywordPrefixedNamesAndDescriptionsRoundTripWithoutSectionMisparse() {
+        val creatorId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000051")
+        val ownerId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000052")
+        val texId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000053")
+
+        val trickyValues = listOf(
+            "type Classic",
+            "type\tClassic",
+            " type 4",
+            "type 4",
+            "permissions",
+            "permissions 0",
+            "permissions copy/mod",
+            "sale_info",
+            "sale_info 0",
+            "parameters",
+            "parameters 2",
+            "textures",
+            "textures 1",
+        )
+
+        for (value in trickyValues) {
+            val asset = LLWearable(
+                name = value,
+                description = value,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_ALL,
+                    ownerMask = 0x0008E000L,
+                    groupMask = 0x00002000L,
+                    everyoneMask = 0L,
+                    nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                    creatorId = creatorId,
+                    ownerId = ownerId,
+                ),
+                saleInfo = WearableSaleInfo(version = 0, saleType = "copy", salePrice = 50),
+                typeCode = WearableType.JACKET.code,
+                parameters = linkedMapOf(804 to 0.5f, 805 to 0.25f),
+                textures = linkedMapOf(13 to texId),
+            )
+
+            val reparsed = LLWearable.parse(asset.serializeBytes())
+            assertEquals("Name mismatch for '$value'", value, reparsed.name)
+            assertEquals("Description mismatch for '$value'", value, reparsed.description)
+            assertEquals("Permissions mismatch for '$value'", asset.permissions, reparsed.permissions)
+            assertEquals("SaleInfo mismatch for '$value'", asset.saleInfo, reparsed.saleInfo)
+            assertEquals("TypeCode mismatch for '$value'", WearableType.JACKET.code, reparsed.typeCode)
+            assertEquals("Parameters mismatch for '$value'", asset.parameters, reparsed.parameters)
+            assertEquals("Textures mismatch for '$value'", asset.textures, reparsed.textures)
+        }
+    }
+
+    @Test
+    fun parserSupportsMinimalDescriptionOmittedAndEdgeCaseHeaderAssets() {
+        val texId = UUID.fromString("cccccccc-0000-4000-8000-000000000077")
+
+        // Minimal fixture omitting description, permissions, and sale_info (type directly after name).
+        val minimalType = """
+            LLWearable version 22
+            Red Legacy Shirt
+            type 4
+            parameters 1
+            33 0.5
+            textures 1
+            1 $texId
+        """.trimIndent()
+        val parsedMinimalType = LLWearable.parse(minimalType)
+        assertEquals("Red Legacy Shirt", parsedMinimalType.name)
+        assertEquals("", parsedMinimalType.description)
+        assertEquals(WearableType.SHIRT.code, parsedMinimalType.typeCode)
+        assertEquals(0.5f, parsedMinimalType.parameters[33]!!, 1e-5f)
+        assertEquals(texId, parsedMinimalType.textures[1])
+
+        // Minimal fixture where name itself starts with a section keyword and description is omitted.
+        val minimalKeywordName = """
+            LLWearable version 22
+            type 4
+            type 5
+            parameters 0
+            textures 0
+        """.trimIndent()
+        val parsedKeywordName = LLWearable.parse(minimalKeywordName)
+        assertEquals("type 4", parsedKeywordName.name)
+        assertEquals("", parsedKeywordName.description)
+        assertEquals(WearableType.PANTS.code, parsedKeywordName.typeCode)
+
+        // Description omitted before braced permissions block.
+        val omittedDescBeforePerms = """
+            LLWearable version 22
+            permissions 0
+            	permissions 0
+            	{
+            		base_mask	7fffffff
+            		owner_mask	00008000
+            	}
+            type 1
+            parameters 0
+            textures 0
+        """.trimIndent()
+        val parsedOmittedBeforePerms = LLWearable.parse(omittedDescBeforePerms)
+        assertEquals("permissions 0", parsedOmittedBeforePerms.name)
+        assertEquals("", parsedOmittedBeforePerms.description)
+        assertEquals(0x00008000L, parsedOmittedBeforePerms.permissions.ownerMask)
+        assertEquals(WearableType.SKIN.code, parsedOmittedBeforePerms.typeCode)
+
+        // Empty description line before permissions and extra blank line after non-empty description.
+        val emptyDesc = """
+            LLWearable version 22
+            My Shape
+
+            	permissions 0
+            	{
+            		owner_mask	0008e000
+            	}
+            type 0
+            parameters 0
+            textures 0
+        """.trimIndent()
+        val parsedEmptyDesc = LLWearable.parse(emptyDesc)
+        assertEquals("My Shape", parsedEmptyDesc.name)
+        assertEquals("", parsedEmptyDesc.description)
+        assertEquals(0x0008E000L, parsedEmptyDesc.permissions.ownerMask)
+
+        // Payloads ending immediately after version header or after name must not throw.
+        val headerOnly = LLWearable.parse("LLWearable version 22")
+        assertEquals(22, headerOnly.version)
+        assertEquals("", headerOnly.name)
+        assertEquals("", headerOnly.description)
+
+        val nameOnly = LLWearable.parse("LLWearable version 22\npermissions 0")
+        assertEquals(22, nameOnly.version)
+        assertEquals("permissions 0", nameOnly.name)
+        assertEquals("", nameOnly.description)
+    }
 }

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.searchHighlightColors
 import java.util.UUID
 
 internal data class CachedLinkifiedMessage(
@@ -113,9 +114,20 @@ fun LinkifiedMessageText(
                 onSurface = cs.onSurface,
             )
         }
-    val searchSoftBg = cs.secondary.copy(alpha = 0.25f)
-    val searchActiveBg = cs.secondary
-    val searchActiveFg = cs.onSecondary
+    val searchHighlight = remember(
+        cs.secondary,
+        cs.onSecondary,
+        cs.secondaryContainer,
+        cs.onSecondaryContainer,
+        cs.surface,
+        cs.surfaceContainerLow,
+        cs.surfaceContainer,
+        cs.surfaceContainerHigh,
+        cs.onSurface,
+        cs.onSurfaceVariant,
+    ) {
+        cs.searchHighlightColors()
+    }
 
     val parsed =
         remember(
@@ -128,9 +140,7 @@ fun LinkifiedMessageText(
             ignoreKeywordScope,
             searchQuery,
             activeSearchOccurrenceIndex,
-            searchSoftBg,
-            searchActiveBg,
-            searchActiveFg,
+            searchHighlight,
         ) {
             val detected = SlurlParser.extractInlineLinks(rawText)
             val keywordStyle = SpanStyle(
@@ -139,10 +149,13 @@ fun LinkifiedMessageText(
                 textDecoration = TextDecoration.Underline,
                 background = effectiveKeywordStyle.spanBackground,
             )
-            val softSearchStyle = SpanStyle(background = searchSoftBg)
+            val softSearchStyle = SpanStyle(
+                background = searchHighlight.inactiveBackground,
+                color = searchHighlight.inactiveForeground,
+            )
             val activeSearchStyle = SpanStyle(
-                background = searchActiveBg,
-                color = searchActiveFg,
+                background = searchHighlight.activeBackground,
+                color = searchHighlight.activeForeground,
                 fontWeight = FontWeight.SemiBold,
             )
             var hasKeywordMatches = false
