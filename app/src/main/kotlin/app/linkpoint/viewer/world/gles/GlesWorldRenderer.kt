@@ -818,6 +818,8 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    @Volatile private var lastEffectiveMaxAvatarComplexity: Int = Int.MIN_VALUE
+
     internal fun resolveAvatarSkinDistances(): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
@@ -828,6 +830,12 @@ class GlesWorldRenderer(
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = currentBudget.drawnObjectsScale,
+    )
+
+    internal fun effectiveMaxAvatarComplexity(): Int = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+        userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+        avatarComplexityScale = currentBudget.avatarComplexityScale,
+        deviceTier = deviceTier,
     )
 
     internal fun currentBudgetSnapshot(): AdaptiveFrameGovernor.BudgetSnapshot = currentBudget
@@ -955,6 +963,7 @@ class GlesWorldRenderer(
     ) {
         avatarTracker.maxAvatarComplexity = maxArc
         avatarTracker.avatarOverrides = overrides
+        lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }
 
@@ -1771,6 +1780,14 @@ class GlesWorldRenderer(
         if (frameResult.budgetTierChanged) {
             forceSync = true
         }
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
+            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            avatarComplexityScale = frameResult.budget.avatarComplexityScale,
+            deviceTier = deviceTier,
+        ) {
+            forceSync = true
+        }
 
         frames++
         val windowNanos = frameTimeNanos - fpsClock
@@ -2021,6 +2038,8 @@ class GlesWorldRenderer(
         val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
         if (frameSkinDistances != null) {
             val avatarPoseStartNs = System.nanoTime()
+            val effectiveMaxArc = effectiveMaxAvatarComplexity()
+            lastEffectiveMaxAvatarComplexity = effectiveMaxArc
             avatarTracker.updatePoses(
                 scene = session.scene,
                 dt = simDt,
@@ -2040,6 +2059,7 @@ class GlesWorldRenderer(
                     gpuSkinningEnabled && glContext.supportsHardwareSkinning,
                 ),
                 nameLookup = attachmentNameLookup,
+                effectiveMaxAvatarComplexity = effectiveMaxArc,
             )
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
         }
@@ -5972,6 +5992,7 @@ class GlesWorldRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         val force = vsyncDirty
         vsyncDirty = false
+        val previousEffectiveArc = effectiveMaxAvatarComplexity()
         val syncResult = framePacing.syncDisplayTelemetry(
             telemetry = telemetry,
             vsyncMode = vsyncMode,
@@ -5983,6 +6004,14 @@ class GlesWorldRenderer(
             renderScaleDirty = true
         }
         if (syncResult.budgetTierChanged) {
+            forceSync = true
+        }
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = previousEffectiveArc,
+            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            avatarComplexityScale = currentBudget.avatarComplexityScale,
+            deviceTier = deviceTier,
+        ) {
             forceSync = true
         }
         if (syncResult.vsyncDirty) {
@@ -6186,6 +6215,7 @@ class GlesWorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         val previousTier = deviceTier
+        val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
         if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier) &&
             legacyBumpCache.clearLuminanceCache()
@@ -6198,6 +6228,15 @@ class GlesWorldRenderer(
         shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
         textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        var effectiveArcChanged = false
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = previousEffectiveArc,
+            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            avatarComplexityScale = currentBudget.avatarComplexityScale,
+            deviceTier = nextTier,
+        ) {
+            effectiveArcChanged = true
+        }
         if (!currentBudget.predictivePreloadsAllowed) {
             predictivePreloadCoordinator.clearAll()
         }
@@ -6214,7 +6253,7 @@ class GlesWorldRenderer(
             surfaceScaleState.onSurfaceChanged(viewportWidth, viewportHeight)
         }
         applySurfaceScaleIfNeeded(attachedSurface?.holder)
-        if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged) {
+        if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
             forceSync = true
         }
         retainedDrawCache.invalidate()
