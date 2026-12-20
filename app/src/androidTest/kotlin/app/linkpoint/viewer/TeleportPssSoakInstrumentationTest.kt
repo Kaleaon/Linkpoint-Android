@@ -426,6 +426,14 @@ class TeleportPssSoakInstrumentationTest {
                     }
                     val _ = trimLatch.await(10, TimeUnit.SECONDS)
 
+                    // Wait for the stopped-trim drain runnable posted by activeRenderer.stop()
+                    // to complete on the main Looper before sampling post-trim cache residency/PSS.
+                    val drainBarrier = CountDownLatch(1)
+                    val _ = android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        drainBarrier.countDown()
+                    }
+                    val _ = drainBarrier.await(15, TimeUnit.SECONDS)
+
                     settleFramesAndGc()
 
                     val postTrimPss = samplePss()

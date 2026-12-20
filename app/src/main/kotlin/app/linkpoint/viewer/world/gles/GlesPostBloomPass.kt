@@ -311,6 +311,7 @@ internal class GlesPostBloomPass(
     val isOffscreenActive: Boolean get() = activeOffscreen
     val isFboBroken: Boolean get() = fboBroken
     val isBloomFbosAllocated: Boolean get() = bloomFbosAllocated
+    val hasAllocatedTargets: Boolean get() = sceneFbo != 0 || bloomFbosAllocated || dofFboA != 0 || dofFboB != 0
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
     val isDepthTexReady: Boolean get() = depthTexAllocated && sceneDepthTex != 0 && dofFboA != 0 && dofFboB != 0
 
