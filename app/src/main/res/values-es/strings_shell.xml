@@ -338,6 +338,24 @@
         <item quantity="other">%1$d líneas guardadas</item>
     </plurals>
     <string name="offline_hub_chat_you">Tú</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Borrar búsqueda del diario</string>
+    <string name="offline_hub_journal_empty">Aún no hay capturas guardadas para esta cuenta.</string>
+    <string name="offline_hub_journal_empty_search">Ninguna captura coincide con tu búsqueda.</string>
+    <string name="offline_hub_journal_entry_removed">Quitado del diario de viajes.</string>
+    <string name="offline_hub_journal_file_missing">Falta la foto original en la galería. Mostrando vista previa en caché.</string>
+    <string name="offline_hub_journal_location_hidden">Ubicación oculta al capturar</string>
+    <string name="offline_hub_journal_location_hidden_group">Ubicación oculta</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d fotos</item>
+        <item quantity="other">%1$d fotos</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Quitar del diario</string>
+    <string name="offline_hub_journal_search_label">Buscar en el diario</string>
+    <string name="offline_hub_journal_search_placeholder">Filtrar por región o parcela</string>
+    <string name="offline_hub_journal_share_slurl">Compartir SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Borrar búsqueda de hitos</string>
     <string name="offline_hub_landmarks_connect_teleport">Conectar y teletransportar</string>
     <string name="offline_hub_landmarks_copy_slurl">Copiar SLURL</string>
@@ -368,6 +386,7 @@
         <item quantity="other">Modo sin conexión · %1$d elementos en cola para el próximo inicio</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Registros de chat</string>
+    <string name="offline_hub_tab_journal">Diario de viajes</string>
     <string name="offline_hub_tab_landmarks">Hitos</string>
     <string name="offline_hub_tab_outbox">Bandeja de salida</string>
     <string name="offline_hub_tab_outbox_count">Bandeja de salida (%1$d)</string>

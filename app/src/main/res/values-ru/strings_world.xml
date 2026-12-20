@@ -2134,6 +2134,7 @@
     <string name="world_map_legend_layer_land_for_sale">Земля на продажу</string>
     <string name="world_map_legend_layer_moderate_events">Умеренные события</string>
     <string name="world_map_legend_layer_people">Люди</string>
+    <string name="world_map_legend_layer_photo_memories">Фотовоспоминания</string>
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_bookmark">Закладка</string>
@@ -2155,6 +2156,27 @@
     <string name="world_map_pan_north_cd">Сдвинуть на север</string>
     <string name="world_map_pan_south_cd">Сдвинуть на юг</string>
     <string name="world_map_pan_west_cd">Сдвинуть на запад</string>
+    <string name="world_map_photo_memory_captured_at">Снято: %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">Копировать SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="one">%1$d фото</item>
+        <item quantity="few">%1$d фото</item>
+        <item quantity="many">%1$d фото</item>
+        <item quantity="other">%1$d фото</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">Исходное фото удалено из галереи устройства. Показано кэшированное превью.</string>
+    <string name="world_map_photo_memory_item_label">Фото %1$d</string>
+    <string name="world_map_photo_memory_open_action">Открыть фотовоспоминание</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="one">%1$s, %2$d фотовоспоминание</item>
+        <item quantity="few">%1$s, %2$d фотовоспоминания</item>
+        <item quantity="many">%1$s, %2$d фотовоспоминаний</item>
+        <item quantity="other">%1$s, %2$d фотовоспоминаний</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">Удалить из дневника</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">Телепорт</string>
+    <string name="world_map_photo_memory_title">Фотовоспоминание</string>
     <string name="world_map_places">Места</string>
     <string name="world_map_recenter_cd">Центрировать карту</string>
     <string name="world_map_refresh">Обновить карту</string>

@@ -2071,6 +2071,7 @@
     <string name="world_map_legend_layer_land_for_sale">Terrains à vendre</string>
     <string name="world_map_legend_layer_moderate_events">Événements modérés</string>
     <string name="world_map_legend_layer_people">Personnes</string>
+    <string name="world_map_legend_layer_photo_memories">Souvenirs photo</string>
     <string name="world_map_legend_reset">Réinitialiser</string>
     <string name="world_map_legend_title">Légende et calques</string>
     <string name="world_map_mini_bookmark">Signet</string>
@@ -2091,6 +2092,25 @@
     <string name="world_map_pan_north_cd">Déplacer vers le nord</string>
     <string name="world_map_pan_south_cd">Déplacer vers le sud</string>
     <string name="world_map_pan_west_cd">Déplacer vers l\'ouest</string>
+    <string name="world_map_photo_memory_captured_at">Prise le %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">Copier le SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="many">%1$d photos</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">La photo d\'origine a été supprimée de la galerie. Aperçu en cache affiché.</string>
+    <string name="world_map_photo_memory_item_label">Photo %1$d</string>
+    <string name="world_map_photo_memory_open_action">Ouvrir le souvenir photo</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="one">%1$s, %2$d souvenir photo</item>
+        <item quantity="many">%1$s, %2$d souvenirs photo</item>
+        <item quantity="other">%1$s, %2$d souvenirs photo</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">Retirer du journal</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">Téléporter</string>
+    <string name="world_map_photo_memory_title">Souvenir photo</string>
     <string name="world_map_places">Lieux</string>
     <string name="world_map_recenter_cd">Recentrer la carte</string>
     <string name="world_map_refresh">Actualiser la carte</string>

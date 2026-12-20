@@ -1329,13 +1329,16 @@ private class WorldScreenState(
     }
 
     fun currentSnapshotMetadata(): SnapshotMetadata {
+        val region = host.session.region.value
         val pos = host.session.agentPosition.value
         return SnapshotMetadata(
-            regionName = host.session.region.value?.name,
+            regionName = region?.name,
             parcelName = host.session.parcel.value?.name,
             x = pos?.x?.roundToInt(),
             y = pos?.y?.roundToInt(),
             z = pos?.z?.roundToInt(),
+            gridX = region?.gridX,
+            gridY = region?.gridY,
             photographerName = host.session.selfName,
             includeLocation = true,
             includePhotographer = false,
@@ -1435,6 +1438,8 @@ private class WorldScreenState(
                             null
                         },
                         customSize = customSnapshotSize,
+                        journalStore = host.snapshotJournalStore,
+                        accountScope = host.activeAccountKey(),
                     )
                 },
                 onCapturingChanged = { capturingPhoto = it },
@@ -1626,6 +1631,8 @@ private class WorldScreenState(
                             metadata = metadata,
                             includePostcardBadge = false,
                             is360Panorama = true,
+                            journalStore = host.snapshotJournalStore,
+                            accountScope = host.activeAccountKey(),
                         )
                         host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)

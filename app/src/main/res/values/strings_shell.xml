@@ -328,6 +328,23 @@
         <item quantity="other">%1$d stored lines</item>
     </plurals>
     <string name="offline_hub_chat_you">You</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Clear journal search</string>
+    <string name="offline_hub_journal_empty">No snapshots saved for this account yet.</string>
+    <string name="offline_hub_journal_empty_search">No snapshots match your search.</string>
+    <string name="offline_hub_journal_entry_removed">Removed from Travel Journal.</string>
+    <string name="offline_hub_journal_file_missing">Original photo missing from device gallery. Showing cached preview.</string>
+    <string name="offline_hub_journal_location_hidden">Location redacted at capture</string>
+    <string name="offline_hub_journal_location_hidden_group">Location Hidden</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Remove from Journal</string>
+    <string name="offline_hub_journal_search_label">Search journal</string>
+    <string name="offline_hub_journal_search_placeholder">Filter by region or parcel</string>
+    <string name="offline_hub_journal_share_slurl">Share SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Clear landmark search</string>
     <string name="offline_hub_landmarks_connect_teleport">Connect &amp; Teleport</string>
     <string name="offline_hub_landmarks_copy_slurl">Copy SLURL</string>
@@ -357,6 +374,7 @@
         <item quantity="other">Offline mode · %1$d items queued for next login</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Chat Logs</string>
+    <string name="offline_hub_tab_journal">Travel Journal</string>
     <string name="offline_hub_tab_landmarks">Landmarks</string>
     <string name="offline_hub_tab_outbox">Outbox</string>
     <string name="offline_hub_tab_outbox_count">Outbox (%1$d)</string>

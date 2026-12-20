@@ -2071,6 +2071,7 @@
     <string name="world_map_legend_layer_land_for_sale">Terrenos en venta</string>
     <string name="world_map_legend_layer_moderate_events">Eventos moderados</string>
     <string name="world_map_legend_layer_people">Personas</string>
+    <string name="world_map_legend_layer_photo_memories">Recuerdos fotográficos</string>
     <string name="world_map_legend_reset">Restablecer</string>
     <string name="world_map_legend_title">Leyenda y capas del mapa</string>
     <string name="world_map_mini_bookmark">Marcador</string>
@@ -2091,6 +2092,25 @@
     <string name="world_map_pan_north_cd">Desplazar al norte</string>
     <string name="world_map_pan_south_cd">Desplazar al sur</string>
     <string name="world_map_pan_west_cd">Desplazar al oeste</string>
+    <string name="world_map_photo_memory_captured_at">Capturada el %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">Copiar SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d fotos</item>
+        <item quantity="other">%1$d fotos</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">La foto original se eliminó de la galería del dispositivo. Mostrando vista previa en caché.</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_open_action">Abrir recuerdo fotográfico</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="one">%1$s, %2$d recuerdo fotográfico</item>
+        <item quantity="many">%1$s, %2$d recuerdos fotográficos</item>
+        <item quantity="other">%1$s, %2$d recuerdos fotográficos</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">Quitar del diario</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">Teletransportar</string>
+    <string name="world_map_photo_memory_title">Recuerdo fotográfico</string>
     <string name="world_map_places">Lugares</string>
     <string name="world_map_recenter_cd">Centrar mapa</string>
     <string name="world_map_refresh">Actualizar mapa</string>

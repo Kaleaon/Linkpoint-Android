@@ -2071,6 +2071,7 @@
     <string name="world_map_legend_layer_land_for_sale">Terreni in vendita</string>
     <string name="world_map_legend_layer_moderate_events">Eventi moderati</string>
     <string name="world_map_legend_layer_people">Persone</string>
+    <string name="world_map_legend_layer_photo_memories">Ricordi fotografici</string>
     <string name="world_map_legend_reset">Ripristina</string>
     <string name="world_map_legend_title">Legenda e livelli mappa</string>
     <string name="world_map_mini_bookmark">Segnalibro</string>
@@ -2091,6 +2092,25 @@
     <string name="world_map_pan_north_cd">Sposta a nord</string>
     <string name="world_map_pan_south_cd">Sposta a sud</string>
     <string name="world_map_pan_west_cd">Sposta a ovest</string>
+    <string name="world_map_photo_memory_captured_at">Scattata il %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">Copia SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d foto</item>
+        <item quantity="other">%1$d foto</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">La foto originale è stata rimossa dalla galleria. Anteprima memorizzata nella cache.</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_open_action">Apri ricordo fotografico</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="one">%1$s, %2$d ricordo fotografico</item>
+        <item quantity="many">%1$s, %2$d ricordi fotografici</item>
+        <item quantity="other">%1$s, %2$d ricordi fotografici</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">Rimuovi dal diario</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">Teletrasporta</string>
+    <string name="world_map_photo_memory_title">Ricordo fotografico</string>
     <string name="world_map_places">Luoghi</string>
     <string name="world_map_recenter_cd">Ricentra mappa</string>
     <string name="world_map_refresh">Aggiorna mappa</string>

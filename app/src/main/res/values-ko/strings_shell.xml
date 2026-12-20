@@ -316,6 +316,22 @@
         <item quantity="other">저장된 %1$d줄</item>
     </plurals>
     <string name="offline_hub_chat_you">나</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">일지 검색 지우기</string>
+    <string name="offline_hub_journal_empty">이 계정에 저장된 스냅샷이 아직 없습니다.</string>
+    <string name="offline_hub_journal_empty_search">검색과 일치하는 스냅샷이 없습니다.</string>
+    <string name="offline_hub_journal_entry_removed">여행 일지에서 삭제했습니다.</string>
+    <string name="offline_hub_journal_file_missing">기기 갤러리에서 원본 사진을 찾을 수 없습니다. 캐시된 미리보기를 표시합니다.</string>
+    <string name="offline_hub_journal_location_hidden">촬영 시 위치 숨김</string>
+    <string name="offline_hub_journal_location_hidden_group">위치 숨김</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="other">%1$d장</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">일지에서 삭제</string>
+    <string name="offline_hub_journal_search_label">일지 검색</string>
+    <string name="offline_hub_journal_search_placeholder">지역 또는 구획으로 필터링</string>
+    <string name="offline_hub_journal_share_slurl">SLURL 공유</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">랜드마크 검색 지우기</string>
     <string name="offline_hub_landmarks_connect_teleport">연결 및 텔레포트</string>
     <string name="offline_hub_landmarks_copy_slurl">SLURL 복사</string>
@@ -344,6 +360,7 @@
         <item quantity="other">오프라인 모드 · 다음 로그인용 %1$d개 항목 예약됨</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">채팅 로그</string>
+    <string name="offline_hub_tab_journal">여행 일지</string>
     <string name="offline_hub_tab_landmarks">랜드마크</string>
     <string name="offline_hub_tab_outbox">보낼 편지함</string>
     <string name="offline_hub_tab_outbox_count">보낼 편지함 (%1$d)</string>

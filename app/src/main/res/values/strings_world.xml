@@ -2008,6 +2008,7 @@
     <string name="world_map_legend_layer_land_for_sale">Land for Sale</string>
     <string name="world_map_legend_layer_moderate_events">Moderate Events</string>
     <string name="world_map_legend_layer_people">People</string>
+    <string name="world_map_legend_layer_photo_memories">Photo Memories</string>
     <string name="world_map_legend_reset">Reset</string>
     <string name="world_map_legend_title">Map Legend &amp; Layers</string>
     <string name="world_map_mini_bookmark">Bookmark</string>
@@ -2027,6 +2028,23 @@
     <string name="world_map_pan_north_cd">Pan north</string>
     <string name="world_map_pan_south_cd">Pan south</string>
     <string name="world_map_pan_west_cd">Pan west</string>
+    <string name="world_map_photo_memory_captured_at">Captured %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">Copy SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">Original photo was removed from your device gallery. Showing cached preview.</string>
+    <string name="world_map_photo_memory_item_label">Photo %1$d</string>
+    <string name="world_map_photo_memory_open_action">Open photo memory</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="one">%1$s, %2$d photo memory</item>
+        <item quantity="other">%1$s, %2$d photo memories</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">Remove from Journal</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">Teleport</string>
+    <string name="world_map_photo_memory_title">Photo Memory</string>
     <string name="world_map_places">Places</string>
     <string name="world_map_recenter_cd">Recenter map</string>
     <string name="world_map_refresh">Refresh map</string>

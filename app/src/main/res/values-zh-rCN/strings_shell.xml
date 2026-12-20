@@ -316,6 +316,22 @@
         <item quantity="other">已存储 %1$d 条记录</item>
     </plurals>
     <string name="offline_hub_chat_you">你</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">清除日志搜索</string>
+    <string name="offline_hub_journal_empty">此账号尚未保存任何快照。</string>
+    <string name="offline_hub_journal_empty_search">没有与搜索匹配的快照。</string>
+    <string name="offline_hub_journal_entry_removed">已从旅行日志移除。</string>
+    <string name="offline_hub_journal_file_missing">设备相册中缺少原始照片，正在显示缓存预览。</string>
+    <string name="offline_hub_journal_location_hidden">拍摄时已隐藏位置</string>
+    <string name="offline_hub_journal_location_hidden_group">位置已隐藏</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="other">%1$d 张</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">从日志移除</string>
+    <string name="offline_hub_journal_search_label">搜索日志</string>
+    <string name="offline_hub_journal_search_placeholder">按区域或地块筛选</string>
+    <string name="offline_hub_journal_share_slurl">分享 SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>
     <string name="offline_hub_landmarks_connect_teleport">连接并传送</string>
     <string name="offline_hub_landmarks_copy_slurl">复制 SLURL</string>
@@ -344,6 +360,7 @@
         <item quantity="other">离线模式 · 已为下次登录排队 %1$d 项</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">聊天记录</string>
+    <string name="offline_hub_tab_journal">旅行日志</string>
     <string name="offline_hub_tab_landmarks">地标</string>
     <string name="offline_hub_tab_outbox">发件箱</string>
     <string name="offline_hub_tab_outbox_count">发件箱 (%1$d)</string>

@@ -1945,6 +1945,7 @@
     <string name="world_map_legend_layer_land_for_sale">판매 중인 토지</string>
     <string name="world_map_legend_layer_moderate_events">중간 등급 이벤트</string>
     <string name="world_map_legend_layer_people">사람</string>
+    <string name="world_map_legend_layer_photo_memories">사진 추억</string>
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
     <string name="world_map_mini_bookmark">의논하기</string>
@@ -1963,6 +1964,21 @@
     <string name="world_map_pan_north_cd">북쪽으로 이동</string>
     <string name="world_map_pan_south_cd">남쪽으로 이동</string>
     <string name="world_map_pan_west_cd">서쪽으로 이동</string>
+    <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="other">사진 %1$d장</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
+    <string name="world_map_photo_memory_item_label">사진 %1$d</string>
+    <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="other">%1$s, 사진 추억 %2$d개</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">일지에서 삭제</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">텔레포트</string>
+    <string name="world_map_photo_memory_title">사진 추억</string>
     <string name="world_map_places">팟캐스트</string>
     <string name="world_map_recenter_cd">지도 다시 중앙 맞춤</string>
     <string name="world_map_refresh">지도 새로고침</string>
