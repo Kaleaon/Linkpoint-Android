@@ -1352,7 +1352,6 @@ private fun ProfileExtrasDialogState.PicksTabContent(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     if (isOwnProfile) {
         ThemedButton(
             onClick = {
@@ -1506,169 +1505,90 @@ private fun ProfileExtrasDialogState.PicksTabContent(
         }
     }
 
-    LinkpointAsyncStateContainer(
+    val untitledPickLabel = stringResource(R.string.social_profile_untitled_pick)
+    ProfileSelectableEntryList(
         state = picksState,
-        modifier = Modifier.fillMaxWidth(),
         loadingLabel = stringResource(R.string.social_profile_extras_loading_picks),
-        loadingLayout = LinkpointLoadingLayout.Block,
         emptyMessage = stringResource(R.string.social_profile_extras_no_picks_listed),
         errorMessage = picksLoadFailedMsg,
-        onRetry = { picksLoadAttempt++ },
         testTagPrefix = "profile_picks",
-    ) { loadedPicks ->
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (pk in loadedPicks) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (selectedPick?.pickId == pk.pickId) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
-                    } else {
-                        cs.surfaceContainerLow
-                    },
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) {
-                            scope.launch {
-                                pickDetailLoading = true
-                                statusText = null
-                                val detail = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
-                                selectedPick = detail
-                                if (detail == null) {
-                                    setStatus(
-                                        context.getString(
-                                            R.string.social_profile_status_load_item_failed,
-                                            pk.name.ifBlank {
-                                                context.getString(R.string.social_profile_pick_fallback_name)
-                                            },
-                                        ),
-                                        isError = true,
-                                    )
-                                }
-                                pickDetailLoading = false
-                            }
-                        }
-                        .testTag("profile_pick_item_${pk.pickId}"),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            pk.name.ifBlank { stringResource(R.string.social_profile_untitled_pick) },
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (isOwnProfile) {
-                            ThemedIconButton(
-                                onClick = {
-                                    val del = runCatching { host.session.deletePick(pk.pickId) }
-                                    if (del.isSuccess) {
-                                        picks = picks.filterNot { it.pickId == pk.pickId }
-                                        picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
-                                        if (selectedPick?.pickId == pk.pickId) selectedPick = null
-                                        setStatus(context.getString(R.string.social_profile_status_deleted_pick))
-                                    } else {
-                                        setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick), isError = true)
-                                    }
-                                },
-                            ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_pick_cd)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (pickDetailLoading) {
-        LinkpointLoadingState(
-            layout = LinkpointLoadingLayout.Inline,
-            label = stringResource(R.string.social_profile_loading_pick_details),
-        )
-    }
-    selectedPick?.let { d ->
-        HorizontalDivider(color = cs.outlineVariant)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            if (d.snapshotId != Messages.NULL_UUID) {
-                ProfileTexturePreview(
-                    host = host,
-                    textureId = d.snapshotId,
-                    contentDescription = stringResource(R.string.social_profile_extras_item_snapshot_cd, d.name.ifBlank { stringResource(R.string.social_profile_extras_pick_default) }),
-                    previewSize = 64.dp,
-                    modifier = Modifier.size(64.dp),
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ThemedSectionTitle(
-                    d.name.ifBlank { stringResource(R.string.social_profile_pick_details) },
-                )
-                Text(
-                    d.description.ifBlank { stringResource(R.string.social_profile_no_description) },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (d.simName.isNotBlank()) {
-                    Text(
-                        formatGlobalLocation(d.simName, d.posGlobalX, d.posGlobalY, d.posGlobalZ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+        isOwnProfile = isOwnProfile,
+        deleteContentDescription = stringResource(R.string.social_profile_extras_delete_pick_cd),
+        isSelected = { selectedPick?.pickId == it.pickId },
+        itemLabel = { it.name.ifBlank { untitledPickLabel } },
+        itemTestTag = { "profile_pick_item_${it.pickId}" },
+        onRetry = { picksLoadAttempt++ },
+        onSelect = { pk ->
+            scope.launch {
+                pickDetailLoading = true
+                statusText = null
+                val detail = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
+                selectedPick = detail
+                if (detail == null) {
+                    setStatus(
+                        context.getString(
+                            R.string.social_profile_status_load_item_failed,
+                            pk.name.ifBlank {
+                                context.getString(R.string.social_profile_pick_fallback_name)
+                            },
+                        ),
+                        isError = true,
                     )
                 }
+                pickDetailLoading = false
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (isOwnProfile) {
-                ThemedButton(
-                    onClick = {
-                        editingPickId = d.pickId
-                        pickTitleInput = d.name
-                        pickDescInput = d.description
-                        pickUseCurrentLoc = false
-                        pickBaselineTitle = d.name
-                        pickBaselineDesc = d.description
-                        pickBaselineUseCurrentLoc = false
-                        showPickForm = true
-                        statusText = null
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_pick_edit_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.social_info_edit))
-                }
+        },
+        onDelete = { pk ->
+            val del = runCatching { host.session.deletePick(pk.pickId) }
+            if (del.isSuccess) {
+                picks = picks.filterNot { it.pickId == pk.pickId }
+                picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
+                if (selectedPick?.pickId == pk.pickId) selectedPick = null
+                setStatus(context.getString(R.string.social_profile_status_deleted_pick))
+            } else {
+                setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick), isError = true)
             }
-            if (d.simName.isNotBlank()) {
-                val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
-                ThemedButton(
-                    onClick = {
-                        onDismiss()
-                        host.teleportToLocation(d.simName, lx, ly, lz)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_pick_teleport"),
-                ) {
-                    Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.social_profile_extras_teleport_to_pick))
-                }
-            }
-        }
-    }
+        },
+    )
+
+    ProfileLocationDetailPanel(
+        host = host,
+        isLoading = pickDetailLoading,
+        loadingLabel = stringResource(R.string.social_profile_loading_pick_details),
+        detail = selectedPick?.let { d ->
+            ProfileLocationDetail(
+                snapshotId = d.snapshotId,
+                name = d.name,
+                description = d.description,
+                simName = d.simName,
+                posGlobalX = d.posGlobalX,
+                posGlobalY = d.posGlobalY,
+                posGlobalZ = d.posGlobalZ,
+            )
+        },
+        snapshotDefaultLabel = stringResource(R.string.social_profile_extras_pick_default),
+        fallbackTitle = stringResource(R.string.social_profile_pick_details),
+        isOwnProfile = isOwnProfile,
+        editTestTag = "profile_pick_edit_btn",
+        teleportTestTag = "profile_pick_teleport",
+        teleportLabel = stringResource(R.string.social_profile_extras_teleport_to_pick),
+        onEdit = {
+            val d = selectedPick ?: return@ProfileLocationDetailPanel
+            editingPickId = d.pickId
+            pickTitleInput = d.name
+            pickDescInput = d.description
+            pickUseCurrentLoc = false
+            pickBaselineTitle = d.name
+            pickBaselineDesc = d.description
+            pickBaselineUseCurrentLoc = false
+            showPickForm = true
+            statusText = null
+        },
+        onTeleport = { simName, lx, ly, lz ->
+            onDismiss()
+            host.teleportToLocation(simName, lx, ly, lz)
+        },
+    )
 }
 
 @Composable
@@ -1900,24 +1820,175 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
         }
     }
 
-    LinkpointAsyncStateContainer(
+    val untitledAdLabel = stringResource(R.string.social_profile_untitled_ad)
+    ProfileSelectableEntryList(
         state = classifiedsState,
-        modifier = Modifier.fillMaxWidth(),
         loadingLabel = stringResource(R.string.social_profile_extras_loading_classifieds),
-        loadingLayout = LinkpointLoadingLayout.Block,
         emptyMessage = stringResource(R.string.social_profile_extras_no_classifieds_listed),
         errorMessage = classifiedsLoadFailedMsg,
-        onRetry = { classifiedsLoadAttempt++ },
         testTagPrefix = "profile_classifieds",
-    ) { loadedClassifieds ->
+        isOwnProfile = isOwnProfile,
+        deleteContentDescription = stringResource(R.string.social_profile_extras_delete_classified_cd),
+        isSelected = { selectedClassified?.classifiedId == it.classifiedId },
+        itemLabel = { it.name.ifBlank { untitledAdLabel } },
+        itemTestTag = { "profile_classified_item_${it.classifiedId}" },
+        onRetry = { classifiedsLoadAttempt++ },
+        onSelect = { ad ->
+            scope.launch {
+                classifiedDetailLoading = true
+                statusText = null
+                val detail = runCatching {
+                    host.session.requestClassifiedDetail(ad.classifiedId)
+                }.getOrNull()
+                selectedClassified = detail
+                if (detail == null) {
+                    setStatus(
+                        context.getString(
+                            R.string.social_profile_status_load_item_failed,
+                            ad.name.ifBlank {
+                                context.getString(R.string.social_profile_listing_fallback_name)
+                            },
+                        ),
+                        isError = true,
+                    )
+                }
+                classifiedDetailLoading = false
+            }
+        },
+        onDelete = { ad ->
+            val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
+            if (del.isSuccess) {
+                classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
+                classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
+                if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
+                setStatus(context.getString(R.string.social_profile_status_deleted_classified))
+            } else {
+                setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified), isError = true)
+            }
+        },
+    )
+
+    ProfileLocationDetailPanel(
+        host = host,
+        isLoading = classifiedDetailLoading,
+        loadingLabel = stringResource(R.string.social_profile_loading_listing_details),
+        detail = selectedClassified?.let { d ->
+            ProfileLocationDetail(
+                snapshotId = d.snapshotId,
+                name = d.name,
+                description = d.description,
+                simName = d.simName,
+                posGlobalX = d.posGlobalX,
+                posGlobalY = d.posGlobalY,
+                posGlobalZ = d.posGlobalZ,
+            )
+        },
+        snapshotDefaultLabel = stringResource(R.string.social_profile_extras_classified_default),
+        fallbackTitle = stringResource(R.string.social_profile_classified_details),
+        isOwnProfile = isOwnProfile,
+        editTestTag = "profile_classified_edit_btn",
+        teleportTestTag = "profile_classified_teleport",
+        teleportLabel = stringResource(R.string.social_profile_extras_teleport_to_listing),
+        onEdit = {
+            val d = selectedClassified ?: return@ProfileLocationDetailPanel
+            editingAdId = d.classifiedId
+            adTitleInput = d.name
+            adDescInput = d.description
+            adFeeInput = d.priceForListing.toString()
+            adCategory = ClassifiedCategory.fromId(d.category)
+            adAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
+            adMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
+            adUseCurrentLoc = false
+            adBaselineTitle = d.name
+            adBaselineDesc = d.description
+            adBaselineFee = d.priceForListing.toString()
+            adBaselineCategory = ClassifiedCategory.fromId(d.category)
+            adBaselineAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
+            adBaselineMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
+            adBaselineUseCurrentLoc = false
+            showAdForm = true
+            statusText = null
+        },
+        onTeleport = { simName, lx, ly, lz ->
+            onDismiss()
+            host.teleportToLocation(simName, lx, ly, lz)
+        },
+        extraMetadata = {
+            val d = selectedClassified ?: return@ProfileLocationDetailPanel
+            val classifiedMetaBase = stringResource(
+                R.string.social_profile_classified_meta_base,
+                stringResource(ClassifiedCategory.fromId(d.category).labelRes),
+                d.priceForListing,
+            )
+            val autoRenewSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) {
+                stringResource(R.string.social_profile_classified_auto_renew_suffix)
+            } else {
+                ""
+            }
+            val matureSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) {
+                stringResource(R.string.social_profile_classified_mature_suffix)
+            } else {
+                ""
+            }
+            Text(
+                buildString {
+                    append(classifiedMetaBase)
+                    if (d.parcelName.isNotBlank()) append(" · ${d.parcelName}")
+                    append(autoRenewSuffix)
+                    append(matureSuffix)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        },
+    )
+}
+
+private data class ProfileLocationDetail(
+    val snapshotId: UUID,
+    val name: String,
+    val description: String,
+    val simName: String,
+    val posGlobalX: Double,
+    val posGlobalY: Double,
+    val posGlobalZ: Double,
+)
+
+@Composable
+private fun <T> ProfileSelectableEntryList(
+    state: AsyncLoadState<List<T>>,
+    loadingLabel: String,
+    emptyMessage: String,
+    errorMessage: String,
+    testTagPrefix: String,
+    isOwnProfile: Boolean,
+    deleteContentDescription: String,
+    isSelected: (T) -> Boolean,
+    itemLabel: (T) -> String,
+    itemTestTag: (T) -> String,
+    onRetry: () -> Unit,
+    onSelect: (T) -> Unit,
+    onDelete: (T) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    LinkpointAsyncStateContainer(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        loadingLabel = loadingLabel,
+        loadingLayout = LinkpointLoadingLayout.Block,
+        emptyMessage = emptyMessage,
+        errorMessage = errorMessage,
+        onRetry = onRetry,
+        testTagPrefix = testTagPrefix,
+    ) { loadedItems ->
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (ad in loadedClassifieds) {
+            for (item in loadedItems) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = if (selectedClassified?.classifiedId == ad.classifiedId) {
+                    color = if (isSelected(item)) {
                         cs.subtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerLow
@@ -1926,67 +1997,56 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) {
-                            scope.launch {
-                                classifiedDetailLoading = true
-                                statusText = null
-                                val detail = runCatching {
-                                    host.session.requestClassifiedDetail(ad.classifiedId)
-                                }.getOrNull()
-                                selectedClassified = detail
-                                if (detail == null) {
-                                    setStatus(
-                                        context.getString(
-                                            R.string.social_profile_status_load_item_failed,
-                                            ad.name.ifBlank {
-                                                context.getString(R.string.social_profile_listing_fallback_name)
-                                            },
-                                        ),
-                                        isError = true,
-                                    )
-                                }
-                                classifiedDetailLoading = false
-                            }
-                        }
-                        .testTag("profile_classified_item_${ad.classifiedId}"),
+                        .audioClickable(role = Role.Button) { onSelect(item) }
+                        .testTag(itemTestTag(item)),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            ad.name.ifBlank { stringResource(R.string.social_profile_untitled_ad) },
+                            itemLabel(item),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (isOwnProfile) {
                             ThemedIconButton(
-                                onClick = {
-                                    val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
-                                    if (del.isSuccess) {
-                                        classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
-                                        classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
-                                        if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                                        setStatus(context.getString(R.string.social_profile_status_deleted_classified))
-                                    } else {
-                                        setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified), isError = true)
-                                    }
-                                },
-                            ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_classified_cd)) }
+                                onClick = { onDelete(item) },
+                            ) {
+                                Icon(Icons.Filled.Delete, contentDescription = deleteContentDescription)
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
 
-    if (classifiedDetailLoading) {
+@Composable
+private fun ProfileLocationDetailPanel(
+    host: ViewerHost,
+    isLoading: Boolean,
+    loadingLabel: String,
+    detail: ProfileLocationDetail?,
+    snapshotDefaultLabel: String,
+    fallbackTitle: String,
+    isOwnProfile: Boolean,
+    editTestTag: String,
+    teleportTestTag: String,
+    teleportLabel: String,
+    onEdit: () -> Unit,
+    onTeleport: (simName: String, lx: Float, ly: Float, lz: Float) -> Unit,
+    extraMetadata: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    if (isLoading) {
         LinkpointLoadingState(
             layout = LinkpointLoadingLayout.Inline,
-            label = stringResource(R.string.social_profile_loading_listing_details),
+            label = loadingLabel,
         )
     }
-    selectedClassified?.let { d ->
+    detail?.let { d ->
         HorizontalDivider(color = cs.outlineVariant)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1997,44 +2057,23 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 ProfileTexturePreview(
                     host = host,
                     textureId = d.snapshotId,
-                    contentDescription = stringResource(R.string.social_profile_extras_item_snapshot_cd, d.name.ifBlank { stringResource(R.string.social_profile_extras_classified_default) }),
+                    contentDescription = stringResource(
+                        R.string.social_profile_extras_item_snapshot_cd,
+                        d.name.ifBlank { snapshotDefaultLabel },
+                    ),
                     previewSize = 64.dp,
                     modifier = Modifier.size(64.dp),
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ThemedSectionTitle(
-                    d.name.ifBlank { stringResource(R.string.social_profile_classified_details) },
+                    d.name.ifBlank { fallbackTitle },
                 )
                 Text(
                     d.description.ifBlank { stringResource(R.string.social_profile_no_description) },
                     style = MaterialTheme.typography.bodySmall,
                 )
-                val classifiedMetaBase = stringResource(
-                    R.string.social_profile_classified_meta_base,
-                    stringResource(ClassifiedCategory.fromId(d.category).labelRes),
-                    d.priceForListing,
-                )
-                val autoRenewSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) {
-                    stringResource(R.string.social_profile_classified_auto_renew_suffix)
-                } else {
-                    ""
-                }
-                val matureSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) {
-                    stringResource(R.string.social_profile_classified_mature_suffix)
-                } else {
-                    ""
-                }
-                Text(
-                    buildString {
-                        append(classifiedMetaBase)
-                        if (d.parcelName.isNotBlank()) append(" · ${d.parcelName}")
-                        append(autoRenewSuffix)
-                        append(matureSuffix)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
+                extraMetadata?.invoke()
                 if (d.simName.isNotBlank()) {
                     Text(
                         formatGlobalLocation(d.simName, d.posGlobalX, d.posGlobalY, d.posGlobalZ),
@@ -2050,28 +2089,10 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
         ) {
             if (isOwnProfile) {
                 ThemedButton(
-                    onClick = {
-                        editingAdId = d.classifiedId
-                        adTitleInput = d.name
-                        adDescInput = d.description
-                        adFeeInput = d.priceForListing.toString()
-                        adCategory = ClassifiedCategory.fromId(d.category)
-                        adAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
-                        adMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
-                        adUseCurrentLoc = false
-                        adBaselineTitle = d.name
-                        adBaselineDesc = d.description
-                        adBaselineFee = d.priceForListing.toString()
-                        adBaselineCategory = ClassifiedCategory.fromId(d.category)
-                        adBaselineAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
-                        adBaselineMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
-                        adBaselineUseCurrentLoc = false
-                        showAdForm = true
-                        statusText = null
-                    },
+                    onClick = onEdit,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_classified_edit_btn"),
+                        .testTag(editTestTag),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2082,18 +2103,15 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
             if (d.simName.isNotBlank()) {
                 val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
                 ThemedButton(
-                    onClick = {
-                        onDismiss()
-                        host.teleportToLocation(d.simName, lx, ly, lz)
-                    },
+                    onClick = { onTeleport(d.simName, lx, ly, lz) },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_classified_teleport"),
+                        .testTag(teleportTestTag),
                 ) {
                     Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.social_profile_extras_teleport_to_listing))
+                    Text(teleportLabel)
                 }
             }
         }
