@@ -1664,6 +1664,8 @@
     <string name="thumbnail_status_synced">Synced thumbnail for %1$s.</string>
     <string name="thumbnail_status_update_failed">Could not update thumbnail for %1$s: %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">Texture upload capability is unavailable on this region.</string>
+    <string name="thumbnail_upload_asset_description">Thumbnail for %1$s</string>
+    <string name="thumbnail_upload_asset_name">%1$s Thumbnail</string>
     <string name="thumbnail_upload_confirm_balance">Balance: L$%1$d · Remaining: L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">Uploading this thumbnail texture to Second Life costs L$%1$d. Confirm to upload and sync it across viewers.</string>
     <string name="thumbnail_upload_confirm_body_free">Uploading this thumbnail texture is free (L$0). Confirm to upload and sync it across viewers.</string>
