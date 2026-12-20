@@ -164,24 +164,21 @@ class GpuFace(
 }
 
 object Geometry {
-    internal const val STRIDE = 12 + 8 + 4 // position (FLOAT3), tangent frame quaternion (SHORT4), uv (HALF2)
+    internal const val STRIDE = 12 + 8 + 8 // position (FLOAT3), tangent frame quaternion (SHORT4), uv (FLOAT2)
     internal const val SKIN_STRIDE = 4 + 4 // BONE_INDICES (4 x ubyte) + BONE_WEIGHTS (4 x normalized ubyte)
     private const val QUAT_SHORT_SCALE = 32767f
     private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
 
     /**
-     * Encode a UV coordinate as IEEE 754 binary16 (`HALF2` component). Non-finite values (`NaN`,
-     * `±Inf`) are clamped to `0f` so malformed meshes never emit `NaN` or infinity into GPU vertex
+     * Sanitize a UV coordinate for `FLOAT2` vertex attributes. Non-finite values (`NaN`, `±Inf`)
+     * are clamped to `0f` so malformed meshes never emit `NaN` or infinity into GPU vertex
      * attributes.
      */
-    internal fun encodeUvHalf(value: Float): Short {
-        if (!value.isFinite()) return 0
-        return floatToHalfBits(value)
-    }
+    internal fun sanitizeUv(value: Float): Float = if (value.isFinite()) value else 0f
 
-    /** Write a `HALF2` UV pair (4 bytes) into [out] at its current position. */
-    internal fun putUvHalf2(out: ByteBuffer, u: Float, v: Float) {
-        out.putShort(encodeUvHalf(u)).putShort(encodeUvHalf(v))
+    /** Write a `FLOAT2` UV pair (8 bytes) into [out] at its current position. */
+    internal fun putUvFloat2(out: ByteBuffer, u: Float, v: Float) {
+        out.putFloat(sanitizeUv(u)).putFloat(sanitizeUv(v))
     }
 
     /** Layout metadata for consolidating multiple faces into one shared VertexBuffer and IndexBuffer. */
@@ -614,7 +611,7 @@ object Geometry {
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, STRIDE)
             .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.SHORT4, 12, STRIDE)
             .normalized(VertexBuffer.VertexAttribute.TANGENTS)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.HALF2, 20, STRIDE)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 20, STRIDE)
         if (isGpuSkinned) {
             vbBuilder
                 .attribute(VertexBuffer.VertexAttribute.BONE_INDICES, 1, VertexBuffer.AttributeType.UBYTE4, 0, SKIN_STRIDE)
@@ -947,7 +944,7 @@ object Geometry {
         stagingPool = stagingPool,
     )
 
-    /** Upload a face with an interleaved vertex layout of position, tangent-frame quaternion and HALF2 UV. */
+    /** Upload a face with an interleaved vertex layout of position, tangent-frame quaternion and FLOAT2 UV. */
     fun upload(
         engine: Engine,
         f: MeshFace,
@@ -1424,7 +1421,7 @@ object Geometry {
             val u2 = i * 2
             val u = if (u2 + 1 < uvs.size) uvs[u2] else 0f
             val v = if (u2 + 1 < uvs.size) uvs[u2 + 1] else 0f
-            putUvHalf2(out, u, v)
+            putUvFloat2(out, u, v)
             if (x < minX) minX = x
             if (y < minY) minY = y
             if (z < minZ) minZ = z

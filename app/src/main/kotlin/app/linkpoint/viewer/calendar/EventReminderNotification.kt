@@ -7,11 +7,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.LiveUpdateNotificationSupport
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
@@ -195,6 +197,9 @@ object EventReminderNotification {
         reminder: ScheduledEventReminder,
         zoneId: ZoneId = ZoneId.systemDefault(),
         silent: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
     ): Notification {
         val channelId = ensureChannel(context)
         val localized = LocalizedContextProvider.wrap(context)
@@ -215,12 +220,15 @@ object EventReminderNotification {
         )
         val teleportPi = buildTeleportNowPendingIntent(context, reminder)
         val snoozePi = buildSnoozePendingIntent(context, reminder)
+        val remainingMs = reminder.startTimeUtcMs - nowMs
+        val promoteLiveUpdate = sdkInt >= LiveUpdateNotificationSupport.MIN_PROMOTED_API_LEVEL &&
+            canPostPromoted &&
+            remainingMs > 0L
 
-        return NotificationCompat.Builder(localized, channelId)
+        val builder = NotificationCompat.Builder(localized, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
             .setContentTitle(reminder.title)
             .setContentText(bodyText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setSilent(silent)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
@@ -235,7 +243,23 @@ object EventReminderNotification {
                 localized.getString(R.string.event_reminder_action_snooze_10_min),
                 snoozePi,
             )
-            .build()
+        if (promoteLiveUpdate) {
+            val _ = builder
+                .setRequestPromotedOngoing(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setWhen(reminder.startTimeUtcMs)
+                .setShowWhen(true)
+                .setTimeoutAfter(remainingMs)
+            LiveUpdateNotificationSupport.formatShortCriticalText(
+                localized.getString(R.string.service_live_update_chip_event),
+            )?.let { chipText ->
+                val _ = builder.setShortCriticalText(chipText)
+            }
+        } else {
+            val _ = builder.setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+        }
+        return builder.build()
     }
 
     /** Posts the reminder notification if `POST_NOTIFICATIONS` is permitted. */
@@ -244,10 +268,18 @@ object EventReminderNotification {
         reminder: ScheduledEventReminder,
         zoneId: ZoneId = ZoneId.systemDefault(),
         silent: Boolean = false,
+        allowLiveUpdatePromotion: Boolean = true,
     ): Boolean {
         if (!EventReminderScheduler.hasNotificationPermission(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val notification = buildNotification(context, reminder, zoneId, silent = silent)
+        val notification = buildNotification(
+            context = context,
+            reminder = reminder,
+            zoneId = zoneId,
+            silent = silent,
+            canPostPromoted = allowLiveUpdatePromotion &&
+                LiveUpdateNotificationSupport.canPostPromotedNotifications(context),
+        )
         return try {
             nm.notify(notificationIdFor(reminder), notification)
             true
@@ -272,15 +304,30 @@ object EventReminderNotification {
         isInForeground: Boolean,
         playForegroundChime: () -> Unit = {},
         zoneId: ZoneId = ZoneId.systemDefault(),
+        allowLiveUpdatePromotion: Boolean = true,
     ): EventReminderDeliveryResult {
         if (!isEnabled) return EventReminderDeliveryResult.SUPPRESSED_DISABLED
         if (isBusy) return EventReminderDeliveryResult.SUPPRESSED_BUSY
         if (isInForeground) {
             playForegroundChime()
-            val _ = post(context, reminder, zoneId, silent = true)
+            val _ = post(
+                context = context,
+                reminder = reminder,
+                zoneId = zoneId,
+                silent = true,
+                allowLiveUpdatePromotion = allowLiveUpdatePromotion,
+            )
             return EventReminderDeliveryResult.FOREGROUND_CHIME
         }
-        return if (post(context, reminder, zoneId, silent = false)) {
+        return if (
+            post(
+                context = context,
+                reminder = reminder,
+                zoneId = zoneId,
+                silent = false,
+                allowLiveUpdatePromotion = allowLiveUpdatePromotion,
+            )
+        ) {
             EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
         } else {
             EventReminderDeliveryResult.PERMISSION_DENIED
