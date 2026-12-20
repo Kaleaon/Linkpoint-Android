@@ -446,6 +446,10 @@
     <plurals name="unpack_copied_into_folder">
         <item quantity="other">「%2$s」に%1$d件のアイテムをコピーしました。</item>
     </plurals>
+    <string name="unpack_copy_delivery_unverified">&quot;%1$s&quot; のインベントリへの配送を確認できませんでした。</string>
+    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; にはコピー権限がありません。</string>
+    <string name="unpack_copy_no_permission">このオブジェクトから &quot;%1$s&quot; をコピーする権限がありません。</string>
+    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; はタイムアウトまでにインベントリに届きませんでした。</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
     </plurals>

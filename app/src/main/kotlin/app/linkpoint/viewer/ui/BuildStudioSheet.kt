@@ -4467,7 +4467,8 @@ internal fun BuildStudioContentsTab(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
     val activeGroupId by session.activeGroupId.collectAsState()
@@ -5049,15 +5050,15 @@ internal fun BuildStudioContentsTab(
                                                 }
 
                                                 is TaskItemCopyResult.PermissionDenied -> {
-                                                    onStatus(outcome.reason, true)
+                                                    onStatus(outcome.reason.asString(context), true)
                                                 }
 
                                                 is TaskItemCopyResult.Unconfirmed -> {
-                                                    onStatus(outcome.reason, true)
+                                                    onStatus(outcome.reason.asString(context), true)
                                                 }
 
                                                 is TaskItemCopyResult.Error -> {
-                                                    onStatus(outcome.reason, true)
+                                                    onStatus(outcome.reason.asString(context), true)
                                                 }
                                             }
                                         }

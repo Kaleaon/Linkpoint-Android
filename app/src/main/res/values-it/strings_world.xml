@@ -456,6 +456,10 @@
         <item quantity="many">Copiati %1$d elementi in \"%2$s\".</item>
         <item quantity="other">Copiati %1$d elementi in \"%2$s\".</item>
     </plurals>
+    <string name="unpack_copy_delivery_unverified">Impossibile verificare la consegna di &quot;%1$s&quot; nell\'inventario.</string>
+    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; non ha il permesso di copia.</string>
+    <string name="unpack_copy_no_permission">Non hai il permesso di copiare &quot;%1$s&quot; da questo oggetto.</string>
+    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; non è arrivato nell\'inventario entro il timeout.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="one">Copia di %1$d elemento nell\'inventario…</item>
         <item quantity="many">Copia di %1$d elementi nell\'inventario…</item>
