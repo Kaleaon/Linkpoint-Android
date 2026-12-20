@@ -464,6 +464,10 @@
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>
     <string name="privacy_shield_redacted_notification_title">非公開の通知</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">新しいグループメッセージ</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">新しいローカルメッセージ</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">レーダーの存在アラート</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">新しいスクリプトダイアログ</string>
     <string name="privacy_shield_screenshot_banner_body">プライバシー保護はオフです。オンにすると残高・地域名・チャットプレビューを隠せます。</string>
     <string name="privacy_shield_screenshot_banner_enable">有効にする</string>
     <string name="privacy_shield_screenshot_banner_title">スクリーンショットを検出しました</string>

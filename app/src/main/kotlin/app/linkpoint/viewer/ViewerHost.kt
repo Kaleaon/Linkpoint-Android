@@ -1794,6 +1794,7 @@ class ViewerHost(
         translationStatesProvider = { chatTranslationControllerRef?.messageStates?.value ?: emptyMap() },
         detectedLanguagesProvider = { chatTranslationControllerRef?.conversationDetectedLanguages?.value ?: emptyMap() },
         radarStringsProvider = { RadarAlertStrings.fromContext(LocalizedContextProvider.wrap(app)) },
+        redactedSpokenStringsProvider = { PrivacyShieldRedactedSpokenStrings.fromContext(app) },
         canShowRadarNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canShowRadarLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
     )

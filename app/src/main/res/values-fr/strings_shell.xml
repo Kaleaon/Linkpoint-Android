@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nouveau message de groupe</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nouveau message local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerte de présence radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nouvelle boîte de dialogue de script</string>
     <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
     <string name="privacy_shield_screenshot_banner_enable">Activer</string>
     <string name="privacy_shield_screenshot_banner_title">Capture d\'écran détectée</string>

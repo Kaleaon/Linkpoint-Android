@@ -518,6 +518,10 @@
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Новое групповое сообщение</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Новое локальное сообщение</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Оповещение о присутствии на радаре</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Новый диалог скрипта</string>
     <string name="privacy_shield_screenshot_banner_body">Щит приватности выключен. Включите его, чтобы скрыть баланс, названия регионов и предпросмотр чата.</string>
     <string name="privacy_shield_screenshot_banner_enable">Включить</string>
     <string name="privacy_shield_screenshot_banner_title">Обнаружен снимок экрана</string>

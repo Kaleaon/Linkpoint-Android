@@ -464,6 +464,10 @@
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">新的群组消息</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">新的本地消息</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">雷达存在提醒</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">新的脚本对话框</string>
     <string name="privacy_shield_screenshot_banner_body">隐私护盾已关闭。开启后可隐藏余额、区域名称和聊天预览。</string>
     <string name="privacy_shield_screenshot_banner_enable">开启</string>
     <string name="privacy_shield_screenshot_banner_title">检测到截屏</string>
