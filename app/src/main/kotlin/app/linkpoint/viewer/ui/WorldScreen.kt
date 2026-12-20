@@ -178,6 +178,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1064,6 +1072,11 @@ private class WorldScreenState(
         parcelInspectorState != null ||
         activeTeleport != null ||
         activeError != null
+    val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
+        anyOverlayOpen = anyOverlayOpen,
+        theaterCockpitActive = theaterCockpitActive,
+        theaterCockpitTab = theaterCockpitTab,
+    )
     val viewportHoldsFocus: Boolean get() = resolveViewportHoldsFocus(
         theaterCockpitActive = theaterCockpitActive,
         theaterCockpitTab = theaterCockpitTab,
@@ -3252,8 +3265,8 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 
 @Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
-    LaunchedEffect(isActive, anyOverlayOpen) {
-        host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
+    LaunchedEffect(isActive, worldInputOverlaySuppressed) {
+        host.worldInput.overlayOpen = if (isActive) worldInputOverlaySuppressed else false
     }
     LaunchedEffect(
         surfaceViewRef,
@@ -6239,6 +6252,11 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
     if (isActive && !isInPip) {
         if (theaterCockpitActive) {
+            DisposableEffect(Unit) {
+                onDispose {
+                    composeHudFocused = false
+                }
+            }
             val cockpitInteractions = remember(
                 fwdInteraction,
                 backInteraction,
@@ -6362,7 +6380,44 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(hudInsetModifier),
+                    .then(hudInsetModifier)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                            waitForUpOrCancellation(pass = PointerEventPass.Final)
+                            if (shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                    theaterCockpitTab = theaterCockpitTab,
+                                    anyOverlayOpen = currentAnyOverlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                )
+                            ) {
+                                hudTouchRestoreNonce++
+                            }
+                        }
+                    }
+                    .theaterCockpitFocusAndEscape(
+                        onFocusChanged = { hasFocus ->
+                            composeHudFocused = hasFocus
+                            if (!hasFocus) {
+                                val wf = hostWindowView.findFocus()
+                                surfaceHasViewFocus = wf == null || wf === surfaceViewRef
+                            }
+                        },
+                        canClearFocusOnEscape = {
+                            shouldClearTheaterCockpitFocusOnEscape(
+                                theaterCockpitActive = theaterCockpitActive,
+                                theaterCockpitTab = theaterCockpitTab,
+                                composeHudFocused = composeHudFocused,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = textInputFocused,
+                                imeVisible = imeVisible,
+                            )
+                        },
+                        onClearFocusOnEscape = {
+                            requestViewportFocus(clearComposeFocus = true)
+                        },
+                    ),
             )
         }
     }
@@ -9302,12 +9357,68 @@ internal fun resolveViewportHoldsFocus(
     imeVisible: Boolean,
 ): Boolean = if (theaterCockpitActive) {
     theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
+        !composeHudFocused &&
         !anyOverlayOpen &&
         !textInputFocused &&
         !imeVisible
 } else {
     !composeHudFocused && surfaceHasViewFocus
 }
+
+internal fun resolveWorldInputOverlaySuppressed(
+    anyOverlayOpen: Boolean,
+    theaterCockpitActive: Boolean,
+    theaterCockpitTab: TouchCockpitTab,
+): Boolean = anyOverlayOpen || (theaterCockpitActive && theaterCockpitTab != TouchCockpitTab.TRACKPAD)
+
+internal fun shouldClearTheaterCockpitFocusOnEscape(
+    theaterCockpitActive: Boolean,
+    theaterCockpitTab: TouchCockpitTab,
+    composeHudFocused: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = theaterCockpitActive &&
+    theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
+    composeHudFocused &&
+    !anyOverlayOpen &&
+    !textInputFocused &&
+    !imeVisible
+
+internal fun shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+    isTouchMode: Boolean,
+    theaterCockpitTab: TouchCockpitTab,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+): Boolean = theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
+    shouldRestoreViewportFocusAfterHudTouch(
+        isTouchMode = isTouchMode,
+        anyOverlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused,
+    )
+
+internal fun Modifier.theaterCockpitFocusAndEscape(
+    onFocusChanged: (Boolean) -> Unit,
+    canClearFocusOnEscape: () -> Boolean,
+    onClearFocusOnEscape: () -> Unit,
+): Modifier = this
+    .onKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown &&
+            event.key == Key.Escape &&
+            !event.isShiftPressed &&
+            !event.isCtrlPressed &&
+            !event.isAltPressed &&
+            canClearFocusOnEscape()
+        ) {
+            onClearFocusOnEscape()
+            true
+        } else {
+            false
+        }
+    }
+    .onFocusChanged { focusState ->
+        onFocusChanged(focusState.hasFocus)
+    }
 
 internal fun shouldRestoreViewportFocusAfterHudTouch(
     isTouchMode: Boolean,

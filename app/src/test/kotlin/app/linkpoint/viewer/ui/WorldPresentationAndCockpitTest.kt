@@ -3,11 +3,14 @@ package app.linkpoint.viewer.ui
 import android.view.KeyEvent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -659,15 +662,15 @@ class WorldPresentationAndCockpitTest {
     }
 
     @Test
-    fun `resolveViewportHoldsFocus decouples Theater Mode focus by tab and clears held WorldInput axes`() {
+    fun `resolveViewportHoldsFocus decouples Theater Mode focus by tab and suppresses gamepad on non-trackpad tabs`() {
         val input = WorldInputController(InputConfig.DEFAULT)
         input.worldActive = true
 
-        // In Theater Mode on TRACKPAD, viewportFocused stays true even when WorldSurfaceView is View.GONE (surfaceHasViewFocus=false).
+        // In Theater Mode on TRACKPAD, viewportFocused stays true when composeHudFocused=false even when WorldSurfaceView is View.GONE (surfaceHasViewFocus=false).
         val trackpadFocus = resolveViewportHoldsFocus(
             theaterCockpitActive = true,
             theaterCockpitTab = TouchCockpitTab.TRACKPAD,
-            composeHudFocused = true,
+            composeHudFocused = false,
             surfaceHasViewFocus = false,
             anyOverlayOpen = false,
             textInputFocused = false,
@@ -675,8 +678,14 @@ class WorldPresentationAndCockpitTest {
         )
         assertTrue("TRACKPAD tab in Theater Mode must hold viewport focus without WorldSurfaceView focus", trackpadFocus)
         input.viewportFocused = trackpadFocus
+        input.overlayOpen = resolveWorldInputOverlaySuppressed(
+            anyOverlayOpen = false,
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+        )
+        assertFalse("TRACKPAD tab without modal overlay must not suppress WorldInput", input.overlayOpen)
 
-        // Hardware keyboard locomotion bindings work while TRACKPAD is active.
+        // Hardware keyboard locomotion bindings work while TRACKPAD is active and unfocused.
         assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
         assertTrue("W key must drive forward axis in Theater Mode", input.axes.value.moveForward > 0.5f)
 
@@ -686,15 +695,39 @@ class WorldPresentationAndCockpitTest {
             input.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true),
         )
 
-        // Switching to CHAT, RADAR, INVENTORY, or PHOTOTOOLS drops viewportFocused and clears held axes.
+        // Focusing a cockpit control on TRACKPAD drops viewport focus, clears held axes, and lets Space/Enter pass to Compose.
+        val focusedCockpitTrackpadFocus = resolveViewportHoldsFocus(
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+            composeHudFocused = true,
+            surfaceHasViewFocus = false,
+            anyOverlayOpen = false,
+            textInputFocused = false,
+            imeVisible = false,
+        )
+        assertFalse("composeHudFocused=true must drop viewport focus on TRACKPAD", focusedCockpitTrackpadFocus)
+        input.viewportFocused = focusedCockpitTrackpadFocus
+        assertEquals("Losing viewport focus to cockpit must clear held forward axis", 0f, input.axes.value.moveForward, 0.0001f)
+        assertFalse(
+            "Space must pass through to focused cockpit button when composeHudFocused=true",
+            input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE)),
+        )
+        assertFalse(
+            "Enter must pass through to focused cockpit button when composeHudFocused=true",
+            input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)),
+        )
+
+        // Switching to CHAT, RADAR, INVENTORY, or PHOTOTOOLS drops viewportFocused, sets overlayOpen=true, and suppresses keyboard + gamepad.
         for (nonTrackpadTab in listOf(
             TouchCockpitTab.CHAT,
             TouchCockpitTab.RADAR,
             TouchCockpitTab.INVENTORY,
             TouchCockpitTab.PHOTOTOOLS,
         )) {
+            input.overlayOpen = false
             input.viewportFocused = true
             assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(input.dispatchMotionDirect(rawLeftY = -1f))
             assertTrue(input.axes.value.moveForward > 0.5f)
 
             val focusOnTab = resolveViewportHoldsFocus(
@@ -707,10 +740,67 @@ class WorldPresentationAndCockpitTest {
                 imeVisible = false,
             )
             assertFalse("$nonTrackpadTab must not hold viewport focus", focusOnTab)
+            val overlaySuppressed = resolveWorldInputOverlaySuppressed(
+                anyOverlayOpen = false,
+                theaterCockpitActive = true,
+                theaterCockpitTab = nonTrackpadTab,
+            )
+            assertTrue("$nonTrackpadTab must suppress WorldInput via overlayOpen", overlaySuppressed)
+
             input.viewportFocused = focusOnTab
+            input.overlayOpen = overlaySuppressed
             assertEquals("Switching to $nonTrackpadTab must clear held forward axis", 0f, input.axes.value.moveForward, 0.0001f)
             assertFalse("Hardware W key must be ignored on $nonTrackpadTab", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertFalse(
+                "Gamepad buttons must be ignored on $nonTrackpadTab",
+                input.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true),
+            )
+            assertFalse(
+                "Gamepad sticks, triggers, and HAT axes must be ignored on $nonTrackpadTab",
+                input.dispatchMotionDirect(
+                    rawLeftX = 0.8f,
+                    rawLeftY = -1f,
+                    rawRightX = 0.6f,
+                    rawRightTrigger = 1f,
+                    hatX = 1f,
+                ),
+            )
+            assertEquals("Gamepad motion on $nonTrackpadTab must not move avatar", 0f, input.axes.value.moveForward, 0.0001f)
         }
+
+        // Switching back to TRACKPAD restores overlayOpen=anyOverlayOpen so gamepad locomotion resumes immediately.
+        val restoredOverlay = resolveWorldInputOverlaySuppressed(
+            anyOverlayOpen = false,
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+        )
+        assertFalse("Returning to TRACKPAD without modal overlay must clear overlay suppression", restoredOverlay)
+        input.overlayOpen = restoredOverlay
+        assertTrue(
+            "Gamepad buttons must resume immediately on TRACKPAD",
+            input.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true),
+        )
+        assertTrue(
+            "Gamepad stick locomotion must resume immediately on TRACKPAD",
+            input.dispatchMotionDirect(rawLeftY = -1f),
+        )
+        assertTrue("Gamepad left stick must drive forward axis on TRACKPAD", input.axes.value.moveForward > 0.5f)
+        assertTrue(
+            "Modal overlay on TRACKPAD must still suppress WorldInput",
+            resolveWorldInputOverlaySuppressed(
+                anyOverlayOpen = true,
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+            ),
+        )
+        assertFalse(
+            "Single-screen mode must keep overlay suppression scoped to anyOverlayOpen",
+            resolveWorldInputOverlaySuppressed(
+                anyOverlayOpen = false,
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.CHAT,
+            ),
+        )
 
         // Text input focus or modal overlay on TRACKPAD also drops viewport focus.
         assertFalse(
@@ -770,6 +860,207 @@ class WorldPresentationAndCockpitTest {
                 imeVisible = false,
             ),
         )
+    }
+
+    @Test
+    fun `Theater Mode Escape focus clear and touch focus restoration gate on TRACKPAD and overlay state`() {
+        assertTrue(
+            shouldClearTheaterCockpitFocusOnEscape(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldClearTheaterCockpitFocusOnEscape(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldClearTheaterCockpitFocusOnEscape(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = true,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldClearTheaterCockpitFocusOnEscape(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.CHAT,
+                composeHudFocused = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+
+        assertTrue(
+            shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+                isTouchMode = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+                isTouchMode = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+                isTouchMode = true,
+                theaterCockpitTab = TouchCockpitTab.CHAT,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+                isTouchMode = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `WorldTouchCockpit focus tracking unlocks button Space-Enter, trackpad orbit-zoom, and Escape restore`() {
+        val cameraRig = CameraRig()
+        val input = WorldInputController(InputConfig.DEFAULT)
+        input.worldActive = true
+        var selectedTab by mutableStateOf(TouchCockpitTab.TRACKPAD)
+        var composeHudFocused by mutableStateOf(false)
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            val focusManager = LocalFocusManager.current
+            val viewportHoldsFocus = resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = selectedTab,
+                composeHudFocused = composeHudFocused,
+                surfaceHasViewFocus = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            )
+            LaunchedEffect(viewportHoldsFocus) {
+                input.viewportFocused = viewportHoldsFocus
+            }
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadians = 0f,
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    worldKeyboardFocusActive = viewportHoldsFocus,
+                    modifier = Modifier.theaterCockpitFocusAndEscape(
+                        onFocusChanged = { composeHudFocused = it },
+                        canClearFocusOnEscape = {
+                            shouldClearTheaterCockpitFocusOnEscape(
+                                theaterCockpitActive = true,
+                                theaterCockpitTab = selectedTab,
+                                composeHudFocused = composeHudFocused,
+                                anyOverlayOpen = false,
+                                textInputFocused = false,
+                                imeVisible = false,
+                            )
+                        },
+                        onClearFocusOnEscape = {
+                            focusManager.clearFocus()
+                            composeHudFocused = false
+                        },
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Cockpit should start unfocused", composeHudFocused)
+        assertTrue("Viewport should start focused for hardware WASD", input.viewportFocused)
+
+        // Focusing a cockpit button drops viewportFocused so Space/Enter pass through WorldInput and activate the button.
+        val orbitLeftButton = composeRule.onNodeWithTag("world_touch_cockpit_orbit_left")
+        val _ = orbitLeftButton.requestFocus()
+        composeRule.waitForIdle()
+        assertTrue("Focusing cockpit button must set composeHudFocused=true", composeHudFocused)
+        assertFalse("Focusing cockpit button must drop WorldInput.viewportFocused", input.viewportFocused)
+        assertFalse(
+            "WorldInput.onKeyEvent must pass Space to Compose on focused cockpit button",
+            input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE)),
+        )
+        assertFalse(
+            "WorldInput.onKeyEvent must pass Enter to Compose on focused cockpit button",
+            input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)),
+        )
+
+        val yawBeforeButtonSpace = cameraRig.yaw
+        val _ = orbitLeftButton.performKeyInput { pressKey(Key.Spacebar) }
+        composeRule.waitForIdle()
+        assertTrue("Pressing Space on focused Orbit Left button must activate it", cameraRig.yaw > yawBeforeButtonSpace)
+
+        val yawBeforeButtonEnter = cameraRig.yaw
+        val _ = orbitLeftButton.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertTrue("Pressing Enter on focused Orbit Left button must activate it", cameraRig.yaw > yawBeforeButtonEnter)
+
+        // Focusing CameraTrackpadPane sets worldKeyboardFocusActive=false so arrow keys orbit and +/- zoom.
+        val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+        val _ = trackpad.requestFocus()
+        composeRule.waitForIdle()
+        assertTrue("Focusing CameraTrackpadPane must keep composeHudFocused=true", composeHudFocused)
+        assertFalse("Focusing CameraTrackpadPane must drop WorldInput.viewportFocused", input.viewportFocused)
+
+        val yawBeforeTrackpadOrbit = cameraRig.yaw
+        val _ = trackpad.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertTrue("Arrow key on focused CameraTrackpadPane must orbit camera", cameraRig.yaw < yawBeforeTrackpadOrbit)
+
+        val distanceBeforeZoom = cameraRig.distance
+        val _ = trackpad.performKeyInput { pressKey(Key.Equals) }
+        composeRule.waitForIdle()
+        assertTrue("Plus/Equals key on focused CameraTrackpadPane must zoom camera in", cameraRig.distance < distanceBeforeZoom)
+
+        val distanceBeforeZoomOut = cameraRig.distance
+        val _ = trackpad.performKeyInput { pressKey(Key.Minus) }
+        composeRule.waitForIdle()
+        assertTrue("Minus key on focused CameraTrackpadPane must zoom camera out", cameraRig.distance > distanceBeforeZoomOut)
+
+        // Pressing Escape clears Compose focus and restores hardware WASD movement.
+        val _ = trackpad.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertFalse("Escape must clear composeHudFocused on TRACKPAD", composeHudFocused)
+        assertTrue("Escape must restore WorldInput.viewportFocused on TRACKPAD", input.viewportFocused)
+        assertTrue("Hardware W key must resume after Escape", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue("Hardware W key must drive forward axis after Escape", input.axes.value.moveForward > 0.5f)
     }
 
     @OptIn(ExperimentalTestApi::class)
