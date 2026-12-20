@@ -1269,6 +1269,12 @@
     <string name="phototools_video_stop">Arrêter l\'enregistrement</string>
     <string name="phototools_video_stopping">Enregistrement du clip…</string>
     <string name="phototools_video_unsupported">L\'enregistrement vidéo sans HUD nécessite le moteur Filament PBR.</string>
+    <string name="picker_file_error_could_not_be_read">Impossible de lire le fichier sélectionné.</string>
+    <string name="picker_file_error_invalid_uri">L\'URI du fichier sélectionné est invalide ou non pris en charge.</string>
+    <string name="picker_file_error_not_found_offline">Fichier sélectionné introuvable ou indisponible hors ligne.</string>
+    <string name="picker_file_error_permission_denied">Autorisation refusée lors de la lecture du fichier sélectionné.</string>
+    <string name="picker_file_error_read_failed">Échec de la lecture du fichier sélectionné.</string>
+    <string name="picker_file_error_unable_to_open">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="picker_file_unavailable">Aucune application de sélection de fichiers n\'est disponible sur cet appareil.</string>
     <string name="picker_photo_unavailable">Aucune application de sélection de photos n\'est disponible sur cet appareil.</string>
     <string name="pip_action_fullscreen">Plein écran</string>
