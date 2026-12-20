@@ -1478,4 +1478,86 @@ class NotificationCenterAndLoadUrlTest {
             }
         }
     }
+
+    @Test
+    fun clearReadNotificationsWithSnapshotAndRestoreRoundTripMergesDeduplicatesAndPersists() = runBlocking {
+        FakeSim("UndoSim", 1000, 1000).use { sim ->
+            val store = InMemoryNotificationStore()
+            var now = 10_000L
+            val sc = scope()
+            val s = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                notificationStore = store,
+                clock = { now },
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                s.connect(login(sim))
+                val _ = s.region.awaitStateValue(what = "UndoSim region") { it?.takeIf { r -> r.name == "UndoSim" } }
+
+                now = 10_100L
+                s.onAlertMessage("First alert", modal = false)
+                now = 10_200L
+                s.onAlertMessage("Second alert", modal = false)
+                now = 10_300L
+                s.onAlertMessage("Third alert", modal = false)
+
+                val initial = s.notifications.value
+                assertEquals(3, initial.size)
+                val firstId = initial.first { it.body == "First alert" }.id
+                val secondId = initial.first { it.body == "Second alert" }.id
+                val thirdId = initial.first { it.body == "Third alert" }.id
+
+                s.markNotificationRead(firstId)
+                s.dismissNotification(secondId)
+
+                val removed = s.clearReadNotificationsWithSnapshot()
+                assertEquals(2, removed.size)
+                assertEquals(setOf(firstId, secondId), removed.map { it.id }.toSet())
+                assertEquals(listOf(thirdId), s.notifications.value.map { it.id })
+                assertEquals(listOf(thirdId), store.load(sim.agent)?.items?.map { it.id })
+
+                // Clearing again with only UNREAD remaining returns empty snapshot.
+                assertTrue(s.clearReadNotificationsWithSnapshot().isEmpty())
+
+                // A new notification arrives during the 5-second Undo window.
+                now = 10_400L
+                s.onAlertMessage("Fourth alert", modal = false)
+                val fourthId = s.notifications.value.first { it.body == "Fourth alert" }.id
+
+                // Restoring merges with newer items, deduplicates by ID, sorts newest-first, and persists.
+                val duplicateAndExtra = removed + listOf(
+                    s.notifications.value.first { it.id == fourthId }.copy(body = "Stale duplicate"),
+                    removed.first(),
+                )
+                s.restoreClearedNotifications(duplicateAndExtra)
+
+                val restored = s.notifications.value
+                assertEquals(listOf(fourthId, thirdId, secondId, firstId), restored.map { it.id })
+                assertEquals("Fourth alert", restored.first().body)
+                assertEquals(listOf(fourthId, thirdId, secondId, firstId), store.load(sim.agent)?.items?.map { it.id })
+
+                // Restoring beyond MAX_HISTORY caps the persisted list at NotificationCodec.MAX_HISTORY.
+                val overflow = (1..NotificationCodec.MAX_HISTORY + 15).map { idx ->
+                    NotificationRecord(
+                        id = "overflow_$idx",
+                        category = NotificationCategory.ALERTS,
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        title = "Overflow $idx",
+                        body = "Body $idx",
+                        timestampMs = idx.toLong(),
+                        status = NotificationStatus.READ,
+                    )
+                }
+                s.restoreClearedNotifications(overflow)
+                assertEquals(NotificationCodec.MAX_HISTORY, s.notifications.value.size)
+                assertEquals(NotificationCodec.MAX_HISTORY, store.load(sim.agent)?.items?.size)
+                assertEquals(fourthId, s.notifications.value.first().id)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

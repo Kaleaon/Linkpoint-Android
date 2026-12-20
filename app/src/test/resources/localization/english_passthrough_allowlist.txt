@@ -48,6 +48,7 @@ string:enum_snapshot_format_png
 string:enum_snapshot_format_ultra_hdr
 string:enum_snapshot_resolution_hd_1080p
 string:enum_tone_mapper_curve_aces
+string:enum_tone_mapper_curve_agx
 string:enum_video_resolution_fhd_1080p
 string:enum_video_resolution_hd_720p
 string:enum_video_resolution_sd_480p
@@ -81,6 +82,7 @@ string:settings_controls_unit_rad_per_sec
 string:settings_estate_top_objects_caption
 string:settings_graphics_badge_vulkan_below_1_2
 string:settings_keyword_alerts_preview_sender
+string:settings_outfits_hud_badge
 string:settings_parcel_bounds_zoom_level
 string:settings_security_threshold_preset_amount
 string:settings_settings_theme_style_v
@@ -100,6 +102,7 @@ string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
 string:social_chat_im_chip_pending_tp
+string:social_chat_mention_distance_short
 string:social_info_group_notice_suffix
 string:social_profile_classified_meta_base
 string:social_profile_group_stats
@@ -176,6 +179,7 @@ string:settings_graphics_aa_title
 string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
 string:settings_outfits_appearance_shape_category_torso
+string:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_status_error
 string:shell_help_grid_label
@@ -194,6 +198,7 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
 string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
@@ -231,6 +236,7 @@ string:parcel_prim_usage_label
 string:presence_widget_status_badge_cd
 string:qr_summary_endpoint
 string:settings_graphics_aa_title
+string:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_lod_face_s_v_t
 string:shell_bug_report_mobile_shaders_subtitle
@@ -253,6 +259,7 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
 string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
@@ -365,6 +372,11 @@ string:world_gesture_editor_field_description
 string:world_gesture_editor_step_chat
 string:world_map_destination_label
 string:world_minimap_rotate_cam_short
+string:world_object_detail_description
+string:world_object_detail_distance
+string:world_object_detail_position
+string:world_object_detail_traits
+string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
 string:world_phototools_saturation_label
 string:world_places_tab_destinations
@@ -417,8 +429,10 @@ string:enum_photo_look_filter_neutral
 string:enum_prim_preset_ring
 string:enum_prim_preset_torus
 string:enum_thumbstick_placement_auto_hide_short_label
+string:enum_tone_mapper_curve_agx_golden
 string:enum_tone_mapper_curve_linear
 string:enum_tone_mapper_curve_neutral
+string:enum_tone_mapper_curve_pbr_neutral
 string:enum_wearable_type_tattoo
 string:frame_rate_cap_auto
 string:group_member_status_unknown
@@ -444,6 +458,7 @@ string:settings_graphics_game_mode_standard
 string:settings_lovense_status_offline
 string:settings_lovense_status_online
 string:settings_outfits_appearance_outfits
+string:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:settings_parcel_admin_subtitle
 string:shell_bug_report_downloads
@@ -495,6 +510,8 @@ string:world_map_hud_coords
 string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
+string:world_object_detail_position
+string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
 string:world_poser_publish_hand_pose_peace
 string:world_quick_prefs_joystick_horizontal_section
@@ -587,6 +604,7 @@ string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
 string:world_minimap_rotate_cam_short
+string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
 string:world_phototools_quality_aa_label
 string:world_shared_media_chip_label

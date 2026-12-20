@@ -996,7 +996,16 @@ object WorldRenderOptimization {
             !postProcessingSupported
         val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
         val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
-        val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
+        val ssrPlan = FilamentRenderPolicy.resolveSsrQuality(
+            presetLevel = clampedPresetLevel,
+            ssrRequested = ssrEnabled && postProcessingSupported,
+            dynamicSkyIbl = dynamicSkyIbl,
+            batterySaver = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+        )
+        val effectiveSsr = ssrPlan.enabled
 
         val hdrColorBufferQuality = if (
             !throttled &&
@@ -1089,11 +1098,11 @@ object WorldRenderOptimization {
             ssaoRadius = ssaoRadius,
             ssaoIntensity = ssaoIntensity,
             ssaoBilateralThreshold = ssaoBilateralThreshold,
-            ssrEnabled = effectiveSsr,
-            ssrThickness = 0.10f,
-            ssrBias = 0.01f,
-            ssrMaxDistance = 3.0f,
-            ssrStride = 2.0f,
+            ssrEnabled = ssrPlan.enabled,
+            ssrThickness = ssrPlan.thickness,
+            ssrBias = ssrPlan.bias,
+            ssrMaxDistance = ssrPlan.maxDistance,
+            ssrStride = ssrPlan.stride,
             requiresPostProcessing = requiresPost,
             taaUpscalingEnabled = taaUpscalingEnabled,
             taaUpscalingFactor = taaUpscalingFactor,

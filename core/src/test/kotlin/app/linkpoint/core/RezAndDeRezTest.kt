@@ -5,6 +5,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -1592,6 +1593,114 @@ class RezAndDeRezTest {
             assertEquals(fallbackPos, defaultRays.second)
             assertEquals(Messages.NULL_UUID, defaultMeta.first)
             assertEquals(false, defaultMeta.second)
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun rezInventoryItemAndResultBlockWhenRlvaRezRestricted() = runBlocking {
+        val sim = FakeSim()
+        val itemId = UUID.fromString("12345678-1111-4111-8111-111111111111")
+        val assetId = UUID.fromString("12345678-2222-4222-8222-222222222222")
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
+                url.endsWith("/seed") -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/cap/fetch")).toByteArray(),
+                )
+
+                url.endsWith("/cap/fetch") -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to objectsId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to itemId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Restricted Box",
+                                            "desc" to "",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to assetId,
+                                            "flags" to 0,
+                                            "created_at" to 1712345678,
+                                            "permissions" to mapOf(
+                                                "creator_id" to sim.agent,
+                                                "owner_id" to sim.agent,
+                                                "group_id" to Messages.NULL_UUID,
+                                                "is_owner_group" to false,
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x7FFFFFFF,
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x7FFFFFFF,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+            session.fetchInventoryFolder(objectsId)
+            val box = session.inventory.value.findItem(itemId)!!
+
+            session.setRlvaEnabled(true)
+            val controllerId = UUID.randomUUID()
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=n")
+
+            val noticesDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.filterIsInstance<ViewerNotice.Error>().take(2).toList()
+            }
+            try {
+                sim.packets.clear()
+                val result = session.rezInventoryItemResult(box)
+                assertTrue("Expected BlockedByRlva, got $result", result is OutfitActionResult.BlockedByRlva)
+
+                var threw = false
+                try {
+                    val _ = session.rezInventoryItem(box)
+                } catch (_: IllegalArgumentException) {
+                    threw = true
+                }
+                assertTrue("Expected rezInventoryItem to throw under @rez=n", threw)
+                assertTrue("No RezObject packet should be sent under @rez=n", sim.packets.none { it.first == Msg.RezObject })
+                val emittedNotices = withTimeout(2_000L) { noticesDeferred.await() }
+                assertEquals(
+                    listOf(SessionNoticeReason.RlvaRezRestricted, SessionNoticeReason.RlvaRezRestricted),
+                    emittedNotices.map { it.typedReason },
+                )
+
+                // Lifting @rez=y restores rezzing
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=y")
+                val restored = session.rezInventoryItemResult(box)
+                assertTrue("Expected Success after @rez=y, got $restored", restored is OutfitActionResult.Success)
+                val _ = sim.awaitPacket(Msg.RezObject)
+            } finally {
+                noticesDeferred.cancel()
+            }
         } finally {
             try {
                 session.logout()

@@ -482,7 +482,7 @@
     <string name="settings_background_battery_opt_title">Otimização da Bateria Android</string>
     <string name="settings_background_battery_opt_unavailable">Não foi possível abrir automaticamente as configurações de bateria do sistema. Abra Configurações do Android, vá em Apps, selecione Linkpoint e escolha Bateria.</string>
     <string name="settings_background_battery_opt_unrestricted">Sem restrições, o Android não parará o Linkpoint no fundo.</string>
-    <string name="settings_background_keep_wifi_on_summary_off">Off - deixa Android dormir Wi-Fi quando ocioso para economizar bateria</string>
+    <string name="settings_background_keep_wifi_on_summary_off">Desativado — permite que o Android suspenda o Wi-Fi quando ocioso para economizar bateria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Activo: mantém uma trava Wi-Fi de baixa latência enquanto faz login para reduzir as gotas de fundo.</string>
     <string name="settings_background_keep_wifi_on_title">Mantenha o Wi-Fi acordado enquanto conectado.</string>
     <string name="settings_brand_header_title">Configurações do Linkpoint</string>
@@ -603,13 +603,26 @@
         <item quantity="many">Reativar IA em %1$d chats pausados</item>
         <item quantity="other">Reativar IA em %1$d chats pausados</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">Reativar tudo</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="one">Retomar resumos e respostas inteligentes no dispositivo em %1$d chat pausado?</item>
+        <item quantity="many">Retomar resumos e respostas inteligentes no dispositivo em todos os %1$d chats pausados?</item>
+        <item quantity="other">Retomar resumos e respostas inteligentes no dispositivo em todos os %1$d chats pausados?</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">Reativar a IA em todos os chats pausados?</string>
     <string name="settings_chat_ai_digest_summary">Resumir mensagens IM não lidas, grupos e registros retidos após desconexão</string>
     <string name="settings_chat_ai_digest_title">Resumos rápidos</string>
+    <string name="settings_chat_ai_paused_threads_header">Chats pausados</string>
     <string name="settings_chat_ai_privacy_note">Resumos e respostas inteligentes rodam apenas neste dispositivo. Os chats nunca são enviados a servidores externos.</string>
+    <string name="settings_chat_ai_resume_thread_action">Retomar</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">Desativado insere a sugestão no rascunho primeiro</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">Tocar sugestão para enviar na hora</string>
     <string name="settings_chat_ai_smart_reply_summary">Mostrar até 3 sugestões rápidas no compositor e nas notificações</string>
     <string name="settings_chat_ai_smart_reply_title">Respostas inteligentes contextuais</string>
+    <string name="settings_chat_ai_thread_group_fallback">Chat de grupo (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">Mensagem direta (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">Chat local</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">Conversa (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">Mostrar resumo ao atingir mensagens não lidas</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">IA de chat no dispositivo</string>
@@ -644,7 +657,7 @@
     <string name="settings_chat_translation_title">Tradução de chat no dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Perguntar antes de baixar modelos offline (~30 MB) em redes móveis ou limitadas</string>
     <string name="settings_chat_translation_wifi_only_title">Baixar pacotes apenas por Wi-Fi</string>
-    <string name="settings_connection_auto_reconnect_summary_off">Off - uma conexão caiu fica desligada até que você assine novamente</string>
+    <string name="settings_connection_auto_reconnect_summary_off">Desativado — uma conexão interrompida permanece desconectada até que você faça login novamente</string>
     <string name="settings_connection_auto_reconnect_summary_on">Ativo - se a conexão cair ou você mudar de rede, Linkpoint loga de volta em sua última localização automaticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-reconectar após mudança de rede</string>
     <string name="settings_connection_handoff_enabled_summary_off">Desativado — o Linkpoint não anunciará a navegação da sessão ativa para dispositivos Android 17 próximos</string>
@@ -859,8 +872,8 @@
     <string name="settings_estate_top_objects_refresh_cd">Atualizar principais objetos</string>
     <string name="settings_estate_top_objects_return">Devolver</string>
     <string name="settings_estate_top_objects_return_failed">Não foi possível devolver este objeto.</string>
-    <string name="settings_estate_top_objects_return_message">Devolver "%1$s" de %2$s ao proprietário?</string>
-    <string name="settings_estate_top_objects_return_sent">Devolução solicitada para "%1$s".</string>
+    <string name="settings_estate_top_objects_return_message">Devolver \"%1$s\" de %2$s ao proprietário?</string>
+    <string name="settings_estate_top_objects_return_sent">Devolução solicitada para \"%1$s\".</string>
     <string name="settings_estate_top_objects_return_title">Devolver objeto</string>
     <string name="settings_estate_top_objects_score_ms">%1$s mseg</string>
     <string name="settings_estate_top_objects_sort_name">Nome</string>
@@ -1017,7 +1030,7 @@
     <string name="settings_graphics_ssr_summary_constrained">Desativado em dispositivos limitados para manter o tempo de quadro da GPU dentro do limite</string>
     <string name="settings_graphics_ssr_summary_gles">Reflexos de espaço de tela requerem o motor Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar iluminação atmosférica/dinâmica do céu acima para activar a RCE.</string>
-    <string name="settings_graphics_ssr_summary_off">Off — usa apenas reflexos do céu IBL (mais rápido em GPUs móveis)</string>
+    <string name="settings_graphics_ssr_summary_off">Desativado — usa apenas reflexos IBL do céu (mais rápido em GPUs móveis)</string>
     <string name="settings_graphics_ssr_summary_on">Ativo — reflete superfícies próximas sobre pisos lustrosos PBR e água</string>
     <string name="settings_graphics_ssr_title">Reflexões de Espaço de Tela (RSS)</string>
     <string name="settings_graphics_status_custom">Personalizado (~%1$s)</string>
@@ -1380,9 +1393,10 @@
     <string name="settings_outfits_appearance_unsaved_changes">Mudanças não salvas</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar desgastado da grade, salvar está desativado para proteger seu ativo.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
+    <string name="settings_outfits_appearance_worn">Em uso</string>
     <string name="settings_outfits_discard_slot_undo">Alterações não salvas de %1$s descartadas</string>
     <string name="settings_outfits_error_add_outfit">Não foi possível adicionar %1$s</string>
-    <string name="settings_outfits_error_delete_outfit">Não foi possível excluir o visual "%1$s"</string>
+    <string name="settings_outfits_error_delete_outfit">Não foi possível excluir o visual \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">Não foi possível carregar as pastas de roupas.</string>
     <string name="settings_outfits_error_not_connected_grid">Não conectado a uma grade.</string>
     <string name="settings_outfits_error_refresh_outfit_folders">Não foi possível atualizar as pastas de roupas.</string>
@@ -1392,6 +1406,17 @@
     <string name="settings_outfits_error_save_wearable_copy">Não foi possível salvar a cópia do vestível</string>
     <string name="settings_outfits_error_shape_sync_failed">Falha ao sincronizar a forma.</string>
     <string name="settings_outfits_error_wear_outfit">Não foi possível vestir %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">Anexos e HUDs em uso</string>
+    <string name="settings_outfits_group_body_shape">Corpo e forma</string>
+    <string name="settings_outfits_group_clothing_layers">Roupas e camadas</string>
+    <string name="settings_outfits_hero_active_badge">ATIVO</string>
+    <string name="settings_outfits_hero_custom_look">Visual personalizado</string>
+    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <string name="settings_outfits_hero_reset_skeleton">Redefinir esqueleto</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">Redefinir esqueleto e pose do avatar</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto e pose do avatar redefinidos.</string>
+    <string name="settings_outfits_hero_worn_count">%1$d em uso</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">A pasta de visual atual ainda não está disponível.</string>
     <string name="settings_outfits_no_my_outfits_folder">A pasta Meus visuais ainda não foi recebida.</string>
     <string name="settings_outfits_no_saved_folders">Nenhuma pasta de visuais salvos encontrada.</string>
@@ -1404,9 +1429,9 @@
     <string name="settings_outfits_revert_shape_undo">Forma corporal revertida ao estado anterior à edição</string>
     <string name="settings_outfits_shape_discard_body">Suas edições de forma corporal não salvas ainda não foram sincronizadas com o grid. Fechar agora reverterá sua prévia e as descartará.</string>
     <string name="settings_outfits_shape_discard_title">Descartar alterações de forma não salvas?</string>
-    <string name="settings_outfits_status_deleted_outfit">Visual "%1$s" excluído</string>
+    <string name="settings_outfits_status_deleted_outfit">Visual \"%1$s\" excluído</string>
     <string name="settings_outfits_status_removed_outfit">Removido %1$s</string>
-    <string name="settings_outfits_status_renamed_outfit">Visual renomeado para "%1$s"</string>
+    <string name="settings_outfits_status_renamed_outfit">Visual renomeado para \"%1$s\"</string>
     <string name="settings_panel_category_appearance">Aparência</string>
     <string name="settings_panel_category_connectivity">Conectividade</string>
     <string name="settings_panel_category_controls">Controles</string>

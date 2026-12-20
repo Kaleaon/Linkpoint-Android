@@ -1083,9 +1083,7 @@ class InventoryLibraryTest {
         val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
         ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
         ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
-        ViewerSession::class.java.getDeclaredField("wearablesSyncedFromServer").apply { isAccessible = true }.setBoolean(session, true)
-        (ViewerSession::class.java.getDeclaredField("_wornWearables").apply { isAccessible = true }.get(session) as MutableStateFlow<Map<WearableType, List<WornWearable>>>).value =
-            initialWearables
+        session.wornWearablesStore.seedForTest(initialWearables, syncedFromServer = true)
         return session
     }
 

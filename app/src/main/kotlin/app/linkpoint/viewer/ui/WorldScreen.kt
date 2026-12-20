@@ -145,6 +145,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -228,6 +229,7 @@ import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
@@ -242,6 +244,7 @@ import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
@@ -295,7 +298,11 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
+import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
+import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
+import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -391,6 +398,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
+    GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
@@ -544,8 +552,12 @@ fun WorldScreen(
                     paddingTop = initialHudLayout.topPadding,
                     paddingBottom = initialHudLayout.bottomPadding,
                 )
+                syncCameraRigForCreatedEngine(
+                    cameraRig = engine.cameraRig,
+                    previousCameraRig = previous?.cameraRig,
+                    sessionBodyYawRadians = host.session.bodyYawRadians,
+                )
                 if (previous != null && previous !== engine) {
-                    engine.cameraRig.copyFrom(previous.cameraRig)
                     engine.hudEditLayoutMode = previous.hudEditLayoutMode
                     engine.renderDebugFilter = previous.renderDebugFilter
                 }
@@ -743,6 +755,9 @@ private class WorldScreenState(
     val worldBackPreviewState: PredictiveBackPreviewState,
     selectedSnapshotFormatState: MutableState<SnapshotFormat>,
     selectedSnapshotResolutionState: MutableState<SnapshotResolution>,
+    compositionGuideModeState: MutableState<CompositionGuideMode>,
+    showAspectFrameMaskState: MutableState<Boolean>,
+    customSnapshotSizeState: MutableState<CustomSnapshotSize>,
     phototoolsCaptureModeState: MutableState<PhototoolsCaptureMode>,
     selectedVideoResolutionState: MutableState<VideoResolution>,
     selectedVideoAudioModeState: MutableState<VideoAudioMode>,
@@ -813,6 +828,9 @@ private class WorldScreenState(
 
     var selectedSnapshotFormat by selectedSnapshotFormatState
     var selectedSnapshotResolution by selectedSnapshotResolutionState
+    var compositionGuideMode by compositionGuideModeState
+    var showAspectFrameMask by showAspectFrameMaskState
+    var customSnapshotSize by customSnapshotSizeState
     var phototoolsCaptureMode by phototoolsCaptureModeState
     var selectedVideoResolution by selectedVideoResolutionState
     var selectedVideoAudioMode by selectedVideoAudioModeState
@@ -846,8 +864,6 @@ private class WorldScreenState(
     var capturingPhoto by mutableStateOf(false)
     var capturing360 by mutableStateOf(false)
     var captureStatus by mutableStateOf<String?>(null)
-    var lastHandledVideoClipUri by mutableStateOf<String?>(null)
-    var lastObservedVideoState by mutableStateOf(VideoRecordingState.IDLE)
     var showSnapshotPreview by mutableStateOf(false)
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
@@ -894,8 +910,12 @@ private class WorldScreenState(
 
     var deviceTier by mutableStateOf(host.deviceTierState.value)
     var privacyShield by mutableStateOf(host.privacyShieldState.value)
+    var griefPanicShield by mutableStateOf(host.griefPanicShieldState.value)
+    var griefGuardState by mutableStateOf(host.griefGuardState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
+    var liveFaceState by mutableStateOf(LiveFacePuppeteerState())
+    var onToggleLiveFace: () -> Unit = {}
     var miniMapState by mutableStateOf(host.miniMapState.value)
     var autoPilotState by mutableStateOf(host.session.autoPilot.value)
     var mcpStatus by mutableStateOf(host.mcpStatus.value)
@@ -951,9 +971,7 @@ private class WorldScreenState(
     var followCam by mutableStateOf(host.session.followCam.value)
     var cameraConstraintPlane by mutableStateOf(host.session.cameraConstraintPlane.value)
     var disableCameraConstraints by mutableStateOf(host.disableCameraConstraints.value)
-    var videoRecordingState by mutableStateOf(renderer.videoRecordingState.value)
     var studioLightThermalCapActive by mutableStateOf(renderer.studioLightThermalCapActive.value)
-    var liveDofFocusDistanceMeters by mutableFloatStateOf(renderer.liveDofFocusDistanceMeters.value)
     var connectionState by mutableStateOf(host.session.state.value)
     var currentRegion by mutableStateOf(host.session.region.value)
     var recentTeleports by mutableStateOf(host.recentTeleportLocations.value)
@@ -1250,7 +1268,7 @@ private class WorldScreenState(
     val stopCameraRailAction: () -> Unit = {
         performHaptic(HapticEffect.CHIP_TAP)
         renderer.cameraRig.cancelCameraRail()
-        if (videoRecordingState.isRecording) {
+        if (renderer.videoRecordingState.value.isRecording) {
             renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
         }
     }
@@ -1287,6 +1305,7 @@ private class WorldScreenState(
                         } else {
                             null
                         },
+                        customSize = customSnapshotSize,
                     )
                 },
                 onCapturingChanged = { capturingPhoto = it },
@@ -1323,9 +1342,10 @@ private class WorldScreenState(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val currentVideoState = renderer.videoRecordingState.value
                     val motionClip = if (
-                        videoRecordingState.isReplayArmed &&
-                        videoRecordingState.replayBufferedBytes > 0L &&
+                        currentVideoState.isReplayArmed &&
+                        currentVideoState.replayBufferedBytes > 0L &&
                         SnapshotCapture.isMotionExportSupported(
                             is360Panorama = false,
                             deviceTier = host.deviceTierState.value,
@@ -1386,9 +1406,10 @@ private class WorldScreenState(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val currentVideoState = renderer.videoRecordingState.value
                     val motionClip = if (
-                        videoRecordingState.isReplayArmed &&
-                        videoRecordingState.replayBufferedBytes > 0L &&
+                        currentVideoState.isReplayArmed &&
+                        currentVideoState.replayBufferedBytes > 0L &&
                         SnapshotCapture.isMotionExportSupported(
                             is360Panorama = false,
                             deviceTier = host.deviceTierState.value,
@@ -1552,6 +1573,11 @@ private fun WorldScreenActiveContent(
     }
     val selectedSnapshotFormatState = rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     val selectedSnapshotResolutionState = rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
+    val compositionGuideModeState = rememberSaveable { mutableStateOf(CompositionGuideMode.OFF) }
+    val showAspectFrameMaskState = rememberSaveable { mutableStateOf(false) }
+    val customSnapshotSizeState = rememberSaveable(stateSaver = customSnapshotSizeSaver) {
+        mutableStateOf(CustomSnapshotSize())
+    }
     val phototoolsCaptureModeState = rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
     val selectedVideoResolutionState = rememberSaveable {
         mutableStateOf(VideoResolution.defaultForTier(initialDeviceTier))
@@ -1583,6 +1609,9 @@ private fun WorldScreenActiveContent(
             worldBackPreviewState = worldBackPreviewState,
             selectedSnapshotFormatState = selectedSnapshotFormatState,
             selectedSnapshotResolutionState = selectedSnapshotResolutionState,
+            compositionGuideModeState = compositionGuideModeState,
+            showAspectFrameMaskState = showAspectFrameMaskState,
+            customSnapshotSizeState = customSnapshotSizeState,
             phototoolsCaptureModeState = phototoolsCaptureModeState,
             selectedVideoResolutionState = selectedVideoResolutionState,
             selectedVideoAudioModeState = selectedVideoAudioModeState,
@@ -1721,6 +1750,12 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
         }
         host.consumeCameraPreset(req.first)
     }
+    val pendingSkeletonReset by host.pendingSkeletonReset.collectAsState()
+    LaunchedEffect(pendingSkeletonReset, renderer) {
+        val reqId = pendingSkeletonReset ?: return@LaunchedEffect
+        renderer.resetAvatarSkeleton(host.session.selfId)
+        host.consumeAvatarSkeletonReset(reqId)
+    }
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
     LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val maxArc by host.maxAvatarComplexity.collectAsState()
@@ -1728,6 +1763,10 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
     val assetBlacklist by host.assetBlacklist.collectAsState()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
+    val griefPanicShield by host.griefPanicShieldState.collectAsState()
+    val griefGuardState by host.griefGuardState.collectAsState()
+    LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
+    LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
     val stereoEnabled by host.stereoPreviewEnabled.collectAsState()
     LaunchedEffect(renderer, stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
     val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
@@ -1888,6 +1927,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     }
     this.deviceTier = deviceTier
     this.privacyShield = privacyShield
+    this.griefPanicShield = griefPanicShield
+    this.griefGuardState = griefGuardState
     this.effectiveShowHoverText = effectiveShowHoverText
     this.avatarPoseState = avatarPoseState
     this.miniMapState = miniMapState
@@ -1954,10 +1995,18 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     val followCamState by host.session.followCam.collectAsState()
     val cameraConstraintPlaneState by host.session.cameraConstraintPlane.collectAsState()
     val disableCameraConstraintsState by host.disableCameraConstraints.collectAsState()
-    val videoRecordingStateVal by renderer.videoRecordingState.collectAsState()
     val studioLightThermalCapState by renderer.studioLightThermalCapActive.collectAsState()
-    val liveDofFocusDistanceState by renderer.liveDofFocusDistanceMeters.collectAsState()
     val connectionStateVal by host.session.state.collectAsState()
+    val (liveFaceStateVal, toggleLiveFace) = rememberWorldLiveFacePuppeteerBinding(
+        host = host,
+        renderer = renderer,
+        freezeFrameEnabled = freezeFrameEnabled,
+        isLifecycleResumed = isLifecycleResumed,
+        connectionState = connectionStateVal,
+        snackbarHost = worldSnackbarHost,
+    )
+    this.liveFaceState = liveFaceStateVal
+    this.onToggleLiveFace = toggleLiveFace
     val currentRegionVal by host.session.region.collectAsState()
     val recentTeleportsVal by host.recentTeleportLocations.collectAsState()
     val hudOverlayLayoutVal by host.hudOverlayLayoutSettings.collectAsState()
@@ -2002,9 +2051,7 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     followCam = followCamState
     cameraConstraintPlane = cameraConstraintPlaneState
     disableCameraConstraints = disableCameraConstraintsState
-    videoRecordingState = videoRecordingStateVal
     studioLightThermalCapActive = studioLightThermalCapState
-    liveDofFocusDistanceMeters = liveDofFocusDistanceState
     connectionState = connectionStateVal
     currentRegion = currentRegionVal
     recentTeleports = recentTeleportsVal
@@ -2137,70 +2184,26 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
         if (clampedSnapshot != selectedSnapshotResolution) {
             selectedSnapshotResolution = clampedSnapshot
         }
+        val clampedCustomSize = SnapshotCapture.clampCustomSizeForTier(customSnapshotSize, deviceTier)
+        if (clampedCustomSize != customSnapshotSize) {
+            customSnapshotSize = clampedCustomSize
+        }
         val clampedVideo = VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
         if (clampedVideo != selectedVideoResolution) {
             selectedVideoResolution = clampedVideo
         }
     }
-    LaunchedEffect(
-        videoRecordingState.state,
-        videoRecordingState.lastSavedClip,
-        videoRecordingState.lastStopReason,
-        videoRecordingState.lastBlockReason,
-        videoRecordingState.errorMessage,
-    ) {
-        val currentState = videoRecordingState.state
-        val clip = videoRecordingState.lastSavedClip
-        when {
-            currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
-                captureStatus = ctx.getString(
-                    R.string.phototools_video_status_recording,
-                    ctx.getString(videoRecordingState.resolution.labelRes),
-                    ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
-                )
-            }
-
-            currentState == VideoRecordingState.IDLE && lastObservedVideoState != VideoRecordingState.IDLE -> {
-                val clipUriStr = clip?.uri?.toString()
-                val newClipSaved = clip != null && clipUriStr != lastHandledVideoClipUri
-                if (newClipSaved) {
-                    lastHandledVideoClipUri = clipUriStr
-                    performHaptic(HapticEffect.CONFIRM)
-                }
-                captureStatus = when (videoRecordingState.lastStopReason) {
-                    VideoStopReason.BACKGROUNDED -> ctx.getString(R.string.phototools_video_status_stopped_background)
-
-                    VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
-
-                    VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
-
-                    VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
-
-                    VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
-
-                    else -> if (newClipSaved) {
-                        ctx.getString(R.string.phototools_video_status_saved, LocaleFormatters.isolateBidi(clip.displayName))
-                    } else {
-                        captureStatus
-                    }
-                }
-            }
-
-            currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
-                performHaptic(HapticEffect.REJECT)
-                val reason = resolveVideoRecordingErrorReason(ctx, videoRecordingState)
-                captureStatus = ctx.getString(R.string.phototools_video_status_failed, reason)
-            }
-        }
-        lastObservedVideoState = currentState
-    }
+    WorldVideoRecordingSideEffects(
+        videoRecordingStateFlow = renderer.videoRecordingState,
+        context = ctx,
+        isFreezeFrameEnabled = { freezeFrameEnabled },
+        onDisableFreezeFrame = { setFreezeFrameEnabled(false) },
+        getCaptureStatus = { captureStatus },
+        onCaptureStatusChange = { captureStatus = it },
+        onHaptic = performHaptic,
+    )
     LaunchedEffect(renderer) {
         renderer.freezeFrameEnabled = freezeFrameEnabled
-    }
-    LaunchedEffect(videoRecordingState.isRecording) {
-        if (videoRecordingState.isRecording && freezeFrameEnabled) {
-            setFreezeFrameEnabled(false)
-        }
     }
     LaunchedEffect(activeTeleport) {
         if (activeTeleport != null && freezeFrameEnabled) {
@@ -3327,7 +3330,16 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
+                            val fallbackMsg = ctx.getString(R.string.social_voice_status_failed)
+                            val busyLabel = ctx.getString(R.string.voice_action_busy_switching)
+                            val _ = host.voiceActionCoordinator.tryLaunch(
+                                scope = this,
+                                group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                                runningLabel = busyLabel,
+                                formatFailure = { formatVoiceFailure(ctx, it, fallbackMsg) },
+                            ) {
+                                voice.rejoinActiveWithMicrophoneResult()
+                            }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }
@@ -3976,6 +3988,17 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             }
         }
 
+        // Non-destructive Phototools viewfinder composition guides and live aspect-frame mask
+        // drawn above WorldSurfaceView so PixelCopy captures never burn guides into saved images.
+        PhototoolsCompositionOverlay(
+            visible = activeTool == ActiveWorldTool.PHOTOTOOLS && !capturing360,
+            guideMode = compositionGuideMode,
+            showAspectFrameMask = showAspectFrameMask,
+            resolution = selectedSnapshotResolution,
+            customSnapshotSize = customSnapshotSize,
+            deviceTier = deviceTier,
+        )
+
         // Dual-ring center reticle crosshair in Mouselook or when using a game controller
         // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
         WorldCenterReticle(
@@ -4038,6 +4061,13 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                 } else {
                                     activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
                                 }
+                            },
+                        )
+                        LiveFaceHudChip(
+                            state = liveFaceState,
+                            onToggle = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onToggleLiveFace()
                             },
                         )
                         ThemedHudChip(
@@ -4397,6 +4427,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                 diagnosticPickActive = !zenMode && diagnosticPickMode,
                 mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
                 lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
+                griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
                 renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
                 autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                 captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
@@ -4471,6 +4502,12 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     },
                     camMode = camMode,
                     camFocusTarget = camFocusTarget,
+                    griefPanicShield = griefPanicShield,
+                    griefGuardState = griefGuardState,
+                    onOpenGriefGuardTray = {
+                        selectedPick = null
+                        activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
+                    },
                 )
             }
 
@@ -4739,6 +4776,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     parcelAllowsFly = parcelAllowsFly,
                     rlvaCanFly = rlvaCanFly,
                     rlvaCanSitGround = rlvaCanSitGround,
+                    rlvaCanUnsit = rlvaCanUnsit,
                     hapticsEnabled = hapticsEnabled,
                     scriptControls = scriptControls,
                     upInteraction = upInteraction,
@@ -5374,6 +5412,12 @@ private fun WorldScreenState.WorldPhototoolsDrawer(
         selectedResolution = selectedSnapshotResolution,
         onSelectFormat = { selectedSnapshotFormat = it },
         onSelectResolution = { selectedSnapshotResolution = it },
+        compositionGuideMode = compositionGuideMode,
+        onSelectCompositionGuideMode = { compositionGuideMode = it },
+        showAspectFrameMask = showAspectFrameMask,
+        onToggleAspectFrameMask = { showAspectFrameMask = it },
+        customSnapshotSize = customSnapshotSize,
+        onCustomSnapshotSizeChange = { customSnapshotSize = it },
         onCapture2d = { trigger2dSnapshot() },
         onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
         onCapture360 = { trigger360Panorama() },
@@ -5416,9 +5460,9 @@ private fun WorldScreenState.WorldPhototoolsDrawer(
         captureMode = phototoolsCaptureMode,
         onSelectCaptureMode = { phototoolsCaptureMode = it },
         videoRecordingSupported = renderer.supportsViewportVideoRecording,
-        videoRecordingState = videoRecordingState,
+        videoRecordingStateFlow = renderer.videoRecordingState,
         studioLightThermalCapActive = studioLightThermalCapActive,
-        liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+        liveDofFocusDistanceMetersFlow = renderer.liveDofFocusDistanceMeters,
         freezeFrameEnabled = freezeFrameEnabled,
         onToggleFreezeFrame = { enabled ->
             performHaptic(HapticEffect.CHIP_TAP)
@@ -5491,6 +5535,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                        ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
@@ -5527,6 +5572,8 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     lovenseEnabled = lovenseConfig.enabled,
                                     lovensePanicStopped = lovenseStatus.panicStopped,
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
+                                    griefPanicShieldActive = griefPanicShield.active,
+                                    griefGuardIncidentCount = griefGuardState.activeIncidentCount,
                                     recentTeleports = recentTeleports,
                                     canTeleportNow = PlacesUiLogic.canExecuteLocationTeleport(
                                         connectionState = connectionState,
@@ -5577,6 +5624,9 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     onTriggerMcpKillSwitch = {
                                         host.triggerMcpKillSwitch("World Tools")
                                         activeTool = ActiveWorldTool.NONE
+                                    },
+                                    onToggleGriefPanicShield = {
+                                        val _ = host.toggleGriefPanicShield()
                                     },
                                     onOpenMoreDestination = { dest ->
                                         activeTool = ActiveWorldTool.NONE
@@ -5654,6 +5704,23 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,
                                         onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.GRIEF_GUARD_TRAY -> GriefGuardQuarantineTraySheet(
+                                        panicShield = griefPanicShield,
+                                        griefGuardState = griefGuardState,
+                                        onSetPanicShieldActive = host::setGriefPanicShieldActive,
+                                        onRestoreIncident = { targetId ->
+                                            val _ = host.restoreGriefGuardIncident(targetId)
+                                        },
+                                        onPromotePermanent = { incident ->
+                                            val _ = host.promoteGriefGuardIncidentPermanent(incident)
+                                        },
+                                        onReportAbuse = { incident ->
+                                            activeTool = ActiveWorldTool.NONE
+                                            host.openAbuseReportForIncident(incident)
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
@@ -5921,6 +5988,8 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             retaking = retakingSnapshotPreview,
             onSelectFormat = { selectedSnapshotFormat = it },
             onSelectResolution = { selectedSnapshotResolution = it },
+            customSnapshotSize = customSnapshotSize,
+            onCustomSnapshotSizeChange = { customSnapshotSize = it },
             onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
             freezeFrameEnabled = freezeFrameEnabled,
             onFreezeFrameEnabledChange = { enabled ->
@@ -5980,6 +6049,9 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     onResumeFreezeFrame: () -> Unit,
     camMode: CameraMode,
     camFocusTarget: CameraFocusTarget?,
+    griefPanicShield: GriefPanicShieldState,
+    griefGuardState: GriefGuardState,
+    onOpenGriefGuardTray: () -> Unit,
 ) {
     val performHaptic = rememberHapticPerformer()
     Box(
@@ -6035,6 +6107,19 @@ private fun BoxScope.WorldTopCenterBannerSlot(
 
             TopCenterBannerKind.LOVENSE_CONSENT -> {
                 LovenseConsentBanner(host = host)
+            }
+
+            TopCenterBannerKind.GRIEF_GUARD -> {
+                GriefGuardHudBanner(
+                    panicShield = griefPanicShield,
+                    griefGuardState = griefGuardState,
+                    onOpenQuarantineTray = onOpenGriefGuardTray,
+                    onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
+                    onUndoIncident = { targetId ->
+                        val _ = host.restoreGriefGuardIncident(targetId)
+                    },
+                    onDismissBanner = host::dismissGriefGuardBanner,
+                )
             }
 
             TopCenterBannerKind.RENDER_FALLBACK -> {
@@ -6493,6 +6578,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
     parcelAllowsFly: Boolean,
     rlvaCanFly: Boolean,
     rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
     hapticsEnabled: Boolean,
     scriptControls: ScriptControlState,
     upInteraction: MutableInteractionSource,
@@ -6821,13 +6907,23 @@ private fun BoxScope.WorldCamFlyActionCluster(
         }
         val renderSitChip: @Composable () -> Unit = {
             val sitLockedState = stringResource(R.string.world_rlva_locked_state)
+            val sitEnabled = isSitChipEnabled(
+                isConnected = isConnected,
+                isSeated = isSeated,
+                rlvaCanSitGround = rlvaCanSitGround,
+                rlvaCanUnsit = rlvaCanUnsit,
+            )
+            val sitRlvaLocked = isSitChipRlvaLocked(
+                isSeated = isSeated,
+                rlvaCanSitGround = rlvaCanSitGround,
+                rlvaCanUnsit = rlvaCanUnsit,
+            )
             ThemedChip(
                 selected = false,
-                enabled = rlvaCanSitGround,
+                enabled = sitEnabled,
                 onClick = {
-                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                    if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        host.session.sitOnGround()
                     }
                 },
                 shape = MaterialTheme.shapes.small,
@@ -6835,7 +6931,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        if (!rlvaCanSitGround) {
+                        if (sitRlvaLocked) {
                             stateDescription = sitLockedState
                         }
                     }
@@ -7902,6 +7998,159 @@ private fun WorldToolMoreLinkPill(
     }
 }
 
+private val customSnapshotSizeSaver = listSaver<CustomSnapshotSize, Any>(
+    save = { listOf(it.width, it.height, it.lockAspectRatio) },
+    restore = { saved ->
+        CustomSnapshotSize(
+            width = (saved.getOrNull(0) as? Int) ?: SnapshotCapture.DEFAULT_CUSTOM_WIDTH_PX,
+            height = (saved.getOrNull(1) as? Int) ?: SnapshotCapture.DEFAULT_CUSTOM_HEIGHT_PX,
+            lockAspectRatio = (saved.getOrNull(2) as? Boolean) ?: true,
+        )
+    },
+)
+
+@Composable
+internal fun PhototoolsCompositionOverlay(
+    visible: Boolean,
+    guideMode: CompositionGuideMode,
+    showAspectFrameMask: Boolean,
+    resolution: SnapshotResolution,
+    customSnapshotSize: CustomSnapshotSize,
+    deviceTier: app.linkpoint.core.DeviceTier,
+    modifier: Modifier = Modifier,
+) {
+    if (!visible || (guideMode == CompositionGuideMode.OFF && !showAspectFrameMask)) return
+    val cs = MaterialTheme.colorScheme
+    val scrimColor = cs.surface.copy(alpha = 0.60f)
+    val haloColor = cs.scrim.copy(alpha = 0.58f)
+    val lineColor = cs.onSurface.copy(alpha = 0.78f)
+    val borderColor = cs.onSurface
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("world_phototools_composition_overlay"),
+    ) {
+        val canvasW = size.width.roundToInt()
+        val canvasH = size.height.roundToInt()
+        if (canvasW <= 0 || canvasH <= 0) return@Canvas
+
+        val (targetW, targetH) = SnapshotCapture.computeTargetDimensions(
+            srcWidth = canvasW,
+            srcHeight = canvasH,
+            resolution = resolution,
+            deviceTier = deviceTier,
+            customSize = customSnapshotSize,
+        )
+        val crop = SnapshotCapture.computeCenterCropRect(
+            srcWidth = canvasW,
+            srcHeight = canvasH,
+            targetWidth = targetW,
+            targetHeight = targetH,
+        )
+        val frameLeft = crop.left.toFloat()
+        val frameTop = crop.top.toFloat()
+        val frameW = crop.width.toFloat()
+        val frameH = crop.height.toFloat()
+        val frameRight = frameLeft + frameW
+        val frameBottom = frameTop + frameH
+
+        if (showAspectFrameMask) {
+            if (frameTop > 0f) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, frameTop),
+                )
+            }
+            if (frameBottom < size.height) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset(0f, frameBottom),
+                    size = Size(size.width, size.height - frameBottom),
+                )
+            }
+            if (frameLeft > 0f) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset(0f, frameTop),
+                    size = Size(frameLeft, frameH),
+                )
+            }
+            if (frameRight < size.width) {
+                drawRect(
+                    color = scrimColor,
+                    topLeft = Offset(frameRight, frameTop),
+                    size = Size(size.width - frameRight, frameH),
+                )
+            }
+            drawRect(
+                color = haloColor,
+                topLeft = Offset(frameLeft, frameTop),
+                size = Size(frameW, frameH),
+                style = Stroke(width = 3.dp.toPx()),
+            )
+            drawRect(
+                color = borderColor,
+                topLeft = Offset(frameLeft, frameTop),
+                size = Size(frameW, frameH),
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+        }
+
+        val haloWidth = 2.5.dp.toPx()
+        val lineWidth = 1.dp.toPx()
+
+        fun drawDualLine(start: Offset, end: Offset) {
+            drawLine(color = haloColor, start = start, end = end, strokeWidth = haloWidth)
+            drawLine(color = lineColor, start = start, end = end, strokeWidth = lineWidth)
+        }
+
+        when (guideMode) {
+            CompositionGuideMode.OFF -> Unit
+
+            CompositionGuideMode.RULE_OF_THIRDS -> {
+                val fractions = floatArrayOf(1f / 3f, 2f / 3f)
+                for (f in fractions) {
+                    val x = frameLeft + frameW * f
+                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
+                    val y = frameTop + frameH * f
+                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
+                }
+            }
+
+            CompositionGuideMode.GOLDEN_RATIO -> {
+                val fractions = floatArrayOf(0.381966f, 0.618034f)
+                for (f in fractions) {
+                    val x = frameLeft + frameW * f
+                    drawDualLine(Offset(x, frameTop), Offset(x, frameBottom))
+                    val y = frameTop + frameH * f
+                    drawDualLine(Offset(frameLeft, y), Offset(frameRight, y))
+                }
+            }
+
+            CompositionGuideMode.CENTER_CROSSHAIR -> {
+                val cx = frameLeft + frameW * 0.5f
+                val cy = frameTop + frameH * 0.5f
+                drawDualLine(Offset(cx, frameTop), Offset(cx, frameBottom))
+                drawDualLine(Offset(frameLeft, cy), Offset(frameRight, cy))
+                val radius = 10.dp.toPx()
+                drawCircle(
+                    color = haloColor,
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = haloWidth),
+                )
+                drawCircle(
+                    color = lineColor,
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = lineWidth),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun BoxScope.WorldCenterReticle(
     capturing360: Boolean,
@@ -8465,6 +8714,19 @@ internal fun isStandUpButtonEnabled(
     rlvaCanUnsit: Boolean,
 ): Boolean = isConnected && rlvaCanUnsit
 
+internal fun isSitChipEnabled(
+    isConnected: Boolean,
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = isConnected && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
+
+internal fun isSitChipRlvaLocked(
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = !rlvaCanSitGround || (isSeated && !rlvaCanUnsit)
+
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
     if (hit == null || hit.isAvatar) return null
     return hit.fullId ?: hit.obj.fullId
@@ -8849,6 +9111,83 @@ internal fun WorldQuickTouchBanner(
     }
 }
 
+@Composable
+internal fun WorldVideoRecordingSideEffects(
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>,
+    context: Context,
+    isFreezeFrameEnabled: () -> Boolean,
+    onDisableFreezeFrame: () -> Unit,
+    getCaptureStatus: () -> String?,
+    onCaptureStatusChange: (String?) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+) {
+    val currentIsFreezeFrameEnabled by rememberUpdatedState(isFreezeFrameEnabled)
+    val currentOnDisableFreezeFrame by rememberUpdatedState(onDisableFreezeFrame)
+    val currentGetCaptureStatus by rememberUpdatedState(getCaptureStatus)
+    val currentOnCaptureStatusChange by rememberUpdatedState(onCaptureStatusChange)
+    val currentOnHaptic by rememberUpdatedState(onHaptic)
+
+    LaunchedEffect(videoRecordingStateFlow, context) {
+        var lastObservedVideoState = VideoRecordingState.IDLE
+        var lastHandledVideoClipUri: String? = null
+        videoRecordingStateFlow.collect { snapshot ->
+            if (snapshot.isRecording && currentIsFreezeFrameEnabled()) {
+                currentOnDisableFreezeFrame()
+            }
+            val currentState = snapshot.state
+            val clip = snapshot.lastSavedClip
+            when {
+                currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
+                    currentOnCaptureStatusChange(
+                        context.getString(
+                            R.string.phototools_video_status_recording,
+                            context.getString(snapshot.resolution.labelRes),
+                            ViewportVideoMediaStore.formatDurationLabel(snapshot.elapsedMs),
+                        ),
+                    )
+                }
+
+                currentState == VideoRecordingState.IDLE && lastObservedVideoState != VideoRecordingState.IDLE -> {
+                    val clipUriStr = clip?.uri?.toString()
+                    val newClipSaved = clip != null && clipUriStr != lastHandledVideoClipUri
+                    if (newClipSaved) {
+                        lastHandledVideoClipUri = clipUriStr
+                        currentOnHaptic(HapticEffect.CONFIRM)
+                    }
+                    val nextStatus = when (snapshot.lastStopReason) {
+                        VideoStopReason.BACKGROUNDED -> context.getString(R.string.phototools_video_status_stopped_background)
+
+                        VideoStopReason.SEVERE_THERMAL -> context.getString(R.string.phototools_video_status_stopped_thermal)
+
+                        VideoStopReason.DURATION_LIMIT -> context.getString(R.string.phototools_video_status_stopped_duration)
+
+                        VideoStopReason.LOW_STORAGE -> context.getString(R.string.phototools_video_status_stopped_storage)
+
+                        VideoStopReason.POWER_OR_THERMAL_POLICY -> context.getString(R.string.phototools_video_status_stopped_policy)
+
+                        else -> if (newClipSaved) {
+                            context.getString(
+                                R.string.phototools_video_status_saved,
+                                LocaleFormatters.isolateBidi(clip.displayName),
+                            )
+                        } else {
+                            currentGetCaptureStatus()
+                        }
+                    }
+                    currentOnCaptureStatusChange(nextStatus)
+                }
+
+                currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
+                    currentOnHaptic(HapticEffect.REJECT)
+                    val reason = resolveVideoRecordingErrorReason(context, snapshot)
+                    currentOnCaptureStatusChange(context.getString(R.string.phototools_video_status_failed, reason))
+                }
+            }
+            lastObservedVideoState = currentState
+        }
+    }
+}
+
 internal fun resolveVideoRecordingErrorReason(
     ctx: Context,
     snapshot: VideoRecordingSnapshot,
@@ -9214,7 +9553,7 @@ private fun evaluateWorldDrop(
         selfId = host.session.selfId,
         activeGroupId = host.session.activeGroupId.value,
         rlvaEnabled = rlvaOn,
-        rlvaAllowsRez = !rlvaEngine.isRestricted("rez"),
+        rlvaAllowsRez = rlvaEngine.canRez(),
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
@@ -9224,7 +9563,7 @@ private fun evaluateWorldDrop(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorldModalToolSheet(
+internal fun WorldModalToolSheet(
     onDismissRequest: () -> Unit,
     isToolsMenu: Boolean,
     paneTitleText: String,
@@ -9247,6 +9586,7 @@ private fun WorldModalToolSheet(
             closeContentDescription = stringResource(R.string.world_tools_close_cd),
             scrollableBody = true,
             playTransitionSound = playTransitionSound,
+            playHeaderCloseSound = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
             content = content,
@@ -9305,11 +9645,14 @@ internal fun WorldToolsMenuSheetContent(
     onOpenFullTeleportHistory: () -> Unit,
     onClose: () -> Unit,
     onHapticChipTap: () -> Unit,
+    griefPanicShieldActive: Boolean = false,
+    griefGuardIncidentCount: Int = 0,
+    onToggleGriefPanicShield: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale
     var showTeleportHistorySubPanel by remember(activeTool) { mutableStateOf(false) }
-    val hasSafetyIntegrations = rlvaEnabled || lovenseEnabled || mcpActiveOrKilled
+    val hasSafetyIntegrations = true
     if (showTeleportHistorySubPanel) {
         WorldToolsTeleportHistoryPanel(
             entries = recentTeleports,
@@ -9609,6 +9952,35 @@ internal fun WorldToolsMenuSheetContent(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            WorldToolSafetyPill(
+                                label = stringResource(
+                                    if (griefPanicShieldActive) {
+                                        R.string.world_tools_grief_panic_shield_active
+                                    } else {
+                                        R.string.world_tools_grief_panic_shield
+                                    },
+                                ),
+                                icon = Icons.Filled.Shield,
+                                isDestructive = true,
+                                onClick = onToggleGriefPanicShield,
+                                modifier = Modifier.testTag("world_grief_panic_shield_chip"),
+                            )
+                            if (griefPanicShieldActive || griefGuardIncidentCount > 0) {
+                                WorldToolSafetyPill(
+                                    label = if (griefGuardIncidentCount > 0) {
+                                        stringResource(
+                                            R.string.world_tools_grief_quarantine_tray_count,
+                                            griefGuardIncidentCount,
+                                        )
+                                    } else {
+                                        stringResource(R.string.world_tools_grief_quarantine_tray)
+                                    },
+                                    icon = Icons.Filled.Shield,
+                                    isDestructive = false,
+                                    onClick = { onSelectTool(ActiveWorldTool.GRIEF_GUARD_TRAY) },
+                                    modifier = Modifier.testTag("world_grief_guard_tray_chip"),
+                                )
+                            }
                             if (rlvaEnabled) {
                                 WorldToolSafetyPill(
                                     label = if (rlvaRestrictionsCount == 0) {
@@ -10227,6 +10599,18 @@ internal fun GyroViewfinderLifecycleEffect(
             cameraRig.endGyroViewfinder()
         }
         onDispose {}
+    }
+}
+
+internal fun syncCameraRigForCreatedEngine(
+    cameraRig: CameraRig,
+    previousCameraRig: CameraRig?,
+    sessionBodyYawRadians: Float,
+) {
+    if (previousCameraRig != null && previousCameraRig !== cameraRig) {
+        cameraRig.copyFrom(previousCameraRig)
+    } else if (previousCameraRig == null) {
+        cameraRig.applyForcedAvatarYaw(CameraRig.wrapAngle(sessionBodyYawRadians))
     }
 }
 

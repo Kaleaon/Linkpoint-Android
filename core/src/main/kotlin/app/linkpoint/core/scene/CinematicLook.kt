@@ -34,6 +34,10 @@ enum class ToneMapperCurve(val label: String) {
     NEUTRAL("Neutral"),
     ACES("ACES"),
     FILMIC("Filmic"),
+    AGX("AgX"),
+    AGX_PUNCHY("AgX Punchy"),
+    AGX_GOLDEN("AgX Golden"),
+    PBR_NEUTRAL("PBR Neutral"),
     LINEAR("Linear"),
 }
 
@@ -82,6 +86,8 @@ data class CinematicLookSettings(
     val isolateSelfOnly: Boolean = false,
     val studioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
     val studioLight: StudioLightState = StudioLightState.DEFAULT,
+    val bloomAnamorphism: Float = CinematicLook.DEFAULT_BLOOM_ANAMORPHISM,
+    val bloomLensFlare: Boolean = false,
 ) {
     /** Return a copy with all numeric parameters finite and clamped to safe ranges. */
     fun sanitized(): CinematicLookSettings = CinematicLookSettings(
@@ -108,6 +114,10 @@ data class CinematicLookSettings(
         isolateSelfOnly = isolateSelfOnly,
         studioBackdrop = studioBackdrop,
         studioLight = studioLight.sanitized(),
+        bloomAnamorphism = bloomAnamorphism
+            .finiteOr(CinematicLook.DEFAULT_BLOOM_ANAMORPHISM)
+            .coerceIn(CinematicLook.MIN_BLOOM_ANAMORPHISM, CinematicLook.MAX_BLOOM_ANAMORPHISM),
+        bloomLensFlare = bloomLensFlare,
     )
 
     companion object {
@@ -161,6 +171,8 @@ data class ResolvedCinematicGrade(
     val vignetteMidPoint: Float = 0.5f,
     val vignetteRoundness: Float = 0.5f,
     val vignetteFeather: Float = 0.5f,
+    val bloomAnamorphism: Float = CinematicLook.DEFAULT_BLOOM_ANAMORPHISM,
+    val bloomLensFlare: Boolean = false,
 )
 
 /** Filament `ColorGrading.Builder.shadowsMidtonesHighlights` 4-float parameters. */
@@ -177,6 +189,9 @@ object CinematicLook {
     const val MAX_DOF_FOCUS_DISTANCE_METERS: Float = 120f
     const val DEFAULT_DOF_FOCUS_DISTANCE_METERS: Float = 4.0f
     const val DOF_FOCUS_UPDATE_THRESHOLD_METERS: Float = 0.01f
+    const val MIN_BLOOM_ANAMORPHISM: Float = 0.25f
+    const val MAX_BLOOM_ANAMORPHISM: Float = 4.0f
+    const val DEFAULT_BLOOM_ANAMORPHISM: Float = 1.0f
 
     fun resolve(settings: CinematicLookSettings): ResolvedCinematicGrade {
         val safe = settings.sanitized()
@@ -232,6 +247,8 @@ object CinematicLook {
             vignetteMidPoint = safe.vignetteMidPoint,
             vignetteRoundness = safe.vignetteRoundness,
             vignetteFeather = safe.vignetteFeather,
+            bloomAnamorphism = safe.bloomAnamorphism,
+            bloomLensFlare = safe.bloomLensFlare,
         )
     }
 
@@ -388,6 +405,8 @@ object CinematicLookCodec {
         put("vignetteFeather", s.vignetteFeather)
         put("isolateSelfOnly", s.isolateSelfOnly)
         put("studioBackdrop", s.studioBackdrop.name)
+        put("bloomAnamorphism", s.bloomAnamorphism)
+        put("bloomLensFlare", s.bloomLensFlare)
         putJsonObject("studioLight") {
             put("enabled", s.studioLight.enabled)
             put("placement", s.studioLight.placement.name)
@@ -424,6 +443,8 @@ object CinematicLookCodec {
             isolateSelfOnly = obj.booleanOrNull("isolateSelfOnly") ?: false,
             studioBackdrop = StudioBackdropMode.entries.firstOrNull { it.name == backdropName } ?: StudioBackdropMode.WORLD,
             studioLight = jsonObjectToStudioLight(obj["studioLight"] as? JsonObject),
+            bloomAnamorphism = obj.floatOrNull("bloomAnamorphism") ?: CinematicLook.DEFAULT_BLOOM_ANAMORPHISM,
+            bloomLensFlare = obj.booleanOrNull("bloomLensFlare") ?: false,
         ).sanitized()
     }
 

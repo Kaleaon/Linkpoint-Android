@@ -588,6 +588,27 @@ class RlvaEngine(
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
+    fun canRez(): Boolean = !isRestricted("rez")
+    fun canShare(recipientId: UUID? = null): Boolean = !isRestricted("share") || (recipientId != null && hasException("share", recipientId.toString()))
+
+    /**
+     * True if inventory sharing is unrestricted (`@share=n` inactive) or if at least one
+     * per-resident `@share:<uuid>=add` exception is active so the user can still choose an
+     * exempted recipient.
+     */
+    fun canShareWithAnyResident(): Boolean {
+        if (!isRestricted("share")) return true
+        for (set in byObject.values) {
+            for (key in set) {
+                if (!key.startsWith("share:")) continue
+                val option = key.substringAfter(':')
+                if (option.isNotEmpty() && runCatching { UUID.fromString(option) }.isSuccess) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     /**
      * True if worn HUDs may be displayed (`@showhud=n` hides all worn HUDs).

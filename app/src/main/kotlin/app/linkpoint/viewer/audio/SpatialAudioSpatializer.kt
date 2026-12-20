@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Live status of Android 12L+/13+ Spatializer and head-tracking earbuds.
+ * Live status of Android 13+ Spatializer and head-tracking earbuds.
  */
 data class SpatializerStatus(
     val supportedByOs: Boolean = false,
@@ -64,7 +64,7 @@ internal interface SpatializerMonitor {
 }
 
 /**
- * No-op [SpatializerMonitor] for pre-API 32 devices and JVM unit tests that test stereo fallback.
+ * No-op [SpatializerMonitor] for pre-API 33 devices and JVM unit tests that test stereo fallback.
  */
 internal class UnsupportedSpatializerMonitor(
     initialUserPreferenceEnabled: Boolean = true,
@@ -88,9 +88,9 @@ internal class UnsupportedSpatializerMonitor(
 }
 
 /**
- * API 32+ / 33+ implementation backed by [AudioManager.getSpatializer].
+ * API 33+ (Android 13+) implementation backed by [AudioManager.getSpatializer].
  */
-@RequiresApi(Build.VERSION_CODES.S_V2)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class AndroidSpatializerMonitor(
     context: Context,
     private val callbackExecutor: Executor,
@@ -131,10 +131,8 @@ internal class AndroidSpatializerMonitor(
         }
 
     private val headTrackerRegistration: AutoCloseable? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && spatializer != null) {
-            HeadTrackerApi33.register(spatializer, callbackExecutor) { refresh() }
-        } else {
-            null
+        spatializer?.let { spat ->
+            HeadTrackerApi33.register(spat, callbackExecutor) { refresh() }
         }
 
     init {
@@ -187,17 +185,12 @@ internal class AndroidSpatializerMonitor(
         val level =
             runCatching { spat.immersiveAudioLevel }
                 .getOrDefault(Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE)
-        val headTracker =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                HeadTrackerApi33.isHeadTrackerAvailable(spat)
-            } else {
-                false
-            }
+        val headTracker = HeadTrackerApi33.isHeadTrackerAvailable(spat)
         val canSpatialize =
             level != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE &&
                 runCatching { spat.canBeSpatialized(spatialAttrs, spatialFormat) }.getOrDefault(false)
         return SpatializerStatus(
-            supportedByOs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+            supportedByOs = true,
             isAvailable = available,
             isEnabled = enabled,
             isHeadTrackerAvailable = headTracker,
@@ -415,7 +408,7 @@ internal interface SpatialAudioEngine {
 }
 
 /**
- * No-op [SpatialAudioEngine] for pre-API 32 devices or stereo-only unit tests.
+ * No-op [SpatialAudioEngine] for pre-API 33 devices or stereo-only unit tests.
  */
 internal class NoOpSpatialAudioEngine : SpatialAudioEngine {
     override val maxVoices: Int = 0
@@ -812,7 +805,10 @@ internal class AndroidSpatialAudioEngine(
     }
 }
 
-internal fun createPlatformSpatializerMonitor(context: Context): SpatializerMonitor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) {
+internal fun createPlatformSpatializerMonitor(
+    context: Context,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): SpatializerMonitor = if (sdkInt >= Build.VERSION_CODES.TIRAMISU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
     val executor =
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "SpatializerState").apply { isDaemon = true }
@@ -828,7 +824,8 @@ internal fun createPlatformSpatializerMonitor(context: Context): SpatializerMoni
 
 internal fun createPlatformSpatialAudioEngine(
     maxPcmCacheBytes: Long = AndroidSpatialAudioEngine.DEFAULT_MAX_PCM_CACHE_BYTES,
-): SpatialAudioEngine = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) {
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): SpatialAudioEngine = if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
     AndroidSpatialAudioEngine(maxPcmCacheBytes = maxPcmCacheBytes)
 } else {
     NoOpSpatialAudioEngine()

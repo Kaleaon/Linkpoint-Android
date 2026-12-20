@@ -250,8 +250,11 @@ fun rememberTranscriptAutoScrollState(
     animateScroll: Boolean = true,
     conversationKey: Any? = null,
     paused: Boolean = false,
+    initialAtBottom: Boolean = true,
 ): TranscriptAutoScrollController {
-    val autoScrollState = remember(listState, conversationKey) { TranscriptAutoScrollState() }
+    val autoScrollState = remember(listState, conversationKey) {
+        TranscriptAutoScrollState(initialAtBottom = initialAtBottom)
+    }
     val reducedMotion = rememberReducedMotionEnabled()
     val coroutineScope = rememberCoroutineScope()
     val useAnimation = animateScroll && !reducedMotion

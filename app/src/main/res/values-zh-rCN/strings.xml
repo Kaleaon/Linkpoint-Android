@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">暂无可显示内容。</string>
     <string name="async_state_error_default">发生错误，请重试。</string>
     <string name="async_state_timeout_default">此请求已超时，请重试。</string>
+    <string name="auto_media_current_parcel">当前地块</string>
+    <string name="auto_media_custom_stream">自定义音频流</string>
+    <string name="auto_media_custom_stream_empty">未设置自定义音频流</string>
+    <string name="auto_media_parcel_media">地块音频媒体</string>
+    <string name="auto_media_parcel_music">地块音乐</string>
+    <string name="auto_media_root_title">Linkpoint 音频</string>
     <string name="autopilot_following_status">正在跟随 %1$s · %2$s</string>
     <string name="autopilot_walking_status">正在走向 %1$s · %2$s</string>
     <string name="camera_mode_follow">跟随</string>
@@ -246,7 +252,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">替换默认挂载点的附件已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">受 RLVa 限制，无法替换 %1$s 上已锁定的附件。</string>
     <string name="core_notice_rlva_replace_point_restricted">替换 %1$s 上的附件已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_rez_restricted">放置对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_shape_restricted">编辑体型已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_share_restricted">共享库存已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">距离太远无法坐下（RLVa 限制：%1$s）。</string>
     <string name="core_notice_rlva_sitting_restricted">坐下已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_standing_up_restricted">站起已被 RLVa 限制阻止。</string>
@@ -709,6 +717,9 @@
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="other">已将指向%1$d件物品的链接粘贴到%2$s。</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="other">已将%1$d个链接粘贴到%3$s（%2$d个失败）。</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">已将%1$d件物品粘贴到%2$s。</item>
     </plurals>
@@ -738,6 +749,8 @@
         <item quantity="other">%1$d 指数化项目</item>
     </plurals>
     <string name="inventory_indexing_progress">索引文件夹(%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">切换到网格视图</string>
+    <string name="inventory_layout_switch_to_list">切换到列表视图</string>
     <string name="inventory_load_failed">无法装入此文件夹</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
@@ -780,6 +793,8 @@
     <string name="inventory_properties_save_failed">无法保存项目属性 。</string>
     <string name="inventory_properties_saved">为\"%1$s\"保存属性.</string>
     <string name="inventory_properties_title">项目属性</string>
+    <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
+    <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_received_items">收到项目</string>
@@ -806,6 +821,7 @@
     <string name="inventory_share_blocked_library_item">无法直接共享资料库物品。请先将物品复制到你的物品栏。</string>
     <string name="inventory_share_blocked_link_item">无法直接共享物品栏链接。</string>
     <string name="inventory_share_blocked_non_transferable_item">此物品不可转让。</string>
+    <string name="inventory_share_blocked_rlva">共享库存已被 RLVa 限制阻止。</string>
     <string name="inventory_share_blocked_system_folder">无法共享系统文件夹。</string>
     <string name="inventory_share_blocked_trash_folder">共享前请先将此文件夹移出回收站。</string>
     <string name="inventory_share_blocked_trash_item">共享前请先将此物品移出回收站。</string>
@@ -1144,6 +1160,8 @@
     <string name="phototools_camera_rail_stop">停止轨道</string>
     <string name="phototools_dof_summary">肖像画的实时镜头模糊</string>
     <string name="phototools_error_unknown">未知错误</string>
+    <string name="phototools_frame_mask_label">画幅遮罩</string>
+    <string name="phototools_guides_label">构图参考线</string>
     <string name="phototools_gyro_dutch_roll_summary">顺时针或逆时针倾斜手机以旋转地平线</string>
     <string name="phototools_gyro_dutch_roll_title">荷兰角倾斜</string>
     <string name="phototools_gyro_lock_framing">锁定构图</string>
@@ -1362,6 +1380,11 @@
     <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
+    <string name="snapshot_custom_height_label">高度</string>
+    <string name="snapshot_custom_lock_aspect_cd">锁定宽高比</string>
+    <string name="snapshot_custom_swap_orientation_cd">交换宽高</string>
+    <string name="snapshot_custom_unlock_aspect_cd">解锁宽高比</string>
+    <string name="snapshot_custom_width_label">宽度</string>
     <string name="snapshot_preview_animated_webp_failed">无法导出动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_label">动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_summary">导出 15 fps 循环 WebP（最长 3 秒，最大 5 MB）用于 Discord 和聊天应用</string>
@@ -1599,6 +1622,9 @@
     <string name="uri_parcel_inspector_no_description">无所描述.</string>
     <string name="uri_parcel_inspector_title">路径信息</string>
     <string name="uri_parcel_inspector_unavailable">无法装入 Parcel 细节 。</string>
+    <string name="voice_action_busy_calling">正在连接语音通话…</string>
+    <string name="voice_action_busy_moderating">正在更新语音管理状态…</string>
+    <string name="voice_action_busy_switching">正在更新语音频道…</string>
     <string name="voice_action_call_back">回拨</string>
     <string name="voice_action_earpiece">听筒</string>
     <string name="voice_action_mute">静音</string>
@@ -1606,7 +1632,18 @@
     <string name="voice_action_unmute">取消静音</string>
     <string name="voice_active_call_default_title">语音呼叫活动</string>
     <string name="voice_active_channel">活动语音呼叫</string>
+    <string name="voice_call_accept_failed">无法接听语音通话，请重试。</string>
+    <string name="voice_call_decline_failed">无法拒接语音通话，请重试。</string>
     <string name="voice_call_start_failed">无法发起语音通话，请重试。</string>
+    <string name="voice_error_listen_only_fallback">麦克风采集不可用，语音保持在仅收听模式。请检查麦克风权限或音频应用后重试。</string>
+    <string name="voice_error_missing_call_capability">当前区域不支持语音通话。请前往支持语音的区域后重试。</string>
+    <string name="voice_error_missing_engine">此设备上的语音引擎不可用。请重启应用或检查音频设置后重试。</string>
+    <string name="voice_error_missing_moderation_capability">当前区域不支持空间语音管理。请在支持语音管理的区域重试。</string>
+    <string name="voice_error_missing_voice_capability">当前区域不支持语音功能。请前往支持语音的区域后重试。</string>
+    <string name="voice_error_no_active_call">当前没有可用的进行中语音通话。请先发起或接听通话后重试。</string>
+    <string name="voice_error_no_active_session">当前未连接任何语音频道。请先加入语音频道后重试。</string>
+    <string name="voice_error_signaling_http">语音信令失败（HTTP %1$d）。请稍候再试。</string>
+    <string name="voice_error_signaling_network">语音信令失败。请检查网络连接后重试。</string>
     <string name="voice_incoming_call_title">来电了</string>
     <string name="voice_incoming_channel">传来的声音呼叫</string>
     <string name="voice_incoming_group_call_title">即将到来的群体语音呼叫</string>
@@ -1614,6 +1651,7 @@
     <string name="voice_missed_channel">未接语音通话</string>
     <string name="voice_missed_group_call_title">未接群组语音通话</string>
     <string name="voice_moderation_mute_all_failed">无法将此频道中的所有发言者静音。</string>
+    <string name="voice_moderation_speaker_failed">无法更新发言者管理状态，请重试。</string>
     <string name="voice_moderation_unmute_all_failed">无法取消此频道中所有发言者的静音。</string>
     <string name="voice_status_connected">已连接</string>
     <string name="voice_status_connecting">正在连接…</string>

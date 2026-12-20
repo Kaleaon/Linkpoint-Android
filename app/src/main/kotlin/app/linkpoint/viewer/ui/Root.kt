@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -701,6 +702,15 @@ private fun Main(
             }
         }
 
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
+        val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
+        val resolved = selectShellDestinationWithAudio(tapped, destination, splitPaneTab, splitCockpitOpen, currentPerformUiAudio)
+        destination = resolved.destination
+        splitPaneTab = resolved.splitPaneTab
+    }
+
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent =
@@ -848,9 +858,9 @@ private fun Main(
                                         returnDestination = returnDestination,
                                         toggleZen = toggleZen,
                                         onExpandSplitCockpit = { splitCockpitEnabled = true },
-                                        onSelectDestination = { destination = it },
+                                        onSelectDestination = handleSelectDestination,
                                         onReturnToDestination = { target ->
-                                            destination = target
+                                            handleSelectDestination(target)
                                             returnDestination = null
                                         },
                                         worldViewport = worldViewport,
@@ -885,7 +895,7 @@ private fun Main(
                         modifier = Modifier.align(Alignment.TopCenter),
                         recentLocations = recentTeleportLocations,
                         onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-                        onClearRecentHistory = { host.clearRecentTeleportLocations() },
+                        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
                         onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
                         onOpenMaturitySettings = {
                             session.cancelTeleportSession()
@@ -1003,26 +1013,11 @@ private fun Main(
                         }
                         showBalanceDialog = true
                     }
-                    val performUiAudio = rememberUiAudioPerformer()
                     val isSplitCockpitOpen =
                         destination == NavDestination.WORLD &&
                             !zenMode &&
                             splitCockpitAvailable &&
                             splitCockpitEnabled
-                    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
-                        val resolved =
-                            resolveShellDestinationSelection(
-                                tapped = tapped,
-                                currentDestination = destination,
-                                currentSplitPane = splitPaneTab,
-                                isSplitCockpitOpen = isSplitCockpitOpen,
-                            )
-                        if (resolved.destination != destination || resolved.splitPaneTab != splitPaneTab) {
-                            performUiAudio(UiInteractionSound.TAB_SWITCH)
-                        }
-                        destination = resolved.destination
-                        splitPaneTab = resolved.splitPaneTab
-                    }
                     val layoutState by host.layoutState.collectAsState()
                     val activeLayout = LocalLinkpointLayout.current
                     val packGeometry =
@@ -1351,6 +1346,26 @@ private fun RootSplitCockpitContent(
             }
         }
     }
+}
+
+private fun selectShellDestinationWithAudio(
+    tapped: NavDestination,
+    currentDestination: NavDestination,
+    currentSplitPane: SplitCockpitPane,
+    isSplitCockpitOpen: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+): ShellDestinationSelectionResult {
+    val resolved =
+        resolveShellDestinationSelection(
+            tapped = tapped,
+            currentDestination = currentDestination,
+            currentSplitPane = currentSplitPane,
+            isSplitCockpitOpen = isSplitCockpitOpen,
+        )
+    if (resolved.destination != currentDestination || resolved.splitPaneTab != currentSplitPane) {
+        performUiAudio(UiInteractionSound.TAB_SWITCH)
+    }
+    return resolved
 }
 
 @Composable
@@ -4914,7 +4929,8 @@ internal fun SubViewBarHost(
                 }
 
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_worn)
+                    "saved" -> stringResource(R.string.settings_outfits_appearance_saved)
                     else -> stringResource(R.string.settings_outfits_appearance_body_shape)
                 }
 
@@ -4981,6 +4997,7 @@ internal fun SubViewBarHost(
 
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"
+                    "saved" -> "outfits_tab_saved"
                     else -> "outfits_tab_appearance"
                 }
 

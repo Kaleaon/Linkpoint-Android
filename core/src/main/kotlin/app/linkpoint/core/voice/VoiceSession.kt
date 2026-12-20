@@ -235,7 +235,11 @@ class VoiceChannelSession(
         _state.value = VoiceSessionState.CONNECTING
         try {
             val provisionUrl = caps()["ProvisionVoiceAccountRequest"]
-                ?: throw VoiceException("ProvisionVoiceAccountRequest cap not granted", VoiceFailureKind.PERMANENT)
+                ?: throw VoiceException(
+                    message = "ProvisionVoiceAccountRequest cap not granted",
+                    kind = VoiceFailureKind.PERMANENT,
+                    failure = VoiceFailure.MissingCapability("ProvisionVoiceAccountRequest"),
+                )
             val channelFields = LinkedHashMap<String, Any?>()
             isSpatial = spec is VoiceChannelSpec.Local
 
@@ -319,6 +323,10 @@ class VoiceChannelSession(
                     message = provisionResult.reason,
                     kind = if (provisionResult.retryable) VoiceFailureKind.TRANSIENT else VoiceFailureKind.PERMANENT,
                     httpStatus = provisionResult.httpCode,
+                    failure = VoiceFailure.SignalingError(
+                        httpCode = provisionResult.httpCode,
+                        detail = provisionResult.reason,
+                    ),
                 )
             }
             viewerSession = answer.viewerSession
@@ -491,24 +499,53 @@ class VoiceChannelSession(
     // over SLData as "m" frames.
     // ------------------------------------------------------------------
 
+    /** Mute one participant's voice (moderator action) with typed failure details. */
+    suspend fun moderateMuteResult(agentId: UUID): VoiceActionResult = moderateResult(VoiceModeration.Operand.MUTE, agentId)
+
+    /** Unmute one participant's voice (moderator action) with typed failure details. */
+    suspend fun moderateUnmuteResult(agentId: UUID): VoiceActionResult = moderateResult(VoiceModeration.Operand.UNMUTE, agentId)
+
+    /** Mute everyone's voice (sticky on the server — late joiners arrive muted) with typed failure details. */
+    suspend fun moderateMuteAllResult(): VoiceActionResult = moderateResult(VoiceModeration.Operand.MUTE_ALL, null)
+
+    /** Unmute everyone's voice with typed failure details. */
+    suspend fun moderateUnmuteAllResult(): VoiceActionResult = moderateResult(VoiceModeration.Operand.UNMUTE_ALL, null)
+
     /** Mute one participant's voice (moderator action). */
-    suspend fun moderateMute(agentId: UUID): Boolean = moderate(VoiceModeration.Operand.MUTE, agentId)
+    suspend fun moderateMute(agentId: UUID): Boolean = moderateMuteResult(agentId).isSuccess
 
     /** Unmute one participant's voice (moderator action). */
-    suspend fun moderateUnmute(agentId: UUID): Boolean = moderate(VoiceModeration.Operand.UNMUTE, agentId)
+    suspend fun moderateUnmute(agentId: UUID): Boolean = moderateUnmuteResult(agentId).isSuccess
 
     /** Mute everyone's voice (sticky on the server — late joiners arrive muted). */
-    suspend fun moderateMuteAll(): Boolean = moderate(VoiceModeration.Operand.MUTE_ALL, null)
+    suspend fun moderateMuteAll(): Boolean = moderateMuteAllResult().isSuccess
 
     /** Unmute everyone's voice. */
-    suspend fun moderateUnmuteAll(): Boolean = moderate(VoiceModeration.Operand.UNMUTE_ALL, null)
+    suspend fun moderateUnmuteAll(): Boolean = moderateUnmuteAllResult().isSuccess
 
-    private suspend fun moderate(operand: VoiceModeration.Operand, agentId: UUID?): Boolean {
-        val cap = caps()["SpatialVoiceModerationRequest"] ?: return false
+    private suspend fun moderateResult(operand: VoiceModeration.Operand, agentId: UUID?): VoiceActionResult {
+        val cap = caps()["SpatialVoiceModerationRequest"]
+            ?: return VoiceActionResult.Failure(
+                VoiceFailure.MissingCapability("SpatialVoiceModerationRequest"),
+            )
         return try {
-            signaling.moderate(cap, operand, agentId).successful
+            val reply = signaling.moderate(cap, operand, agentId)
+            if (reply.successful) {
+                VoiceActionResult.Success
+            } else {
+                VoiceActionResult.Failure(
+                    VoiceFailure.SignalingError(
+                        httpCode = reply.httpCode,
+                        detail = "SpatialVoiceModerationRequest failed (HTTP ${reply.httpCode})",
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            false
+            VoiceActionResult.Failure(
+                VoiceFailure.SignalingError(detail = e.message?.takeIf { it.isNotBlank() }),
+            )
         }
     }
 
