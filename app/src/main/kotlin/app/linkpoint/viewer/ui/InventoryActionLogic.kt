@@ -752,9 +752,7 @@ object InventoryActionLogic {
             }
         }
 
-        is SaveOutfitResult.Failed -> result.reason.takeIf { it.isNotBlank() }
-            ?.let { UiText.DynamicString(it) }
-            ?: UiText.StringResource(R.string.social_inventory_save_outfit_failed)
+        is SaveOutfitResult.Failed -> result.toUiText()
 
         SaveOutfitResult.NotConnected -> UiText.StringResource(R.string.social_inventory_save_outfit_not_connected)
     }

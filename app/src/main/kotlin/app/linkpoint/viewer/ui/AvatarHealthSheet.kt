@@ -257,7 +257,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.PauseCircle,
                 title = stringResource(R.string.world_avatar_health_stop_anims_title),
                 subtitle = stringResource(R.string.world_avatar_health_stop_anims_subtitle),
-                onClick = { setRecoveryStatus(host.stopAvatarAnimationsForRecovery().message) },
+                onClick = { setRecoveryStatus(host.stopAvatarAnimationsForRecovery().formatLocalized(context)) },
                 modifier = Modifier.testTag("avatar_health_stop_anims"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -265,7 +265,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.LockReset,
                 title = stringResource(R.string.world_avatar_health_stop_revoke_title),
                 subtitle = stringResource(R.string.world_avatar_health_stop_revoke_subtitle),
-                onClick = { setRecoveryStatus(host.stopAnimationsAndRevokeForRecovery().message) },
+                onClick = { setRecoveryStatus(host.stopAnimationsAndRevokeForRecovery().formatLocalized(context)) },
                 modifier = Modifier.testTag("avatar_health_stop_and_revoke"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -284,7 +284,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.Sync,
                 title = stringResource(R.string.world_avatar_health_refresh_attachments_title),
                 subtitle = stringResource(R.string.world_avatar_health_refresh_attachments_subtitle),
-                onClick = { setRecoveryStatus(host.refreshAttachmentsForRecovery().message) },
+                onClick = { setRecoveryStatus(host.refreshAttachmentsForRecovery().formatLocalized(context)) },
                 modifier = Modifier.testTag("avatar_health_refresh_attachments"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -292,7 +292,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.AutoFixHigh,
                 title = stringResource(R.string.world_avatar_health_force_appearance_title),
                 subtitle = stringResource(R.string.world_avatar_health_force_appearance_subtitle),
-                onClick = { setRecoveryStatus(host.forceAppearanceUpdateForRecovery().message) },
+                onClick = { setRecoveryStatus(host.forceAppearanceUpdateForRecovery().formatLocalized(context)) },
                 modifier = Modifier.testTag("avatar_health_force_appearance"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -649,7 +649,7 @@ fun AvatarHealthSheet(
 
         // Primary Full Avatar Reset CTA
         ThemedButton(
-            onClick = { setRecoveryStatus(host.fullAvatarResetForRecovery(onResetSkeleton = onResetSkeleton).message) },
+            onClick = { setRecoveryStatus(host.fullAvatarResetForRecovery(onResetSkeleton = onResetSkeleton).formatLocalized(context)) },
             variant = ThemedButtonVariant.PRIMARY,
             modifier = Modifier
                 .fillMaxWidth()

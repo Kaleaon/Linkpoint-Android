@@ -322,6 +322,8 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">مسار تحويل Collada (.dae) ← glTF 2.0</string>
     <string name="commerce_upload_copied">تم النسخ</string>
     <string name="commerce_upload_copy_uuid">نسخ UUID</string>
+    <string name="commerce_upload_default_asset_description">تم الرفع من Linkpoint</string>
+    <string name="commerce_upload_default_asset_name">أصل تم رفعه</string>
     <string name="commerce_upload_default_shared_note">ملاحظة مشتركة</string>
     <string name="commerce_upload_error_audio_transcode_failed">فشل تحويل الصوت إلى Ogg Vorbis.</string>
     <string name="commerce_upload_error_collada_conversion_failed">فشل تحويل Collada (.dae) %1$s glTF 2.0.</string>
