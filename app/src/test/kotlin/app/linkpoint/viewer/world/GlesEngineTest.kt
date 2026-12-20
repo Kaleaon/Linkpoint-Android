@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderCatalogTestFixtures
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
@@ -95,11 +96,11 @@ class GlesEngineTest {
 
             val combinedEs3 = es3.vertexSource + "\n" + es3.fragmentSource
             val combinedEs2 = es2.vertexSource + "\n" + es2.fragmentSource
-            for (u in GlesShaderCatalog.requiredUniforms(id)) {
+            for (u in GlesShaderCatalogTestFixtures.requiredUniforms(id)) {
                 assertTrue("${id.name} ES3 missing uniform $u", combinedEs3.contains(u))
                 assertTrue("${id.name} ES2 missing uniform $u", combinedEs2.contains(u))
             }
-            for (u in GlesShaderCatalog.requiredEs3Uniforms(id)) {
+            for (u in GlesShaderCatalogTestFixtures.requiredEs3Uniforms(id)) {
                 assertTrue("${id.name} ES3 missing ES3-only uniform $u", combinedEs3.contains(u))
             }
             for (a in GlesShaderCatalog.requiredAttributes(id)) {
@@ -674,7 +675,7 @@ class GlesEngineTest {
         }
         assertTrue(
             "RIGGED_MESH requiredUniforms must include uFullbright",
-            "uFullbright" in GlesShaderCatalog.requiredUniforms(GlesShaderProgramId.RIGGED_MESH),
+            "uFullbright" in GlesShaderCatalogTestFixtures.requiredUniforms(GlesShaderProgramId.RIGGED_MESH),
         )
 
         val assetId = java.util.UUID.randomUUID()
@@ -1649,7 +1650,7 @@ class GlesEngineTest {
                 GlesShaderProgramId.PRIM_UNLIT,
             )
         for (program in worldPrograms) {
-            val req = GlesShaderCatalog.requiredUniforms(program)
+            val req = GlesShaderCatalogTestFixtures.requiredUniforms(program)
             assertTrue("${program.name} requiredUniforms must include uWaterFogColor", "uWaterFogColor" in req)
             assertTrue("${program.name} requiredUniforms must include uWaterFogDensity", "uWaterFogDensity" in req)
             assertTrue("${program.name} requiredUniforms must include uWaterFogKS", "uWaterFogKS" in req)

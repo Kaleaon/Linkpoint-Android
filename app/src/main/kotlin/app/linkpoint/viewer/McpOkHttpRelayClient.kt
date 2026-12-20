@@ -27,12 +27,51 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.SocketFactory
 
+/**
+ * Typed relay status so consumers can localize it; the relay client has no
+ * Context. [englishText] preserves the historical English [McpRelayConnectionState.statusText]
+ * seam for tests/logs. [Detail] carries an already-formatted message (core
+ * validation reason, or a pre-localized off-scope label) shown as-is.
+ */
+sealed interface McpRelayStatus {
+    fun englishText(): String
+
+    data object Off : McpRelayStatus {
+        override fun englishText(): String = "Off"
+    }
+
+    data object Connecting : McpRelayStatus {
+        override fun englishText(): String = "Connecting to internet relay\u2026"
+    }
+
+    data object Connected : McpRelayStatus {
+        override fun englishText(): String = "Connected via encrypted WSS relay"
+    }
+
+    data object Disconnected : McpRelayStatus {
+        override fun englishText(): String = "Disconnected"
+    }
+
+    data class ClosedRetry(val code: Int, val delaySec: Long) : McpRelayStatus {
+        override fun englishText(): String = "Relay closed ($code) \u00b7 retry in ${delaySec}s"
+    }
+
+    data class ReconnectingRetry(val detail: String, val delaySec: Long) : McpRelayStatus {
+        override fun englishText(): String = "Reconnecting ($detail)\u2026 \u00b7 retry in ${delaySec}s"
+    }
+
+    data class Detail(val text: String) : McpRelayStatus {
+        override fun englishText(): String = text
+    }
+}
+
 /** Live connection state for Linkpoint's outbound Internet WSS MCP Relay client. */
 data class McpRelayConnectionState(
     val active: Boolean = false,
     val connected: Boolean = false,
     val relayUrl: String = "",
     val statusText: String = "Off",
+    val status: McpRelayStatus = McpRelayStatus.Off,
 )
 
 /**
@@ -82,6 +121,7 @@ class McpOkHttpRelayClient(
                     connected = false,
                     relayUrl = rawRelayUrl,
                     statusText = reason,
+                    status = McpRelayStatus.Detail(reason),
                 ),
             )
             throw IllegalArgumentException(reason)
@@ -94,6 +134,7 @@ class McpOkHttpRelayClient(
                     connected = false,
                     relayUrl = rawRelayUrl,
                     statusText = reason,
+                    status = McpRelayStatus.Detail(reason),
                 ),
             )
             throw IllegalArgumentException(reason)
@@ -106,6 +147,7 @@ class McpOkHttpRelayClient(
                         connected = false,
                         relayUrl = rawRelayUrl,
                         statusText = validation.reason,
+                        status = McpRelayStatus.Detail(validation.reason),
                     ),
                 )
                 throw IllegalArgumentException(validation.reason)
@@ -148,7 +190,8 @@ class McpOkHttpRelayClient(
                 active = true,
                 connected = false,
                 relayUrl = validatedUrl,
-                statusText = "Connecting to internet relay…",
+                statusText = McpRelayStatus.Connecting.englishText(),
+                status = McpRelayStatus.Connecting,
             ),
         )
         val request = buildHandshakeRequest(validatedUrl)
@@ -166,7 +209,8 @@ class McpOkHttpRelayClient(
                             active = true,
                             connected = true,
                             relayUrl = validatedUrl,
-                            statusText = "Connected via encrypted WSS relay",
+                            statusText = McpRelayStatus.Connected.englishText(),
+                            status = McpRelayStatus.Connected,
                         ),
                     )
                     // Send hello frame without credentials (registration verified at upgrade; requests verified per-envelope)
@@ -206,7 +250,7 @@ class McpOkHttpRelayClient(
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     webSocket.close(1000, null)
                     if (!closed.get()) {
-                        scheduleReconnect("Relay closed ($code)")
+                        scheduleReconnect { delaySec -> McpRelayStatus.ClosedRetry(code, delaySec) }
                     }
                 }
 
@@ -214,22 +258,24 @@ class McpOkHttpRelayClient(
                     if (closed.get()) return
                     val codeMsg = response?.code?.let { "HTTP $it" } ?: (t::class.simpleName ?: "Network error")
                     val _ = runCatching { Log.w(TAG, "MCP relay connection interrupted: $codeMsg") }
-                    scheduleReconnect("Reconnecting ($codeMsg)…")
+                    scheduleReconnect { delaySec -> McpRelayStatus.ReconnectingRetry(codeMsg, delaySec) }
                 }
             },
         )
     }
 
-    private fun scheduleReconnect(status: String) {
+    private fun scheduleReconnect(statusForDelay: (Long) -> McpRelayStatus) {
         if (closed.get()) return
         val attempt = reconnectAttempt.incrementAndGet().coerceAtMost(5)
         val delaySec = (1L shl (attempt - 1)).coerceIn(2L, 30L)
+        val status = statusForDelay(delaySec)
         onStateChanged(
             McpRelayConnectionState(
                 active = true,
                 connected = false,
                 relayUrl = validatedUrl,
-                statusText = "$status · retry in ${delaySec}s",
+                statusText = status.englishText(),
+                status = status,
             ),
         )
         val _ = runCatching {
@@ -253,7 +299,8 @@ class McpOkHttpRelayClient(
                 active = false,
                 connected = false,
                 relayUrl = validatedUrl,
-                statusText = "Disconnected",
+                statusText = McpRelayStatus.Disconnected.englishText(),
+                status = McpRelayStatus.Disconnected,
             ),
         )
     }

@@ -43,9 +43,10 @@
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
 #  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
 #      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
-#      using Python's xml.etree.ElementTree, and validates AAPT2 apostrophe escaping
-#      across app/ and wear/ values*/strings*.xml catalogs via
-#      tools/ci/check_android_string_escapes.py.
+#      using Python's xml.etree.ElementTree, and validates AAPT2 string escaping
+#      and per-locale duplicate keys across app/ and wear/ resource catalogs via
+#      tools/ci/check_android_string_escapes.py and
+#      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
 #      and enforces static Kotlin production source invariants via
@@ -108,6 +109,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escapes.py"
+    "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
     "tools/ci/check_kotlin_source_invariants.py"
@@ -495,6 +497,7 @@ PY
 
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_android_string_escapes.py --repo-root "$REPO_ROOT"
+./tools/ci/check_android_string_escaping.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
@@ -653,8 +656,7 @@ if updates.is_a?(Array)
       "org.jetbrains.kotlinx:kotlinx-serialization-json" => "kotlinx",
       "io.coil-kt.coil3:coil-compose" => "app-libraries",
       "io.getstream:stream-webrtc-android" => "app-libraries",
-      "junit:junit" => "app-libraries",
-      "org.json:json" => "app-libraries"
+      "junit:junit" => "app-libraries"
     }
     expected_grouped.each do |dep, expected_group|
       matched = matching_groups.call(dep)
@@ -1597,7 +1599,15 @@ required_verification_tasks = %w[
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
+  :app:lintRelease
   :app:assembleDebugAndroidTest
+  :wear:testDebugUnitTest
+  :wear:checkDebugAarMetadata
+  :wear:checkReleaseAarMetadata
+  :wear:lintDebug
+  :wear:lintRelease
+  :wear:assembleDebug
+  :wear:assembleRelease
   :macrobenchmark:assembleBenchmark
 ]
 
