@@ -2129,6 +2129,22 @@ class WorldRenderer(
         forceSync = true
     }
 
+    @Volatile private var griefGuard: GriefGuardCoordinator? = null
+
+    @Volatile private var griefPanicShieldActive: Boolean = false
+
+    override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
+        griefGuard = coordinator
+        avatarRenderer.griefGuard = coordinator
+    }
+
+    override fun setGriefPanicShieldActive(active: Boolean) {
+        if (griefPanicShieldActive == active) return
+        griefPanicShieldActive = active
+        avatarRenderer.forceJellyDollNonSelf = active
+        forceSync = true
+    }
+
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
 
     override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
@@ -12119,6 +12135,7 @@ class WorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
+        val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
         val activeCubemap = activeFrameCubemapToken.pose
         val particleEye = activeCubemap?.eye ?: Vec3(camPos[0], camPos[1], camPos[2])
         val groups = particleStepCoordinator.step(
@@ -12130,7 +12147,7 @@ class WorldRenderer(
             drawDistanceMeters = drawDistanceMeters,
             filter = renderDebugFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-            maxParticles = effectsBudget.maxParticles,
+            maxParticles = effectiveMaxParticles,
             particleStepDivisor = effectsBudget.particleStepDivisor,
             frustumCuller = frustumCuller,
             assetBlacklist = assetBlacklist,
@@ -12149,6 +12166,7 @@ class WorldRenderer(
                 )?.let { it.first to it.second }
             },
             outGroups = particleStepGroups,
+            griefGuard = griefGuard,
         ).groups
         val l = FloatArray(3)
         val u = FloatArray(3)

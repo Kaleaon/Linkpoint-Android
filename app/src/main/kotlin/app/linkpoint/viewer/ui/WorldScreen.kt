@@ -229,6 +229,7 @@ import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
@@ -243,6 +244,7 @@ import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
@@ -396,6 +398,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
+    GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
@@ -907,6 +910,8 @@ private class WorldScreenState(
 
     var deviceTier by mutableStateOf(host.deviceTierState.value)
     var privacyShield by mutableStateOf(host.privacyShieldState.value)
+    var griefPanicShield by mutableStateOf(host.griefPanicShieldState.value)
+    var griefGuardState by mutableStateOf(host.griefGuardState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
     var liveFaceState by mutableStateOf(LiveFacePuppeteerState())
@@ -1752,6 +1757,10 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
     val assetBlacklist by host.assetBlacklist.collectAsState()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
+    val griefPanicShield by host.griefPanicShieldState.collectAsState()
+    val griefGuardState by host.griefGuardState.collectAsState()
+    LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
+    LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
     val stereoEnabled by host.stereoPreviewEnabled.collectAsState()
     LaunchedEffect(renderer, stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
     val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
@@ -1912,6 +1921,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     }
     this.deviceTier = deviceTier
     this.privacyShield = privacyShield
+    this.griefPanicShield = griefPanicShield
+    this.griefGuardState = griefGuardState
     this.effectiveShowHoverText = effectiveShowHoverText
     this.avatarPoseState = avatarPoseState
     this.miniMapState = miniMapState
@@ -4401,6 +4412,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                 diagnosticPickActive = !zenMode && diagnosticPickMode,
                 mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
                 lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
+                griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
                 renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
                 autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                 captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
@@ -4475,6 +4487,12 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     },
                     camMode = camMode,
                     camFocusTarget = camFocusTarget,
+                    griefPanicShield = griefPanicShield,
+                    griefGuardState = griefGuardState,
+                    onOpenGriefGuardTray = {
+                        selectedPick = null
+                        activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
+                    },
                 )
             }
 
@@ -5502,6 +5520,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                        ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
@@ -5538,6 +5557,8 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     lovenseEnabled = lovenseConfig.enabled,
                                     lovensePanicStopped = lovenseStatus.panicStopped,
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
+                                    griefPanicShieldActive = griefPanicShield.active,
+                                    griefGuardIncidentCount = griefGuardState.activeIncidentCount,
                                     recentTeleports = recentTeleports,
                                     canTeleportNow = PlacesUiLogic.canExecuteLocationTeleport(
                                         connectionState = connectionState,
@@ -5588,6 +5609,9 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     onTriggerMcpKillSwitch = {
                                         host.triggerMcpKillSwitch("World Tools")
                                         activeTool = ActiveWorldTool.NONE
+                                    },
+                                    onToggleGriefPanicShield = {
+                                        val _ = host.toggleGriefPanicShield()
                                     },
                                     onOpenMoreDestination = { dest ->
                                         activeTool = ActiveWorldTool.NONE
@@ -5665,6 +5689,23 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,
                                         onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.GRIEF_GUARD_TRAY -> GriefGuardQuarantineTraySheet(
+                                        panicShield = griefPanicShield,
+                                        griefGuardState = griefGuardState,
+                                        onSetPanicShieldActive = host::setGriefPanicShieldActive,
+                                        onRestoreIncident = { targetId ->
+                                            val _ = host.restoreGriefGuardIncident(targetId)
+                                        },
+                                        onPromotePermanent = { incident ->
+                                            val _ = host.promoteGriefGuardIncidentPermanent(incident)
+                                        },
+                                        onReportAbuse = { incident ->
+                                            activeTool = ActiveWorldTool.NONE
+                                            host.openAbuseReportForIncident(incident)
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
@@ -5993,6 +6034,9 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     onResumeFreezeFrame: () -> Unit,
     camMode: CameraMode,
     camFocusTarget: CameraFocusTarget?,
+    griefPanicShield: GriefPanicShieldState,
+    griefGuardState: GriefGuardState,
+    onOpenGriefGuardTray: () -> Unit,
 ) {
     val performHaptic = rememberHapticPerformer()
     Box(
@@ -6048,6 +6092,19 @@ private fun BoxScope.WorldTopCenterBannerSlot(
 
             TopCenterBannerKind.LOVENSE_CONSENT -> {
                 LovenseConsentBanner(host = host)
+            }
+
+            TopCenterBannerKind.GRIEF_GUARD -> {
+                GriefGuardHudBanner(
+                    panicShield = griefPanicShield,
+                    griefGuardState = griefGuardState,
+                    onOpenQuarantineTray = onOpenGriefGuardTray,
+                    onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
+                    onUndoIncident = { targetId ->
+                        val _ = host.restoreGriefGuardIncident(targetId)
+                    },
+                    onDismissBanner = host::dismissGriefGuardBanner,
+                )
             }
 
             TopCenterBannerKind.RENDER_FALLBACK -> {
@@ -9573,11 +9630,14 @@ internal fun WorldToolsMenuSheetContent(
     onOpenFullTeleportHistory: () -> Unit,
     onClose: () -> Unit,
     onHapticChipTap: () -> Unit,
+    griefPanicShieldActive: Boolean = false,
+    griefGuardIncidentCount: Int = 0,
+    onToggleGriefPanicShield: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale
     var showTeleportHistorySubPanel by remember(activeTool) { mutableStateOf(false) }
-    val hasSafetyIntegrations = rlvaEnabled || lovenseEnabled || mcpActiveOrKilled
+    val hasSafetyIntegrations = true
     if (showTeleportHistorySubPanel) {
         WorldToolsTeleportHistoryPanel(
             entries = recentTeleports,
@@ -9877,6 +9937,35 @@ internal fun WorldToolsMenuSheetContent(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            WorldToolSafetyPill(
+                                label = stringResource(
+                                    if (griefPanicShieldActive) {
+                                        R.string.world_tools_grief_panic_shield_active
+                                    } else {
+                                        R.string.world_tools_grief_panic_shield
+                                    },
+                                ),
+                                icon = Icons.Filled.Shield,
+                                isDestructive = true,
+                                onClick = onToggleGriefPanicShield,
+                                modifier = Modifier.testTag("world_grief_panic_shield_chip"),
+                            )
+                            if (griefPanicShieldActive || griefGuardIncidentCount > 0) {
+                                WorldToolSafetyPill(
+                                    label = if (griefGuardIncidentCount > 0) {
+                                        stringResource(
+                                            R.string.world_tools_grief_quarantine_tray_count,
+                                            griefGuardIncidentCount,
+                                        )
+                                    } else {
+                                        stringResource(R.string.world_tools_grief_quarantine_tray)
+                                    },
+                                    icon = Icons.Filled.Shield,
+                                    isDestructive = false,
+                                    onClick = { onSelectTool(ActiveWorldTool.GRIEF_GUARD_TRAY) },
+                                    modifier = Modifier.testTag("world_grief_guard_tray_chip"),
+                                )
+                            }
                             if (rlvaEnabled) {
                                 WorldToolSafetyPill(
                                     label = if (rlvaRestrictionsCount == 0) {
