@@ -1127,6 +1127,7 @@
     <string name="more_profile_subtitle">О себе, избранное, группы и сведения о жителе</string>
     <string name="my_environments_active_badge">Активно</string>
     <string name="my_environments_empty">В загруженных папках инвентаря не найдено ресурсов настроек EEP.</string>
+    <string name="my_environments_error_load_failed">Не удалось загрузить актив настроек</string>
     <string name="my_environments_filter_all">Все</string>
     <string name="my_environments_filter_day_cycle">Цикл дня</string>
     <string name="my_environments_filter_sky">Небо</string>

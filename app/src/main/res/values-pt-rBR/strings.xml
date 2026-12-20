@@ -1084,6 +1084,7 @@
     <string name="more_profile_subtitle">Biografia, destaques, grupos e detalhes do residente</string>
     <string name="my_environments_active_badge">Ativo</string>
     <string name="my_environments_empty">Nenhum recurso de ambiente EEP encontrado nas pastas carregadas do inventário.</string>
+    <string name="my_environments_error_load_failed">Falha ao carregar o recurso de configurações</string>
     <string name="my_environments_filter_all">Todos</string>
     <string name="my_environments_filter_day_cycle">Ciclo diário</string>
     <string name="my_environments_filter_sky">Céu</string>

@@ -120,6 +120,7 @@
     <string name="event_action_remind_me">Remind Me</string>
     <string name="event_action_reminder_set">Reminder Set</string>
     <string name="event_action_save_to_calendar">Save to Calendar</string>
+    <string name="event_error_share_failed">Unable to share calendar event on this device.</string>
     <string name="event_planner_manual_form_title">Create Manual Event</string>
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
     <string name="event_planner_upcoming_empty">No scheduled event reminders yet. Save a reminder from Grid Search or a group notice to see it here.</string>
@@ -542,6 +543,7 @@
     <string name="report_abuse_confirmation_note">Abuse reports are only submitted when you tap Submit Report.</string>
     <string name="report_abuse_details_label">Details</string>
     <string name="report_abuse_details_placeholder">Describe what happened, including any relevant context</string>
+    <string name="report_abuse_error_submit_failed">Failed to submit abuse report.</string>
     <string name="report_abuse_location_label">Region &amp; Coordinates</string>
     <string name="report_abuse_object_label">Object</string>
     <string name="report_abuse_offender_label">Abuser / Owner</string>

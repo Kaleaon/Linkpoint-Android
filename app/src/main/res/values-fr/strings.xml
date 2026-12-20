@@ -1084,6 +1084,7 @@
     <string name="more_profile_subtitle">Bio, coups de cœur, groupes et détails du résident</string>
     <string name="my_environments_active_badge">Actif</string>
     <string name="my_environments_empty">Aucune ressource de paramètres EEP trouvée dans les dossiers d\'inventaire chargés.</string>
+    <string name="my_environments_error_load_failed">Échec du chargement de l’asset de paramètres</string>
     <string name="my_environments_filter_all">Tous</string>
     <string name="my_environments_filter_day_cycle">Cycle journalier</string>
     <string name="my_environments_filter_sky">Ciel</string>

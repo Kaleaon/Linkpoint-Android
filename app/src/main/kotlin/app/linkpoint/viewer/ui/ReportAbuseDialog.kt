@@ -119,6 +119,7 @@ fun ReportAbuseDialog(
     var isSubmitting by remember(targetKey) { mutableStateOf(false) }
     var submittedResult by remember(targetKey) { mutableStateOf<AbuseReportResult?>(null) }
     var errorMessage by remember(targetKey) { mutableStateOf<String?>(null) }
+    val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
 
     val hasUnsavedDraft = submittedResult == null && (
@@ -460,7 +461,7 @@ fun ReportAbuseDialog(
                             result.onSuccess { res ->
                                 submittedResult = res
                             }.onFailure { err ->
-                                errorMessage = err.message ?: "Failed to submit abuse report."
+                                errorMessage = err.message ?: submitFailedMsg
                             }
                         }
                     },
