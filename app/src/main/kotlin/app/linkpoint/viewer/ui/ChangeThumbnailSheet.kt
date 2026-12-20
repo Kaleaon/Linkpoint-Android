@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -1033,7 +1034,7 @@ private fun ChangeThumbnailFeeConfirmDialog(
 }
 
 @Composable
-private fun ChangeThumbnailActionRow(
+internal fun ChangeThumbnailActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -1048,6 +1049,7 @@ private fun ChangeThumbnailActionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .clip(MaterialTheme.shapes.medium)
+            .themedEnabledState(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1062,7 +1064,7 @@ private fun ChangeThumbnailActionRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                    tint = cs.primary,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -1071,7 +1073,7 @@ private fun ChangeThumbnailActionRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.6f),
+                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

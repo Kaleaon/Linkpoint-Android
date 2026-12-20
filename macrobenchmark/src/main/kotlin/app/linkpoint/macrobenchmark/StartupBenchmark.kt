@@ -14,6 +14,10 @@ import org.junit.runner.RunWith
  * Measures Linkpoint cold-start and warm-start latency (TTID and TTFD) against
  * the release-like profileable `benchmark` build.
  *
+ * Primary benchmarks run with [CompilationMode.Partial] backed by
+ * `app/src/main/baseline-prof.txt`, alongside a [CompilationMode.None] cold-start
+ * smoke case for uncompiled comparison.
+ *
  * Run locally on a connected physical device:
  *   ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest
  *
@@ -29,20 +33,28 @@ class StartupBenchmark {
 
     @Test
     fun startupCold() {
-        measureStartup(StartupMode.COLD)
+        measureStartup(StartupMode.COLD, CompilationMode.Partial())
     }
 
     @Test
     fun startupWarm() {
-        measureStartup(StartupMode.WARM)
+        measureStartup(StartupMode.WARM, CompilationMode.Partial())
     }
 
-    private fun measureStartup(mode: StartupMode) {
+    @Test
+    fun startupColdUncompiled() {
+        measureStartup(StartupMode.COLD, CompilationMode.None())
+    }
+
+    private fun measureStartup(
+        mode: StartupMode,
+        compilationMode: CompilationMode,
+    ) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_STARTUP_ITERATIONS)
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
             metrics = listOf(StartupTimingMetric()),
-            compilationMode = CompilationMode.None(),
+            compilationMode = compilationMode,
             iterations = iterations,
             startupMode = mode,
             setupBlock = {
@@ -51,7 +63,7 @@ class StartupBenchmark {
         ) {
             startActivityAndWait()
             assertTrue(
-                "Expected Linkpoint login UI to render after ${mode.name} start",
+                "Expected Linkpoint login UI to render after ${mode.name} start ($compilationMode)",
                 BenchmarkConfig.waitForLoginScreen(device),
             )
         }
