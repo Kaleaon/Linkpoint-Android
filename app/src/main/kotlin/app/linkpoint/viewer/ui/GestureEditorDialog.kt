@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +79,8 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.KeyChord
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -88,6 +92,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -188,6 +194,12 @@ internal data class AssetPickerLoadState(
     val error: String? = null,
 )
 
+internal sealed interface GestureHotkeyConflict {
+    data class ActiveGestureConflict(val gesture: ActiveGesture) : GestureHotkeyConflict
+
+    data class WorldActionConflict(val action: WorldAction) : GestureHotkeyConflict
+}
+
 /**
  * Pure, testable state and validation rules for [GestureEditorDialog].
  */
@@ -226,6 +238,8 @@ internal object GestureEditorLogic {
         steps: List<GestureStep>,
         active: Boolean,
         defaultNewGestureName: String = DEFAULT_NEW_GESTURE_NAME,
+        key: Int = (mode as? GestureEditMode.Edit)?.initialAsset?.key ?: GestureEngine.KEY_NONE,
+        mask: Int = (mode as? GestureEditMode.Edit)?.initialAsset?.mask ?: GestureEngine.MASK_NONE,
     ): Boolean = when (mode) {
         is GestureEditMode.Edit -> {
             if (mode.readOnly) {
@@ -235,7 +249,9 @@ internal object GestureEditorLogic {
                     trigger != mode.initialAsset.trigger ||
                     replaceWith != mode.initialAsset.replaceWith ||
                     steps != mode.initialAsset.steps ||
-                    active != mode.initiallyActive
+                    active != mode.initiallyActive ||
+                    key != mode.initialAsset.key ||
+                    mask != mode.initialAsset.mask
             }
         }
 
@@ -245,7 +261,9 @@ internal object GestureEditorLogic {
                 trigger.isNotBlank() ||
                 replaceWith.isNotBlank() ||
                 steps.isNotEmpty() ||
-                active
+                active ||
+                key != GestureEngine.KEY_NONE ||
+                mask != GestureEngine.MASK_NONE
         }
     }
 
@@ -347,25 +365,75 @@ internal object GestureEditorLogic {
 
     /**
      * Build the uploadable [GestureAsset] from editor fields, preserving existing `key` and `mask`
-     * shortcut header values in [GestureEditMode.Edit], sanitizing single-line text, clamping waits,
-     * and capping steps at [MAX_STEPS].
+     * shortcut header values in [GestureEditMode.Edit] when unchanged, sanitizing single-line text,
+     * clamping waits, and capping steps at [MAX_STEPS].
      */
     fun buildAsset(
         mode: GestureEditMode,
         trigger: String,
         replaceWith: String,
         steps: List<GestureStep>,
+        key: Int = (mode as? GestureEditMode.Edit)?.initialAsset?.key ?: GestureEngine.KEY_NONE,
+        mask: Int = (mode as? GestureEditMode.Edit)?.initialAsset?.mask ?: GestureEngine.MASK_NONE,
     ): GestureAsset {
-        val baseKey = (mode as? GestureEditMode.Edit)?.initialAsset?.key ?: 0
-        val baseMask = (mode as? GestureEditMode.Edit)?.initialAsset?.mask ?: 0
+        val effectiveMask = if (key == GestureEngine.KEY_NONE) GestureEngine.MASK_NONE else mask
         return GestureAsset(
             version = GestureEngine.VERSION,
-            key = baseKey,
-            mask = baseMask,
+            key = key,
+            mask = effectiveMask,
             trigger = GestureEngine.sanitizeSingleLine(trigger),
             replaceWith = GestureEngine.sanitizeSingleLine(replaceWith),
             steps = steps.map(::sanitizeStep).take(MAX_STEPS),
         )
+    }
+
+    /**
+     * Detect non-blocking hotkey conflicts against other [activeGestures] (excluding [editingItemId])
+     * and configured [WorldAction] keyboard bindings in [keyBindings].
+     */
+    fun findHotkeyConflicts(
+        key: Int,
+        mask: Int,
+        editingItemId: UUID?,
+        activeGestures: List<ActiveGesture>,
+        keyBindings: Map<WorldAction, List<KeyChord>>,
+    ): List<GestureHotkeyConflict> {
+        val androidKeyCode = GestureEngine.slKeyToAndroidKeyCode(key) ?: return emptyList()
+        val normalizedMask = GestureEngine.normalizeSlMask(mask)
+        val ctrl = (normalizedMask and GestureEngine.MASK_CONTROL) != 0
+        val alt = (normalizedMask and GestureEngine.MASK_ALT) != 0
+        val shift = (normalizedMask and GestureEngine.MASK_SHIFT) != 0
+
+        val conflicts = ArrayList<GestureHotkeyConflict>()
+        for (gesture in activeGestures) {
+            if (editingItemId != null && gesture.itemId == editingItemId) continue
+            if (gesture.key == key && GestureEngine.normalizeSlMask(gesture.mask) == normalizedMask) {
+                val _ = conflicts.add(GestureHotkeyConflict.ActiveGestureConflict(gesture))
+            }
+        }
+        for ((action, chords) in keyBindings) {
+            if (chords.any { it.matches(androidKeyCode, isShift = shift, isCtrl = ctrl, isAlt = alt) }) {
+                val _ = conflicts.add(GestureHotkeyConflict.WorldActionConflict(action))
+            }
+        }
+        return conflicts
+    }
+
+    /** Format a modifier mask for the editor modifier selector (`Ctrl`, `Alt`, `Shift`, or `null` when none). */
+    fun formatModifierLabel(slMask: Int): String? {
+        val normalized = GestureEngine.normalizeSlMask(slMask)
+        if (normalized == GestureEngine.MASK_NONE) return null
+        val parts = ArrayList<String>(3)
+        if ((normalized and GestureEngine.MASK_CONTROL) != 0) {
+            val _ = parts.add("Ctrl")
+        }
+        if ((normalized and GestureEngine.MASK_ALT) != 0) {
+            val _ = parts.add("Alt")
+        }
+        if ((normalized and GestureEngine.MASK_SHIFT) != 0) {
+            val _ = parts.add("Shift")
+        }
+        return parts.joinToString("+")
     }
 
     /**
@@ -638,6 +706,8 @@ internal fun GestureEditorLoaderDialogContent(
             if (activeFallback != null) {
                 loadedAsset = GestureAsset(
                     version = GestureEngine.VERSION,
+                    key = activeFallback.key,
+                    mask = activeFallback.mask,
                     trigger = activeFallback.trigger,
                     replaceWith = activeFallback.replaceWith,
                     steps = activeFallback.steps,
@@ -748,6 +818,8 @@ fun GestureEditorDialog(
 ) {
     val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
+    val activeGestures by host.session.activeGestures.collectAsState()
+    val inputConfig by host.worldInput.config.collectAsState()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
@@ -866,6 +938,8 @@ fun GestureEditorDialog(
         inventoryItems = emptyList(),
         animationItems = projectedAnimations,
         soundItems = projectedSounds,
+        activeGestures = activeGestures,
+        keyBindings = inputConfig.keyBindings,
         isCrawling = crawlProgress.isCrawling,
         animationPickerLoadState = animationPickerLoadState,
         soundPickerLoadState = soundPickerLoadState,
@@ -923,7 +997,9 @@ fun GestureEditorDialog(
                 }
 
                 is GestureEditMode.Edit -> {
-                    val assetChanged = asset.trigger != mode.initialAsset.trigger ||
+                    val assetChanged = asset.key != mode.initialAsset.key ||
+                        asset.mask != mode.initialAsset.mask ||
+                        asset.trigger != mode.initialAsset.trigger ||
                         asset.replaceWith != mode.initialAsset.replaceWith ||
                         asset.steps != mode.initialAsset.steps
                     var latestItem = mode.item
@@ -966,6 +1042,8 @@ internal fun GestureEditorDialogContent(
     onStopPreview: () -> Unit = {},
     animationItems: List<InventoryItem>? = null,
     soundItems: List<InventoryItem>? = null,
+    activeGestures: List<ActiveGesture> = emptyList(),
+    keyBindings: Map<WorldAction, List<KeyChord>> = emptyMap(),
     isCrawling: Boolean = false,
     animationPickerLoadState: AssetPickerLoadState = AssetPickerLoadState(),
     soundPickerLoadState: AssetPickerLoadState = AssetPickerLoadState(),
@@ -1033,6 +1111,22 @@ internal fun GestureEditorDialogContent(
             },
         )
     }
+    var shortcutKey by remember(mode) {
+        mutableIntStateOf(
+            when (mode) {
+                is GestureEditMode.Create -> GestureEngine.KEY_NONE
+                is GestureEditMode.Edit -> mode.initialAsset.key
+            },
+        )
+    }
+    var shortcutMask by remember(mode) {
+        mutableIntStateOf(
+            when (mode) {
+                is GestureEditMode.Create -> GestureEngine.MASK_NONE
+                is GestureEditMode.Edit -> mode.initialAsset.mask
+            },
+        )
+    }
 
     var saving by remember { mutableStateOf(false) }
     var previewing by remember { mutableStateOf(false) }
@@ -1061,7 +1155,19 @@ internal fun GestureEditorDialogContent(
         steps = steps,
         active = active,
         defaultNewGestureName = defaultNewGestureName,
+        key = shortcutKey,
+        mask = shortcutMask,
     )
+    val editingItemId = (mode as? GestureEditMode.Edit)?.item?.id
+    val hotkeyConflicts = remember(shortcutKey, shortcutMask, editingItemId, activeGestures, keyBindings) {
+        GestureEditorLogic.findHotkeyConflicts(
+            key = shortcutKey,
+            mask = shortcutMask,
+            editingItemId = editingItemId,
+            activeGestures = activeGestures,
+            keyBindings = keyBindings,
+        )
+    }
     val canSave = GestureEditorLogic.canSave(
         mode = mode,
         name = name,
@@ -1119,6 +1225,8 @@ internal fun GestureEditorDialogContent(
                                 trigger = trigger,
                                 replaceWith = replaceWith,
                                 steps = steps,
+                                key = shortcutKey,
+                                mask = shortcutMask,
                             )
                             onSave(name, description, built, active)
                         } catch (e: CancellationException) {
@@ -1181,6 +1289,8 @@ internal fun GestureEditorDialogContent(
                                         trigger = trigger,
                                         replaceWith = replaceWith,
                                         steps = steps,
+                                        key = shortcutKey,
+                                        mask = shortcutMask,
                                     )
                                     val displayName = name.ifBlank {
                                         ctx.getString(R.string.world_gesture_editor_preview_fallback_name)
@@ -1307,63 +1417,34 @@ internal fun GestureEditorDialogContent(
                     }
                 }
 
-                if (isCreate) {
-                    ThemedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text(stringResource(R.string.world_gesture_editor_field_name)) },
-                        singleLine = true,
-                        enabled = fieldsEnabled,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(textFieldModifier())
-                            .testTag("gesture_editor_name_input"),
-                    )
-                }
-
-                ThemedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text(stringResource(R.string.world_gesture_editor_field_description)) },
-                    singleLine = true,
+                GestureEditorMetadataFields(
+                    isCreate = isCreate,
+                    name = name,
+                    onNameChange = { name = it },
+                    description = description,
+                    onDescriptionChange = { description = it },
+                    trigger = trigger,
+                    onTriggerChange = { trigger = it },
+                    replaceWith = replaceWith,
+                    onReplaceWithChange = { replaceWith = it },
+                    shortcutKey = shortcutKey,
+                    shortcutMask = shortcutMask,
+                    hotkeyConflicts = hotkeyConflicts,
+                    onSelectKey = { nextKey ->
+                        shortcutKey = nextKey
+                        if (nextKey == GestureEngine.KEY_NONE) {
+                            shortcutMask = GestureEngine.MASK_NONE
+                        }
+                    },
+                    onSelectMask = { nextMask -> shortcutMask = nextMask },
+                    onClearShortcut = {
+                        shortcutKey = GestureEngine.KEY_NONE
+                        shortcutMask = GestureEngine.MASK_NONE
+                    },
+                    active = active,
+                    onActiveChange = { active = it },
                     enabled = fieldsEnabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(textFieldModifier())
-                        .testTag("gesture_editor_description_input"),
-                )
-
-                ThemedTextField(
-                    value = trigger,
-                    onValueChange = { trigger = it },
-                    label = { Text(stringResource(R.string.world_gesture_editor_field_trigger)) },
-                    singleLine = true,
-                    enabled = fieldsEnabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(textFieldModifier())
-                        .testTag("gesture_editor_trigger_input"),
-                )
-
-                ThemedTextField(
-                    value = replaceWith,
-                    onValueChange = { replaceWith = it },
-                    label = { Text(stringResource(R.string.world_gesture_editor_field_replace_with)) },
-                    singleLine = true,
-                    enabled = fieldsEnabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(textFieldModifier())
-                        .testTag("gesture_editor_replace_input"),
-                )
-
-                ThemedSwitchRow(
-                    title = stringResource(R.string.world_gesture_editor_active_title),
-                    summary = stringResource(R.string.world_gesture_editor_active_summary),
-                    checked = active,
-                    onCheckedChange = { active = it },
-                    enabled = fieldsEnabled,
-                    modifier = Modifier.testTag("gesture_editor_active_switch"),
+                    textFieldModifier = textFieldModifier,
                 )
 
                 GestureEditorPreviewControls(
@@ -2300,6 +2381,308 @@ private fun InventoryAssetPickerList(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GestureEditorMetadataFields(
+    isCreate: Boolean,
+    name: String,
+    onNameChange: (String) -> Unit,
+    description: String,
+    onDescriptionChange: (String) -> Unit,
+    trigger: String,
+    onTriggerChange: (String) -> Unit,
+    replaceWith: String,
+    onReplaceWithChange: (String) -> Unit,
+    shortcutKey: Int,
+    shortcutMask: Int,
+    hotkeyConflicts: List<GestureHotkeyConflict>,
+    onSelectKey: (Int) -> Unit,
+    onSelectMask: (Int) -> Unit,
+    onClearShortcut: () -> Unit,
+    active: Boolean,
+    onActiveChange: (Boolean) -> Unit,
+    enabled: Boolean,
+    textFieldModifier: () -> Modifier,
+) {
+    if (isCreate) {
+        ThemedTextField(
+            value = name,
+            onValueChange = onNameChange,
+            label = { Text(stringResource(R.string.world_gesture_editor_field_name)) },
+            singleLine = true,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(textFieldModifier())
+                .testTag("gesture_editor_name_input"),
+        )
+    }
+
+    ThemedTextField(
+        value = description,
+        onValueChange = onDescriptionChange,
+        label = { Text(stringResource(R.string.world_gesture_editor_field_description)) },
+        singleLine = true,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(textFieldModifier())
+            .testTag("gesture_editor_description_input"),
+    )
+
+    ThemedTextField(
+        value = trigger,
+        onValueChange = onTriggerChange,
+        label = { Text(stringResource(R.string.world_gesture_editor_field_trigger)) },
+        singleLine = true,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(textFieldModifier())
+            .testTag("gesture_editor_trigger_input"),
+    )
+
+    ThemedTextField(
+        value = replaceWith,
+        onValueChange = onReplaceWithChange,
+        label = { Text(stringResource(R.string.world_gesture_editor_field_replace_with)) },
+        singleLine = true,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(textFieldModifier())
+            .testTag("gesture_editor_replace_input"),
+    )
+
+    GestureShortcutControls(
+        shortcutKey = shortcutKey,
+        shortcutMask = shortcutMask,
+        enabled = enabled,
+        conflicts = hotkeyConflicts,
+        onSelectKey = onSelectKey,
+        onSelectMask = onSelectMask,
+        onClear = onClearShortcut,
+    )
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_gesture_editor_active_title),
+        summary = stringResource(R.string.world_gesture_editor_active_summary),
+        checked = active,
+        onCheckedChange = onActiveChange,
+        enabled = enabled,
+        modifier = Modifier.testTag("gesture_editor_active_switch"),
+    )
+}
+
+@Composable
+private fun GestureShortcutControls(
+    shortcutKey: Int,
+    shortcutMask: Int,
+    enabled: Boolean,
+    conflicts: List<GestureHotkeyConflict>,
+    onSelectKey: (Int) -> Unit,
+    onSelectMask: (Int) -> Unit,
+    onClear: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val noneLabel = stringResource(R.string.world_gesture_editor_shortcut_none)
+    var keyMenuExpanded by remember { mutableStateOf(false) }
+    var modMenuExpanded by remember { mutableStateOf(false) }
+
+    val keyDisplayValue = when {
+        shortcutKey == GestureEngine.KEY_NONE -> noneLabel
+
+        else -> GestureEngine.slKeyLabel(shortcutKey)
+            ?: stringResource(R.string.world_gesture_editor_shortcut_legacy_key, shortcutKey)
+    }
+    val modDisplayValue = GestureEditorLogic.formatModifierLabel(shortcutMask) ?: noneLabel
+    val modifierEnabled = enabled && GestureEngine.isSupportedHotkeyKey(shortcutKey)
+    val hotkeyLabel = GestureEngine.formatHotkeyLabel(shortcutKey, shortcutMask)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.world_gesture_editor_field_shortcut),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                ThemedButton(
+                    enabled = enabled,
+                    onClick = { keyMenuExpanded = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gesture_editor_hotkey_key"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_gesture_editor_shortcut_key_label, keyDisplayValue),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                ThemedDropdownMenu(
+                    expanded = keyMenuExpanded,
+                    onDismissRequest = { keyMenuExpanded = false },
+                ) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(noneLabel) },
+                        selected = shortcutKey == GestureEngine.KEY_NONE,
+                        onClick = {
+                            onSelectKey(GestureEngine.KEY_NONE)
+                            keyMenuExpanded = false
+                        },
+                        modifier = Modifier.testTag("gesture_editor_hotkey_key_none"),
+                    )
+                    for (slKey in GestureEngine.SUPPORTED_HOTKEY_KEYS) {
+                        val label = GestureEngine.slKeyLabel(slKey) ?: continue
+                        ThemedDropdownMenuItem(
+                            text = { Text(label) },
+                            selected = shortcutKey == slKey,
+                            onClick = {
+                                onSelectKey(slKey)
+                                keyMenuExpanded = false
+                            },
+                            modifier = Modifier.testTag("gesture_editor_hotkey_key_f${slKey - GestureEngine.KEY_F2 + 2}"),
+                        )
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.weight(1f)) {
+                ThemedButton(
+                    enabled = modifierEnabled,
+                    onClick = { modMenuExpanded = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gesture_editor_hotkey_modifier"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_gesture_editor_shortcut_modifier_label, modDisplayValue),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                ThemedDropdownMenu(
+                    expanded = modMenuExpanded,
+                    onDismissRequest = { modMenuExpanded = false },
+                ) {
+                    val normalizedMask = GestureEngine.normalizeSlMask(shortcutMask)
+                    val modifierOptions = listOf(
+                        Triple(GestureEngine.MASK_NONE, noneLabel, "none"),
+                        Triple(GestureEngine.MASK_CONTROL, "Ctrl", "ctrl"),
+                        Triple(GestureEngine.MASK_SHIFT, "Shift", "shift"),
+                        Triple(GestureEngine.MASK_ALT, "Alt", "alt"),
+                    )
+                    for ((maskValue, label, tagSuffix) in modifierOptions) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(label) },
+                            selected = normalizedMask == maskValue,
+                            onClick = {
+                                onSelectMask(maskValue)
+                                modMenuExpanded = false
+                            },
+                            modifier = Modifier.testTag("gesture_editor_hotkey_mod_$tagSuffix"),
+                        )
+                    }
+                }
+            }
+
+            if (shortcutKey != GestureEngine.KEY_NONE) {
+                ThemedIconButton(
+                    enabled = enabled,
+                    onClick = onClear,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("gesture_editor_hotkey_clear"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.world_gesture_editor_shortcut_clear_cd),
+                    )
+                }
+            }
+        }
+
+        if (conflicts.isNotEmpty() && hotkeyLabel != null) {
+            val warningColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.small,
+                containerColor = warningColors.container,
+                contentColor = warningColors.content,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .testTag("gesture_editor_hotkey_conflict"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = warningColors.content,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for (conflict in conflicts) {
+                            val message = when (conflict) {
+                                is GestureHotkeyConflict.ActiveGestureConflict -> {
+                                    val otherName = conflict.gesture.name
+                                        .ifBlank { conflict.gesture.trigger }
+                                        .ifBlank { stringResource(R.string.world_gesture_editor_gesture_fallback_title) }
+                                    stringResource(
+                                        R.string.world_gesture_editor_shortcut_conflict_gesture,
+                                        hotkeyLabel,
+                                        otherName,
+                                    )
+                                }
+
+                                is GestureHotkeyConflict.WorldActionConflict -> {
+                                    stringResource(
+                                        R.string.world_gesture_editor_shortcut_conflict_world_action,
+                                        hotkeyLabel,
+                                        stringResource(conflict.action.labelRes),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = warningColors.content,
+                            )
                         }
                     }
                 }
