@@ -446,6 +446,10 @@
     <plurals name="unpack_copied_into_folder">
         <item quantity="other">已将 %1$d 个项目复制到“%2$s”。</item>
     </plurals>
+    <string name="unpack_copy_delivery_unverified">无法验证 &quot;%1$s&quot; 是否已送达库存。</string>
+    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; 没有复制权限。</string>
+    <string name="unpack_copy_no_permission">您没有权限从此物体复制 &quot;%1$s&quot;。</string>
+    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; 未在超时前到达库存。</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
     </plurals>

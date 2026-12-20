@@ -450,6 +450,10 @@
         <item quantity="one">Copied %1$d item into \"%2$s\".</item>
         <item quantity="other">Copied %1$d items into \"%2$s\".</item>
     </plurals>
+    <string name="unpack_copy_delivery_unverified">Could not verify delivery of &quot;%1$s&quot; in Inventory.</string>
+    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; does not have copy permission.</string>
+    <string name="unpack_copy_no_permission">You do not have permission to copy &quot;%1$s&quot; from this object.</string>
+    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; did not arrive in Inventory before timeout.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="one">Copying %1$d item to Inventory…</item>
         <item quantity="other">Copying %1$d items to Inventory…</item>

@@ -461,6 +461,10 @@
         <item quantity="many">Скопировано %1$d объектов в «%2$s».</item>
         <item quantity="other">Скопировано %1$d объекта в «%2$s».</item>
     </plurals>
+    <string name="unpack_copy_delivery_unverified">Не удалось проверить доставку &quot;%1$s&quot; в инвентарь.</string>
+    <string name="unpack_copy_no_copy_permission">У &quot;%1$s&quot; нет разрешения на копирование.</string>
+    <string name="unpack_copy_no_permission">У вас нет разрешения копировать &quot;%1$s&quot; из этого объекта.</string>
+    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; не поступил в инвентарь до истечения времени ожидания.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="one">Копирование %1$d объекта в инвентарь…</item>
         <item quantity="few">Копирование %1$d объектов в инвентарь…</item>

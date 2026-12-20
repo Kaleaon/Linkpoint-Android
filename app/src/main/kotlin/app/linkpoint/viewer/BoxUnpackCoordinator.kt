@@ -44,9 +44,9 @@ sealed class UnpackProgressState {
 /** Typed outcome for copying a single item from an in-world object's task inventory into Inventory. */
 sealed class TaskItemCopyResult {
     data class Verified(val itemName: String, val destFolderId: UUID) : TaskItemCopyResult()
-    data class Unconfirmed(val itemName: String, val reason: String) : TaskItemCopyResult()
-    data class PermissionDenied(val itemName: String, val reason: String) : TaskItemCopyResult()
-    data class Error(val itemName: String, val reason: String) : TaskItemCopyResult()
+    data class Unconfirmed(val itemName: String, val reason: UiText) : TaskItemCopyResult()
+    data class PermissionDenied(val itemName: String, val reason: UiText) : TaskItemCopyResult()
+    data class Error(val itemName: String, val reason: UiText) : TaskItemCopyResult()
 }
 
 /**
@@ -213,14 +213,14 @@ internal class BoxUnpackCoordinator(
             ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER -> {
                 return TaskItemCopyResult.PermissionDenied(
                     itemName = itemName,
-                    reason = "You do not have permission to copy \"$itemName\" from this object.",
+                    reason = UiText.StringResource(R.string.unpack_copy_no_permission, itemName),
                 )
             }
 
             ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION -> {
                 return TaskItemCopyResult.PermissionDenied(
                     itemName = itemName,
-                    reason = "\"$itemName\" does not have copy permission.",
+                    reason = UiText.StringResource(R.string.unpack_copy_no_copy_permission, itemName),
                 )
             }
 
@@ -241,14 +241,14 @@ internal class BoxUnpackCoordinator(
             verification.fetchFailed -> {
                 TaskItemCopyResult.Error(
                     itemName = itemName,
-                    reason = "Could not verify delivery of \"$itemName\" in Inventory.",
+                    reason = UiText.StringResource(R.string.unpack_copy_delivery_unverified, itemName),
                 )
             }
 
             else -> {
                 TaskItemCopyResult.Unconfirmed(
                     itemName = itemName,
-                    reason = "\"$itemName\" did not arrive in Inventory before timeout.",
+                    reason = UiText.StringResource(R.string.unpack_copy_not_arrived_timeout, itemName),
                 )
             }
         }
