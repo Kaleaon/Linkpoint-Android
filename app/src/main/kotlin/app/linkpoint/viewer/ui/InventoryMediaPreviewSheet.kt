@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,10 +64,9 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -471,7 +469,6 @@ internal fun InventoryMediaPreviewSheetContent(
     onAddToAo: (() -> Unit)?,
     onMoreActions: () -> Unit,
 ) {
-    val performUiAudio = rememberUiAudioPerformer()
     val playPrimaryInteractionSound = kind != InventoryMediaPreviewKind.SOUND
     val playStopInteractionSound = !(kind == InventoryMediaPreviewKind.SOUND && playbackNotice == PreviewPlaybackNotice.LOCAL_SOUND)
     Column(
@@ -806,10 +803,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(role = Role.Button) {
-                        onAddToAo()
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
-                    }
+                    .audioClickable(role = Role.Button, onClick = onAddToAo)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("inventory_preview_add_to_ao"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -839,10 +833,7 @@ internal fun InventoryMediaPreviewSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .clickable(role = Role.Button) {
-                    onMoreActions()
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                }
+                .audioClickable(role = Role.Button, onClick = onMoreActions)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("inventory_preview_more_actions"),
             verticalAlignment = Alignment.CenterVertically,
