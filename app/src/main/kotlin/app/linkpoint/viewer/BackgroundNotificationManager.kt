@@ -47,7 +47,10 @@ import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import app.linkpoint.viewer.notifications.MarkAsReadRequest
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -1020,6 +1023,8 @@ internal class AndroidBackgroundNotificationPoster(
     private val canSendIm: (UUID?) -> Boolean = { true },
 ) : BackgroundNotificationPoster {
 
+    private val channelLock = Any()
+
     @Volatile
     internal var registeredLocaleTag: String? = null
         private set
@@ -1090,13 +1095,13 @@ internal class AndroidBackgroundNotificationPoster(
     private fun ensureChannelsRegisteredWithContext(
         effectiveContext: Context,
         useInjectedLocaleProvider: Boolean,
-    ) {
+    ) = synchronized(channelLock) {
         val currentLocaleTag = if (useInjectedLocaleProvider) {
             localeTagProvider()
         } else {
             LocalizedContextProvider.activeLocaleTag(effectiveContext)
         }
-        if (registeredLocaleTag == currentLocaleTag) return
+        if (registeredLocaleTag == currentLocaleTag) return@synchronized
         if (deleteChannelOverride != null && createChannelOverride != null) {
             registerChannelsAndDeleteLegacy(
                 deleteChannel = deleteChannelOverride,
@@ -1104,10 +1109,10 @@ internal class AndroidBackgroundNotificationPoster(
                 configProvider = channelConfigProvider,
             )
             registeredLocaleTag = currentLocaleTag
-            return
+            return@synchronized
         }
         val localized = LocalizedContextProvider.wrap(effectiveContext)
-        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return@synchronized
         val radarMigrated = migrateRadarAlertChannelImportance(
             isMigrated = isRadarImportanceMigrated,
             markMigrated = markRadarImportanceMigrated,
@@ -1150,7 +1155,7 @@ internal class AndroidBackgroundNotificationPoster(
         newRevision: Int,
         toneUri: String?,
         importanceOverride: Int? = null,
-    ) {
+    ) = synchronized(channelLock) {
         val priorId = channel.versionedChannelId(previousRevision)
         val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
         val _ = rotateVersionedChannel(
@@ -2049,6 +2054,7 @@ class BackgroundNotificationManager internal constructor(
     private val experiencePermissionsFlow: StateFlow<List<ExperiencePermissionPrompt>> =
         session.experiencePermissions,
     private val isGroupMuted: (UUID) -> Boolean = { false },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val canShowNames: () -> Boolean = { true },
     private val canSendIm: (UUID?) -> Boolean = { true },
@@ -2075,6 +2081,7 @@ class BackgroundNotificationManager internal constructor(
         markRadarImportanceMigrated: () -> Unit = {},
         onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { _, _ -> },
         isGroupMuted: (UUID) -> Boolean = { false },
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         isPrivacyShieldActive: () -> Boolean = { false },
         canShowNames: () -> Boolean = { true },
         canSendIm: (UUID?) -> Boolean = { true },
@@ -2104,6 +2111,7 @@ class BackgroundNotificationManager internal constructor(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = keywordMatcherProvider,
         isGroupMuted = isGroupMuted,
+        ioDispatcher = ioDispatcher,
         isPrivacyShieldActive = isPrivacyShieldActive,
         canShowNames = canShowNames,
         canSendIm = canSendIm,
@@ -2124,6 +2132,13 @@ class BackgroundNotificationManager internal constructor(
 
     @Volatile
     private var started = false
+
+    @Volatile
+    private var initialChannelRegistrationJob: Job? = null
+
+    internal suspend fun awaitInitialChannelRegistration() {
+        initialChannelRegistrationJob?.join()
+    }
 
     fun ensureChannelsRegistered() {
         poster.ensureChannelsRegistered()
@@ -2171,7 +2186,9 @@ class BackgroundNotificationManager internal constructor(
     fun start() {
         if (started) return
         started = true
-        poster.ensureChannelsRegistered()
+        initialChannelRegistrationJob = scope.launch(ioDispatcher) {
+            poster.ensureChannelsRegistered()
+        }
         observeChat()
         observeConferenceChat()
         observeGroupChat()

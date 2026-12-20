@@ -11,72 +11,71 @@ import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.coroutineContext
 
 /**
  * Non-exported broadcast receiver that delivers scheduled event teleport reminder alerts
  * and handles inline **Snooze 10 min** notification actions.
+ *
+ * Uses [goAsync] and a bounded [Dispatchers.IO] coroutine so reminder disk I/O, notification
+ * channel creation, tone resolution, and [android.content.pm.PackageManager] updates never
+ * block the Main thread.
  */
-class EventReminderReceiver : BroadcastReceiver() {
+class EventReminderReceiver internal constructor(
+    private val ioDispatcher: CoroutineDispatcher,
+    private val timeoutMs: Long,
+    private val beginAsync: (EventReminderReceiver) -> (() -> Unit)?,
+    private val workHandler: suspend (Context, Intent, String, String) -> Unit,
+) : BroadcastReceiver() {
+
+    constructor() : this(
+        ioDispatcher = Dispatchers.IO,
+        timeoutMs = DEFAULT_TIMEOUT_MS,
+        beginAsync = { receiver ->
+            val pendingResult: PendingResult? = receiver.goAsync()
+            pendingResult?.let { pending -> { pending.finish() } }
+        },
+        workHandler = ::handleReminderWork,
+    )
+
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent == null) return
+        val action = intent.action
+        if (action != ACTION_FIRE_REMINDER && action != ACTION_SNOOZE_REMINDER) return
         val reminderId = intent.getStringExtra(EXTRA_REMINDER_ID)?.trim().orEmpty()
         if (reminderId.isEmpty()) return
 
-        when (intent.action) {
-            ACTION_FIRE_REMINDER -> {
-                val all = EventReminderStore.loadAll(context)
-                val persisted = all.firstOrNull { it.id == reminderId }
-                val reminder = persisted ?: buildFallbackReminder(intent, reminderId)
-                if (reminder != null) {
-                    val isEnabled = runCatching { Prefs(context).notifyEventReminders }.getOrDefault(true)
-                    val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull
-                    val isBusy = appHost?.session?.doNotDisturb?.value == true
-                    val isInForeground = appHost?.appInForeground?.value == true
-                    val result = EventReminderNotification.deliver(
-                        context = context,
-                        reminder = reminder,
-                        isEnabled = isEnabled,
-                        isBusy = isBusy,
-                        isInForeground = isInForeground,
-                        playForegroundChime = { appHost?.playEventReminderForegroundChime() },
-                    )
-                    val delivered = result == EventReminderDeliveryResult.FOREGROUND_CHIME ||
-                        result == EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
-                    if (delivered && persisted != null) {
-                        val _ = EventReminderStore.markDelivered(context, reminderId)
+        val appContext = context.applicationContext ?: context
+        val finishPendingResult = beginAsync(this)
+        try {
+            val job = receiverScope.launch(ioDispatcher) {
+                try {
+                    withTimeout(timeoutMs) {
+                        workHandler(appContext, intent, action, reminderId)
                     }
+                } catch (_: Throwable) {
+                    // Prevent uncaught exceptions or timeouts from crashing the process;
+                    // pendingResult.finish() still runs in finally below.
+                } finally {
+                    finishPendingResult?.invoke()
                 }
-                val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = all)
             }
-
-            ACTION_SNOOZE_REMINDER -> {
-                val _ = EventReminderScheduler.snoozeReminder(
-                    context = context,
-                    reminderId = reminderId,
-                    snoozeMinutes = EventReminderScheduler.SNOOZE_DURATION_MINUTES,
-                )
+            val _ = activeJobs.add(job)
+            val _ = job.invokeOnCompletion {
+                val _ = activeJobs.remove(job)
             }
+        } catch (_: Throwable) {
+            finishPendingResult?.invoke()
         }
-    }
-
-    private fun buildFallbackReminder(intent: Intent, reminderId: String): ScheduledEventReminder? {
-        val title = intent.getStringExtra(EXTRA_EVENT_TITLE)?.trim().orEmpty()
-        val startMs = intent.getLongExtra(EXTRA_START_TIME_UTC_MS, 0L)
-        if (title.isEmpty() || startMs <= 0L) return null
-        return ScheduledEventReminder(
-            id = reminderId,
-            title = title,
-            regionName = intent.getStringExtra(EXTRA_REGION_NAME).orEmpty(),
-            localX = 128,
-            localY = 128,
-            localZ = 25,
-            slurl = intent.getStringExtra(EXTRA_SLURL).orEmpty(),
-            startTimeUtcMs = startMs,
-            endTimeUtcMs = startMs + 60L * 60_000L,
-            leadTimeMinutes = ReminderLeadTime.MINUTES_15.minutes,
-            triggerAtUtcMs = System.currentTimeMillis(),
-            gridScope = intent.getStringExtra(EXTRA_GRID_SCOPE)?.trim().orEmpty(),
-        )
     }
 
     companion object {
@@ -89,5 +88,86 @@ class EventReminderReceiver : BroadcastReceiver() {
         const val EXTRA_SLURL = "event_reminder_slurl"
         const val EXTRA_START_TIME_UTC_MS = "event_reminder_start_utc_ms"
         const val EXTRA_GRID_SCOPE = "event_reminder_grid_scope"
+
+        internal const val DEFAULT_TIMEOUT_MS = 8_000L
+
+        private val receiverScope = CoroutineScope(SupervisorJob())
+        private val activeJobs = CopyOnWriteArrayList<Job>()
+
+        internal suspend fun awaitPendingWorkForTesting() {
+            while (true) {
+                val snapshot = activeJobs.toList()
+                if (snapshot.isEmpty()) return
+                for (job in snapshot) {
+                    job.join()
+                }
+            }
+        }
+
+        internal suspend fun handleReminderWork(
+            context: Context,
+            intent: Intent,
+            action: String,
+            reminderId: String,
+        ) {
+            when (action) {
+                ACTION_FIRE_REMINDER -> {
+                    val all = EventReminderStore.loadAll(context)
+                    coroutineContext.ensureActive()
+                    val persisted = all.firstOrNull { it.id == reminderId }
+                    val reminder = persisted ?: buildFallbackReminder(intent, reminderId)
+                    if (reminder != null) {
+                        val isEnabled = runCatching { Prefs(context).notifyEventReminders }.getOrDefault(true)
+                        val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull
+                        val isBusy = appHost?.session?.doNotDisturb?.value == true
+                        val isInForeground = appHost?.appInForeground?.value == true
+                        val result = EventReminderNotification.deliver(
+                            context = context,
+                            reminder = reminder,
+                            isEnabled = isEnabled,
+                            isBusy = isBusy,
+                            isInForeground = isInForeground,
+                            playForegroundChime = { appHost?.playEventReminderForegroundChime() },
+                        )
+                        coroutineContext.ensureActive()
+                        val delivered = result == EventReminderDeliveryResult.FOREGROUND_CHIME ||
+                            result == EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
+                        if (delivered && persisted != null) {
+                            val _ = EventReminderStore.markDelivered(context, reminderId)
+                        }
+                    }
+                    coroutineContext.ensureActive()
+                    val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = all)
+                }
+
+                ACTION_SNOOZE_REMINDER -> {
+                    val _ = EventReminderScheduler.snoozeReminder(
+                        context = context,
+                        reminderId = reminderId,
+                        snoozeMinutes = EventReminderScheduler.SNOOZE_DURATION_MINUTES,
+                    )
+                }
+            }
+        }
+
+        private fun buildFallbackReminder(intent: Intent, reminderId: String): ScheduledEventReminder? {
+            val title = intent.getStringExtra(EXTRA_EVENT_TITLE)?.trim().orEmpty()
+            val startMs = intent.getLongExtra(EXTRA_START_TIME_UTC_MS, 0L)
+            if (title.isEmpty() || startMs <= 0L) return null
+            return ScheduledEventReminder(
+                id = reminderId,
+                title = title,
+                regionName = intent.getStringExtra(EXTRA_REGION_NAME).orEmpty(),
+                localX = 128,
+                localY = 128,
+                localZ = 25,
+                slurl = intent.getStringExtra(EXTRA_SLURL).orEmpty(),
+                startTimeUtcMs = startMs,
+                endTimeUtcMs = startMs + 60L * 60_000L,
+                leadTimeMinutes = ReminderLeadTime.MINUTES_15.minutes,
+                triggerAtUtcMs = System.currentTimeMillis(),
+                gridScope = intent.getStringExtra(EXTRA_GRID_SCOPE)?.trim().orEmpty(),
+            )
+        }
     }
 }

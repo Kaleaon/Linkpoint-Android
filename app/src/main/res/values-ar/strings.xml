@@ -1400,6 +1400,12 @@
     <string name="phototools_video_stop">إيقاف التسجيل</string>
     <string name="phototools_video_stopping">جارٍ حفظ المقطع…</string>
     <string name="phototools_video_unsupported">يتطلب تسجيل الفيديو بدون واجهة HUD محرك Filament PBR.</string>
+    <string name="picker_file_error_could_not_be_read">تعذّرت قراءة الملف المحدد.</string>
+    <string name="picker_file_error_invalid_uri">URI الملف المحدد غير صالح أو غير مدعوم.</string>
+    <string name="picker_file_error_not_found_offline">تعذّر العثور على الملف المحدد أو أنه غير متاح دون اتصال.</string>
+    <string name="picker_file_error_permission_denied">تم رفض الإذن أثناء قراءة الملف المحدد.</string>
+    <string name="picker_file_error_read_failed">فشلت قراءة الملف المحدد.</string>
+    <string name="picker_file_error_unable_to_open">تعذّر فتح الملف المحدد.</string>
     <string name="picker_file_unavailable">لا يتوفر تطبيق لاختيار الملفات على هذا الجهاز.</string>
     <string name="picker_photo_unavailable">لا يتوفر تطبيق لاختيار الصور على هذا الجهاز.</string>
     <string name="pip_action_fullscreen">الشاشة الكاملة</string>
