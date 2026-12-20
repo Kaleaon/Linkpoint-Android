@@ -353,6 +353,19 @@ class DesktopMousePipelineTest {
                 dockedPanelOpen = true,
             ),
         )
+        assertFalse(
+            "Pointer capture must be suppressed whenever Theater Mode cockpit is active (even before externalSurfaceReady)",
+            PointerCapturePolicy.shouldCapture(
+                isMouselook = true,
+                worldActive = true,
+                windowHasFocus = true,
+                overlayOpen = false,
+                textInputFocused = false,
+                isInPip = false,
+                dockedPanelOpen = false,
+                theaterCockpitActive = true,
+            ),
+        )
     }
 
     @Test

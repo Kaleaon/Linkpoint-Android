@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.AisClient
+import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
@@ -7,11 +9,16 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Session behaviour against a REAL OpenSim: teleport, region crossing, chat echo, profile, inventory, relogin.
@@ -301,9 +308,12 @@ class OpenSimLiveSessionTest {
         }
         assertEquals(app.linkpoint.core.scene.SculptKind.MESH, obj.sculpt!!.kind)
         val fetcher = app.linkpoint.core.scene.MeshFetcher(l.http, l.scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
-        val mesh = recorder.measure("asset_fetch", recorder.budgets.assetFetchMs) {
-            fetcher.request(obj.sculpt.assetId)!!.await().getOrThrow()
-        }
+        val meshStartNs = System.nanoTime()
+        val mesh = fetcher.request(obj.sculpt.assetId)!!.await().getOrThrow()
+        val meshElapsedMs = (System.nanoTime() - meshStartNs) / 1_000_000L
+        recorder.recordOperation("get_mesh2", meshElapsedMs, recorder.budgets.getMesh2Ms)
+        recorder.recordOperation("asset_fetch", meshElapsedMs, recorder.budgets.assetFetchMs)
+        recorder.recordTypedAssetCompletion("get_mesh2", requested = 1, decoded = 1, failed = 0)
         recorder.recordAssetCompletion(requested = 1, decoded = 1, failed = 0)
         val skin = mesh.skin
         assertNotNull("the rig must survive the trip through OpenSim", skin)
@@ -353,10 +363,13 @@ class OpenSimLiveSessionTest {
             eventually(what = "ViewerAsset") { s.capabilities.value.takeIf { "ViewerAsset" in it } }
         }
         val fetcher = app.linkpoint.core.audio.SoundFetcher(l.http, l.scope, { caps["ViewerAsset"] })
-        val tone = recorder.measure("asset_fetch", recorder.budgets.assetFetchMs) {
-            fetcher.request(toneId)
-            eventually(what = "the sound download") { fetcher.peek(toneId) ?: fetcher.failure(toneId)?.let { throw AssertionError("sound download failed: $it") } }
-        }
+        val assetStartNs = System.nanoTime()
+        fetcher.request(toneId)
+        val tone = eventually(what = "the sound download") { fetcher.peek(toneId) ?: fetcher.failure(toneId)?.let { throw AssertionError("sound download failed: $it") } }
+        val assetElapsedMs = (System.nanoTime() - assetStartNs) / 1_000_000L
+        recorder.recordOperation("viewer_asset", assetElapsedMs, recorder.budgets.viewerAssetMs)
+        recorder.recordOperation("asset_fetch", assetElapsedMs, recorder.budgets.assetFetchMs)
+        recorder.recordTypedAssetCompletion("viewer_asset", requested = 1, decoded = 1, failed = 0)
         recorder.recordAssetCompletion(requested = 1, decoded = 1, failed = 0)
         println("LIVE sound asset: ${tone.bytes.size} bytes, ${tone.info.channels} ch, ${tone.info.sampleRate} Hz, ${tone.info.durationMs} ms")
         assertEquals(1, tone.info.channels)
@@ -394,5 +407,165 @@ class OpenSimLiveSessionTest {
         // which the viewer reads as "no type"); accept either so a fixed OpenSim does not fail this test.
         assertTrue("type was '${media.type}'", media.type == "" || media.type == "video/mp4")
         assertFalse("an .mp4 address is not audio-only", media.isAudioOnly)
+    }
+
+    /**
+     * Measures live `EventQueueGet` delivery latency and verifies transient-error recovery by injecting
+     * one synthetic HTTP 503 on the first `EventQueueGet` poll before delegating to the real OpenSim URL.
+     */
+    @Test fun eventQueueGetDeliversAndRecoversFromTransientError() = runBlocking {
+        assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
+        val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = "eventQueueGetDeliversAndRecoversFromTransientError")
+        val delegate = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val eventQueueUrlRef = AtomicReference<String?>(null)
+        val injectedFault = AtomicBoolean(false)
+        val faultInjectedAtNs = AtomicLong(-1L)
+        val recoveredAtNs = AtomicLong(-1L)
+        val pollLatenciesMs = java.util.concurrent.CopyOnWriteArrayList<Long>()
+
+        val instrumentedHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = delegate.get(url, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val eqUrl = eventQueueUrlRef.get()
+                if (eqUrl != null && url == eqUrl) {
+                    if (injectedFault.compareAndSet(false, true)) {
+                        faultInjectedAtNs.set(System.nanoTime())
+                        return HttpResponse(503, "transient event queue outage".toByteArray())
+                    }
+                    val pollStartNs = System.nanoTime()
+                    val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    val pollElapsedMs = (System.nanoTime() - pollStartNs) / 1_000_000L
+                    if (response.ok || response.status == 499 || response.status == 502) {
+                        pollLatenciesMs += pollElapsedMs
+                        val _ = recoveredAtNs.compareAndSet(-1L, System.nanoTime())
+                    }
+                    return response
+                }
+                return delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            }
+
+            override suspend fun put(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = delegate.put(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun delete(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = delegate.delete(url, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = delegate.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override fun evictIdleConnections() = delegate.evictIdleConnections()
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val s = ViewerSession(
+            http = instrumentedHttp,
+            scope = scope,
+            eventQueueBaseBackoffMs = 150L,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val loginResult = recorder.measure("login", recorder.budgets.loginMs) {
+                val r = loginPatiently(delegate)
+                s.connect(r)
+                r
+            }
+            assertEquals(ConnectionState.CONNECTED, s.state.value)
+            val _ = recorder.measure("region_handshake", recorder.budgets.regionHandshakeMs) {
+                eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
+            }
+            val eqUrl = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
+                eventually(what = "EventQueueGet capability") { s.capabilities.value["EventQueueGet"] }
+            }
+            eventQueueUrlRef.set(eqUrl)
+
+            // Trigger an in-region action so OpenSim responds on EventQueueGet after the injected 503.
+            val _ = eventually(timeoutMs = 30_000, what = "EventQueueGet fault injection") {
+                faultInjectedAtNs.get().takeIf { it >= 0L }
+            }
+            val deliveryStartNs = System.nanoTime()
+            s.teleport(home, 110f, 110f, 45f)
+            val recoveredNs = eventually(timeoutMs = 30_000, what = "EventQueueGet recovery and poll response") {
+                recoveredAtNs.get().takeIf { it >= 0L }
+            }
+            val deliveryElapsedMs = (System.nanoTime() - deliveryStartNs) / 1_000_000L
+            val recoveryElapsedMs = (recoveredNs - faultInjectedAtNs.get()) / 1_000_000L
+            val recordedPollMs = pollLatenciesMs.firstOrNull() ?: deliveryElapsedMs
+            recorder.recordOperation(
+                name = "event_queue_get",
+                elapsedMs = recordedPollMs,
+                budgetMs = recorder.budgets.eventQueueDeliveryMs,
+                samplesMs = pollLatenciesMs.toList(),
+            )
+            recorder.recordOperation(
+                name = "event_queue_recovery",
+                elapsedMs = recoveryElapsedMs,
+                budgetMs = recorder.budgets.eventQueueDeliveryMs,
+            )
+            println("LIVE event_queue_get=${recordedPollMs}ms recovery=${recoveryElapsedMs}ms session=${loginResult.sessionId}")
+            recorder.recordCircuit(s.currentCircuit)
+        } finally {
+            recorder.recordCircuit(s.currentCircuit)
+            val _ = runCatching { s.logout() }
+            scope.cancel()
+            val _ = recorder.writeReportIfNeeded()
+        }
+        val _ = recorder.finishAndEnforce()
+    }
+
+    /**
+     * Measures AIS3/COF latency when the simulator exposes `InventoryAPIv3`, or records an explicit
+     * verified `UNSUPPORTED` marker on stock OpenSim 0.9.3.0 simulators that omit AIS3.
+     */
+    @Test fun ais3OutfitOperationsMeasureLatencyOrMarkUnsupported() = withLiveMetrics("ais3OutfitOperationsMeasureLatencyOrMarkUnsupported") { l, recorder ->
+        val s = l.s
+        val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
+            eventually(what = "capabilities") { s.capabilities.value.takeIf { it.isNotEmpty() } }
+        }
+        val aisUrl = caps["InventoryAPIv3"]
+        if (aisUrl.isNullOrBlank()) {
+            val reason = "InventoryAPIv3 capability not advertised by simulator"
+            recorder.recordUnsupportedOperation(name = "ais3_cof", reason = reason)
+            println("LIVE ais3_cof=UNSUPPORTED ($reason)")
+            return@withLiveMetrics
+        }
+
+        val rootId = s.inventory.value.rootId
+        assertNotNull("Inventory root ID must be available for AIS3 test", rootId)
+        val ais = AisClient(HttpAisTransport(l.http), aisUrl)
+        val createdFolderId = recorder.measure("ais3_cof", recorder.budgets.aisOutfitMs) {
+            ais.createFolder(parentId = rootId!!.toString(), name = "LinkpointLiveAisProbe")
+        }
+        val _ = runCatching { ais.deleteFolder(createdFolderId) }
+        println("LIVE ais3_cof measured via InventoryAPIv3 (folder=$createdFolderId)")
     }
 }

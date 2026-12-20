@@ -325,13 +325,18 @@ internal object TexturePreviewAccessibility {
 
     fun stepPan(currentPan: Offset, dx: Float, dy: Float, zoom: Float): Offset = clampPan(Offset(currentPan.x + dx, currentPan.y + dy), zoom)
 
-    fun formatZoomState(zoom: Float, pan: Offset): String {
-        val zoomText = "Zoom ${AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))}"
-        return if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
-            "$zoomText, panned"
+    fun formatZoomState(
+        zoom: Float,
+        pan: Offset,
+        labels: PreviewSemanticsLabels = PreviewSemanticsLabels.DEFAULT,
+    ): String {
+        val multiplier = AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))
+        val template = if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
+            labels.zoomPannedState
         } else {
-            zoomText
+            labels.zoomState
         }
+        return template.replace("%1\$s", multiplier)
     }
 
     private fun formatPreviewDescription(itemName: String): String = "Texture preview of $itemName"
@@ -344,6 +349,8 @@ internal object TexturePreviewAccessibility {
         val panUp: String = "Pan up",
         val panDown: String = "Pan down",
         val resetView: String = "Reset view",
+        val zoomState: String = "Zoom %1\$s",
+        val zoomPannedState: String = "Zoom %1\$s, panned",
     ) {
         companion object {
             val DEFAULT = PreviewSemanticsLabels()
@@ -362,7 +369,7 @@ internal object TexturePreviewAccessibility {
         labels: PreviewSemanticsLabels = PreviewSemanticsLabels.DEFAULT,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = previewDescription
-        stateDescription = formatZoomState(zoom, pan)
+        stateDescription = formatZoomState(zoom, pan, labels)
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
                 add(
@@ -528,13 +535,17 @@ fun InventoryTexturePreviewDialog(
     var pan by remember { mutableStateOf(Offset.Zero) }
     var copiedNotice by remember { mutableStateOf(false) }
 
+    val noAssetUuidError = stringResource(R.string.commerce_inv_texture_no_asset_uuid)
+    val downloadFailedError = stringResource(R.string.commerce_inv_texture_download_failed)
+    val bufferEmptyError = stringResource(R.string.commerce_inv_texture_buffer_empty)
+    val loadFailedError = stringResource(R.string.commerce_inv_texture_load_failed)
     val inv by host.session.inventory.collectAsState()
     val resolved = inv.resolveItem(item)
     val assetId = resolved.assetId.takeUnless { resolved.assetType == InventoryActionLogic.ASSET_LINK }
     LaunchedEffect(assetId, reloadNonce) {
         if (assetId == null) {
             loading = false
-            error = "This texture item has no asset UUID."
+            error = noAssetUuidError
             previewBitmap = null
             return@LaunchedEffect
         }
@@ -546,11 +557,11 @@ fun InventoryTexturePreviewDialog(
         try {
             val decoded = host.textures.awaitTexture(assetId)
             if (decoded == null) {
-                error = "Could not download or decode texture from region."
+                error = downloadFailedError
             } else {
                 val bmp = withContext(Dispatchers.Default) { textureDataToImageBitmap(decoded) }
                 if (bmp == null) {
-                    error = "Texture image buffer was empty."
+                    error = bufferEmptyError
                 } else {
                     texWidth = decoded.width
                     texHeight = decoded.height
@@ -561,7 +572,7 @@ fun InventoryTexturePreviewDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "Failed to load texture preview."
+            error = e.message ?: loadFailedError
         } finally {
             loading = false
         }
@@ -651,6 +662,8 @@ fun InventoryTexturePreviewDialog(
                                 panUp = stringResource(R.string.commerce_inv_pan_up_cd),
                                 panDown = stringResource(R.string.commerce_inv_pan_down_cd),
                                 resetView = stringResource(R.string.commerce_inv_reset_view_cd),
+                                zoomState = stringResource(R.string.commerce_inv_texture_zoom_state),
+                                zoomPannedState = stringResource(R.string.commerce_inv_texture_zoom_panned_state),
                             ),
                         ),
                     )
