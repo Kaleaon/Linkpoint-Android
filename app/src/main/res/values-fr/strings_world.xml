@@ -2137,6 +2137,13 @@
     <string name="world_minimap_altitude_below">En dessous (-%1$dm)</string>
     <string name="world_minimap_altitude_level">Même niveau</string>
     <string name="world_minimap_auto_center">Centrage automatique</string>
+    <string name="world_minimap_autopilot_active">Pilote automatique actif</string>
+    <string name="world_minimap_autopilot_announce_arrived">Arrivé à %1$s</string>
+    <string name="world_minimap_autopilot_announce_following">Suivi de %1$s</string>
+    <string name="world_minimap_autopilot_announce_stopped">Pilote automatique arrêté</string>
+    <string name="world_minimap_autopilot_announce_walking_to">Marche vers %1$s</string>
+    <string name="world_minimap_autopilot_announce_walking_to_waypoint">Marche vers le point de cheminement %1$s</string>
+    <string name="world_minimap_autopilot_announce_waypoint_ended">Navigation vers le point de cheminement terminée</string>
     <string name="world_minimap_autopilot_waypoint_cd">Point de passage du pilote automatique</string>
     <plurals name="world_minimap_blocked_count">
         <item quantity="one">%1$d bloqué</item>

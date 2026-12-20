@@ -2202,6 +2202,13 @@
     <string name="world_minimap_altitude_below">Ниже (-%1$dм)</string>
     <string name="world_minimap_altitude_level">На уровне</string>
     <string name="world_minimap_auto_center">Автоцентрирование</string>
+    <string name="world_minimap_autopilot_active">Автопилот активен</string>
+    <string name="world_minimap_autopilot_announce_arrived">Прибытие: %1$s</string>
+    <string name="world_minimap_autopilot_announce_following">Следование за %1$s</string>
+    <string name="world_minimap_autopilot_announce_stopped">Автопилот остановлен</string>
+    <string name="world_minimap_autopilot_announce_walking_to">Идём к %1$s</string>
+    <string name="world_minimap_autopilot_announce_walking_to_waypoint">Идём к путевой точке %1$s</string>
+    <string name="world_minimap_autopilot_announce_waypoint_ended">Навигация по путевой точке завершена</string>
     <string name="world_minimap_autopilot_waypoint_cd">Точка автопилота</string>
     <plurals name="world_minimap_blocked_count">
         <item quantity="one">заблокировано: %1$d</item>

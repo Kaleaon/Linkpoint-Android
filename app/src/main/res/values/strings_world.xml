@@ -2072,6 +2072,13 @@
     <string name="world_minimap_altitude_below">Below (-%1$dm)</string>
     <string name="world_minimap_altitude_level">Level</string>
     <string name="world_minimap_auto_center">Auto-Center</string>
+    <string name="world_minimap_autopilot_active">Autopilot Active</string>
+    <string name="world_minimap_autopilot_announce_arrived">Arrived at %1$s</string>
+    <string name="world_minimap_autopilot_announce_following">Following %1$s</string>
+    <string name="world_minimap_autopilot_announce_stopped">Auto-Pilot stopped</string>
+    <string name="world_minimap_autopilot_announce_walking_to">Walking to %1$s</string>
+    <string name="world_minimap_autopilot_announce_walking_to_waypoint">Walking to waypoint %1$s</string>
+    <string name="world_minimap_autopilot_announce_waypoint_ended">Waypoint navigation ended</string>
     <string name="world_minimap_autopilot_waypoint_cd">Autopilot Waypoint</string>
     <plurals name="world_minimap_blocked_count">
         <item quantity="one">%1$d blocked</item>

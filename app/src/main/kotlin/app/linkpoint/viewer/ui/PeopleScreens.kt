@@ -140,6 +140,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -774,7 +775,10 @@ fun AutoPilotStatusBanner(
 ) {
     val tracker = remember { AutoPilotAnnouncementTracker() }
     var liveAnnouncement by remember { mutableStateOf("") }
-    val snapshot = AutoPilotAnnouncementHelper.snapshotForAutoPilot(autoPilot)
+    val snapshot = AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+        autoPilot,
+        autoPilotAnnouncementLabels(),
+    )
     LaunchedEffect(snapshot.key) {
         tracker.onTransition(snapshot)?.let { liveAnnouncement = it }
     }

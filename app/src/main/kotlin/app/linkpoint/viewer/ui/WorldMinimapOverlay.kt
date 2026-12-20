@@ -124,6 +124,7 @@ import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -2547,7 +2548,11 @@ fun WaypointAutopilotStrip(
 ) {
     val tracker = remember { AutoPilotAnnouncementTracker() }
     var liveAnnouncement by remember { mutableStateOf("") }
-    val snapshot = AutoPilotAnnouncementHelper.snapshotForWaypoint(waypoint, autoPilotState)
+    val snapshot = AutoPilotAnnouncementHelper.snapshotForWaypoint(
+        waypoint,
+        autoPilotState,
+        autoPilotAnnouncementLabels(),
+    )
     LaunchedEffect(snapshot.key) {
         tracker.onTransition(snapshot)?.let { liveAnnouncement = it }
     }
@@ -2560,7 +2565,7 @@ fun WaypointAutopilotStrip(
     val step = waypoint?.let { MiniMapNavigation.solveAutopilotStep(selfPos, it) }
     val statusText = when {
         step != null -> "${step.distanceMeters.roundToInt()}m ${step.cardinal} · ${waypoint.label ?: "(${waypoint.x.roundToInt()}, ${waypoint.y.roundToInt()})"}"
-        else -> "Autopilot Active"
+        else -> stringResource(R.string.world_minimap_autopilot_active)
     }
 
     ThemedHudSurface(
