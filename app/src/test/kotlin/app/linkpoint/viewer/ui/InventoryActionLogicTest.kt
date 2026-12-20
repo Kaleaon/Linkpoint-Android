@@ -631,6 +631,30 @@ class InventoryActionLogicTest {
                 SaveOutfitResult.Success(folderId = folderId, outfitName = "Solo", linkedItemCount = 1),
             ),
         )
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                    3,
+                    "Clean Look",
+                    3,
+                ),
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.core_notice_broken_outfit_links_skipped,
+                    2,
+                    2,
+                ),
+            ),
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(
+                    folderId = folderId,
+                    outfitName = "Clean Look",
+                    linkedItemCount = 3,
+                    skippedBrokenLinkCount = 2,
+                ),
+            ),
+        )
         val partialMsg = InventoryActionLogic.formatSaveOutfitResult(
             SaveOutfitResult.PartialFailure(
                 folderId = folderId,
