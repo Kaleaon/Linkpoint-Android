@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
+    <string name="camera_permission_recovery_pose_title">Доступ к камере для захвата поз</string>
+    <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
+    <string name="camera_permission_recovery_texture_title">Доступ к камере для съёмки текстур</string>
     <string name="chat_action_back_cd">Назад</string>
     <string name="chat_action_block">Заблокировать</string>
     <string name="chat_action_unblock">Разблокировать</string>
@@ -246,6 +250,8 @@
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
     <string name="mic_permission_recovery_dictation_title">Доступ к микрофону для диктовки</string>
     <string name="mic_permission_recovery_open_settings">Открыть настройки</string>
+    <string name="mic_permission_recovery_sound_upload_body">Разрешение на использование микрофона отключено. Откройте настройки Android и разрешите доступ к микрофону, чтобы записывать аудиоклипы для загрузки.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Доступ к микрофону для записи звука</string>
     <string name="mic_permission_recovery_voice_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы говорить в голосовом чате и звонках.</string>
     <string name="mic_permission_recovery_voice_title">Доступ к микрофону для голоса</string>
     <string name="notif_action_reply">Ответить</string>
@@ -473,6 +479,12 @@
         <item quantity="many">%1$s · %2$d актив.</item>
         <item quantity="other">%1$s · %2$d актив.</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Участники, %1$d активный</item>
+        <item quantity="few">Участники, %1$d активных</item>
+        <item quantity="many">Участники, %1$d активных</item>
+        <item quantity="other">Участники, %1$d активных</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Разблокировать лично</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Разблокировать %1$s лично</string>
     <string name="social_chat_group_roster_unmute_text_cd">Включить текст в группе для %1$s</string>
@@ -522,6 +534,12 @@
     <string name="social_chat_translate_action">Перевести</string>
     <string name="social_chat_translated_from">Переведено с: %1$s</string>
     <string name="social_chat_translating">Перевод…</string>
+    <string name="social_chat_translation_error_delete_failed">Не удалось удалить</string>
+    <string name="social_chat_translation_error_download_failed">Не удалось скачать</string>
+    <string name="social_chat_translation_error_insufficient_storage">Недостаточно места в хранилище</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">Недостаточно свободного места для загрузки языкового пакета</string>
+    <string name="social_chat_translation_error_offline_pack_required">Требуется офлайн-языковой пакет</string>
+    <string name="social_chat_translation_error_translation_failed">Не удалось перевести</string>
     <string name="social_chat_translation_pack_required">Требуется языковой пакет</string>
     <string name="social_chat_translation_retry">Повторить</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
