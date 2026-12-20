@@ -1041,6 +1041,7 @@
     <string name="more_profile_subtitle">Biografie, Empfehlungen, Gruppen und Bewohnerdetails</string>
     <string name="my_environments_active_badge">Aktiv</string>
     <string name="my_environments_empty">Keine EEP-Einstellungs-Assets in den geladenen Inventarordnern gefunden.</string>
+    <string name="my_environments_error_load_failed">Einstellungs-Asset konnte nicht geladen werden</string>
     <string name="my_environments_filter_all">Alle</string>
     <string name="my_environments_filter_day_cycle">Tageszyklus</string>
     <string name="my_environments_filter_sky">Himmel</string>
