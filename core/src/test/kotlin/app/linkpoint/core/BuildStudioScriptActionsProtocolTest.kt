@@ -12,6 +12,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -306,6 +307,41 @@ class BuildStudioScriptActionsProtocolTest {
                 val queriedIds = sim.getScriptRunningCalls.map { it.second }.toSet()
                 assertEquals(setOf(scriptA, scriptB), queriedIds)
                 assertFalse("Notecards must not be queried with GetScriptRunning", notecard in queriedIds)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun singleBatchScriptRunningQueryCompletesWithoutUncaughtExceptionsOrJobLeak() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val scriptId = UUID.randomUUID()
+        val raw = buildTaskInventoryText(
+            taskId = taskId,
+            ownerId = UUID.randomUUID(),
+            entries = listOf(Triple(scriptId, "SingleScript", true)),
+        )
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable -> uncaught += throwable }
+
+        ScriptTaskFakeSim(taskId, raw, mapOf(scriptId to (true to true))).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + handler)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(http, sc).apply {
+                scriptRunningQueryBatchDelayMs = 0L
+            }
+            try {
+                session.connect(loginResult(sim))
+                session.requestTaskInventory(localId = 89L)
+
+                val states = session.scriptRunningStates.awaitStateValue(what = "single script running reply") { map ->
+                    if ((taskId to scriptId) in map) map else null
+                }
+                assertTrue(states[taskId to scriptId]?.running == true)
+                assertTrue("Expected no uncaught coroutine exceptions, got: $uncaught", uncaught.isEmpty())
+                assertEquals(0, session.activeScriptRunningQueryCountForTest())
             } finally {
                 session.logout()
                 sc.cancel()

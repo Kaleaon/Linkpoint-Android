@@ -489,12 +489,21 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Auto-purge paused · async glTF &amp; asset caching active</string>
     <string name="settings_cache_bg_panel_title">Background Caching &amp; Auto-Purge</string>
-    <string name="settings_cache_bg_queued"> · %1$d queued</string>
+    <plurals name="settings_cache_bg_queued">
+        <item quantity="one"> · %1$d queued</item>
+        <item quantity="other"> · %1$d queued</item>
+    </plurals>
     <string name="settings_cache_bg_writes">Background writes: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Cache storage breakdown chart showing %1$s used of %2$s</string>
     <string name="settings_cache_bucket_disabled">Disabled</string>
-    <string name="settings_cache_bucket_hits_misses"> · %1$d hits / %2$d misses</string>
-    <string name="settings_cache_bucket_items"> · %1$d items</string>
+    <plurals name="settings_cache_bucket_hits_misses">
+        <item quantity="one"> · %1$d hit / %2$d misses</item>
+        <item quantity="other"> · %1$d hits / %2$d misses</item>
+    </plurals>
+    <plurals name="settings_cache_bucket_items">
+        <item quantity="one"> · %1$d item</item>
+        <item quantity="other"> · %1$d items</item>
+    </plurals>
     <string name="settings_cache_bucket_usage_cd">%1$s cache usage</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="one">%1$s / %2$s · %3$d entry</item>

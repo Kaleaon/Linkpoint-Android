@@ -522,12 +522,33 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">التنظيف التلقائي متوقف مؤقتاً · تخزين glTF والموارد بالخلفية نشط</string>
     <string name="settings_cache_bg_panel_title">التخزين المؤقت بالخلفية والتنظيف التلقائي</string>
-    <string name="settings_cache_bg_queued"> · %1$d في الانتظار</string>
+    <plurals name="settings_cache_bg_queued">
+        <item quantity="zero"> · لا شيء في الانتظار (%1$d)</item>
+        <item quantity="one"> · عنصر واحد في الانتظار (%1$d)</item>
+        <item quantity="two"> · عنصران في الانتظار (%1$d)</item>
+        <item quantity="few"> · %1$d عناصر في الانتظار</item>
+        <item quantity="many"> · %1$d عنصرًا في الانتظار</item>
+        <item quantity="other"> · %1$d عنصر في الانتظار</item>
+    </plurals>
     <string name="settings_cache_bg_writes">عمليات الكتابة في الخلفية: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">مخطط تفصيلي لتخزين الذاكرة المؤقتة يعرض استخدام %1$s من أصل %2$s</string>
     <string name="settings_cache_bucket_disabled">معطّل</string>
-    <string name="settings_cache_bucket_hits_misses"> · %1$d إصابة / %2$d إخفاق</string>
-    <string name="settings_cache_bucket_items"> · %1$d عنصر</string>
+    <plurals name="settings_cache_bucket_hits_misses">
+        <item quantity="zero"> · لا إصابات (%1$d) / %2$d إخفاق</item>
+        <item quantity="one"> · إصابة واحدة (%1$d) / %2$d إخفاق</item>
+        <item quantity="two"> · إصابتان (%1$d) / %2$d إخفاق</item>
+        <item quantity="few"> · %1$d إصابات / %2$d إخفاق</item>
+        <item quantity="many"> · %1$d إصابةً / %2$d إخفاق</item>
+        <item quantity="other"> · %1$d إصابة / %2$d إخفاق</item>
+    </plurals>
+    <plurals name="settings_cache_bucket_items">
+        <item quantity="zero"> · لا عناصر (%1$d)</item>
+        <item quantity="one"> · عنصر واحد (%1$d)</item>
+        <item quantity="two"> · عنصران (%1$d)</item>
+        <item quantity="few"> · %1$d عناصر</item>
+        <item quantity="many"> · %1$d عنصرًا</item>
+        <item quantity="other"> · %1$d عنصر</item>
+    </plurals>
     <string name="settings_cache_bucket_usage_cd">استخدام ذاكرة التخزين المؤقت لـ %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="few">%1$s / %2$s · %3$d إدخالات</item>

@@ -495,12 +495,24 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Purge auto en pause · cache asynchrone glTF et ressources actif</string>
     <string name="settings_cache_bg_panel_title">Cache en arrière-plan et purge auto</string>
-    <string name="settings_cache_bg_queued"> · %1$d en attente</string>
+    <plurals name="settings_cache_bg_queued">
+        <item quantity="one"> · %1$d en attente</item>
+        <item quantity="many"> · %1$d en attente</item>
+        <item quantity="other"> · %1$d en attente</item>
+    </plurals>
     <string name="settings_cache_bg_writes">Écritures en arrière-plan : %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Graphique de répartition du cache affichant %1$s utilisés sur %2$s</string>
     <string name="settings_cache_bucket_disabled">Désactivé</string>
-    <string name="settings_cache_bucket_hits_misses"> · %1$d accès réussis / %2$d manqués</string>
-    <string name="settings_cache_bucket_items"> · %1$d éléments</string>
+    <plurals name="settings_cache_bucket_hits_misses">
+        <item quantity="one"> · %1$d accès réussi / %2$d manqués</item>
+        <item quantity="many"> · %1$d accès réussis / %2$d manqués</item>
+        <item quantity="other"> · %1$d accès réussis / %2$d manqués</item>
+    </plurals>
+    <plurals name="settings_cache_bucket_items">
+        <item quantity="one"> · %1$d élément</item>
+        <item quantity="many"> · %1$d éléments</item>
+        <item quantity="other"> · %1$d éléments</item>
+    </plurals>
     <string name="settings_cache_bucket_usage_cd">Utilisation du cache %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="many">%1$s / %2$s · %3$d entrées</item>

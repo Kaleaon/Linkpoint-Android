@@ -495,12 +495,24 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Limpeza automática pausada · cache assíncrono de glTF e recursos ativo</string>
     <string name="settings_cache_bg_panel_title">Cache em segundo plano e limpeza automática</string>
-    <string name="settings_cache_bg_queued"> · %1$d na fila</string>
+    <plurals name="settings_cache_bg_queued">
+        <item quantity="one"> · %1$d na fila</item>
+        <item quantity="many"> · %1$d na fila</item>
+        <item quantity="other"> · %1$d na fila</item>
+    </plurals>
     <string name="settings_cache_bg_writes">Gravações em segundo plano: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Gráfico de uso do cache mostrando %1$s usados de %2$s</string>
     <string name="settings_cache_bucket_disabled">Desativado</string>
-    <string name="settings_cache_bucket_hits_misses"> · %1$d acertos / %2$d falhas</string>
-    <string name="settings_cache_bucket_items"> · %1$d itens</string>
+    <plurals name="settings_cache_bucket_hits_misses">
+        <item quantity="one"> · %1$d acerto / %2$d falhas</item>
+        <item quantity="many"> · %1$d acertos / %2$d falhas</item>
+        <item quantity="other"> · %1$d acertos / %2$d falhas</item>
+    </plurals>
+    <plurals name="settings_cache_bucket_items">
+        <item quantity="one"> · %1$d item armazenado</item>
+        <item quantity="many"> · %1$d itens armazenados</item>
+        <item quantity="other"> · %1$d itens armazenados</item>
+    </plurals>
     <string name="settings_cache_bucket_usage_cd">Uso de cache de %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="many">%1$s / %2$s · %3$d entradas</item>

@@ -36,7 +36,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
 
         fun contains(timestamp: Long): Boolean = timestamp in ts..endTs
 
-        fun frameIdOrNull(): Int? = name.substringAfterLast(' ').toIntOrNull()
+        fun frameIdOrNull(): Long? = name.substringAfterLast(' ').toLongOrNull()
     }
 
     override fun getMeasurements(
@@ -94,17 +94,17 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         val overrunsMs = ArrayList<Double>()
 
         if (captureInfo.apiLevel >= 31 && actualSlices.isNotEmpty() && expectedSlices.isNotEmpty()) {
-            val actualById = HashMap<Int, TraceSlice>(actualSlices.size)
+            val actualById = HashMap<Long, TraceSlice>(actualSlices.size)
             for (slice in actualSlices) {
                 val id = slice.frameIdOrNull() ?: continue
                 val _ = actualById.put(id, slice)
             }
-            val expectedById = HashMap<Int, TraceSlice>(expectedSlices.size)
+            val expectedById = HashMap<Long, TraceSlice>(expectedSlices.size)
             for (slice in expectedSlices) {
                 val id = slice.frameIdOrNull() ?: continue
                 val _ = expectedById.put(id, slice)
             }
-            val uiById = HashMap<Int, TraceSlice>(uiSlices.size)
+            val uiById = HashMap<Long, TraceSlice>(uiSlices.size)
             for (slice in uiSlices) {
                 val id = slice.frameIdOrNull() ?: continue
                 val _ = uiById.put(id, slice)
@@ -130,7 +130,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                     "(ui=${uiSlices.size}, rt=${rtSlices.size}, actual=${actualSlices.size}, " +
                     "expected=${expectedSlices.size}); falling back to Choreographer+RenderThread pairing.",
             )
-            val uiById = HashMap<Int, TraceSlice>(uiSlices.size)
+            val uiById = HashMap<Long, TraceSlice>(uiSlices.size)
             for (slice in uiSlices) {
                 val id = slice.frameIdOrNull() ?: continue
                 val _ = uiById.put(id, slice)

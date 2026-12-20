@@ -495,12 +495,24 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Pulizia auto in pausa · cache asincrona glTF e risorse attiva</string>
     <string name="settings_cache_bg_panel_title">Cache in background e pulizia auto</string>
-    <string name="settings_cache_bg_queued"> · %1$d in coda</string>
+    <plurals name="settings_cache_bg_queued">
+        <item quantity="one"> · %1$d in coda</item>
+        <item quantity="many"> · %1$d in coda</item>
+        <item quantity="other"> · %1$d in coda</item>
+    </plurals>
     <string name="settings_cache_bg_writes">Scritture in background: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Grafico suddivisione cache: %1$s utilizzati su %2$s</string>
     <string name="settings_cache_bucket_disabled">Disattivato</string>
-    <string name="settings_cache_bucket_hits_misses"> · %1$d hit / %2$d miss</string>
-    <string name="settings_cache_bucket_items"> · %1$d elementi</string>
+    <plurals name="settings_cache_bucket_hits_misses">
+        <item quantity="one"> · %1$d hit / %2$d miss</item>
+        <item quantity="many"> · %1$d hit / %2$d miss</item>
+        <item quantity="other"> · %1$d hit / %2$d miss</item>
+    </plurals>
+    <plurals name="settings_cache_bucket_items">
+        <item quantity="one"> · %1$d elemento</item>
+        <item quantity="many"> · %1$d elementi</item>
+        <item quantity="other"> · %1$d elementi</item>
+    </plurals>
     <string name="settings_cache_bucket_usage_cd">Utilizzo cache %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="many">%1$s / %2$s · %3$d voci</item>
