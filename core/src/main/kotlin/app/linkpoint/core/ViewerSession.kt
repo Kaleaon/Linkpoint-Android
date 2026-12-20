@@ -7133,7 +7133,9 @@ class ViewerSession(
             is Incoming.ScriptDialog -> {
                 val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
                 if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
-                val dialog = ScriptDialog(
+                val now = clock()
+                val replacedDialogs = ArrayList<ScriptDialog>()
+                var queuedDialog = ScriptDialog(
                     objectId = m.objectId,
                     objectName = m.objectName,
                     ownerName = ownerName,
@@ -7142,13 +7144,50 @@ class ViewerSession(
                     imageId = m.imageId,
                     buttons = m.buttons,
                     ownerId = m.ownerId,
-                    receivedAt = clock(),
+                    receivedAt = now,
                     isFromWornHud = isWornHudObject(m.objectId),
                 )
                 _dialogs.update { queue ->
-                    (queue + dialog).takeLast(MAX_PENDING_DIALOGS)
+                    replacedDialogs.clear()
+                    val existingIndex = queue.indexOfFirst { it.objectId == m.objectId }
+                    if (existingIndex >= 0) {
+                        var maxExistingReceivedAt = Long.MIN_VALUE
+                        for (existing in queue) {
+                            if (existing.objectId == m.objectId) {
+                                replacedDialogs += existing
+                                if (existing.receivedAt > maxExistingReceivedAt) {
+                                    maxExistingReceivedAt = existing.receivedAt
+                                }
+                            }
+                        }
+                        val nextReceivedAt = if (now <= maxExistingReceivedAt) {
+                            maxExistingReceivedAt + 1L
+                        } else {
+                            now
+                        }
+                        queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
+                        val updated = ArrayList<ScriptDialog>(queue.size)
+                        queue.forEachIndexed { index, existing ->
+                            if (index == existingIndex) {
+                                updated += queuedDialog
+                            } else if (existing.objectId != m.objectId) {
+                                updated += existing
+                            }
+                        }
+                        updated
+                    } else {
+                        queuedDialog = queuedDialog.copy(receivedAt = now)
+                        (queue + queuedDialog).takeLast(MAX_PENDING_DIALOGS)
+                    }
                 }
-                recordScriptDialogNotification(dialog)
+                for (replaced in replacedDialogs) {
+                    resolveNotificationsByReference(
+                        referenceId = scriptDialogRefId(replaced),
+                        status = NotificationStatus.EXPIRED,
+                        resolutionSummary = SCRIPT_DIALOG_SUPERSEDED_SUMMARY,
+                    )
+                }
+                recordScriptDialogNotification(queuedDialog)
             }
 
             is Incoming.AlertMessage -> {
@@ -26660,6 +26699,23 @@ class ViewerSession(
         }
     }
 
+    private fun scriptAssetCacheKey(assetId: UUID): String = "$LSL_SCRIPT_CACHE_KEY_PREFIX$assetId"
+
+    private fun scheduleTaskInventoryRefresh(
+        localId: Long,
+        expectedCircuit: Circuit,
+        reqAgentId: UUID = agentId,
+        reqSessionId: UUID = sessionId,
+        delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
+    ) {
+        scope.launch {
+            delay(delayMs)
+            if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
+                expectedCircuit.send(Messages.requestTaskInventory(reqAgentId, reqSessionId, localId))
+            }
+        }
+    }
+
     /** Rez a new default LSL script inside an in-world prim (`RezScript`, Low 304) and refresh its contents. */
     fun createTaskScript(
         localId: Long,
@@ -26668,18 +26724,26 @@ class ViewerSession(
     ) {
         requireConnected()
         requireCanModifyTaskObject(localId)
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
-        circuit!!.send(
+        expectedCircuit.send(
             Messages.rezScript(
-                agentId = agentId,
-                sessionId = sessionId,
+                agentId = reqAgentId,
+                sessionId = reqSessionId,
                 localId = localId,
                 groupId = activeGroup,
                 enabled = enabled,
                 name = name,
             ),
         )
-        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
         system("Created script \"$name\" in object #$localId")
     }
 
@@ -26694,7 +26758,7 @@ class ViewerSession(
             markInventoryFolderStale(item.parentId)
         }
         scope.launch {
-            delay(250L)
+            delay(TASK_INVENTORY_REFRESH_DELAY_MS)
             if (state.value == ConnectionState.CONNECTED) {
                 circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
                 if (shouldRefreshSourceFolder) {
@@ -26782,7 +26846,7 @@ class ViewerSession(
             10 -> "lsltext_id"
             else -> "asset_id"
         }
-        val cacheKey = "${paramName}_$assetId"
+        val cacheKey = if (assetType == 10) scriptAssetCacheKey(assetId) else "${paramName}_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
         val bytes = if (cached != null) {
             cached
@@ -27007,6 +27071,9 @@ class ViewerSession(
     ): ScriptCompileResult {
         requireConnected()
         requireCanModifyTaskObject(objectId = taskId)
+        val expectedCircuit = circuit
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
         val loadedItem = (taskInventoriesBacking[taskId] ?: _taskInventories.value[taskId])
             ?.firstOrNull { it.itemId == itemId }
         if (loadedItem != null) {
@@ -27054,8 +27121,9 @@ class ViewerSession(
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
         val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+            it != Messages.NULL_UUID
         }
+        val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
             scriptRunningStatesBacking[taskId to itemId] = ScriptRunStatus(
@@ -27070,7 +27138,7 @@ class ViewerSession(
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
-                    "lsltext_$newAssetId",
+                    scriptAssetCacheKey(newAssetId),
                     source.toByteArray(Charsets.UTF_8),
                     expectedDirGeneration = expectedDirGen,
                 )
@@ -27082,9 +27150,19 @@ class ViewerSession(
                 _taskInventories.value = taskInventoriesBacking.toMap()
                 putTaskInventoryState(taskId, TaskInventoryLoadState.Loaded(updated))
             }
+        } else if (success && expectedCircuit != null) {
+            val localId = scene.findByFullId(taskId)?.localId
+            if (localId != null) {
+                scheduleTaskInventoryRefresh(
+                    localId = localId,
+                    expectedCircuit = expectedCircuit,
+                    reqAgentId = reqAgentId,
+                    reqSessionId = reqSessionId,
+                )
+            }
         }
         return ScriptCompileResult(
-            success = m2["state"]?.toString() == "complete" || compiled,
+            success = success,
             compiled = compiled && errors.isEmpty(),
             running = finalControlledRunning,
             errors = errors,
@@ -27155,12 +27233,12 @@ class ViewerSession(
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
         val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+            it != Messages.NULL_UUID
         }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
-                    "lsltext_$newAssetId",
+                    scriptAssetCacheKey(newAssetId),
                     source.toByteArray(Charsets.UTF_8),
                     expectedDirGeneration = expectedDirGen,
                 )
@@ -30667,15 +30745,14 @@ class ViewerSession(
 
     /**
      * Answer a text-box dialog with the typed [text]: it goes back as the label of the
-     * marker button, which is how llTextBox receives it. Empty text is not an answer
-     * (React-Linkpoint's rule, matching the official viewer), and text past
-     * [ScriptDialog.MAX_REPLY_BYTES] UTF-8 bytes cannot travel in the reply field;
-     * both return false and leave the dialog queued.
+     * marker button, which is how llTextBox receives it. Empty text (`""`) is valid and
+     * encodes as a 1-byte NUL-terminated Variable 1 field (used by scripts to clear
+     * hovertext, titles, or filters). Text past [ScriptDialog.MAX_REPLY_BYTES] UTF-8
+     * bytes cannot travel in the reply field and returns false, leaving the dialog queued.
      */
     fun answerDialogText(dialog: ScriptDialog, text: String): Boolean {
         requireConnected()
         if (!dialog.isTextBox) return false
-        if (text.isEmpty()) return false
         if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
         circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
         _dialogs.update { list -> list - dialog }
@@ -33581,8 +33658,17 @@ class ViewerSession(
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
 
+        /** Delay (ms) before issuing `RequestTaskInventory` after a task inventory mutation. */
+        internal const val TASK_INVENTORY_REFRESH_DELAY_MS = 250L
+
+        /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
+        internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
+
         /** Resolution summary recorded when a script prompt expires upon leaving a region. */
         internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
+
+        /** Resolution summary recorded when a script dialog is replaced by a newer prompt from the same object. */
+        internal const val SCRIPT_DIALOG_SUPERSEDED_SUMMARY = "Expired (replaced by newer dialog)"
 
         /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
         internal const val GESTURE_BATCH_SIZE = 255
