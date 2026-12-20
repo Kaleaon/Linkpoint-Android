@@ -5102,80 +5102,107 @@ internal fun BuildStudioContentsTab(
 
     val bulkAction = pendingBulkScriptAction
     if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
-        val count = scriptItems.size
-        val title = when (bulkAction) {
-            BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all_confirm_title)
-            BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all_confirm_title)
-        }
-        val message = when (bulkAction) {
-            BulkScriptAction.RESET_ALL -> pluralStringResource(
-                R.plurals.world_build_studio_scripts_reset_all_confirm_message,
-                count,
-                count,
-                boxName,
-            )
-
-            BulkScriptAction.STOP_ALL -> pluralStringResource(
-                R.plurals.world_build_studio_scripts_stop_all_confirm_message,
-                count,
-                count,
-                boxName,
-            )
-        }
-        val confirmLabel = when (bulkAction) {
-            BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all)
-            BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all)
-        }
-        val statusMsg = when (bulkAction) {
-            BulkScriptAction.RESET_ALL -> pluralStringResource(
-                R.plurals.world_build_studio_scripts_reset_all_status,
-                count,
-                count,
-                boxName,
-            )
-
-            BulkScriptAction.STOP_ALL -> pluralStringResource(
-                R.plurals.world_build_studio_scripts_stop_all_status,
-                count,
-                count,
-                boxName,
-            )
-        }
-        ConfirmDestructiveDialog(
-            title = title,
-            message = message,
-            confirmLabel = confirmLabel,
-            onConfirm = {
-                pendingBulkScriptAction = null
-                if (!canModify) {
-                    onStatus(readOnlyMsg, true)
-                } else {
-                    try {
-                        if (runConnectedSessionAction(
-                                session = session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { onStatus(it, true) },
-                            ) {
-                                for (script in scriptItems) {
-                                    when (bulkAction) {
-                                        BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
-                                        BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
-                                    }
-                                }
-                            }
-                        ) {
-                            onStatus(statusMsg, false)
-                        }
-                    } catch (e: IllegalArgumentException) {
-                        onStatus(e.message ?: readOnlyMsg, true)
-                    }
-                }
-            },
+        BuildStudioBulkScriptActionDialog(
+            bulkAction = bulkAction,
+            scriptItems = scriptItems,
+            objId = objId,
+            boxName = boxName,
+            canModify = canModify,
+            readOnlyMsg = readOnlyMsg,
+            session = session,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = onStatus,
             onDismiss = { pendingBulkScriptAction = null },
-            confirmTestTag = "contents_scripts_confirm_action",
-            dismissTestTag = "contents_scripts_dismiss_action",
         )
     }
+}
+
+@Composable
+private fun BuildStudioBulkScriptActionDialog(
+    bulkAction: BulkScriptAction,
+    scriptItems: List<TaskInventoryItem>,
+    objId: UUID,
+    boxName: String,
+    canModify: Boolean,
+    readOnlyMsg: String,
+    session: ViewerSession,
+    disconnectedMsg: String,
+    onStatus: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val count = scriptItems.size
+    val title = when (bulkAction) {
+        BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all_confirm_title)
+        BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all_confirm_title)
+    }
+    val message = when (bulkAction) {
+        BulkScriptAction.RESET_ALL -> pluralStringResource(
+            R.plurals.world_build_studio_scripts_reset_all_confirm_message,
+            count,
+            count,
+            boxName,
+        )
+
+        BulkScriptAction.STOP_ALL -> pluralStringResource(
+            R.plurals.world_build_studio_scripts_stop_all_confirm_message,
+            count,
+            count,
+            boxName,
+        )
+    }
+    val confirmLabel = when (bulkAction) {
+        BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all)
+        BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all)
+    }
+    val statusMsg = when (bulkAction) {
+        BulkScriptAction.RESET_ALL -> pluralStringResource(
+            R.plurals.world_build_studio_scripts_reset_all_status,
+            count,
+            count,
+            boxName,
+        )
+
+        BulkScriptAction.STOP_ALL -> pluralStringResource(
+            R.plurals.world_build_studio_scripts_stop_all_status,
+            count,
+            count,
+            boxName,
+        )
+    }
+    ConfirmDestructiveDialog(
+        title = title,
+        message = message,
+        confirmLabel = confirmLabel,
+        onConfirm = {
+            onDismiss()
+            if (!canModify) {
+                onStatus(readOnlyMsg, true)
+            } else {
+                try {
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { onStatus(it, true) },
+                        ) {
+                            for (script in scriptItems) {
+                                when (bulkAction) {
+                                    BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
+                                    BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+                                }
+                            }
+                        }
+                    ) {
+                        onStatus(statusMsg, false)
+                    }
+                } catch (e: IllegalArgumentException) {
+                    onStatus(e.message ?: readOnlyMsg, true)
+                }
+            }
+        },
+        onDismiss = onDismiss,
+        confirmTestTag = "contents_scripts_confirm_action",
+        dismissTestTag = "contents_scripts_dismiss_action",
+    )
 }
 
 @Composable
