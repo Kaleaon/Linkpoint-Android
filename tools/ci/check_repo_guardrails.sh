@@ -657,8 +657,7 @@ if updates.is_a?(Array)
       "org.jetbrains.kotlinx:kotlinx-serialization-json" => "kotlinx",
       "io.coil-kt.coil3:coil-compose" => "app-libraries",
       "io.getstream:stream-webrtc-android" => "app-libraries",
-      "junit:junit" => "app-libraries",
-      "org.json:json" => "app-libraries"
+      "junit:junit" => "app-libraries"
     }
     expected_grouped.each do |dep, expected_group|
       matched = matching_groups.call(dep)
@@ -1601,7 +1600,15 @@ required_verification_tasks = %w[
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
+  :app:lintRelease
   :app:assembleDebugAndroidTest
+  :wear:testDebugUnitTest
+  :wear:checkDebugAarMetadata
+  :wear:checkReleaseAarMetadata
+  :wear:lintDebug
+  :wear:lintRelease
+  :wear:assembleDebug
+  :wear:assembleRelease
   :macrobenchmark:assembleBenchmark
 ]
 

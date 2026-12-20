@@ -943,6 +943,25 @@ object FilamentRenderPolicy {
     fun resolveSunShadowBulbRadius(): Float = SUN_SHADOW_BULB_RADIUS_RADIANS
 
     /**
+     * Whether Filament's directional sun light should enable `LightManager.ShadowOptions.screenSpaceContactShadows`.
+     *
+     * When directional shadows are active at `shadowDetail >= 2` on unthrottled non-constrained
+     * devices, directional light contact shadows own the single sun screen-space contact shadow
+     * pass so the redundant full-resolution SSAO SSCT cone-trace stays disabled.
+     */
+    fun resolveSunContactShadowsEnabled(
+        shadowDetail: Int,
+        sunShadowsActive: Boolean = sunShadowsEnabled(shadowDetail),
+        gpuOverloaded: Boolean = false,
+        batterySaver: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Boolean = sunShadowsActive &&
+        shadowDetail >= 2 &&
+        !gpuOverloaded &&
+        !batterySaver &&
+        deviceTier != DeviceTier.CONSTRAINED
+
+    /**
      * Resolve Filament `View.SoftShadowOptions` when `PCSS` is active, or `null` when `PCF` is
      * selected. Values stay within non-default mobile-safe bounds and cap `maxPenumbraRatio` to
      * avoid alpha-masked foliage ghosting.
@@ -997,6 +1016,7 @@ object FilamentRenderPolicy {
         dynamicResolutionActive: Boolean = false,
         fsrUpscalingActive: Boolean = false,
         motionVectorsSupported: Boolean = true,
+        directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, 6) >= 4,
     ): FilamentViewQualityPlan {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val throttled = !powerPolicy.allowHighViewQuality ||
@@ -1058,7 +1078,10 @@ object FilamentRenderPolicy {
             FilamentQualityLevel.LOW
         }
         val ssaoBentNormals = ssaoEnabled && tier >= 4
-        val ssaoSsctEnabled = ssaoEnabled && tier >= 5 && deviceTier != DeviceTier.CONSTRAINED
+        val ssaoSsctEnabled = ssaoEnabled &&
+            tier >= 5 &&
+            deviceTier != DeviceTier.CONSTRAINED &&
+            !directionalContactShadowsActive
         val ssaoRadius = when (tier) {
             0, 1 -> 0.30f
             2, 3 -> 0.35f

@@ -178,6 +178,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1064,6 +1072,11 @@ private class WorldScreenState(
         parcelInspectorState != null ||
         activeTeleport != null ||
         activeError != null
+    val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
+        anyOverlayOpen = anyOverlayOpen,
+        theaterCockpitActive = theaterCockpitActive,
+        theaterCockpitTab = theaterCockpitTab,
+    )
     val viewportHoldsFocus: Boolean get() = resolveViewportHoldsFocus(
         theaterCockpitActive = theaterCockpitActive,
         theaterCockpitTab = theaterCockpitTab,
@@ -1329,13 +1342,16 @@ private class WorldScreenState(
     }
 
     fun currentSnapshotMetadata(): SnapshotMetadata {
+        val region = host.session.region.value
         val pos = host.session.agentPosition.value
         return SnapshotMetadata(
-            regionName = host.session.region.value?.name,
+            regionName = region?.name,
             parcelName = host.session.parcel.value?.name,
             x = pos?.x?.roundToInt(),
             y = pos?.y?.roundToInt(),
             z = pos?.z?.roundToInt(),
+            gridX = region?.gridX,
+            gridY = region?.gridY,
             photographerName = host.session.selfName,
             includeLocation = true,
             includePhotographer = false,
@@ -1435,6 +1451,8 @@ private class WorldScreenState(
                             null
                         },
                         customSize = customSnapshotSize,
+                        journalStore = host.snapshotJournalStore,
+                        accountScope = host.activeAccountKey(),
                     )
                 },
                 onCapturingChanged = { capturingPhoto = it },
@@ -1626,6 +1644,8 @@ private class WorldScreenState(
                             metadata = metadata,
                             includePostcardBadge = false,
                             is360Panorama = true,
+                            journalStore = host.snapshotJournalStore,
+                            accountScope = host.activeAccountKey(),
                         )
                         host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
@@ -2856,6 +2876,12 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                                 rlvaEnabled = host.rlvaEnabled.value,
                             )
                         },
+                        evaluateSitReach = { sitTargetId ->
+                            host.session.queryRlvaSitReach(
+                                targetId = sitTargetId,
+                                rlvaEnabled = host.rlvaEnabled.value,
+                            )
+                        },
                         canSit = host.session.rlva.canSit(),
                         isSeated = host.session.isSeated.value,
                         canUnsit = host.session.rlva.canUnsit(),
@@ -3252,8 +3278,8 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 
 @Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
-    LaunchedEffect(isActive, anyOverlayOpen) {
-        host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
+    LaunchedEffect(isActive, worldInputOverlaySuppressed) {
+        host.worldInput.overlayOpen = if (isActive) worldInputOverlaySuppressed else false
     }
     LaunchedEffect(
         surfaceViewRef,
@@ -6245,6 +6271,11 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
     if (isActive && !isInPip) {
         if (theaterCockpitActive) {
+            DisposableEffect(Unit) {
+                onDispose {
+                    composeHudFocused = false
+                }
+            }
             val cockpitInteractions = remember(
                 fwdInteraction,
                 backInteraction,
@@ -6368,7 +6399,44 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(hudInsetModifier),
+                    .then(hudInsetModifier)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                            waitForUpOrCancellation(pass = PointerEventPass.Final)
+                            if (shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                    theaterCockpitTab = theaterCockpitTab,
+                                    anyOverlayOpen = currentAnyOverlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                )
+                            ) {
+                                hudTouchRestoreNonce++
+                            }
+                        }
+                    }
+                    .theaterCockpitFocusAndEscape(
+                        onFocusChanged = { hasFocus ->
+                            composeHudFocused = hasFocus
+                            if (!hasFocus) {
+                                val wf = hostWindowView.findFocus()
+                                surfaceHasViewFocus = wf == null || wf === surfaceViewRef
+                            }
+                        },
+                        canClearFocusOnEscape = {
+                            shouldClearTheaterCockpitFocusOnEscape(
+                                theaterCockpitActive = theaterCockpitActive,
+                                theaterCockpitTab = theaterCockpitTab,
+                                composeHudFocused = composeHudFocused,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = textInputFocused,
+                                imeVisible = imeVisible,
+                            )
+                        },
+                        onClearFocusOnEscape = {
+                            requestViewportFocus(clearComposeFocus = true)
+                        },
+                    ),
             )
         }
     }
@@ -9190,6 +9258,7 @@ internal fun dispatchQuickTouch(
     label: String,
     rlvaEnabled: Boolean,
     evaluateTouchReach: () -> ViewerSession.RlvaTouchReach = { ViewerSession.RlvaTouchReach(allowed = true) },
+    evaluateSitReach: (UUID) -> ViewerSession.RlvaSitReach = { ViewerSession.RlvaSitReach(allowed = true) },
     canSit: Boolean,
     isSeated: Boolean,
     canUnsit: Boolean,
@@ -9206,12 +9275,17 @@ internal fun dispatchQuickTouch(
     fun dispatchTouch(): QuickTouchOutcome {
         val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
         if (touchReach.blockedByRlva) {
-            val maxTouch = touchReach.maxDistanceMeters ?: 0f
-            return QuickTouchOutcome(
-                bannerMessage = UiText.StringResource(
+            val maxTouch = touchReach.maxDistanceMeters
+            val blockedMessage = if (maxTouch != null && maxTouch.isFinite() && maxTouch >= 0f) {
+                UiText.StringResource(
                     R.string.world_screen_banner_touch_blocked_rlva,
                     maxTouch,
-                ),
+                )
+            } else {
+                UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            }
+            return QuickTouchOutcome(
+                bannerMessage = blockedMessage,
                 performHaptic = false,
             )
         }
@@ -9220,12 +9294,12 @@ internal fun dispatchQuickTouch(
         if (disconnected != null) {
             return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
         }
-        val message = if (touched) {
-            UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
-        } else {
-            UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+        val message = when {
+            touched -> UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
+            rlvaEnabled -> UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            else -> UiText.StringResource(R.string.world_screen_banner_unable_to_touch, label)
         }
-        return QuickTouchOutcome(bannerMessage = message, performHaptic = true)
+        return QuickTouchOutcome(bannerMessage = message, performHaptic = touched)
     }
 
     val effectiveClickAction = resolveEffectiveClickAction(liveObj, scene)
@@ -9247,8 +9321,33 @@ internal fun dispatchQuickTouch(
                 }
                 val message = when {
                     sat -> UiText.StringResource(R.string.world_screen_banner_sitting_on, label)
+
                     rlvaEnabled && !canSit -> UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+
                     rlvaEnabled && isSeated && !canUnsit -> UiText.StringResource(R.string.world_action_stand_blocked_rlva)
+
+                    rlvaEnabled -> {
+                        val sitReach = evaluateSitReach(sitTargetId)
+                        when {
+                            sitReach.blockedByDistance -> {
+                                val maxSit = sitReach.maxDistanceMeters
+                                if (maxSit != null && maxSit.isFinite() && maxSit >= 0f) {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva_max, maxSit)
+                                } else {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                                }
+                            }
+
+                            sitReach.blockedBySitRestriction -> {
+                                UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                            }
+
+                            else -> {
+                                UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
+                            }
+                        }
+                    }
+
                     else -> UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
                 }
                 QuickTouchOutcome(bannerMessage = message, performHaptic = sat)
@@ -9320,12 +9419,68 @@ internal fun resolveViewportHoldsFocus(
     imeVisible: Boolean,
 ): Boolean = if (theaterCockpitActive) {
     theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
+        !composeHudFocused &&
         !anyOverlayOpen &&
         !textInputFocused &&
         !imeVisible
 } else {
     !composeHudFocused && surfaceHasViewFocus
 }
+
+internal fun resolveWorldInputOverlaySuppressed(
+    anyOverlayOpen: Boolean,
+    theaterCockpitActive: Boolean,
+    theaterCockpitTab: TouchCockpitTab,
+): Boolean = anyOverlayOpen || (theaterCockpitActive && theaterCockpitTab != TouchCockpitTab.TRACKPAD)
+
+internal fun shouldClearTheaterCockpitFocusOnEscape(
+    theaterCockpitActive: Boolean,
+    theaterCockpitTab: TouchCockpitTab,
+    composeHudFocused: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = theaterCockpitActive &&
+    theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
+    composeHudFocused &&
+    !anyOverlayOpen &&
+    !textInputFocused &&
+    !imeVisible
+
+internal fun shouldRestoreViewportFocusAfterTheaterCockpitTouch(
+    isTouchMode: Boolean,
+    theaterCockpitTab: TouchCockpitTab,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+): Boolean = theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
+    shouldRestoreViewportFocusAfterHudTouch(
+        isTouchMode = isTouchMode,
+        anyOverlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused,
+    )
+
+internal fun Modifier.theaterCockpitFocusAndEscape(
+    onFocusChanged: (Boolean) -> Unit,
+    canClearFocusOnEscape: () -> Boolean,
+    onClearFocusOnEscape: () -> Unit,
+): Modifier = this
+    .onKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown &&
+            event.key == Key.Escape &&
+            !event.isShiftPressed &&
+            !event.isCtrlPressed &&
+            !event.isAltPressed &&
+            canClearFocusOnEscape()
+        ) {
+            onClearFocusOnEscape()
+            true
+        } else {
+            false
+        }
+    }
+    .onFocusChanged { focusState ->
+        onFocusChanged(focusState.hasFocus)
+    }
 
 internal fun shouldRestoreViewportFocusAfterHudTouch(
     isTouchMode: Boolean,

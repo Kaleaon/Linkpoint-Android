@@ -1,7 +1,15 @@
 package app.linkpoint.viewer.ui
 
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -107,12 +115,12 @@ class MoreHubTaxonomyContractTest {
         return map
     }
 
-    private fun JSONArray.toStringList(): List<String> = List(length()) { idx -> getString(idx) }
+    private fun JsonArray.toStringList(): List<String> = map { it.jsonPrimitive.content }
 
     private fun validateTaxonomyParity(taxonomyJson: String): List<String> {
         val violations = mutableListOf<String>()
-        val root = JSONObject(taxonomyJson)
-        val categories = root.getJSONArray("moreCategories").toStringList()
+        val root = Json.parseToJsonElement(taxonomyJson).jsonObject
+        val categories = root.getValue("moreCategories").jsonArray.toStringList()
 
         val mappedSections = mutableListOf<MoreSection>()
         for (category in categories) {
@@ -127,13 +135,13 @@ class MoreHubTaxonomyContractTest {
             violations += "MoreSection order mismatch: expected $mappedSections from taxonomy, actual ${MoreSection.entries}"
         }
 
-        val destinations = root.getJSONArray("moreHubDestinations")
+        val destinations = root.getValue("moreHubDestinations").jsonArray
         val seenAndroidScreens = mutableSetOf<MoreScreen>()
-        for (i in 0 until destinations.length()) {
-            val entry = destinations.getJSONObject(i)
-            val id = entry.getString("id")
-            val category = entry.getString("category")
-            val platforms = entry.getJSONArray("platforms").toStringList()
+        for (destElem in destinations) {
+            val entry = destElem.jsonObject
+            val id = entry.getValue("id").jsonPrimitive.content
+            val category = entry.getValue("category").jsonPrimitive.content
+            val platforms = entry.getValue("platforms").jsonArray.toStringList()
 
             if ("android" !in platforms) {
                 if (id in TAXONOMY_ID_TO_MORE_SCREEN) {
@@ -203,8 +211,8 @@ class MoreHubTaxonomyContractTest {
             violations.isEmpty(),
         )
 
-        val root = JSONObject(rawJson)
-        val expectedCategoryTitles = root.getJSONArray("moreCategories").toStringList()
+        val root = Json.parseToJsonElement(rawJson).jsonObject
+        val expectedCategoryTitles = root.getValue("moreCategories").jsonArray.toStringList()
         val englishStrings = loadEnglishShellStrings()
         val actualCategoryTitles = MoreSection.entries.map { section ->
             val key = requireNotNull(SECTION_TO_STRING_NAME[section]) { "Missing string key for $section" }
@@ -219,13 +227,13 @@ class MoreHubTaxonomyContractTest {
 
     @Test
     fun designOnlyLoginEntryIsExcludedFromAndroidMoreHub() {
-        val root = JSONObject(loadBundledTaxonomyJson())
-        val destinations = root.getJSONArray("moreHubDestinations")
-        val loginEntry = (0 until destinations.length())
-            .map { destinations.getJSONObject(it) }
-            .firstOrNull { it.getString("id") == "Login" }
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject
+        val destinations = root.getValue("moreHubDestinations").jsonArray
+        val loginEntry = destinations
+            .map { it.jsonObject }
+            .firstOrNull { it.getValue("id").jsonPrimitive.content == "Login" }
         assertTrue("Bundled taxonomy must retain design-only Login entry", loginEntry != null)
-        val platforms = loginEntry!!.getJSONArray("platforms").toStringList()
+        val platforms = loginEntry!!.getValue("platforms").jsonArray.toStringList()
         assertEquals(listOf("design"), platforms)
         assertFalse("Login must not be mapped in Android taxonomy map", "Login" in TAXONOMY_ID_TO_MORE_SCREEN)
         assertFalse("Login must not exist in MoreScreen enum", MoreScreen.entries.any { it.name == "LOGIN" })
@@ -233,12 +241,13 @@ class MoreHubTaxonomyContractTest {
 
     @Test
     fun validatorFailsWhenMockCategoryMismatchesCanonicalTaxonomy() {
-        val root = JSONObject(loadBundledTaxonomyJson())
-        root.put(
-            "moreCategories",
-            JSONArray(listOf("Avatar & Creation", "Social and Grid", "System and Account")),
-        )
-        val violations = validateTaxonomyParity(root.toString())
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        root["moreCategories"] = buildJsonArray {
+            add(JsonPrimitive("Avatar & Creation"))
+            add(JsonPrimitive("Social and Grid"))
+            add(JsonPrimitive("System and Account"))
+        }
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
         assertTrue(
             "Expected validator to fail on legacy/mismatched category name",
             violations.any { it.contains("Avatar & Creation") },
@@ -247,16 +256,16 @@ class MoreHubTaxonomyContractTest {
 
     @Test
     fun validatorFailsWhenMockDestinationIsUnmapped() {
-        val root = JSONObject(loadBundledTaxonomyJson())
-        val destinations = root.getJSONArray("moreHubDestinations")
-        destinations.put(
-            JSONObject()
-                .put("id", "UNMAPPED_TOOL")
-                .put("label", "Unmapped Tool")
-                .put("category", "System and Account")
-                .put("platforms", JSONArray(listOf("android"))),
-        )
-        val violations = validateTaxonomyParity(root.toString())
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        val destinations = root.getValue("moreHubDestinations").jsonArray.toMutableList()
+        destinations += buildJsonObject {
+            put("id", "UNMAPPED_TOOL")
+            put("label", "Unmapped Tool")
+            put("category", "System and Account")
+            put("platforms", buildJsonArray { add(JsonPrimitive("android")) })
+        }
+        root["moreHubDestinations"] = JsonArray(destinations)
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
         assertTrue(
             "Expected validator to fail on unmapped Android-visible destination",
             violations.any { it.contains("UNMAPPED_TOOL") && it.contains("unmapped") },
@@ -265,16 +274,17 @@ class MoreHubTaxonomyContractTest {
 
     @Test
     fun validatorFailsWhenMockDestinationHasWrongSection() {
-        val root = JSONObject(loadBundledTaxonomyJson())
-        val destinations = root.getJSONArray("moreHubDestinations")
-        for (i in 0 until destinations.length()) {
-            val entry = destinations.getJSONObject(i)
-            if (entry.getString("id") == "Cache") {
-                entry.put("category", "World and Assets")
-                break
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        val destinations = root.getValue("moreHubDestinations").jsonArray.map { elem ->
+            val entry = elem.jsonObject
+            if (entry.getValue("id").jsonPrimitive.content == "Cache") {
+                JsonObject(entry.toMutableMap().apply { put("category", JsonPrimitive("World and Assets")) })
+            } else {
+                entry
             }
         }
-        val violations = validateTaxonomyParity(root.toString())
+        root["moreHubDestinations"] = JsonArray(destinations)
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
         assertTrue(
             "Expected validator to fail when destination category disagrees with MoreScreen.section",
             violations.any { it.contains("Cache") && it.contains("WORLD_AND_ASSETS") },
