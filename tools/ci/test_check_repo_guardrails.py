@@ -3312,17 +3312,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         catalog_path = fixture / "gradle/libs.versions.toml"
         content = catalog_path.read_text(encoding="utf-8")
-        target = 'orgJson = "20261213"'
+        target = 'webrtc = "1.3.10"'
         self.assertIn(target, content)
         catalog_path.write_text(
-            content.replace(target, 'orgJson = "20261299"', 1),
+            content.replace(target, 'webrtc = "1.3.99"', 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verification-metadata drift", result.stderr)
-        self.assertIn("org.json:json:20261299", result.stderr)
+        self.assertIn("io.getstream:stream-webrtc-android:1.3.99", result.stderr)
         self.assertIn("/refresh-verification", result.stderr)
 
     def test_fails_when_new_versioned_catalog_library_lacks_verification_coverage(self) -> None:
@@ -3347,7 +3347,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         metadata_path = fixture / "gradle/verification-metadata.xml"
         content = metadata_path.read_text(encoding="utf-8")
         updated, count = re.subn(
-            r'\s*<component group="org\.json" name="json" version="20261213">.*?</component>',
+            r'\s*<component group="io\.getstream" name="stream-webrtc-android" version="1\.3\.10">.*?</component>',
             "",
             content,
             count=1,
@@ -3359,7 +3359,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verification-metadata drift", result.stderr)
-        self.assertIn("org.json:json:20261213", result.stderr)
+        self.assertIn("io.getstream:stream-webrtc-android:1.3.10", result.stderr)
 
     def test_passes_when_catalog_bump_is_covered_by_unpinned_trusted_key_and_skips_bom_entries(self) -> None:
         fixture = self._create_repo_fixture()

@@ -16,6 +16,7 @@ plugins {
     // (first publish run on the new toolchain, Dec 1, 2026). The Compose
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -942,9 +943,6 @@ dependencies {
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
         "robolectricSdk"(libs.robolectric.android.all)
-        // Real org.json for JVM unit tests (android.jar's copy is a stub that
-        // returns defaults); the app itself uses the platform's org.json.
-        testImplementation(libs.org.json)
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))

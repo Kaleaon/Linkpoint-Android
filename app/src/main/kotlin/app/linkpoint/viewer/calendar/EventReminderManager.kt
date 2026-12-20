@@ -20,8 +20,11 @@ import app.linkpoint.viewer.notifications.EventReminderReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lead-time options offered when scheduling a local event teleport reminder. */
@@ -55,57 +58,86 @@ data class ScheduledEventReminder(
     val deliveredAtUtcMs: Long = 0L,
     val gridScope: String = "",
 ) {
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("id", id)
-        put("title", title)
-        put("regionName", regionName)
-        put("localX", localX)
-        put("localY", localY)
-        put("localZ", localZ)
-        put("slurl", slurl)
-        put("startTimeUtcMs", startTimeUtcMs)
-        put("endTimeUtcMs", endTimeUtcMs)
-        put("leadTimeMinutes", leadTimeMinutes)
-        put("triggerAtUtcMs", triggerAtUtcMs)
-        put("description", description)
-        put("rawLocation", rawLocation)
-        put("numericId", numericId)
-        put("deliveredAtUtcMs", deliveredAtUtcMs)
-        if (gridScope.isNotBlank()) {
-            put("gridScope", gridScope)
-        }
-    }
+    fun toJson(): JsonObject = reminderJson.encodeToJsonElement(
+        ScheduledEventReminderDto.serializer(),
+        ScheduledEventReminderDto(
+            id = id,
+            title = title,
+            regionName = regionName,
+            localX = localX,
+            localY = localY,
+            localZ = localZ,
+            slurl = slurl,
+            startTimeUtcMs = startTimeUtcMs,
+            endTimeUtcMs = endTimeUtcMs,
+            leadTimeMinutes = leadTimeMinutes,
+            triggerAtUtcMs = triggerAtUtcMs,
+            description = description,
+            rawLocation = rawLocation,
+            numericId = numericId,
+            deliveredAtUtcMs = deliveredAtUtcMs,
+            gridScope = gridScope.takeIf { it.isNotBlank() },
+        ),
+    ).jsonObject
 
     companion object {
         private const val MIN_DURATION_MS = 60_000L
 
-        fun fromJson(obj: JSONObject): ScheduledEventReminder? {
-            val id = obj.optString("id", "").trim()
-            val title = obj.optString("title", "").trim()
-            val startTimeUtcMs = obj.optLong("startTimeUtcMs", 0L)
+        internal val reminderJson = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            explicitNulls = false
+        }
+
+        @Serializable
+        private data class ScheduledEventReminderDto(
+            val id: String = "",
+            val title: String = "",
+            val regionName: String = "",
+            val localX: Int = 128,
+            val localY: Int = 128,
+            val localZ: Int = 25,
+            val slurl: String = "",
+            val startTimeUtcMs: Long = 0L,
+            val endTimeUtcMs: Long? = null,
+            val leadTimeMinutes: Int = ReminderLeadTime.MINUTES_15.minutes,
+            val triggerAtUtcMs: Long? = null,
+            val description: String = "",
+            val rawLocation: String = "",
+            val numericId: Int = 0,
+            val deliveredAtUtcMs: Long = 0L,
+            val gridScope: String? = null,
+        )
+
+        fun fromJson(obj: JsonObject): ScheduledEventReminder? {
+            val dto = runCatching {
+                reminderJson.decodeFromJsonElement(ScheduledEventReminderDto.serializer(), obj)
+            }.getOrNull() ?: return null
+            val id = dto.id.trim()
+            val title = dto.title.trim()
+            val startTimeUtcMs = dto.startTimeUtcMs
             if (id.isEmpty() || title.isEmpty() || startTimeUtcMs <= 0L) return null
-            val endTimeUtcMs = obj.optLong("endTimeUtcMs", startTimeUtcMs + 60L * 60_000L)
+            val endTimeUtcMs = (dto.endTimeUtcMs ?: (startTimeUtcMs + 60L * 60_000L))
                 .coerceAtLeast(startTimeUtcMs + MIN_DURATION_MS)
-            val leadMinutes = obj.optInt("leadTimeMinutes", ReminderLeadTime.MINUTES_15.minutes)
-                .coerceAtLeast(1)
-            val triggerAt = obj.optLong("triggerAtUtcMs", startTimeUtcMs - leadMinutes * 60_000L)
+            val leadMinutes = dto.leadTimeMinutes.coerceAtLeast(1)
+            val triggerAt = dto.triggerAtUtcMs ?: (startTimeUtcMs - leadMinutes * 60_000L)
             return ScheduledEventReminder(
                 id = id,
                 title = title,
-                regionName = obj.optString("regionName", ""),
-                localX = obj.optInt("localX", 128),
-                localY = obj.optInt("localY", 128),
-                localZ = obj.optInt("localZ", 25),
-                slurl = obj.optString("slurl", ""),
+                regionName = dto.regionName,
+                localX = dto.localX,
+                localY = dto.localY,
+                localZ = dto.localZ,
+                slurl = dto.slurl,
                 startTimeUtcMs = startTimeUtcMs,
                 endTimeUtcMs = endTimeUtcMs,
                 leadTimeMinutes = leadMinutes,
                 triggerAtUtcMs = triggerAt,
-                description = obj.optString("description", ""),
-                rawLocation = obj.optString("rawLocation", ""),
-                numericId = obj.optInt("numericId", 0).coerceAtLeast(0),
-                deliveredAtUtcMs = obj.optLong("deliveredAtUtcMs", 0L).coerceAtLeast(0L),
-                gridScope = obj.optString("gridScope", "").trim(),
+                description = dto.description,
+                rawLocation = dto.rawLocation,
+                numericId = dto.numericId.coerceAtLeast(0),
+                deliveredAtUtcMs = dto.deliveredAtUtcMs.coerceAtLeast(0L),
+                gridScope = dto.gridScope.orEmpty().trim(),
             )
         }
 
@@ -401,10 +433,11 @@ object EventReminderStore {
         val raw = sp.getString(KEY_REMINDERS_JSON, null) ?: return emptyList()
         if (raw.isBlank()) return emptyList()
         val parsed = runCatching {
-            val arr = JSONArray(raw)
-            buildList(arr.length()) {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
+            val arr = ScheduledEventReminder.reminderJson.parseToJsonElement(raw) as? JsonArray
+                ?: return emptyList()
+            buildList(arr.size) {
+                for (elem in arr) {
+                    val obj = elem as? JsonObject ?: continue
                     ScheduledEventReminder.fromJson(obj)?.let { add(it) }
                 }
             }.sortedBy { it.startTimeUtcMs }
@@ -438,12 +471,9 @@ object EventReminderStore {
         reminders: List<ScheduledEventReminder>,
         nextNumericId: Int? = null,
     ) {
-        val arr = JSONArray()
-        for (item in reminders) {
-            val _ = arr.put(item.toJson())
-        }
+        val arr = JsonArray(reminders.map { it.toJson() })
         sp.edit {
-            putString(KEY_REMINDERS_JSON, arr.toString())
+            putString(KEY_REMINDERS_JSON, ScheduledEventReminder.reminderJson.encodeToString(JsonArray.serializer(), arr))
             if (nextNumericId != null) {
                 putInt(KEY_NEXT_NUMERIC_ID, nextNumericId)
             }
