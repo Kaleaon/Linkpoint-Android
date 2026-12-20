@@ -216,6 +216,12 @@
     <string name="mcp_bridge_notification_channel">MCP 代理服务器</string>
     <string name="mcp_bridge_notification_title">Linkpoint MCP 服务器</string>
     <string name="mcp_bridge_relay_off">关闭 (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">中继已关闭 (%1$d) · %2$d秒后重试</string>
+    <string name="mcp_bridge_relay_status_connected">已通过加密 WSS 中继连接</string>
+    <string name="mcp_bridge_relay_status_connecting">正在连接互联网中继…</string>
+    <string name="mcp_bridge_relay_status_disconnected">已断开连接</string>
+    <string name="mcp_bridge_relay_status_off">关闭</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">正在重新连接 (%1$s)… · %2$d秒后重试</string>
     <string name="mcp_bridge_scope_internet_relay">互联网 WSS 中继</string>
     <string name="mcp_bridge_scope_lan">私有 Wi-Fi / LAN</string>
     <string name="mcp_bridge_scope_loopback">仅本机 (127.0.0.1)</string>
