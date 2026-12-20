@@ -477,8 +477,10 @@ class McpPolicyController(
         // Confirmation-floor tools auto-allow ONLY while Full Control is active (the Kill
         // Switch check above runs first and blocks even then). Session approvals and
         // user-initiated routines never bypass the floor.
-        val effectiveAutoAllow = (perm == McpToolPermission.ALLOW &&
-            (!def.requireConfirmationFloor || _fullControlActive.value)) ||
+        val effectiveAutoAllow = (
+            perm == McpToolPermission.ALLOW &&
+                (!def.requireConfirmationFloor || _fullControlActive.value)
+            ) ||
             (!def.requireConfirmationFloor && toolName in sessionApprovedTools)
 
         val decisionForAudit: McpAuditDecision

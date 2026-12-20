@@ -1397,8 +1397,7 @@ class McpSessionBridgeImpl(
 
     // ---- Emergency full-MCP implementations ----------------------------------------------------
 
-    private fun uiToolError(e: Exception): McpExecutionResult =
-        McpExecutionResult(isError = true, text = e.message ?: "UI automation failed (${e::class.simpleName}).")
+    private fun uiToolError(e: Exception): McpExecutionResult = McpExecutionResult(isError = true, text = e.message ?: "UI automation failed (${e::class.simpleName}).")
 
     private suspend fun captureUiTool(arguments: JsonObject): McpExecutionResult {
         val capture = try {
@@ -1846,13 +1845,21 @@ class McpSessionBridgeImpl(
         var applied: Boolean? = null
         when (action) {
             "toggle_mute" -> host.toggleVoiceMute()
+
             "voice_mute" -> host.session.voice.setMicrophoneMuted(true)
+
             "voice_unmute" -> host.session.voice.setMicrophoneMuted(false)
+
             "toggle_speaker" -> applied = host.toggleVoiceSpeakerphone()
+
             "toggle_master_mute" -> host.toggleMasterMute()
+
             "hang_up", "voice_leave" -> host.hangUpVoiceCall()
+
             "ptt_on" -> host.setVoicePttEnabled(true)
+
             "ptt_off" -> host.setVoicePttEnabled(false)
+
             else -> return McpExecutionResult(
                 isError = true,
                 text = "Unknown voice_media_control action '$action'. Use toggle_mute, " +

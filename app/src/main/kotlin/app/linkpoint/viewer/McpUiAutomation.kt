@@ -665,13 +665,21 @@ object McpUiAutomation {
         val action = request.action.trim().lowercase()
         return when (action) {
             "wait_for" -> waitFor(request)
+
             "back" -> pressBack(action)
+
             "tap" -> tap(request, longPress = false)
+
             "long_press" -> tap(request, longPress = true)
+
             "focus" -> focus(request)
+
             "text" -> setText(request)
+
             "scroll" -> scroll(request)
+
             "swipe" -> swipe(request)
+
             else -> McpUiInteractResult(
                 success = false,
                 action = action,
@@ -681,8 +689,7 @@ object McpUiAutomation {
         }
     }
 
-    private fun labelOf(node: McpUiNodeSnapshot): String? =
-        node.text ?: node.contentDescription ?: node.testTag ?: node.className
+    private fun labelOf(node: McpUiNodeSnapshot): String? = node.text ?: node.contentDescription ?: node.testTag ?: node.className
 
     private fun notFound(action: String, selector: McpUiSelector): McpUiInteractResult = McpUiInteractResult(
         success = false,
@@ -936,10 +943,10 @@ object McpUiAutomation {
             } else {
                 val live = collected.liveNodes.first { it.snapshot.id == target.id }
                 val specificAction = when (direction) {
-                    "up" -> AccessibilityNodeInfo.ACTION_SCROLL_UP
-                    "down" -> AccessibilityNodeInfo.ACTION_SCROLL_DOWN
-                    "left" -> AccessibilityNodeInfo.ACTION_SCROLL_LEFT
-                    "right" -> AccessibilityNodeInfo.ACTION_SCROLL_RIGHT
+                    "up" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+                    "down" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+                    "left" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id
+                    "right" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
                     "backward" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
                     else -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                 }
@@ -1031,9 +1038,13 @@ object McpUiAutomation {
             val dy = height * 0.35f
             val points = when (direction) {
                 "up" -> listOf(centerX, centerY + dy, centerX, centerY - dy)
+
                 "down" -> listOf(centerX, centerY - dy, centerX, centerY + dy)
+
                 "left" -> listOf(centerX + dx, centerY, centerX - dx, centerY)
+
                 "right" -> listOf(centerX - dx, centerY, centerX + dx, centerY)
+
                 else -> return McpUiInteractResult(
                     success = false,
                     action = "swipe",

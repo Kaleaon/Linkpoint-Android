@@ -318,9 +318,11 @@ object McpAppTestRunner {
                         while (waitedMs < 600L &&
                             (
                                 !host.activeAppTab.value.equals(tab, ignoreCase = true) ||
-                                    (moreScreen != null &&
-                                        !(host.activeMoreSubscreen.value ?: "NONE")
-                                            .equals(moreScreen, ignoreCase = true))
+                                    (
+                                        moreScreen != null &&
+                                            !(host.activeMoreSubscreen.value ?: "NONE")
+                                                .equals(moreScreen, ignoreCase = true)
+                                        )
                                 )
                         ) {
                             delay(50L)
@@ -357,9 +359,11 @@ object McpAppTestRunner {
                                     "smallTargets=${diag.smallTargetCount}" +
                                     (if (tree.truncated) " treeTruncated=true" else "") +
                                     (diag.clippedNodeIds.firstOrNull()?.let { " firstClipped=$it" } ?: "") +
-                                    (diag.overlappingPairs.firstOrNull()?.let {
-                                        " firstOverlap=${it.firstNodeId}~${it.secondNodeId}"
-                                    } ?: "") +
+                                    (
+                                        diag.overlappingPairs.firstOrNull()?.let {
+                                            " firstOverlap=${it.firstNodeId}~${it.secondNodeId}"
+                                        } ?: ""
+                                        ) +
                                     (diag.smallTargetNodeIds.firstOrNull()?.let { " firstSmallTarget=$it" } ?: "")
                                 if (diag.clippedCount == 0 &&
                                     diag.overlappingPairCount == 0 &&
