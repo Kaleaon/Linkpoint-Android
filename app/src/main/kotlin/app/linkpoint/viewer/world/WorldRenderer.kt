@@ -963,6 +963,83 @@ internal object DrawnRetentionPolicy {
 }
 
 /**
+ * Pure-Kotlin post-frame governor and telemetry reconciliation shared between primary [WorldRenderer.doFrame]
+ * and Theater Mode [WorldRenderer.renderExternalOnlyFrame].
+ */
+internal object PostFrameGovernorReconciliation {
+    inline fun apply(
+        frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
+        lastBudgetAllowSecondaryMaps: Boolean,
+        onVsyncDirty: () -> Unit,
+        onDynamicResDirty: () -> Unit,
+        onSunShadowsDirty: () -> Unit,
+        onQualityPostDirty: () -> Unit,
+        onSecondaryMaterialMapsChanged: (allowSecondaryMaterialMaps: Boolean) -> Unit,
+    ) {
+        if (frameResult.vsyncDirty) {
+            onVsyncDirty()
+        }
+        if (frameResult.renderScaleDirty) {
+            onDynamicResDirty()
+        }
+        if (frameResult.shadowsDirty) {
+            onSunShadowsDirty()
+        }
+        if (frameResult.postProcessingDirty) {
+            onQualityPostDirty()
+        }
+        val allowSecondaryMaps = frameResult.budget.allowSecondaryMaterialMaps
+        if (allowSecondaryMaps != lastBudgetAllowSecondaryMaps) {
+            onSecondaryMaterialMapsChanged(allowSecondaryMaps)
+        }
+    }
+
+    fun targetFrameIntervalNanos(targetFps: Float): Long {
+        val safeFps = if (targetFps.isFinite()) targetFps.coerceIn(24f, 144f) else 60f
+        return (1_000_000_000.0 / safeFps).toLong()
+    }
+
+    fun recordRenderedTelemetry(
+        frameTelemetry: FramePacingTelemetry,
+        frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
+        syncNanos: Long,
+        avatarSkinNanos: Long,
+        uiNanos: Long,
+        swapNanos: Long,
+        drawCalls: Int,
+        triangleCount: Int,
+        textureBytes: Long,
+        geometryBytes: Long,
+        shadowBufferBytes: Long,
+    ) {
+        frameTelemetry.recordRenderLoopFrame(
+            frameDurationNanos = frameResult.effectiveFrameDurationNanos,
+            deadlineMissed = frameResult.deadlineMissed,
+            syncNanos = syncNanos,
+            avatarSkinNanos = avatarSkinNanos,
+            uiNanos = uiNanos,
+            swapNanos = swapNanos,
+            drawCalls = drawCalls,
+            triangleCount = triangleCount,
+            textureBytes = textureBytes,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = shadowBufferBytes,
+        )
+    }
+
+    fun recordSkippedTelemetry(
+        frameTelemetry: FramePacingTelemetry,
+        targetFps: Float,
+        workNanos: Long,
+    ) {
+        frameTelemetry.recordSkippedFrame(
+            targetFrameIntervalNanos = targetFrameIntervalNanos(targetFps),
+            workNanos = workNanos,
+        )
+    }
+}
+
+/**
  * Result of initializing Filament's native [Engine] with automatic Vulkan -> OpenGL ES fallback.
  */
 internal data class FilamentEngineInitResult<E>(
@@ -3615,6 +3692,11 @@ class WorldRenderer(
         val extH = externalViewportHeight
         val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
         val workStartNs = System.nanoTime()
+        frameSyncPhaseNs = 0L
+        frameAvatarSkinPhaseNs = 0L
+        frameUiPhaseNs = 0L
+        frameSwapPhaseNs = 0L
+        pssSampler.requestSampleIfDue(frameTimeNanos)
         if (renderer.beginFrame(extSc, frameTimeNanos)) {
             if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 firstFrameCallbackTracker.attachIfNeeded(extSc)
@@ -3642,18 +3724,22 @@ class WorldRenderer(
                     activeAspect = extAspect,
                 )
                 if (showWornHudsOnExternalDisplay && !pictureInPictureMode && session.rlva.canShowHud()) {
+                    val uiRenderStartNs = System.nanoTime()
                     hudRenderer.setViewport(extW, extH)
                     hudRenderer.render(renderer)
                     if (viewportWidth > 0 && viewportHeight > 0) {
                         hudRenderer.setViewport(viewportWidth, viewportHeight)
                     }
+                    frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
                 }
                 val hdrRequest = pendingHdrCapture.getAndSet(null)
                 if (hdrRequest != null) {
                     executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
                 }
             } finally {
+                val swapStartNs = System.nanoTime()
                 renderer.endFrame()
+                frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -3675,6 +3761,7 @@ class WorldRenderer(
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
             )
+            recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
                 cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -3682,10 +3769,7 @@ class WorldRenderer(
                 workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
-            if (frameResult.vsyncDirty) vsyncDirty = true
-            if (frameResult.renderScaleDirty) dynamicResDirty = true
-            if (frameResult.shadowsDirty) sunShadowsDirty = true
-            if (frameResult.postProcessingDirty) qualityPostDirty = true
+            applyPostFrameGovernorResult(frameResult)
             frames++
         } else {
             val skippedWorkNanos = System.nanoTime() - workStartNs
@@ -3696,6 +3780,10 @@ class WorldRenderer(
                 targetFps = decision.targetFps,
                 workNanos = skippedWorkNanos,
             )
+            recordSkippedFrameTelemetry(
+                targetFps = decision.targetFps,
+                skippedWorkNanos = skippedWorkNanos,
+            )
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
                 cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -3703,10 +3791,7 @@ class WorldRenderer(
                 workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
-            if (frameResult.vsyncDirty) vsyncDirty = true
-            if (frameResult.renderScaleDirty) dynamicResDirty = true
-            if (frameResult.shadowsDirty) sunShadowsDirty = true
-            if (frameResult.postProcessingDirty) qualityPostDirty = true
+            applyPostFrameGovernorResult(frameResult)
         }
         updateFpsStatsWindow(frameTimeNanos)
     }
@@ -4744,25 +4829,7 @@ class WorldRenderer(
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
             )
-            val geometryBytes =
-                primCache.totalEstimatedBytes +
-                    foliageCache.totalEstimatedBytes +
-                    meshCache.totalEstimatedBytes +
-                    riggedMeshCache.totalEstimatedBytes +
-                    sculptCache.totalEstimatedBytes
-            frameTelemetry.recordRenderLoopFrame(
-                frameDurationNanos = frameResult.effectiveFrameDurationNanos,
-                deadlineMissed = frameResult.deadlineMissed,
-                syncNanos = frameSyncPhaseNs,
-                avatarSkinNanos = frameAvatarSkinPhaseNs,
-                uiNanos = frameUiPhaseNs,
-                swapNanos = frameSwapPhaseNs,
-                drawCalls = cachedDrawnDrawCalls,
-                triangleCount = cachedDrawnTriangleCount,
-                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
-                geometryBytes = geometryBytes,
-                shadowBufferBytes = estimateShadowAndPassBufferBytes(),
-            )
+            recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
                 cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -4770,23 +4837,7 @@ class WorldRenderer(
                 workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
-            if (frameResult.vsyncDirty) {
-                vsyncDirty = true
-            }
-            if (frameResult.renderScaleDirty) {
-                dynamicResDirty = true
-            }
-            if (frameResult.shadowsDirty) {
-                sunShadowsDirty = true
-            }
-            if (frameResult.postProcessingDirty) {
-                qualityPostDirty = true
-            }
-            if (currentBudget.allowSecondaryMaterialMaps != lastBudgetAllowSecondaryMaps) {
-                lastBudgetAllowSecondaryMaps = currentBudget.allowSecondaryMaterialMaps
-                staticInstancePool.destroyAll()
-                forceSync = true
-            }
+            applyPostFrameGovernorResult(frameResult)
             frames++
         } else {
             // Filament skipped this frame because the GPU/backend thread is still busy.
@@ -4802,10 +4853,9 @@ class WorldRenderer(
                 targetFps = decision.targetFps,
                 workNanos = skippedWorkNanos,
             )
-            val targetIntervalNs = (1_000_000_000.0 / decision.targetFps.coerceIn(24f, 144f)).toLong()
-            frameTelemetry.recordSkippedFrame(
-                targetFrameIntervalNanos = targetIntervalNs,
-                workNanos = skippedWorkNanos,
+            recordSkippedFrameTelemetry(
+                targetFps = decision.targetFps,
+                skippedWorkNanos = skippedWorkNanos,
             )
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
@@ -4814,23 +4864,7 @@ class WorldRenderer(
                 workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
-            if (frameResult.vsyncDirty) {
-                vsyncDirty = true
-            }
-            if (frameResult.renderScaleDirty) {
-                dynamicResDirty = true
-            }
-            if (frameResult.shadowsDirty) {
-                sunShadowsDirty = true
-            }
-            if (frameResult.postProcessingDirty) {
-                qualityPostDirty = true
-            }
-            if (currentBudget.allowSecondaryMaterialMaps != lastBudgetAllowSecondaryMaps) {
-                lastBudgetAllowSecondaryMaps = currentBudget.allowSecondaryMaterialMaps
-                staticInstancePool.destroyAll()
-                forceSync = true
-            }
+            applyPostFrameGovernorResult(frameResult)
         }
         val windowNanos = frameTimeNanos - fpsClock
         if (windowNanos > 1_000_000_000L) {
@@ -4843,6 +4877,59 @@ class WorldRenderer(
             frames = 0
             fpsClock = frameTimeNanos
         }
+    }
+
+    private fun applyPostFrameGovernorResult(
+        frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
+    ) {
+        PostFrameGovernorReconciliation.apply(
+            frameResult = frameResult,
+            lastBudgetAllowSecondaryMaps = lastBudgetAllowSecondaryMaps,
+            onVsyncDirty = { vsyncDirty = true },
+            onDynamicResDirty = { dynamicResDirty = true },
+            onSunShadowsDirty = { sunShadowsDirty = true },
+            onQualityPostDirty = { qualityPostDirty = true },
+            onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
+                lastBudgetAllowSecondaryMaps = allowSecondaryMaps
+                staticInstancePool.destroyAll()
+                forceSync = true
+            },
+        )
+    }
+
+    private fun recordRenderedFrameTelemetry(
+        frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
+    ) {
+        val geometryBytes =
+            primCache.totalEstimatedBytes +
+                foliageCache.totalEstimatedBytes +
+                meshCache.totalEstimatedBytes +
+                riggedMeshCache.totalEstimatedBytes +
+                sculptCache.totalEstimatedBytes
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = frameTelemetry,
+            frameResult = frameResult,
+            syncNanos = frameSyncPhaseNs,
+            avatarSkinNanos = frameAvatarSkinPhaseNs,
+            uiNanos = frameUiPhaseNs,
+            swapNanos = frameSwapPhaseNs,
+            drawCalls = cachedDrawnDrawCalls,
+            triangleCount = cachedDrawnTriangleCount,
+            textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = estimateShadowAndPassBufferBytes(),
+        )
+    }
+
+    private fun recordSkippedFrameTelemetry(
+        targetFps: Float,
+        skippedWorkNanos: Long,
+    ) {
+        PostFrameGovernorReconciliation.recordSkippedTelemetry(
+            frameTelemetry = frameTelemetry,
+            targetFps = targetFps,
+            workNanos = skippedWorkNanos,
+        )
     }
 
     // ---- per-frame update ---------------------------------------------------------------------
