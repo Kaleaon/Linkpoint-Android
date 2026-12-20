@@ -1702,6 +1702,12 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
         }
         host.consumeCameraPreset(req.first)
     }
+    val pendingSkeletonReset by host.pendingSkeletonReset.collectAsState()
+    LaunchedEffect(pendingSkeletonReset, renderer) {
+        val reqId = pendingSkeletonReset ?: return@LaunchedEffect
+        renderer.resetAvatarSkeleton(host.session.selfId)
+        host.consumeAvatarSkeletonReset(reqId)
+    }
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
     LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val maxArc by host.maxAvatarComplexity.collectAsState()

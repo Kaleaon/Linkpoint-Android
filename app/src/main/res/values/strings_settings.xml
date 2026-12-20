@@ -1324,6 +1324,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Unsaved changes</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Could not load worn wearable from grid. Save is disabled to protect your asset.</string>
     <string name="settings_outfits_appearance_wearable_name_label">New Wearable Name</string>
+    <string name="settings_outfits_appearance_worn">Worn</string>
     <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
     <string name="settings_outfits_error_add_outfit">Could not add %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Could not delete outfit "%1$s"</string>
@@ -1336,6 +1337,17 @@
     <string name="settings_outfits_error_save_wearable_copy">Could not save wearable copy</string>
     <string name="settings_outfits_error_shape_sync_failed">Shape sync failed.</string>
     <string name="settings_outfits_error_wear_outfit">Could not wear %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">Attachments &amp; Worn HUDs</string>
+    <string name="settings_outfits_group_body_shape">Body &amp; Shape</string>
+    <string name="settings_outfits_group_clothing_layers">Clothing &amp; Layers</string>
+    <string name="settings_outfits_hero_active_badge">ACTIVE</string>
+    <string name="settings_outfits_hero_custom_look">Custom Look</string>
+    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <string name="settings_outfits_hero_reset_skeleton">Reset Skeleton</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">Reset avatar skeleton and pose</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">Reset avatar skeleton and pose.</string>
+    <string name="settings_outfits_hero_worn_count">%1$d worn</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Current Outfit Folder not available yet.</string>
     <string name="settings_outfits_no_my_outfits_folder">No My Outfits folder received yet.</string>
     <string name="settings_outfits_no_saved_folders">No saved outfit folders found.</string>

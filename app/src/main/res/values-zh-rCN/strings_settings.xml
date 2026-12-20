@@ -1288,6 +1288,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">未保存的更改</string>
     <string name="settings_outfits_appearance_wearable_load_failed">无法从网格中装入可磨损的已保存, 以保护您的资产 。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新建可穿戴名称</string>
+    <string name="settings_outfits_appearance_worn">已穿戴</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
     <string name="settings_outfits_error_add_outfit">无法添加 %1$s</string>
     <string name="settings_outfits_error_delete_outfit">无法删除服装“%1$s”</string>
@@ -1300,6 +1301,17 @@
     <string name="settings_outfits_error_save_wearable_copy">无法保存穿戴物副本</string>
     <string name="settings_outfits_error_shape_sync_failed">体型同步失败。</string>
     <string name="settings_outfits_error_wear_outfit">无法穿戴 %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">附件与已穿戴 HUD</string>
+    <string name="settings_outfits_group_body_shape">身体与体型</string>
+    <string name="settings_outfits_group_clothing_layers">服装与图层</string>
+    <string name="settings_outfits_hero_active_badge">当前</string>
+    <string name="settings_outfits_hero_custom_look">自定义造型</string>
+    <string name="settings_outfits_hero_hud_count">%1$d 个 HUD</string>
+    <string name="settings_outfits_hero_reset_skeleton">重置骨骼</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">重置化身骨骼与姿态</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">已重置化身骨骼与姿态。</string>
+    <string name="settings_outfits_hero_worn_count">已穿戴 %1$d 件</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">当前装扮文件夹暂不可用。</string>
     <string name="settings_outfits_no_my_outfits_folder">尚未收到“我的装扮”文件夹。</string>
     <string name="settings_outfits_no_saved_folders">未找到已保存的装扮文件夹。</string>

@@ -789,8 +789,9 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "aditi", label = "Aditi", shortLabel = "ADITI", code = "02"),
             ),
             SCREEN_OUTFITS to listOf(
-                SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
-                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "02"),
+                SubViewEntry(id = "outfits", label = "Worn", shortLabel = "WORN", code = "01"),
+                SubViewEntry(id = "saved", label = "Saved", shortLabel = "SAVED", code = "02"),
+                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "03"),
             ),
             SCREEN_OBJECTS to listOf(
                 SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "01"),
@@ -3764,6 +3765,9 @@ class ViewerHost(
 
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
+
+    /** One-shot avatar skeleton reset request observed by WorldScreen to invoke `renderer.resetAvatarSkeleton`. */
+    val pendingSkeletonReset = MutableStateFlow<Long?>(null)
 
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
@@ -9718,6 +9722,22 @@ class ViewerHost(
     fun consumeCameraPreset(requestId: Long) {
         if (pendingCameraPreset.value?.first == requestId) {
             pendingCameraPreset.value = null
+        }
+    }
+
+    /**
+     * Resets avatar pose offsets and dispatches a one-shot skeleton reset request observed by
+     * `WorldScreen` to invoke `renderer.resetAvatarSkeleton(session.selfId)`.
+     */
+    fun requestAvatarSkeletonReset() {
+        resetAvatarPose()
+        val nextId = maxOf(System.nanoTime(), (pendingSkeletonReset.value ?: 0L) + 1L)
+        pendingSkeletonReset.value = nextId
+    }
+
+    fun consumeAvatarSkeletonReset(requestId: Long) {
+        if (pendingSkeletonReset.value == requestId) {
+            pendingSkeletonReset.value = null
         }
     }
 

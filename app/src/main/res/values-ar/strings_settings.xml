@@ -1443,6 +1443,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">التغييرات غير المنسَّقة</string>
     <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
+    <string name="settings_outfits_appearance_worn">المُرتدى</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
     <string name="settings_outfits_error_add_outfit">تعذر إضافة %1$s</string>
     <string name="settings_outfits_error_delete_outfit">تعذر حذف الزي "%1$s"</string>
@@ -1455,6 +1456,17 @@
     <string name="settings_outfits_error_save_wearable_copy">تعذر حفظ نسخة من القطعة القابلة للارتداء</string>
     <string name="settings_outfits_error_shape_sync_failed">فشلت مزامنة الشكل.</string>
     <string name="settings_outfits_error_wear_outfit">تعذر ارتداء %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">المرفقات وواجهات HUD المُرتداة</string>
+    <string name="settings_outfits_group_body_shape">الجسم والشكل</string>
+    <string name="settings_outfits_group_clothing_layers">الملابس والطبقات</string>
+    <string name="settings_outfits_hero_active_badge">نشط</string>
+    <string name="settings_outfits_hero_custom_look">مظهر مخصص</string>
+    <string name="settings_outfits_hero_hud_count">%1$d واجهة HUD</string>
+    <string name="settings_outfits_hero_reset_skeleton">إعادة ضبط الهيكل</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">إعادة ضبط هيكل ووضعية الصورة الرمزية</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">تمت إعادة ضبط هيكل ووضعية الصورة الرمزية.</string>
+    <string name="settings_outfits_hero_worn_count">%1$d مُرتدى</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">مجلد الزي الحالي غير متاح بعد.</string>
     <string name="settings_outfits_no_my_outfits_folder">لم يتم استلام مجلد أزيائي بعد.</string>
     <string name="settings_outfits_no_saved_folders">لم يتم العثور على مجلدات أزياء محفوظة.</string>
