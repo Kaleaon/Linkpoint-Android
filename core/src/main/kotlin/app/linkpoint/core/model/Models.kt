@@ -5110,6 +5110,12 @@ object SimStatId {
     const val PHYSICS_FPS = 2
     const val AGENT_UPDATES = 3
     const val FRAME_MS = 4
+    const val NET_TIME = 5
+    const val SIM_OTHER_TIME = 6
+    const val PHYSICS_TIME = 7
+    const val AGENT_TIME = 8
+    const val IMAGE_TIME = 9
+    const val SCRIPTS_TIME = 10
     const val AGENTS = 13
     const val ACTIVE_SCRIPTS = 15
     const val MIN_TELEMETRY_INTERVAL_MS = 1_000L
@@ -5128,6 +5134,12 @@ data class SimTelemetry(
     val activeAgents: Int? = null,
     val activeScripts: Int? = null,
     val updatedAtMs: Long = 0L,
+    val frameTimeMs: Float? = null,
+    val netTimeMs: Float? = null,
+    val physicsTimeMs: Float? = null,
+    val scriptsTimeMs: Float? = null,
+    val agentTimeMs: Float? = null,
+    val imageTimeMs: Float? = null,
 ) {
     val hasLiveSample: Boolean get() = updatedAtMs > 0L
 
