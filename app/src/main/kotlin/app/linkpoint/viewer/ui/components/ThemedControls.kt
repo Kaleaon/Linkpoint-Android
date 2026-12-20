@@ -33,6 +33,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ChipColors
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
@@ -322,6 +324,9 @@ fun ThemedButton(
         onClick()
     }
 
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val resolvedColors = colors ?: resolveThemedButtonColors(variant, look, cs, stateTokens)
+
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         when (variant) {
             ThemedButtonVariant.PRIMARY -> Button(
@@ -329,10 +334,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = colors ?: ButtonDefaults.buttonColors(
-                    containerColor = look.primaryButtonContainer,
-                    contentColor = look.primaryButtonContent,
-                ),
+                colors = resolvedColors,
                 border = border,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
@@ -344,10 +346,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = colors ?: ButtonDefaults.filledTonalButtonColors(
-                    containerColor = look.tonalButtonContainer,
-                    contentColor = look.tonalButtonContent,
-                ),
+                colors = resolvedColors,
                 border = border,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
@@ -359,21 +358,13 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = colors ?: ButtonDefaults.outlinedButtonColors(
-                    contentColor = look.outlinedButtonContent,
+                colors = resolvedColors,
+                border = border ?: resolveThemedOutlinedButtonBorder(
+                    enabled = enabled,
+                    isRetroBevel = isRetroBevel,
+                    look = look,
+                    stateTokens = stateTokens,
                 ),
-                border = border ?: if (isRetroBevel) {
-                    null
-                } else {
-                    BorderStroke(
-                        width = look.controlBorderWidth,
-                        color = if (enabled) {
-                            look.outlinedButtonBorder
-                        } else {
-                            look.outlinedButtonBorder.copy(alpha = look.outlinedButtonBorder.alpha * 0.38f)
-                        },
-                    )
-                },
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -384,9 +375,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = colors ?: ButtonDefaults.textButtonColors(
-                    contentColor = look.textButtonContent,
-                ),
+                colors = resolvedColors,
                 border = border,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
@@ -394,6 +383,60 @@ fun ThemedButton(
             )
         }
     }
+}
+
+@Composable
+internal fun resolveThemedButtonColors(
+    variant: ThemedButtonVariant,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): ButtonColors = when (variant) {
+    ThemedButtonVariant.PRIMARY -> ButtonDefaults.buttonColors(
+        containerColor = look.primaryButtonContainer,
+        contentColor = look.primaryButtonContent,
+        disabledContainerColor = stateTokens.buttonPrimaryDisabledContainerColor,
+        disabledContentColor = stateTokens.buttonPrimaryDisabledContentColor,
+    )
+
+    ThemedButtonVariant.TONAL -> ButtonDefaults.filledTonalButtonColors(
+        containerColor = look.tonalButtonContainer,
+        contentColor = look.tonalButtonContent,
+        disabledContainerColor = stateTokens.buttonTonalDisabledContainerColor,
+        disabledContentColor = stateTokens.buttonTonalDisabledContentColor,
+    )
+
+    ThemedButtonVariant.OUTLINED -> ButtonDefaults.outlinedButtonColors(
+        containerColor = Color.Transparent,
+        contentColor = look.outlinedButtonContent,
+        disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
+        disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
+    )
+
+    ThemedButtonVariant.TEXT -> ButtonDefaults.textButtonColors(
+        containerColor = Color.Transparent,
+        contentColor = look.textButtonContent,
+        disabledContainerColor = stateTokens.buttonTextDisabledContainerColor,
+        disabledContentColor = stateTokens.buttonTextDisabledContentColor,
+    )
+}
+
+internal fun resolveThemedOutlinedButtonBorder(
+    enabled: Boolean,
+    isRetroBevel: Boolean,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+): BorderStroke? = if (isRetroBevel) {
+    null
+} else {
+    BorderStroke(
+        width = look.controlBorderWidth,
+        color = if (enabled) {
+            look.outlinedButtonBorder
+        } else {
+            stateTokens.buttonOutlinedDisabledBorderColor
+        },
+    )
 }
 
 /**
@@ -793,6 +836,9 @@ fun ThemedChip(
         }
     }
 
+    val cs = MaterialTheme.colorScheme
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (selected != null) {
             FilterChip(
@@ -809,27 +855,18 @@ fun ThemedChip(
                 leadingIcon = leadingIcon,
                 shape = resolvedShape,
                 interactionSource = interactionSource,
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = look.chipInactiveContainer,
-                    labelColor = look.chipInactiveContent,
-                    iconColor = look.chipInactiveContent,
-                    disabledContainerColor = look.chipInactiveContainer.copy(alpha = look.chipInactiveContainer.alpha * 0.38f),
-                    disabledLabelColor = look.chipInactiveContent.copy(alpha = 0.38f),
-                    disabledLeadingIconColor = look.chipInactiveContent.copy(alpha = 0.38f),
-                    selectedContainerColor = look.chipActiveContainer,
-                    disabledSelectedContainerColor = look.chipActiveContainer.copy(alpha = look.chipActiveContainer.alpha * 0.38f),
-                    selectedLabelColor = look.chipActiveContent,
-                    selectedLeadingIconColor = look.chipActiveContent,
+                colors = resolveThemedFilterChipColors(
+                    selected = selected,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
                 ),
-                border = FilterChipDefaults.filterChipBorder(
+                border = resolveThemedFilterChipBorder(
                     enabled = enabled,
                     selected = selected,
-                    borderColor = look.chipBorderColor,
-                    selectedBorderColor = look.chipActiveContainer,
-                    disabledBorderColor = look.chipBorderColor.copy(alpha = look.chipBorderColor.alpha * 0.38f),
-                    disabledSelectedBorderColor = look.chipActiveContainer.copy(alpha = look.chipActiveContainer.alpha * 0.38f),
-                    borderWidth = look.controlBorderWidth,
-                    selectedBorderWidth = look.controlBorderWidth,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
                 ),
             )
         } else {
@@ -846,24 +883,93 @@ fun ThemedChip(
                 leadingIcon = leadingIcon,
                 shape = resolvedShape,
                 interactionSource = interactionSource,
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = look.chipInactiveContainer,
-                    labelColor = look.chipInactiveContent,
-                    leadingIconContentColor = look.chipInactiveContent,
-                    disabledContainerColor = look.chipInactiveContainer.copy(alpha = look.chipInactiveContainer.alpha * 0.38f),
-                    disabledLabelColor = look.chipInactiveContent.copy(alpha = 0.38f),
-                    disabledLeadingIconContentColor = look.chipInactiveContent.copy(alpha = 0.38f),
+                colors = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
                 ),
-                border = AssistChipDefaults.assistChipBorder(
+                border = resolveThemedAssistChipBorder(
                     enabled = enabled,
-                    borderColor = look.chipBorderColor,
-                    disabledBorderColor = look.chipBorderColor.copy(alpha = look.chipBorderColor.alpha * 0.38f),
-                    borderWidth = look.controlBorderWidth,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
                 ),
             )
         }
     }
 }
+
+@Composable
+internal fun resolveThemedFilterChipColors(
+    selected: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): SelectableChipColors {
+    val disabledContentColor = if (selected) {
+        stateTokens.chipDisabledSelectedContentColor
+    } else {
+        stateTokens.chipDisabledContentColor
+    }
+    return FilterChipDefaults.filterChipColors(
+        containerColor = look.chipInactiveContainer,
+        labelColor = look.chipInactiveContent,
+        iconColor = look.chipInactiveContent,
+        disabledContainerColor = stateTokens.chipDisabledContainerColor,
+        disabledLabelColor = disabledContentColor,
+        disabledLeadingIconColor = disabledContentColor,
+        disabledTrailingIconColor = disabledContentColor,
+        selectedContainerColor = look.chipActiveContainer,
+        disabledSelectedContainerColor = stateTokens.chipDisabledSelectedContainerColor,
+        selectedLabelColor = look.chipActiveContent,
+        selectedLeadingIconColor = look.chipActiveContent,
+    )
+}
+
+@Composable
+internal fun resolveThemedFilterChipBorder(
+    enabled: Boolean,
+    selected: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): BorderStroke = FilterChipDefaults.filterChipBorder(
+    enabled = enabled,
+    selected = selected,
+    borderColor = look.chipBorderColor,
+    selectedBorderColor = look.chipActiveContainer,
+    disabledBorderColor = stateTokens.chipDisabledBorderColor,
+    disabledSelectedBorderColor = stateTokens.chipDisabledSelectedBorderColor,
+    borderWidth = look.controlBorderWidth,
+    selectedBorderWidth = look.controlBorderWidth,
+)
+
+@Composable
+internal fun resolveThemedAssistChipColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): ChipColors = AssistChipDefaults.assistChipColors(
+    containerColor = look.chipInactiveContainer,
+    labelColor = look.chipInactiveContent,
+    leadingIconContentColor = look.chipInactiveContent,
+    disabledContainerColor = stateTokens.chipDisabledContainerColor,
+    disabledLabelColor = stateTokens.chipDisabledContentColor,
+    disabledLeadingIconContentColor = stateTokens.chipDisabledContentColor,
+)
+
+@Composable
+internal fun resolveThemedAssistChipBorder(
+    enabled: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): BorderStroke = AssistChipDefaults.assistChipBorder(
+    enabled = enabled,
+    borderColor = look.chipBorderColor,
+    disabledBorderColor = stateTokens.chipDisabledBorderColor,
+    borderWidth = look.controlBorderWidth,
+)
 
 /**
  * Standalone skin-native interactive switch wrapping [SkinSwitchIndicator] with >= 48dp touch
@@ -1044,6 +1150,7 @@ fun ThemedTab(
 ) {
     val look = LocalLinkpointLook.current
     val baseLabelStyle = MaterialTheme.typography.labelLarge
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
             val tabTextStyle = baseLabelStyle.copy(
@@ -1058,13 +1165,16 @@ fun ThemedTab(
         Tab(
             selected = selected,
             onClick = onClick,
-            modifier = modifier.defaultMinSize(minHeight = look.densityTokens.minTouchTarget),
+            modifier = modifier
+                .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
+                .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.navIndicatorShape)
+                .themedEnabledState(enabled),
             enabled = enabled,
             text = styledText,
             icon = icon,
             selectedContentColor = selectedContentColor,
             unselectedContentColor = unselectedContentColor,
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
         )
     }
 }
@@ -2316,16 +2426,17 @@ internal fun resolveThemedClickableSurfaceColors(
             border = border,
         )
     }
+    val disabledAlpha = ThemedControlStateTokens.DISABLED_ALPHA
     val dimmedContainer = if (color == Color.Transparent) {
         Color.Transparent
     } else {
-        color.copy(alpha = color.alpha * 0.38f)
+        color.copy(alpha = color.alpha * disabledAlpha)
     }
-    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * 0.38f)
+    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * disabledAlpha)
     val dimmedBorder = border?.let { stroke ->
         val solidColor = (stroke.brush as? SolidColor)?.value
         if (solidColor != null) {
-            BorderStroke(stroke.width, solidColor.copy(alpha = solidColor.alpha * 0.38f))
+            BorderStroke(stroke.width, solidColor.copy(alpha = solidColor.alpha * disabledAlpha))
         } else {
             stroke
         }

@@ -326,11 +326,12 @@ class ThemedModalChromeContractTest {
             "MapScreen.kt",
         )
         val circularSurfaceAllowlist = setOf(
-            "BuyLandModal.kt",
             "MapScreen.kt",
             "PeopleScreens.kt",
         )
 
+        val matchedCircularClickableSurfaceFiles = mutableSetOf<String>()
+        val matchedCircularSurfaceFiles = mutableSetOf<String>()
         val violations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
@@ -347,13 +348,42 @@ class ThemedModalChromeContractTest {
                 if (circleShapeArgRegex.find(topLevelArgs) == null) return@forEachIndexed
 
                 val isAllowed = when (controlName) {
-                    "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
-                    "Surface" -> relPath in circularSurfaceAllowlist
+                    "ThemedClickableSurface" -> {
+                        if (relPath in circularClickableSurfaceAllowlist) {
+                            matchedCircularClickableSurfaceFiles += relPath
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
+                    "Surface" -> {
+                        if (relPath in circularSurfaceAllowlist) {
+                            matchedCircularSurfaceFiles += relPath
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
                     else -> false
                 }
                 if (!isAllowed) {
                     violations += "$relPath:${idx + 1} ($controlName shape = CircleShape): $trimmed"
                 }
+            }
+        }
+
+        for (relPath in circularClickableSurfaceAllowlist) {
+            if (relPath !in matchedCircularClickableSurfaceFiles) {
+                violations += "$relPath: stale circularClickableSurfaceAllowlist entry " +
+                    "(0 remaining ThemedClickableSurface shape = CircleShape calls; remove from allowlist)"
+            }
+        }
+        for (relPath in circularSurfaceAllowlist) {
+            if (relPath !in matchedCircularSurfaceFiles) {
+                violations += "$relPath: stale circularSurfaceAllowlist entry " +
+                    "(0 remaining Surface shape = CircleShape calls; remove from allowlist)"
             }
         }
 
