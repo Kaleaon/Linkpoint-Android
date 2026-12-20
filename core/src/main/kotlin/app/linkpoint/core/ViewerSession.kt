@@ -4031,6 +4031,14 @@ class ViewerSession(
 
     @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
 
+    private val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
+
+    /**
+     * High-water marks and restored notice IDs published right before [connect] emits restored
+     * reconnect snapshot flows, cleared on explicit logout, non-matching login, or teardown reset.
+     */
+    val reconnectRestoreWatermark: StateFlow<ReconnectRestoreWatermark> = _reconnectRestoreWatermark
+
     private fun normalizeGridKey(grid: Grid?): String = grid?.key?.trim()?.lowercase()?.ifEmpty { null }
         ?: capabilitySeparator.activeGridKey().trim().lowercase()
 
@@ -4040,6 +4048,7 @@ class ViewerSession(
             reconnectSnapshot = null
             pendingGroupRejoinIds = emptyList()
         }
+        _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
     internal fun currentReconnectSnapshotForTesting(): ReconnectSessionSnapshot? = synchronized(reconnectSnapshotLock) { reconnectSnapshot }
@@ -4190,13 +4199,26 @@ class ViewerSession(
                 }
             }
             if (matchingSnapshot != null) {
+                _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.fromSnapshot(matchingSnapshot)
                 _presenceConfig.update { it.copy(status = matchingSnapshot.presenceStatus) }
+                _chat.value = matchingSnapshot.imChat
                 _groupChat.value = matchingSnapshot.groupChat
+                _conferenceSessions.value = matchingSnapshot.conferenceSessions
+                _conferenceChat.value = matchingSnapshot.conferenceChat
+                _groupNotices.value = matchingSnapshot.groupNotices
+                _unreadNoticeCount.value = matchingSnapshot.unreadNoticeCount
+                _unreadGroupNoticeCounts.value = matchingSnapshot.unreadGroupNoticeCounts
                 synchronized(unreadCursorLock) {
+                    imReadCursorIds.clear()
+                    imReadCursorIds.putAll(matchingSnapshot.imReadCursorIds)
                     groupChatReadCursorIds.clear()
                     groupChatReadCursorIds.putAll(matchingSnapshot.groupChatReadCursorIds)
+                    conferenceReadCursorIds.clear()
+                    conferenceReadCursorIds.putAll(matchingSnapshot.conferenceReadCursorIds)
                 }
                 recomputeChatUnreadState()
+            } else {
+                _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
             }
             clearTypingPeers()
             resetOutgoingTypingState()
@@ -32241,6 +32263,7 @@ class ViewerSession(
                     val orderedGroups = synchronized(groupSessionOrder) {
                         groupSessionOrder.toList().takeLast(MAX_ACTIVE_GROUP_SESSIONS)
                     }
+                    val liveImChat = _chat.value.filter { !it.isHistorical && it.kind == ChatKind.IM }
                     val liveGroupChat = LinkedHashMap<UUID, List<GroupChatEntry>>()
                     for ((gid, entries) in _groupChat.value) {
                         val live = entries.filterNot { it.isHistorical }
@@ -32248,17 +32271,39 @@ class ViewerSession(
                             liveGroupChat[gid] = live
                         }
                     }
-                    val cursors = synchronized(unreadCursorLock) {
-                        HashMap(groupChatReadCursorIds)
+                    val activeConferenceSessions = LinkedHashMap(_conferenceSessions.value)
+                    val liveConferenceChat = LinkedHashMap<UUID, List<ConferenceChatEntry>>()
+                    for ((cid, entries) in _conferenceChat.value) {
+                        if (cid in activeConferenceSessions && entries.isNotEmpty()) {
+                            liveConferenceChat[cid] = entries.toList()
+                        }
+                    }
+                    val liveGroupNotices = _groupNotices.value.toList()
+                    val unreadNoticeTotal = _unreadNoticeCount.value
+                    val unreadGroupNotices = HashMap(_unreadGroupNoticeCounts.value)
+                    val (groupCursors, imCursors, conferenceCursors) = synchronized(unreadCursorLock) {
+                        Triple(
+                            HashMap(groupChatReadCursorIds),
+                            HashMap(imReadCursorIds),
+                            HashMap(conferenceReadCursorIds),
+                        )
                     }
                     val snapshot = ReconnectSessionSnapshot(
                         agentId = snapshotAgentId,
                         gridKey = currentGridKey,
                         groupSessionOrder = orderedGroups,
                         groupChat = liveGroupChat,
-                        groupChatReadCursorIds = cursors,
+                        groupChatReadCursorIds = groupCursors,
                         unreadGroupCounts = HashMap(_unreadGroupCounts.value),
                         presenceStatus = _presenceConfig.value.status,
+                        imChat = liveImChat,
+                        imReadCursorIds = imCursors,
+                        conferenceSessions = activeConferenceSessions,
+                        conferenceChat = liveConferenceChat,
+                        conferenceReadCursorIds = conferenceCursors,
+                        groupNotices = liveGroupNotices,
+                        unreadNoticeCount = unreadNoticeTotal,
+                        unreadGroupNoticeCounts = unreadGroupNotices,
                     )
                     synchronized(reconnectSnapshotLock) {
                         reconnectSnapshot = snapshot
@@ -32395,6 +32440,7 @@ class ViewerSession(
     }
 
     private fun resetSharedSessionState(uploadCancelReason: String? = null) {
+        _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
         _agentPosition.value = null
         resetUnreadCounts()
         _payPrices.value = emptyMap()
