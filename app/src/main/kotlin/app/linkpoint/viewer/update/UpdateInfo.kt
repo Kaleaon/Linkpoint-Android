@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.update
 
 import app.linkpoint.core.net.EndpointPolicy
-import org.json.JSONObject
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 /** Trusted HTTPS hosts allowed for GitHub release asset downloads. */
 val ALLOWED_UPDATE_DOWNLOAD_HOSTS: Set<String> = setOf(
@@ -132,6 +136,28 @@ fun isUpdateAvailable(release: ReleaseInfo, installedRun: Int, skippedTag: Strin
     return true
 }
 
+private val releaseJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+@Serializable
+private data class GitHubReleaseDto(
+    @SerialName("tag_name")
+    val tagName: String = "",
+    val name: String? = null,
+    val assets: List<JsonElement> = emptyList(),
+)
+
+@Serializable
+private data class GitHubReleaseAssetDto(
+    val name: String = "",
+    @SerialName("browser_download_url")
+    val browserDownloadUrl: String = "",
+    val digest: String? = null,
+    val size: Long = -1L,
+)
+
 /**
  * Parse a GitHub `GET /repos/Kaleaon/Linkpoint-Android/releases/latest`
  * payload. Returns null on any malformed input — a bad payload must read as
@@ -141,34 +167,34 @@ fun parseReleaseJson(
     json: String,
     allowedDownloadHosts: Set<String> = ALLOWED_UPDATE_DOWNLOAD_HOSTS,
 ): ReleaseInfo? = runCatching {
-    val root = JSONObject(json)
-    val tag = root.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
+    val root = releaseJson.decodeFromString(GitHubReleaseDto.serializer(), json)
+    val tag = root.tagName.takeIf { it.isNotBlank() } ?: return null
     val assets = ArrayList<ReleaseAsset>()
-    val assetsJson = root.optJSONArray("assets")
-    if (assetsJson != null) {
-        for (i in 0 until assetsJson.length()) {
-            val a = assetsJson.optJSONObject(i) ?: continue
-            val name = a.optString("name")
-            val url = a.optString("browser_download_url")
-            if (!isSafeAssetName(name) || !isAllowedUpdateDownloadUrl(url, allowedDownloadHosts)) continue
-            val digest = a.optString("digest")
-            val sha = digest
-                .takeIf { it.startsWith("sha256:") }
-                ?.removePrefix("sha256:")
-                ?.lowercase()
-                ?.takeIf { it.isNotBlank() }
-            val rawSize = a.optLong("size", -1L)
-            assets += ReleaseAsset(
-                name = name,
-                downloadUrl = url,
-                sizeBytes = if (rawSize >= 0L) rawSize else -1L,
-                sha256 = sha,
-            )
-        }
+    for (assetElem in root.assets) {
+        if (assetElem !is JsonObject) continue
+        val a = runCatching {
+            releaseJson.decodeFromJsonElement(GitHubReleaseAssetDto.serializer(), assetElem)
+        }.getOrNull() ?: continue
+        val name = a.name
+        val url = a.browserDownloadUrl
+        if (!isSafeAssetName(name) || !isAllowedUpdateDownloadUrl(url, allowedDownloadHosts)) continue
+        val digest = a.digest.orEmpty()
+        val sha = digest
+            .takeIf { it.startsWith("sha256:") }
+            ?.removePrefix("sha256:")
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() }
+        val rawSize = a.size
+        assets += ReleaseAsset(
+            name = name,
+            downloadUrl = url,
+            sizeBytes = if (rawSize >= 0L) rawSize else -1L,
+            sha256 = sha,
+        )
     }
     ReleaseInfo(
         tag = tag,
-        name = root.optString("name").takeIf { it.isNotBlank() },
+        name = root.name?.takeIf { it.isNotBlank() },
         run = runFromVersion(tag),
         apk = selectApkAsset(assets, allowedDownloadHosts),
     )
