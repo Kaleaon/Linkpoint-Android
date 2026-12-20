@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Ritratto</string>
     <string name="enum_snapshot_resolution_square_1080">Quadrato 1:1</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 Storia</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Fotocamera passthrough</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Verde chroma</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Ardesia morbida</string>
     <string name="enum_studio_backdrop_mode_studio_black">Nero studio</string>
@@ -2281,6 +2282,15 @@
     <string name="world_phototools_overwrite_preset">Sovrascrivi preset</string>
     <string name="world_phototools_panel_subtitle">Illuminazione EEP · Fotocamera · Scatti 2D e 360°</string>
     <string name="world_phototools_panel_title">Studio Phototools</string>
+    <string name="world_phototools_passthrough_camera_error">Impossibile avviare l’anteprima della fotocamera.</string>
+    <string name="world_phototools_passthrough_hint">Inclina per inquadrare, trascina per ruotare o alzare, pizzica per ridimensionare, tocca per ricentrare.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Fotocamera passthrough in pausa per temperatura elevata del dispositivo.</string>
+    <string name="world_phototools_passthrough_recenter">Ricentra</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Fotocamera frontale</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Fotocamera posteriore</string>
+    <string name="world_phototools_passthrough_unavailable_backend">La fotocamera passthrough richiede il rendering hardware Filament con fusione traslucida.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">Nessuna fotocamera disponibile su questo dispositivo per il passthrough.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">L’autorizzazione alla fotocamera è necessaria per il passthrough.</string>
     <string name="world_phototools_precipitation_intensity">Intensità precipitazioni</string>
     <string name="world_phototools_quality_aa_label">Anti-aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e SSR sono in pausa mentre il Risparmio energetico è attivo.</string>

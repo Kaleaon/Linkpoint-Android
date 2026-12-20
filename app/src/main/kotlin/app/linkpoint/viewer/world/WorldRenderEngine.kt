@@ -403,6 +403,15 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val supportsExternalPresentationDisplay: Boolean
         get() = false
 
+    /** True when this renderer supports transparent SwapChain + BlendMode.TRANSLUCENT camera passthrough. */
+    val supportsCameraPassthrough: Boolean
+        get() = false
+
+    /** Callback invoked on viewport tap-to-recenter while Camera Passthrough mode is active. */
+    var onCameraPassthroughRecenter: (() -> Unit)?
+        get() = null
+        set(_) {}
+
     /**
      * When true and an external presentation surface is attached and ready, skip redundant primary
      * 3D viewport rendering while the primary screen hosts the Touch Cockpit.

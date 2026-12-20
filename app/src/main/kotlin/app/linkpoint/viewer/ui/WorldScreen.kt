@@ -1,14 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
+import android.graphics.PixelFormat
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -203,6 +212,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -303,6 +313,10 @@ import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
+import app.linkpoint.viewer.world.CameraPassthroughLens
+import app.linkpoint.viewer.world.CameraPassthroughPolicy
+import app.linkpoint.viewer.world.CameraPassthroughState
+import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -916,6 +930,17 @@ private class WorldScreenState(
     var griefGuardState by mutableStateOf(host.griefGuardState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
+    var cinematicLook by mutableStateOf(host.cinematicLook.value)
+    var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
+    var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
+    var passthroughPermissionGranted by mutableStateOf(
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+    )
+    var passthroughPermissionDenied by mutableStateOf(false)
+    var passthroughCameraError by mutableStateOf<String?>(null)
+    var passthroughNoticeOverride by mutableStateOf<String?>(null)
+    var passthroughPreviewViewRef by mutableStateOf<PreviewView?>(null)
+    var requestCameraPassthroughPermission: () -> Unit = {}
     var liveFaceState by mutableStateOf(LiveFacePuppeteerState())
     var onToggleLiveFace: () -> Unit = {}
     var miniMapState by mutableStateOf(host.miniMapState.value)
@@ -1036,10 +1061,92 @@ private class WorldScreenState(
         isWorldResumed = isWorldResumed,
         isWindowFocused = windowInfo.isWindowFocused,
     )
+    val hasCameraHardware: Boolean
+        get() = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+    val cameraPassthroughState: CameraPassthroughState
+        get() = CameraPassthroughPolicy.resolveState(
+            backdrop = cinematicLook.studioBackdrop,
+            rendererSupportsPassthrough = renderer.supportsCameraPassthrough,
+            hasCameraHardware = hasCameraHardware,
+            hasCameraPermission = passthroughPermissionGranted,
+            permissionDenied = passthroughPermissionDenied,
+            isWorldResumed = isWorldResumed,
+            isSevereThermal = severeThermalActive,
+            isInPip = isInPip,
+            externalDisplayOnlyMode = hidePrimarySurfaceForExternal,
+            lens = passthroughLens,
+        )
+    val cameraPassthroughNotice: String?
+        get() = passthroughCameraError
+            ?: passthroughNoticeOverride
+            ?: when (cameraPassthroughState.unavailableReason) {
+                CameraPassthroughUnavailableReason.UNSUPPORTED_BACKEND ->
+                    ctx.getString(R.string.world_phototools_passthrough_unavailable_backend)
+
+                CameraPassthroughUnavailableReason.NO_CAMERA_HARDWARE ->
+                    ctx.getString(R.string.world_phototools_passthrough_unavailable_no_camera)
+
+                CameraPassthroughUnavailableReason.PERMISSION_DENIED ->
+                    ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
+
+                CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
+                    ctx.getString(R.string.world_phototools_passthrough_paused_thermal)
+
+                CameraPassthroughUnavailableReason.NONE -> null
+            }
+
+    fun selectStudioBackdrop(backdrop: StudioBackdropMode) {
+        passthroughCameraError = null
+        passthroughNoticeOverride = null
+        if (!backdrop.isTransparentPassthrough) {
+            passthroughPermissionDenied = false
+            host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+            return
+        }
+        if (!renderer.supportsCameraPassthrough) {
+            passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_backend)
+            performHaptic(HapticEffect.REJECT)
+            return
+        }
+        if (!hasCameraHardware) {
+            passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_no_camera)
+            performHaptic(HapticEffect.REJECT)
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        passthroughPermissionGranted = granted
+        if (!granted) {
+            passthroughPermissionDenied = false
+            requestCameraPassthroughPermission()
+            return
+        }
+        host.updateCinematicLook(
+            CameraPassthroughPolicy.resolveBackdropSelection(
+                current = cinematicLook,
+                backdrop = backdrop,
+                hasExplicitObjectIsolation = renderDebugFilter.isolatedLocalId != null,
+            ),
+        )
+    }
+
+    fun toggleCameraPassthroughLens() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        passthroughCameraError = null
+        passthroughLens = passthroughLens.toggled()
+    }
+
+    fun recenterCameraPassthrough() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        renderer.cameraRig.recenterPassthroughFraming()
+        gyroViewfinder.recenter()
+    }
+
     val phototoolsGyroViewfinderActive: Boolean get() = activeTool == ActiveWorldTool.PHOTOTOOLS &&
         gyroViewfinderState.enabled
     val shouldTrackHandheldGyro: Boolean get() = isActive && handheldGyroEnabled && !stereoEnabled &&
         !phototoolsGyroViewfinderActive &&
+        !cameraPassthroughState.active &&
         !isInPip &&
         !capturing360
     val theaterCockpitActive: Boolean get() = isActive && !isInPip && externalPresentationState.isPresentingExternally
@@ -1344,6 +1451,11 @@ private class WorldScreenState(
                     renderer = renderer,
                     requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
                     batterySaver = batterySaver,
+                    passthroughCameraBackgroundProvider = if (cameraPassthroughState.active) {
+                        { passthroughPreviewViewRef?.bitmap }
+                    } else {
+                        null
+                    },
                 )
                 if (bmp != null) {
                     val currentVideoState = renderer.videoRecordingState.value
@@ -1408,6 +1520,11 @@ private class WorldScreenState(
                     renderer = renderer,
                     requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
                     batterySaver = batterySaver,
+                    passthroughCameraBackgroundProvider = if (cameraPassthroughState.active) {
+                        { passthroughPreviewViewRef?.bitmap }
+                    } else {
+                        null
+                    },
                 )
                 if (bmp != null) {
                     val currentVideoState = renderer.videoRecordingState.value
@@ -1736,6 +1853,34 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, weatherSettings) { renderer.weatherSettings = weatherSettings }
     val cinematicLook by host.cinematicLook.collectAsState()
     LaunchedEffect(renderer, cinematicLook) { renderer.cinematicLook = cinematicLook }
+    val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val cameraPassthroughPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        passthroughPermissionGranted = granted
+        if (granted) {
+            passthroughPermissionDenied = false
+            passthroughNoticeOverride = null
+            passthroughCameraError = null
+            host.updateCinematicLook(
+                CameraPassthroughPolicy.resolveBackdropSelection(
+                    current = this.cinematicLook,
+                    backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                    hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
+                ),
+            )
+        } else {
+            passthroughPermissionDenied = true
+            passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
+            performHaptic(HapticEffect.REJECT)
+            if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
+                host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+            }
+        }
+    }
+    requestCameraPassthroughPermission = {
+        cameraPassthroughPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
     val avatarPoseState by host.avatarPoseState.collectAsState()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
     val miniMapState by host.miniMapState.collectAsState()
@@ -1941,6 +2086,47 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.griefGuardState = griefGuardState
     this.effectiveShowHoverText = effectiveShowHoverText
     this.avatarPoseState = avatarPoseState
+    this.cinematicLook = cinematicLook
+    this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
+    LaunchedEffect(isWorldResumed) {
+        if (isWorldResumed) {
+            passthroughPermissionGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+    LaunchedEffect(cameraPassthroughState.shouldRevertBackdrop, cinematicLook.studioBackdrop) {
+        if (cameraPassthroughState.shouldRevertBackdrop && cinematicLook.studioBackdrop.isTransparentPassthrough) {
+            passthroughNoticeOverride = when (cameraPassthroughState.unavailableReason) {
+                CameraPassthroughUnavailableReason.UNSUPPORTED_BACKEND ->
+                    ctx.getString(R.string.world_phototools_passthrough_unavailable_backend)
+
+                CameraPassthroughUnavailableReason.NO_CAMERA_HARDWARE ->
+                    ctx.getString(R.string.world_phototools_passthrough_unavailable_no_camera)
+
+                CameraPassthroughUnavailableReason.PERMISSION_DENIED ->
+                    ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
+
+                else -> passthroughNoticeOverride
+            }
+            host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+        }
+    }
+    DisposableEffect(renderer, cameraPassthroughState.active) {
+        if (cameraPassthroughState.active) {
+            renderer.onCameraPassthroughRecenter = {
+                gyroViewfinder.recenter()
+            }
+        } else {
+            renderer.onCameraPassthroughRecenter = null
+            renderer.cameraRig.resetPassthroughFraming()
+        }
+        onDispose {
+            renderer.onCameraPassthroughRecenter = null
+            if (!cameraPassthroughState.active) {
+                renderer.cameraRig.resetPassthroughFraming()
+            }
+        }
+    }
     this.miniMapState = miniMapState
     this.autoPilotState = autoPilotState
     this.mcpStatus = mcpStatus
@@ -3117,6 +3303,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         isWorldResumed = isWorldResumed,
         activeTool = activeTool,
         gyroViewfinderState = gyroViewfinderState,
+        cameraPassthroughActive = cameraPassthroughState.active,
     )
     DisposableEffect(gyroController, renderer, owner, shouldTrackHandheldGyro) {
         gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
@@ -3813,13 +4000,32 @@ private fun WorldScreenState.WorldViewportSurface(
     boxScope: BoxScope,
 ) {
     with(boxScope) {
-        key(renderEngineBackend, filamentGraphicsApi) {
+        val transparentSurfaceActive = cameraPassthroughState.active
+        if (transparentSurfaceActive && showPrimarySurface) {
+            CameraPassthroughPreviewLayer(
+                lens = passthroughLens,
+                lifecycleOwner = owner,
+                onPreviewViewChanged = { passthroughPreviewViewRef = it },
+                onCameraError = { err -> passthroughCameraError = err },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("world_camera_passthrough_preview"),
+            )
+        }
+        key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive) {
             if (selection.second.requestedBackend == renderEngineBackend &&
                 selection.second.requestedFilamentApi == filamentGraphicsApi
             ) {
                 AndroidView(
                     factory = { c ->
                         WorldSurfaceView(c).also { sv ->
+                            if (transparentSurfaceActive) {
+                                sv.setZOrderMediaOverlay(true)
+                                sv.holder.setFormat(PixelFormat.TRANSLUCENT)
+                            } else {
+                                sv.setZOrderMediaOverlay(false)
+                                sv.holder.setFormat(PixelFormat.OPAQUE)
+                            }
                             val baseVisibility = if (isActive) View.VISIBLE else View.GONE
                             sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
                             surfaceViewRef = sv
@@ -5485,6 +5691,11 @@ private fun WorldScreenState.WorldPhototoolsDrawer(
             performHaptic(HapticEffect.CHIP_TAP)
             setFreezeFrameEnabled(enabled)
         },
+        cameraPassthroughState = cameraPassthroughState,
+        cameraPassthroughNotice = cameraPassthroughNotice,
+        onSelectStudioBackdrop = ::selectStudioBackdrop,
+        onToggleCameraPassthroughLens = ::toggleCameraPassthroughLens,
+        onRecenterCameraPassthrough = ::recenterCameraPassthrough,
         selectedVideoResolution = selectedVideoResolution,
         onSelectVideoResolution = { selectedVideoResolution = it },
         selectedVideoAudioMode = selectedVideoAudioMode,
@@ -10521,16 +10732,25 @@ private suspend fun captureViewportSnapshotBitmap(
     renderer: WorldRenderEngine,
     requestHdr: Boolean,
     batterySaver: Boolean,
+    passthroughCameraBackgroundProvider: (() -> Bitmap?)? = null,
 ): Bitmap? {
     val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
         ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
     } else {
         null
     }
-    val bmp = SnapshotCapture.captureSurfaceBitmap(
-        surfaceView = sv,
-        preferredColorSpace = preferredColorSpace,
-    ) ?: return null
+    val bmp = if (passthroughCameraBackgroundProvider != null) {
+        SnapshotCapture.capturePassthroughCompositeBitmap(
+            surfaceView = sv,
+            cameraBackgroundProvider = passthroughCameraBackgroundProvider,
+            preferredColorSpace = preferredColorSpace,
+        )
+    } else {
+        SnapshotCapture.captureSurfaceBitmap(
+            surfaceView = sv,
+            preferredColorSpace = preferredColorSpace,
+        )
+    } ?: return null
     if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver)) {
         val hdrFrame = renderer.captureHdrLinearFrame()
         if (hdrFrame != null) {
@@ -10540,6 +10760,69 @@ private suspend fun captureViewportSnapshotBitmap(
         }
     }
     return bmp
+}
+
+@Composable
+private fun CameraPassthroughPreviewLayer(
+    lens: CameraPassthroughLens,
+    lifecycleOwner: LifecycleOwner,
+    onPreviewViewChanged: (PreviewView?) -> Unit,
+    onCameraError: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        onDispose {
+            onPreviewViewChanged(null)
+            val _ = runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+        }
+    }
+    AndroidView(
+        factory = { viewCtx ->
+            PreviewView(viewCtx).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+            }.also { pv ->
+                onPreviewViewChanged(pv)
+            }
+        },
+        update = { previewView ->
+            onPreviewViewChanged(previewView)
+            val providerFuture = ProcessCameraProvider.getInstance(previewView.context)
+            providerFuture.addListener(
+                {
+                    runCatching {
+                        val provider = providerFuture.get()
+                        val preview = Preview.Builder().build().apply {
+                            surfaceProvider = previewView.surfaceProvider
+                        }
+                        provider.unbindAll()
+                        val preferred = if (lens == CameraPassthroughLens.FRONT) {
+                            CameraSelector.DEFAULT_FRONT_CAMERA
+                        } else {
+                            CameraSelector.DEFAULT_BACK_CAMERA
+                        }
+                        val fallback = if (lens == CameraPassthroughLens.FRONT) {
+                            CameraSelector.DEFAULT_BACK_CAMERA
+                        } else {
+                            CameraSelector.DEFAULT_FRONT_CAMERA
+                        }
+                        val selector = if (provider.hasCamera(preferred)) preferred else fallback
+                        val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview)
+                        onCameraError(null)
+                    }.onFailure { err ->
+                        onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
+                    }
+                },
+                ContextCompat.getMainExecutor(previewView.context),
+            )
+        },
+        onRelease = {
+            onPreviewViewChanged(null)
+            val _ = runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -10634,6 +10917,7 @@ internal fun GyroViewfinderLifecycleEffect(
     isWorldResumed: Boolean,
     activeTool: ActiveWorldTool,
     gyroViewfinderState: GyroViewfinderState,
+    cameraPassthroughActive: Boolean = false,
 ) {
     DisposableEffect(gyroViewfinder, cameraRig) {
         gyroViewfinder.onCameraDelta = { delta, applyRoll ->
@@ -10657,14 +10941,17 @@ internal fun GyroViewfinderLifecycleEffect(
         activeTool,
         gyroViewfinderState.enabled,
         gyroViewfinderState.locked,
+        cameraPassthroughActive,
     ) {
         val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
-        val canTrack = isWorldResumed && phototoolsOpen
-        if (phototoolsOpen && gyroViewfinderState.enabled) {
+        val wantsGyro = (phototoolsOpen && gyroViewfinderState.enabled) || cameraPassthroughActive
+        val canTrack = isWorldResumed && wantsGyro
+        val locked = !cameraPassthroughActive && gyroViewfinderState.locked
+        if (wantsGyro) {
             if (!cameraRig.gyroViewfinderActive) {
                 cameraRig.beginGyroViewfinder()
             }
-            if (canTrack && !gyroViewfinderState.locked) {
+            if (canTrack && !locked) {
                 gyroViewfinder.syncTracking(true)
             } else {
                 gyroViewfinder.syncTracking(false)

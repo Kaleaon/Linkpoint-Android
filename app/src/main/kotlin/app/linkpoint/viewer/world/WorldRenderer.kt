@@ -1682,6 +1682,8 @@ class WorldRenderer(
     private val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
+    private var appliedTransparentPassthrough: Boolean = false
+    private var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
     private var studioLightEntity: Int? = null
     private val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
@@ -2508,7 +2510,8 @@ class WorldRenderer(
     @Volatile override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
         set(value) {
             if (field != value) {
-                val isoChanged = field.isolateSelfOnly != value.isolateSelfOnly
+                val isoChanged = field.isolateSelfOnly != value.isolateSelfOnly ||
+                    field.studioBackdrop.isTransparentPassthrough != value.studioBackdrop.isTransparentPassthrough
                 field = value
                 if (isoChanged) forceSync = true
             }
@@ -3506,6 +3509,11 @@ class WorldRenderer(
 
     override val supportsExternalPresentationDisplay: Boolean = true
 
+    override val supportsCameraPassthrough: Boolean
+        get() = postProcessingSupported
+
+    @Volatile override var onCameraPassthroughRecenter: (() -> Unit)? = null
+
     @Volatile override var externalDisplayOnlyMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -4405,11 +4413,14 @@ class WorldRenderer(
             // holder.setFixedSize() never mutates an ANativeWindow with a live EGLSurface bound on
             // Filament's backend thread. Real GPUs and Vulkan create the SwapChain immediately.
             if (!shouldDeferSwapChainCreationUntilSurfaceChanged(postProcessingSupported)) {
-                // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
-                // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
-                swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                // Use CONFIG_DEFAULT normally so Display P3 wide-color-gamut Activity windows are not clamped to
+                // sRGB and unlit sRGB materials are never double-encoded; switch to CONFIG_TRANSPARENT only while
+                // Camera Passthrough is active on hardware that supports translucent blending.
+                val flags = desiredWindowSwapChainFlags()
+                val _ = swapChainCoordinator.onSurfaceCreated {
+                    engine.createSwapChain(holder.surface, flags)
                 }
+                appliedWindowSwapChainFlags = flags
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4443,9 +4454,11 @@ class WorldRenderer(
             return
         }
         if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
-            swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            val flags = desiredWindowSwapChainFlags()
+            val _ = swapChainCoordinator.onSurfaceCreated {
+                engine.createSwapChain(holder.surface, flags)
             }
+            appliedWindowSwapChainFlags = flags
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -5628,7 +5641,8 @@ class WorldRenderer(
         val me = session.selfId
         ownLocalId = me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
         val baseFilter = renderDebugFilter
-        val filter = if (cinematicLook.isolateSelfOnly && ownLocalId != null && baseFilter.isolatedLocalId == null) {
+        val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
+        val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && ownLocalId != null && baseFilter.isolatedLocalId == null) {
             baseFilter.copy(isolatedLocalId = ownLocalId, showSky = false, showWater = false, showTerrain = false)
         } else {
             baseFilter
@@ -11859,22 +11873,66 @@ class WorldRenderer(
      * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
      * temporal dithering disabled).
      */
+    private fun desiredWindowSwapChainFlags(): Long = CameraPassthroughPolicy.resolveSwapChainFlags(
+        transparentPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough,
+        translucentBlendSupported = postProcessingSupported,
+    )
+
     private fun syncStudioBackdrop(mode: StudioBackdropMode) {
-        if (appliedStudioBackdrop == mode) return
+        val transparentActive = mode.isTransparentPassthrough && postProcessingSupported
+        val desiredFlags = CameraPassthroughPolicy.resolveSwapChainFlags(
+            transparentPassthrough = mode.isTransparentPassthrough,
+            translucentBlendSupported = postProcessingSupported,
+        )
+        val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
+        if (appliedStudioBackdrop == mode && appliedTransparentPassthrough == transparentActive && !swapChainFlagsChanged) {
+            return
+        }
         appliedStudioBackdrop = mode
-        if (mode.overridesWorldSky) {
-            val prev = studioSkybox
-            val next = Skybox.Builder()
-                .color(mode.clearR, mode.clearG, mode.clearB, 1f)
-                .build(engine)
-            scene.skybox = next
-            studioSkybox = next
-            if (prev != null) engine.destroySkybox(prev)
-        } else {
+        appliedTransparentPassthrough = transparentActive
+
+        if (transparentActive) {
             val prev = studioSkybox
             studioSkybox = null
-            scene.skybox = reflections.activeSkybox
+            scene.skybox = null
             if (prev != null) engine.destroySkybox(prev)
+            view.blendMode = View.BlendMode.TRANSLUCENT
+            renderer.clearOptions = Renderer.ClearOptions().apply {
+                clear = true
+                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                discard = true
+            }
+        } else {
+            view.blendMode = View.BlendMode.OPAQUE
+            renderer.clearOptions = Renderer.ClearOptions().apply {
+                clear = false
+                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                discard = true
+            }
+            if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
+                val prev = studioSkybox
+                val next = Skybox.Builder()
+                    .color(mode.clearR, mode.clearG, mode.clearB, 1f)
+                    .build(engine)
+                scene.skybox = next
+                studioSkybox = next
+                if (prev != null) engine.destroySkybox(prev)
+            } else {
+                val prev = studioSkybox
+                studioSkybox = null
+                scene.skybox = reflections.activeSkybox
+                if (prev != null) engine.destroySkybox(prev)
+            }
+        }
+
+        if (swapChainFlagsChanged) {
+            val holder = attachedSurface?.holder
+            if (holder != null && holder.surface.isValid && swapChainCoordinator.windowSwapChain != null) {
+                val _ = swapChainCoordinator.onSurfaceCreated {
+                    engine.createSwapChain(holder.surface, desiredFlags)
+                }
+                appliedWindowSwapChainFlags = desiredFlags
+            }
         }
     }
 
@@ -12787,6 +12845,25 @@ class WorldRenderer(
             },
             onAltPrimaryFocusDown = { view, x, y ->
                 viewportPicker.dispatchAltFocusPick(view, x, y)
+            },
+            isCameraPassthroughActive = {
+                cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
+            },
+            onPassthroughDrag = { panDx, panDy, viewHeight ->
+                val yawDeltaRad = -panDx * 0.006f
+                val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
+                val verticalDeltaMeters = panDy * verticalScale
+                cameraRig.adjustPassthroughFraming(
+                    deltaYawRad = yawDeltaRad,
+                    deltaVerticalMeters = verticalDeltaMeters,
+                )
+            },
+            onPassthroughPinch = { pinchRatio ->
+                cameraRig.scalePassthroughSubject(pinchRatio)
+            },
+            onPassthroughRecenterTap = {
+                cameraRig.recenterPassthroughFraming()
+                onCameraPassthroughRecenter?.invoke()
             },
         )
     }
