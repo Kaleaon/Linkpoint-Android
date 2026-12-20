@@ -647,6 +647,74 @@ object RenderBackendProbe {
     fun isLitMaterialSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
 
     /**
+     * Substrings in native tombstone traces or exit messages that uniquely identify a crash in
+     * Filament's Vulkan backend (e.g., Filament 1.82.0's `CommandBufferAgeCounter` precondition
+     * panic after a failed `vkQueueSubmit`).
+     */
+    internal val FILAMENT_VULKAN_NATIVE_CRASH_TOKENS: List<String> = listOf(
+        "commandbufferagecounter",
+        "vulkancommands",
+        "vulkanswapchain",
+        "vkqueuesubmit",
+        "vkwaitforfences",
+        "filamentvulkan",
+    )
+
+    internal const val VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL: String =
+        "previous Vulkan session crashed natively"
+
+    /**
+     * Returns `true` when [stackTrace] or [message] from an `ApplicationExitInfo`
+     * `REASON_CRASH_NATIVE` record indicates a Filament Vulkan backend native crash.
+     */
+    fun isFilamentVulkanNativeCrashTrace(
+        stackTrace: String,
+        message: String = "",
+    ): Boolean {
+        val haystack = "$message\n$stackTrace".lowercase()
+        if (haystack.isBlank()) return false
+        if (FILAMENT_VULKAN_NATIVE_CRASH_TOKENS.any { token -> haystack.contains(token) }) {
+            return true
+        }
+        return haystack.contains("libfilament-jni.so") && haystack.contains("libvulkan")
+    }
+
+    /**
+     * Returns `true` when a previously latched Vulkan Auto-mode fallback applies to the current
+     * device build fingerprint. Automatically resets when `Build.FINGERPRINT` changes after an
+     * OS/driver update.
+     */
+    fun isVulkanAutoFallbackActive(
+        storedFingerprint: String,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+    ): Boolean {
+        val stored = storedFingerprint.trim()
+        val current = currentFingerprint.trim()
+        if (stored.isEmpty()) return false
+        return if (current.isEmpty()) true else stored == current
+    }
+
+    /** Convenience check reading [Prefs.vulkanAutoFallbackFingerprint] safely from [context]. */
+    fun isVulkanAutoFallbackActive(
+        context: Context,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+    ): Boolean {
+        val stored = runCatching { Prefs(context).vulkanAutoFallbackFingerprint }.getOrDefault("")
+        return isVulkanAutoFallbackActive(stored, currentFingerprint)
+    }
+
+    /** Latch the Auto-mode Vulkan -> OpenGL ES fallback for the current build fingerprint. */
+    fun recordVulkanAutoFallback(
+        prefs: Prefs,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+    ) {
+        val normalized = currentFingerprint.trim().ifEmpty { "unknown" }
+        if (prefs.vulkanAutoFallbackFingerprint != normalized) {
+            prefs.vulkanAutoFallbackFingerprint = normalized
+        }
+    }
+
+    /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
      * native Filament graphics API ([FilamentBackendApi.VULKAN] vs [FilamentBackendApi.OPENGL_ES])
@@ -659,6 +727,7 @@ object RenderBackendProbe {
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
         vulkanCapability: VulkanCapabilityInfo = VulkanCapabilityInfo(),
         filamentInitError: Throwable? = FilamentRuntimeState.initError,
+        vulkanRuntimeFallbackActive: Boolean = false,
     ): RenderBackendStatus {
         if (requested == RenderEngineBackend.FILAMENT && filamentInitError != null) {
             return buildInitFailureFallback(
@@ -715,22 +784,37 @@ object RenderBackendProbe {
             )
 
             FilamentGraphicsApi.AUTO -> {
-                val useVulkan = vulkanHardwareEligible &&
+                val eligibleAutoVulkan = vulkanHardwareEligible &&
                     vulkanCapability.sdkInt >= MIN_VULKAN_AUTO_SDK_INT &&
                     vulkanCapability.gpuRenderer.isNotBlank() &&
                     !isVulkanDriverDenylisted(vulkanCapability)
-                RenderBackendStatus(
-                    requestedBackend = requested,
-                    activeBackend = RenderEngineBackend.FILAMENT,
-                    detectedGlesMajor = glesMajor,
-                    detectedGlesMinor = glesMinor,
-                    fallbackOccurred = false,
-                    fallbackReason = null,
-                    noticeDismissed = false,
-                    requestedFilamentApi = filamentApiPreference,
-                    activeFilamentApi = if (useVulkan) FilamentBackendApi.VULKAN else FilamentBackendApi.OPENGL_ES,
-                    vulkanCapability = vulkanCapability,
-                )
+                if (eligibleAutoVulkan && vulkanRuntimeFallbackActive) {
+                    RenderBackendStatus(
+                        requestedBackend = requested,
+                        activeBackend = RenderEngineBackend.FILAMENT,
+                        detectedGlesMajor = glesMajor,
+                        detectedGlesMinor = glesMinor,
+                        fallbackOccurred = true,
+                        fallbackReason = RenderFallbackReason.VulkanInitFailed(VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL),
+                        noticeDismissed = false,
+                        requestedFilamentApi = filamentApiPreference,
+                        activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                        vulkanCapability = vulkanCapability,
+                    )
+                } else {
+                    RenderBackendStatus(
+                        requestedBackend = requested,
+                        activeBackend = RenderEngineBackend.FILAMENT,
+                        detectedGlesMajor = glesMajor,
+                        detectedGlesMinor = glesMinor,
+                        fallbackOccurred = false,
+                        fallbackReason = null,
+                        noticeDismissed = false,
+                        requestedFilamentApi = filamentApiPreference,
+                        activeFilamentApi = if (eligibleAutoVulkan) FilamentBackendApi.VULKAN else FilamentBackendApi.OPENGL_ES,
+                        vulkanCapability = vulkanCapability,
+                    )
+                }
             }
 
             FilamentGraphicsApi.VULKAN -> {
@@ -886,6 +970,7 @@ object RenderBackendProbe {
         glesMajor: Int,
         glesMinor: Int,
         vulkanCapability: VulkanCapabilityInfo,
+        vulkanRuntimeFallbackActive: Boolean = false,
     ): RenderBackendStatus {
         val sameGles = glesMajor <= 0 ||
             (current.detectedGlesMajor == glesMajor && current.detectedGlesMinor == glesMinor)
@@ -905,6 +990,7 @@ object RenderBackendProbe {
             glesMinor = glesMinor,
             filamentApiPreference = filamentApiPreference,
             vulkanCapability = vulkanCapability,
+            vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
         ).copy(noticeDismissed = current.noticeDismissed)
     }
 
@@ -949,6 +1035,7 @@ object RenderBackendProbe {
             glesMinor = minor,
             filamentApiPreference = filamentApiPreference,
             vulkanCapability = vulkanCapability,
+            vulkanRuntimeFallbackActive = isVulkanAutoFallbackActive(context),
         )
         if (preFlight.activeBackend == RenderEngineBackend.OPENGL_ES) {
             if (preFlight.fallbackOccurred) {
@@ -1063,6 +1150,7 @@ object RenderBackendProbe {
             glesMinor = minor,
             vulkanCapability = vulkanCapability,
             filamentInitError = FilamentRuntimeState.initError,
+            vulkanRuntimeFallbackActive = isVulkanAutoFallbackActive(context),
             createFilament = { activeFilamentApi ->
                 val filament = PlanetRenderer(
                     context = context,
@@ -1104,6 +1192,7 @@ object RenderBackendProbe {
         glesMinor: Int,
         vulkanCapability: VulkanCapabilityInfo,
         filamentInitError: Throwable? = FilamentRuntimeState.initError,
+        vulkanRuntimeFallbackActive: Boolean = false,
         createFilament: (FilamentBackendApi) -> Triple<T, FilamentBackendApi, RenderFallbackReason?>,
         createGles: () -> T,
         onLog: (String, Throwable?) -> Unit = { _, _ -> },
@@ -1115,6 +1204,7 @@ object RenderBackendProbe {
             filamentApiPreference = settings.filamentGraphicsApi,
             vulkanCapability = vulkanCapability,
             filamentInitError = filamentInitError,
+            vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
         )
         if (preFlight.activeBackend == RenderEngineBackend.OPENGL_ES) {
             if (preFlight.fallbackOccurred) {

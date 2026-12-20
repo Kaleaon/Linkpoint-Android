@@ -3643,6 +3643,9 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
+                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                        prefs.vulkanAutoFallbackFingerprint,
+                    ),
                 )
             }
         },
@@ -10751,6 +10754,9 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                prefs.vulkanAutoFallbackFingerprint,
+            ),
         )
     }
 
@@ -10764,6 +10770,9 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                prefs.vulkanAutoFallbackFingerprint,
+            ),
         )
     }
 
@@ -10804,6 +10813,9 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
+                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                    prefs.vulkanAutoFallbackFingerprint,
+                ),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()

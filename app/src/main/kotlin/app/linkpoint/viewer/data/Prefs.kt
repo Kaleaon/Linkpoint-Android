@@ -799,6 +799,7 @@ class Prefs(
         internal const val KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE = "keyword_alerts_highlight_style"
         internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
+        internal const val KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT = "vulkan_auto_fallback_fingerprint"
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
@@ -2204,6 +2205,26 @@ class Prefs(
     var cachedGpuRendererFingerprint: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
         set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
+
+    /**
+     * `Build.FINGERPRINT` recorded when a previous process exited with a native Filament Vulkan
+     * crash (for example, Filament 1.82.0's `CommandBufferAgeCounter` panic after a Vulkan queue
+     * submit failure). While this matches the current `Build.FINGERPRINT`, `FilamentGraphicsApi.AUTO`
+     * falls back to Filament OpenGL ES instead of crash-looping; an Android OS/driver update
+     * automatically clears the latch.
+     */
+    var vulkanAutoFallbackFingerprint: String
+        get() = sp.getString(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, "") ?: ""
+
+        // Synchronous commit so the fallback latch survives immediate restarts.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
+            if (v.isEmpty()) {
+                remove(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT)
+            } else {
+                putString(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, v)
+            }
+        }
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
