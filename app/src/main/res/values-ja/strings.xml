@@ -1363,7 +1363,7 @@
         <item quantity="other">%1$d件の設定を復元しました</item>
     </plurals>
     <string name="settings_backup_restore_too_large">バックアップファイルが大きすぎます（最大 %1$d MB）。</string>
-    <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグはエクスポート、上書き、リセットされることはありません。</string>
+    <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグ、およびセキュリティ設定（生体認証、支出制限、RLVaとLovenseの信頼設定、MCP、バグ送信エンドポイント）はデバイス内にのみ保持され、エクスポート、上書き、リセットされることはありません。</string>
     <string name="settings_backup_select_all">すべて選択</string>
     <string name="settings_backup_select_none">選択を解除</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
