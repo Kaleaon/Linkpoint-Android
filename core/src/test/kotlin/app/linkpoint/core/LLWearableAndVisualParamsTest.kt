@@ -760,4 +760,120 @@ class LLWearableAndVisualParamsTest {
         assertEquals("permissions 0", nameOnly.name)
         assertEquals("", nameOnly.description)
     }
+
+    @Test
+    fun wireIndicesForMatchesCanonicalShapeParamsCountsAndExcludesUnownedParam() {
+        val expectedCounts = mapOf(
+            WearableType.SHAPE to 83,
+            WearableType.HAIR to 39,
+            WearableType.PHYSICS to 33,
+            WearableType.SKIN to 25,
+            WearableType.SHOES to 10,
+            WearableType.SKIRT to 10,
+            WearableType.SHIRT to 9,
+            WearableType.JACKET to 8,
+            WearableType.PANTS to 8,
+            WearableType.UNDERSHIRT to 7,
+            WearableType.GLOVES to 5,
+            WearableType.UNDERPANTS to 5,
+            WearableType.SOCKS to 4,
+            WearableType.EYES to 2,
+            WearableType.ALPHA to 0,
+            WearableType.TATTOO to 0,
+            WearableType.UNIVERSAL to 0,
+        )
+
+        assertEquals(WearableType.entries.size, expectedCounts.size)
+
+        val seenIndices = HashSet<Int>()
+        var nonShapeCount = 0
+        for ((type, expectedCount) in expectedCounts) {
+            val indices = VisualParams.wireIndicesFor(type)
+            assertEquals("Unexpected canonical wire index count for $type", expectedCount, indices.size)
+            for (idx in indices) {
+                assertTrue("Wire index $idx for $type must be in 0..248", idx in 0 until VisualParams.STANDARD_PARAM_COUNT)
+                assertTrue("Wire index $idx must be owned by at most one wearable type", seenIndices.add(idx))
+            }
+            if (type != WearableType.SHAPE) {
+                nonShapeCount += indices.size
+            }
+            // Every curated slider for this slot must be a subset of wireIndicesFor(type).
+            for (spec in VisualParams.slidersFor(type)) {
+                assertTrue(
+                    "Curated slider ${spec.label} (idx=${spec.paramIndex}) must belong to wireIndicesFor($type)",
+                    spec.paramIndex in indices,
+                )
+            }
+        }
+
+        assertEquals("Total non-shape wearable wire indices must be 165", 165, nonShapeCount)
+        assertEquals("Total wearable-owned wire indices must be 248", 248, seenIndices.size)
+
+        // Unowned wire parameter (id=11000, wireIndex=247, wearable=null) must not be claimed by any slot.
+        val unownedWireIndex = VisualParams.wireIndexForParamId(11000)
+        assertEquals(247, unownedWireIndex)
+        for (type in WearableType.entries) {
+            assertFalse(
+                "Unowned wireIndex=247 must not be claimed by $type",
+                unownedWireIndex in VisualParams.wireIndicesFor(type),
+            )
+        }
+
+        // Curated UI slider catalog must remain unchanged (83 shape + 67 non-shape, 0 socks).
+        assertEquals(83, VisualParams.slidersFor(WearableType.SHAPE).size)
+        val curatedNonShapeCount = WearableType.entries
+            .filter { it != WearableType.SHAPE }
+            .sumOf { VisualParams.slidersFor(it).size }
+        assertEquals(67, curatedNonShapeCount)
+        assertEquals(0, VisualParams.slidersFor(WearableType.SOCKS).size)
+    }
+
+    @Test
+    fun extractWireParamsAndWithSlotVisualParamsPreserveUncuratedWearableEdits() {
+        val socksParamId = 617 // wireIndex=95, min=0.0, max=1.0
+        val socksWireIndex = VisualParams.wireIndexForParamId(socksParamId)
+        assertTrue(socksWireIndex in VisualParams.wireIndicesFor(WearableType.SOCKS))
+
+        val uncuratedHairParamId = 16 // wireIndex=13, min=-0.5, max=3.0 (not in HAIR_SLIDERS)
+        val hairWireIndex = VisualParams.wireIndexForParamId(uncuratedHairParamId)
+        assertTrue(hairWireIndex in VisualParams.wireIndicesFor(WearableType.HAIR))
+        assertNull(VisualParams.sliderFor(WearableType.HAIR, uncuratedHairParamId))
+
+        val baseParams = VisualParams.defaultParams().also {
+            it[socksWireIndex] = 204.toByte() // 0.80f
+            it[hairWireIndex] = 179.toByte() // ~0.702f -> -0.5 + 0.702 * 3.5 ~= 1.957f
+        }
+
+        val socksExtracted = VisualParams.extractWireParams(WearableType.SOCKS, baseParams)
+        assertEquals(4, socksExtracted.size)
+        assertEquals(204f / 255f, socksExtracted[socksParamId]!!, 1e-4f)
+
+        val socksWearable = LLWearable(
+            name = "Custom Socks",
+            typeCode = WearableType.SOCKS.code,
+            parameters = mapOf(99999 to 0.42f),
+        )
+        val reconstructedSocks = socksWearable.withSlotVisualParams(baseParams, WearableType.SOCKS)
+        assertEquals(0.42f, reconstructedSocks.parameters[99999]!!, 1e-5f)
+        assertEquals(204f / 255f, reconstructedSocks.parameters[socksParamId]!!, 1e-4f)
+        val reappliedSocks = reconstructedSocks.applyToVisualParams(VisualParams.defaultParams())
+        assertEquals(204, reappliedSocks[socksWireIndex].toInt() and 0xFF)
+
+        val hairWearable = LLWearable(
+            name = "Custom Hair",
+            typeCode = WearableType.HAIR.code,
+            parameters = mapOf(88888 to -0.15f),
+        )
+        val reconstructedHair = hairWearable.withSlotVisualParams(baseParams, WearableType.HAIR)
+        assertEquals(-0.15f, reconstructedHair.parameters[88888]!!, 1e-5f)
+        val expectedHairFloat = -0.5f + (179f / 255f) * 3.5f
+        assertEquals(expectedHairFloat, reconstructedHair.parameters[uncuratedHairParamId]!!, 1e-4f)
+        val reappliedHair = reconstructedHair.applyToVisualParams(VisualParams.defaultParams())
+        assertEquals(179, reappliedHair[hairWireIndex].toInt() and 0xFF)
+
+        // BoM slots have no owned wire params and return unchanged.
+        val tattooWearable = LLWearable(name = "Sleeve Tattoo", typeCode = WearableType.TATTOO.code)
+        assertTrue(VisualParams.extractWireParams(WearableType.TATTOO, baseParams).isEmpty())
+        assertEquals(tattooWearable, tattooWearable.withSlotVisualParams(baseParams, WearableType.TATTOO))
+    }
 }

@@ -936,7 +936,9 @@ private class WorldScreenState(
     var topHudHeightPx by mutableIntStateOf(0)
     var topEndHudWidthPx by mutableIntStateOf(0)
     var topBannerHeightPx by mutableIntStateOf(0)
+    var movementPadWidthPx by mutableIntStateOf(0)
     var movementPadHeightPx by mutableIntStateOf(0)
+    var actionClusterWidthPx by mutableIntStateOf(0)
     var actionClusterHeightPx by mutableIntStateOf(0)
     var hudTouchRestoreNonce by mutableIntStateOf(0)
     var wasImeVisible by mutableStateOf(false)
@@ -1014,6 +1016,7 @@ private class WorldScreenState(
     var lovenseStatus by mutableStateOf(host.lovenseStatus.value)
     var pendingTeleportPrompt by mutableStateOf(host.pendingTeleportPrompt.value)
     var pendingChatCommandPrompt by mutableStateOf(host.pendingChatCommandPrompt.value)
+    var pendingRoutineTrigger by mutableStateOf(host.pendingRoutineTrigger.value)
     var groupInspectorState by mutableStateOf(host.groupInspectorState.value)
     var parcelInspectorState by mutableStateOf(host.parcelInspectorState.value)
     var activeTeleport by mutableStateOf(host.session.teleportSession.value)
@@ -1071,6 +1074,7 @@ private class WorldScreenState(
         capturing360 ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
+        pendingRoutineTrigger != null ||
         groupInspectorState != null ||
         parcelInspectorState != null ||
         activeTeleport != null ||
@@ -2109,6 +2113,7 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val lovenseStatus by host.lovenseStatus.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
     val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
+    val pendingRoutineTrigger by host.pendingRoutineTrigger.collectAsState()
     val groupInspectorState by host.groupInspectorState.collectAsState()
     val parcelInspectorState by host.parcelInspectorState.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
@@ -2210,6 +2215,7 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.lovenseStatus = lovenseStatus
     this.pendingTeleportPrompt = pendingTeleportPrompt
     this.pendingChatCommandPrompt = pendingChatCommandPrompt
+    this.pendingRoutineTrigger = pendingRoutineTrigger
     this.groupInspectorState = groupInspectorState
     this.parcelInspectorState = parcelInspectorState
     this.activeTeleport = activeTeleport
@@ -4861,10 +4867,17 @@ private fun WorldScreenState.WorldHudTopOverlay(
             } else {
                 with(density) { movementPadHeightPx.toDp() }
             }
+            val (_, fallbackMovementPadHeight) = computeMovementPadFallbackSizeDp(
+                isNarrowToolbar = isNarrowActionStack,
+                useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                movementPadRevealed = movementPadRevealed,
+                joystickDiameterDp = joystickDiameter,
+            )
             val fallbackRightBottomHeight = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
                 if (isNarrowActionStack) 156.dp else 102.dp
             } else {
-                joystickDiameter + 56.dp
+                fallbackMovementPadHeight
             }
             val bottomReservedForMinimap = if (!zenMode && !imeVisible) {
                 hudBottomClearance + maxOf(measuredRightBottomClusterHeight, fallbackRightBottomHeight) + HUD_SLOT_VERTICAL_GUTTER
@@ -4874,6 +4887,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
             val minimapBudget = computeMinimapBudget(
                 viewportWidthDp = maxWidth,
                 availableHeightDp = (viewportMaxHeight - minimapTopClearance - bottomReservedForMinimap).coerceAtLeast(0.dp),
+                isPanned = miniMapState.isPanned,
             )
             val topBannerMaxWidth = computeTopBannerMaxWidth(
                 viewportWidthDp = maxWidth,
@@ -4953,12 +4967,25 @@ private fun WorldScreenState.WorldDockedOverlayBand(
     with(boxScope) {
         with(metrics) {
             if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
+                val (fallbackMovementPadWidth, fallbackMovementPadHeight) = computeMovementPadFallbackSizeDp(
+                    isNarrowToolbar = isNarrowActionStack,
+                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                    movementPadRevealed = movementPadRevealed,
+                    joystickDiameterDp = joystickDiameter,
+                )
+                val fallbackActionClusterWidth = computeActionClusterFallbackWidthDp(
+                    compactActionRows = isNarrowActionStack,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    hasWornHud = displayedHud != null && rlvaCanShowHud,
+                    hudAdjustActive = hudEditLayoutMode,
+                )
                 val estimatedMinClusterHeight = if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
                     102.dp
-                } else if (movementControlStyle == MovementControlStyle.DPAD) {
-                    208.dp
                 } else {
-                    168.dp
+                    fallbackMovementPadHeight
                 }
                 val bottomCenterBandBottomPadding = computeBottomCenterBandBottomPadding(
                     hudBottomClearance = hudBottomClearance,
@@ -4967,6 +4994,11 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     isCompactPhone = isCompactPhone,
                     bottomClustersVisible = !imeVisible,
                     minClusterHeight = estimatedMinClusterHeight,
+                    viewportWidthDp = maxWidth,
+                    measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackMovementPadWidth,
+                    measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionClusterWidth,
+                    clusterEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                    trailingOcclusionWidthDp = trailingDrawerClearance,
                 )
                 val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
                 val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
@@ -5127,7 +5159,9 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
             if (zenMode || imeVisible) {
                 LaunchedEffect(zenMode, imeVisible) {
                     if (zenMode || imeVisible) {
+                        movementPadWidthPx = 0
                         movementPadHeightPx = 0
+                        actionClusterWidthPx = 0
                         actionClusterHeightPx = 0
                     }
                 }
@@ -5160,7 +5194,10 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     leftInteraction = leftInteraction,
                     rightInteraction = rightInteraction,
                     backInteraction = backInteraction,
-                    onHeightChanged = { movementPadHeightPx = it },
+                    onSizeChanged = { w, h ->
+                        movementPadWidthPx = w
+                        movementPadHeightPx = h
+                    },
                 )
 
                 // Opposing bottom-corner clean cluster: Fly + Cam bottom-sheet trigger (+ Up/Down only while flying, HUD only when worn)
@@ -5208,7 +5245,10 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     wornHuds = wornHuds,
                     detachedSessionHuds = detachedSessionHuds,
                     onOpenHudMenu = { hudMenuOpen = true },
-                    onHeightChanged = { actionClusterHeightPx = it },
+                    onSizeChanged = { w, h ->
+                        actionClusterWidthPx = w
+                        actionClusterHeightPx = h
+                    },
                 )
             }
 
@@ -6672,7 +6712,7 @@ private fun BoxScope.WorldMovementPadOverlay(
     leftInteraction: MutableInteractionSource,
     rightInteraction: MutableInteractionSource,
     backInteraction: MutableInteractionSource,
-    onHeightChanged: (Int) -> Unit,
+    onSizeChanged: (Int, Int) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -6700,7 +6740,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                     top = 12.dp,
                     bottom = hudBottomClearance,
                 )
-                .onSizeChanged { onHeightChanged(it.height) }
+                .onSizeChanged { onSizeChanged(it.width, it.height) }
                 .alpha(padAlpha),
         ) {
             if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
@@ -7064,7 +7104,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
     wornHuds: List<HudOption>,
     detachedSessionHuds: List<HudOption>,
     onOpenHudMenu: () -> Unit,
-    onHeightChanged: (Int) -> Unit,
+    onSizeChanged: (Int, Int) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val hostWindowView = LocalView.current
@@ -7082,7 +7122,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 top = 12.dp,
                 bottom = hudBottomClearance,
             )
-            .onSizeChanged { onHeightChanged(it.height) }
+            .onSizeChanged { onSizeChanged(it.width, it.height) }
             .alpha(if (chatMiniFeedExpanded) 0.3f else 1f),
         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
         verticalArrangement = Arrangement.spacedBy(6.dp),

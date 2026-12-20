@@ -265,6 +265,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
@@ -3947,6 +3948,9 @@ class ViewerHost(
     /** Pending `secondlife:///app/chat/<channel>/<text>` command awaiting explicit user confirmation. */
     val pendingChatCommandPrompt = MutableStateFlow<PendingChatCommand?>(null)
 
+    /** Pending `linkpoint://routine/<id>` trigger awaiting explicit user confirmation. */
+    val pendingRoutineTrigger = MutableStateFlow<PendingRoutineTrigger?>(null)
+
     /** In-app group profile inspector opened via a `secondlife:///app/group/<uuid>/about` URI. */
     val groupInspectorState = MutableStateFlow<UriGroupInspectorState?>(null)
 
@@ -4775,6 +4779,7 @@ class ViewerHost(
                             pendingCrossGridReminderTeleport.value = null
                             pendingMapDestination.value = null
                             pendingChatCommandPrompt.value = null
+                            pendingRoutineTrigger.value = null
                             groupInspectorJob?.cancel()
                             groupInspectorState.value = null
                             parcelInspectorJob?.cancel()
@@ -5284,6 +5289,36 @@ class ViewerHost(
                     }
                     outfitThumbnailRevision.value += 1L
                     scheduleAppSearchOutfitsSync(accountScope)
+                }
+        }
+        scope.launch {
+            combine(
+                session.state,
+                session.inventory,
+                session.scene.appearanceRevision,
+                session.scene.structuralRevision,
+            ) { st, inv, appRev, structRev ->
+                if (st != ConnectionState.CONNECTED) return@combine null
+                val cofId = session.currentOutfitFolderId() ?: return@combine null
+                val myOutfitsId = session.myOutfitsFolderId() ?: return@combine null
+                val outfitFolderIds = inv.children(myOutfitsId).mapTo(HashSet()) { it.id }
+                val baseOutfitId = inv.items[cofId]
+                    .orEmpty()
+                    .firstOrNull { item ->
+                        item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER &&
+                            item.assetId in outfitFolderIds
+                    }
+                    ?.assetId
+                    ?: return@combine null
+                Triple(baseOutfitId, appRev, structRev)
+            }
+                .distinctUntilChanged()
+                .collectLatest { trigger ->
+                    val folderId = trigger?.first ?: return@collectLatest
+                    delay(750L)
+                    withContext(Dispatchers.IO) {
+                        val _ = captureOutfitAppearanceSnapshot(folderId)
+                    }
                 }
         }
         scope.launch {
@@ -7568,6 +7603,7 @@ class ViewerHost(
         pendingCrossGridReminderTeleport.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
+        pendingRoutineTrigger.value = null
         pendingEepEditorSettingsItem.value = null
         pendingOpenEepEditor.value = false
         pendingOpenLinkManager.value = null
@@ -8026,8 +8062,20 @@ class ViewerHost(
                 pendingLocalRegionPairing.value = payload
             }
 
-            override fun onRunRoutineTrigger(payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger) {
-                val _ = runRoutineFromTrigger(payload.routineId, triggerSource = "NFC / URI")
+            override fun onRunRoutineTrigger(
+                payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger,
+                sourceLabel: String?,
+            ) {
+                val cleanId = payload.routineId.trim()
+                val matched = allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
+                val resolvedSource = sourceLabel?.takeIf { it.isNotBlank() } ?: "URI"
+                pendingRoutineTrigger.value = PendingRoutineTrigger(
+                    routineId = cleanId,
+                    sourceLabel = resolvedSource,
+                    routineName = matched?.name,
+                    routineSummary = matched?.summary,
+                    stepSummaries = matched?.steps?.map { it.label }.orEmpty(),
+                )
             }
 
             override fun onRecordBreadcrumb(category: String, message: String) {
@@ -8780,6 +8828,20 @@ class ViewerHost(
         val pending = pendingChatCommandPrompt.value ?: return
         pendingChatCommandPrompt.value = null
         session.sendChat(pending.message, chatType = 1, channel = pending.channel)
+    }
+
+    fun dismissPendingRoutineTrigger() {
+        pendingRoutineTrigger.value = null
+    }
+
+    fun confirmPendingRoutineTrigger() {
+        val pending = pendingRoutineTrigger.value ?: return
+        pendingRoutineTrigger.value = null
+        val _ = runRoutineFromTrigger(
+            routineId = pending.routineId,
+            triggerSource = pending.sourceLabel,
+            userInitiated = true,
+        )
     }
 
     fun consumePendingLoginDestination() {
@@ -10557,7 +10619,15 @@ class ViewerHost(
 
     fun rotateExternalRoutineTriggerToken() = mcpController.rotateExternalRoutineTriggerToken()
 
-    fun runRoutineFromTrigger(routineId: String, triggerSource: String): Boolean = mcpController.runRoutineFromTrigger(routineId, triggerSource)
+    fun runRoutineFromTrigger(
+        routineId: String,
+        triggerSource: String,
+        userInitiated: Boolean = false,
+    ): Boolean = mcpController.runRoutineFromTrigger(
+        routineId = routineId,
+        triggerSource = triggerSource,
+        userInitiated = userInitiated,
+    )
 
     internal fun syncAppFunctions(forcePushAll: Boolean = false) = mcpController.syncAppFunctions(forcePushAll)
 
@@ -12270,6 +12340,35 @@ class ViewerHost(
         val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
         outfitThumbnailRevision.value += 1L
         return deleted
+    }
+
+    /**
+     * Captures the local avatar's current shape parameters, Bakes on Mesh textures, and worn
+     * non-HUD attachments from [session.scene] and persists them for [folderId] under the active
+     * canonical account scope so the offline 3D dressing room can reconstruct this outfit later.
+     */
+    fun captureOutfitAppearanceSnapshot(folderId: UUID): Boolean {
+        val selfId = session.selfId ?: return false
+        val selfAvatar = session.scene.findByFullId(selfId) ?: return false
+        val appearance = session.scene.avatarAppearance(selfId)
+        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+        if (gridKey.isEmpty() || residentName.isEmpty()) return false
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        val snapshot = OutfitAppearanceSnapshot.captureFromScene(
+            folderId = folderId,
+            gridKey = gridKey,
+            selfAvatar = selfAvatar,
+            appearance = appearance,
+            scene = session.scene,
+        ) ?: return false
+        val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
     }
 
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)

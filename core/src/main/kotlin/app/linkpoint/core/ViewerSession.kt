@@ -977,6 +977,10 @@ class ViewerSession(
     val agentPosition: StateFlow<Vec3?> = _agentPosition
     private val _balance = MutableStateFlow<Int?>(null)
     val balance: StateFlow<Int?> = _balance
+    private val _balanceReplySequence = MutableStateFlow(0L)
+
+    /** Monotonically incremented each time a successful `MoneyBalanceReply` arrives, even if [balance] is unchanged. */
+    val balanceReplySequence: StateFlow<Long> = _balanceReplySequence.asStateFlow()
     private val _payPrices = MutableStateFlow<Map<UUID, ObjectPayPrice>>(emptyMap())
 
     /** Configured `PayPriceReply` states received from the simulator, keyed by object UUID. */
@@ -15001,6 +15005,7 @@ class ViewerSession(
         val nilId = UUID(0, 0)
         if (m.success) {
             _balance.value = m.balance
+            _balanceReplySequence.update { it + 1L }
         }
         val desc = m.description.trim()
         val hasTxNotice = desc.isNotEmpty() || m.amount > 0 || !m.success
@@ -20416,9 +20421,8 @@ class ViewerSession(
             local.copyOf().also { incoming.copyInto(it) }
         }
         for (slot in dirtySlots) {
-            for (spec in VisualParams.slidersFor(slot)) {
-                val idx = spec.paramIndex
-                if (idx >= 0 && idx in merged.indices && idx in local.indices) {
+            for (idx in VisualParams.wireIndicesFor(slot)) {
+                if (idx in merged.indices && idx in local.indices) {
                     merged[idx] = local[idx]
                 }
             }
@@ -33440,7 +33444,8 @@ class ViewerSession(
 
     fun refreshBalance() {
         requireConnected()
-        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        val c = checkNotNull(circuit) { "Not connected to Second Life" }
+        c.send(Messages.moneyBalanceRequest(agentId, sessionId))
     }
 
     /**
