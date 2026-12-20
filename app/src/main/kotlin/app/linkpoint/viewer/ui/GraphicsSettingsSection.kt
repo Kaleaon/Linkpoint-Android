@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -1318,15 +1319,16 @@ private fun RenderEngineStatusCard(
     val hasRendererExplanation = renderBackendStatus.fallbackOccurred ||
         renderBackendStatus.autoSelectionReason != null ||
         renderBackendStatus.isRequestedDifferentFromActive
+    val fallbackColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     Surface(
         shape = MaterialTheme.shapes.small,
         color = if (hasRendererExplanation) {
-            cs.tertiaryContainer.copy(alpha = 0.85f) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+            fallbackColors.container
         } else {
             cs.surfaceVariant.copy(alpha = 0.55f)
         },
         contentColor = if (hasRendererExplanation) {
-            cs.onTertiaryContainer
+            fallbackColors.content
         } else {
             cs.onSurfaceVariant
         },

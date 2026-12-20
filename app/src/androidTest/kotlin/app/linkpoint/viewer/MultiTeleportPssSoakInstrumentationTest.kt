@@ -525,7 +525,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         preTrimSample = preTrimSample,
                         postTrimSample = postBackground,
                         requireCacheResidencyDrop = true,
-                        requireNativeOrGraphicsPssDrop = false,
+                        requireNativeOrGraphicsPssDrop = true,
                     )
                     trimEvaluations += backgroundTrimEval
 

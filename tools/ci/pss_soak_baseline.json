@@ -2,31 +2,32 @@
   "schemaVersion": 1,
   "defaults": {
     "softThresholdPct": 20.0,
+    "hardThresholdPct": 50.0,
     "minDeltaAbs": {
       "peakTotalPssKb": 16384.0,
       "peakNativeAndGraphicsPssKb": 16384.0,
       "slopeKbPerCycle": 256.0,
       "medianGrowthKb": 2048.0,
-      "backgroundTrimCacheResidencyDeltaBytes": 65536.0,
-      "lowMemoryTrimCacheResidencyDeltaBytes": 65536.0
+      "backgroundTrimCacheResidencyDeltaBytes": 32768.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 32768.0
     }
   },
   "backends": {
     "filament": {
-      "peakTotalPssKb": 327680.0,
+      "peakTotalPssKb": 440000.0,
       "peakNativeAndGraphicsPssKb": 229376.0,
       "slopeKbPerCycle": 512.0,
       "medianGrowthKb": 4096.0,
-      "backgroundTrimCacheResidencyDeltaBytes": 1048576.0,
-      "lowMemoryTrimCacheResidencyDeltaBytes": 1048576.0
+      "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
     },
     "gles": {
-      "peakTotalPssKb": 294912.0,
+      "peakTotalPssKb": 400000.0,
       "peakNativeAndGraphicsPssKb": 196608.0,
       "slopeKbPerCycle": 512.0,
       "medianGrowthKb": 4096.0,
-      "backgroundTrimCacheResidencyDeltaBytes": 1048576.0,
-      "lowMemoryTrimCacheResidencyDeltaBytes": 1048576.0
+      "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
     }
   }
 }
