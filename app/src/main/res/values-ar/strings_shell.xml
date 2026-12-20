@@ -1245,6 +1245,9 @@
     <string name="shell_logs_cleared">تم مسح السجلات المحفوظة.</string>
     <string name="shell_logs_share_failed">فشلت المشاركة: %1$s</string>
     <string name="shell_logs_share_unavailable">المشاركة غير متاحة على هذا الجهاز.</string>
+    <string name="shell_master_audio_mute_label">كتم صوت العالم</string>
+    <string name="shell_master_audio_mute_state_muted">مكتوم</string>
+    <string name="shell_master_audio_mute_state_unmuted">غير مكتوم</string>
     <string name="shell_mcp_agent_safety_kill_switch">أمان الوكلاء ومفتاح الإيقاف الطارئ</string>
     <string name="shell_mcp_allowlisted_host_active">المضيف المسموح نشط: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">تم تفعيل مفتاح الإيقاف الطارئ</string>

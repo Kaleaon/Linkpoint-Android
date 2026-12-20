@@ -1715,8 +1715,12 @@ fun AudioMuteHudChip(
         accent = if (muted) cs.error else cs.primary,
         role = Role.Switch,
         checked = muted,
-        contentDescription = AccessibleControlsDefaults.MASTER_AUDIO_MUTE_LABEL,
-        stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(muted),
+        contentDescription = stringResource(R.string.shell_master_audio_mute_label),
+        stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
+            muted,
+            stringResource(R.string.shell_master_audio_mute_state_muted),
+            stringResource(R.string.shell_master_audio_mute_state_unmuted),
+        ),
         playInteractionSound = false,
         onClick = {
             LinkpointUiAudio.performToggle(performUiAudio, muted)

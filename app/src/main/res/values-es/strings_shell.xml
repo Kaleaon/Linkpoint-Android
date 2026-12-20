@@ -1125,6 +1125,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_logs_cleared">Registros guardados borrados.</string>
     <string name="shell_logs_share_failed">Error al compartir: %1$s</string>
     <string name="shell_logs_share_unavailable">Compartir no está disponible en este dispositivo.</string>
+    <string name="shell_master_audio_mute_label">Silenciar audio del mundo</string>
+    <string name="shell_master_audio_mute_state_muted">Silenciado</string>
+    <string name="shell_master_audio_mute_state_unmuted">Sin silenciar</string>
     <string name="shell_mcp_agent_safety_kill_switch">Seguridad de agentes e interruptor de parada</string>
     <string name="shell_mcp_allowlisted_host_active">Host permitido activo: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Interruptor de parada de emergencia activado</string>

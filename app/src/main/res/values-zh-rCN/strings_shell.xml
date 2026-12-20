@@ -1045,6 +1045,9 @@
     <string name="shell_logs_cleared">已清除保存的日志。</string>
     <string name="shell_logs_share_failed">分享失败：%1$s</string>
     <string name="shell_logs_share_unavailable">此设备不支持分享功能。</string>
+    <string name="shell_master_audio_mute_label">静音世界音频</string>
+    <string name="shell_master_audio_mute_state_muted">已静音</string>
+    <string name="shell_master_audio_mute_state_unmuted">未静音</string>
     <string name="shell_mcp_agent_safety_kill_switch">代理安全与紧急停止开关</string>
     <string name="shell_mcp_allowlisted_host_active">已启用白名单主机：%1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">紧急停止开关已触发</string>

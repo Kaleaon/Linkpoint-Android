@@ -1045,6 +1045,9 @@
     <string name="shell_logs_cleared">저장된 로그를 지웠습니다.</string>
     <string name="shell_logs_share_failed">공유 실패: %1$s</string>
     <string name="shell_logs_share_unavailable">이 기기에서는 공유 기능을 사용할 수 없습니다.</string>
+    <string name="shell_master_audio_mute_label">월드 오디오 음소거</string>
+    <string name="shell_master_audio_mute_state_muted">음소거됨</string>
+    <string name="shell_master_audio_mute_state_unmuted">음소거 해제됨</string>
     <string name="shell_mcp_agent_safety_kill_switch">에이전트 안전 및 긴급 정지</string>
     <string name="shell_mcp_allowlisted_host_active">허용된 호스트 활성: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">긴급 정지 스위치 작동됨</string>

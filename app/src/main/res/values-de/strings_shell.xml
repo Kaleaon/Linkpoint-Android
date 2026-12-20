@@ -1085,6 +1085,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_logs_cleared">Gespeicherte Protokolle gelöscht.</string>
     <string name="shell_logs_share_failed">Teilen fehlgeschlagen: %1$s</string>
     <string name="shell_logs_share_unavailable">Teilen ist auf diesem Gerät nicht verfügbar.</string>
+    <string name="shell_master_audio_mute_label">Welt-Audio stummschalten</string>
+    <string name="shell_master_audio_mute_state_muted">Stumm</string>
+    <string name="shell_master_audio_mute_state_unmuted">Nicht stumm</string>
     <string name="shell_mcp_agent_safety_kill_switch">Agentensicherheit &amp; Not-Aus</string>
     <string name="shell_mcp_allowlisted_host_active">Freigegebener Host aktiv: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Not-Aus-Schalter aktiviert</string>
