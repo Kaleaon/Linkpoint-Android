@@ -17,6 +17,7 @@ import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpUrlValidation
+import app.linkpoint.core.mcp.McpUrlValidationReason
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -786,8 +787,71 @@ open class McpBridgeService : Service() {
                     status.delaySec,
                 )
 
+                McpRelayStatus.TokenTooShort ->
+                    context.getString(R.string.mcp_bridge_relay_token_too_short)
+
+                McpRelayStatus.TokenMatchesBearer ->
+                    context.getString(R.string.mcp_bridge_relay_token_matches_bearer)
+
+                is McpRelayStatus.Validation -> localizedUrlValidationReason(context, status.invalid)
+
                 is McpRelayStatus.Detail -> status.text
             }
+
+        /** Localized text for a core MCP URL validation failure; English seam is [McpUrlValidation.Invalid.reason]. */
+        internal fun localizedUrlValidationReason(
+            context: Context,
+            invalid: McpUrlValidation.Invalid,
+        ): String = when (invalid.kind) {
+            McpUrlValidationReason.RELAY_EMPTY ->
+                context.getString(R.string.mcp_bridge_relay_validation_relay_empty)
+
+            McpUrlValidationReason.RELAY_MALFORMED ->
+                context.getString(R.string.mcp_bridge_relay_validation_relay_malformed)
+
+            McpUrlValidationReason.RELAY_SCHEME ->
+                context.getString(R.string.mcp_bridge_relay_validation_relay_scheme)
+
+            McpUrlValidationReason.RELAY_CREDENTIALS ->
+                context.getString(R.string.mcp_bridge_relay_validation_relay_credentials)
+
+            McpUrlValidationReason.RELAY_HOST_MISSING ->
+                context.getString(R.string.mcp_bridge_relay_validation_relay_host_missing)
+
+            McpUrlValidationReason.RELAY_PLAIN_WS ->
+                context.getString(R.string.mcp_bridge_relay_validation_relay_plain_ws)
+
+            McpUrlValidationReason.PUBLIC_EMPTY ->
+                context.getString(R.string.mcp_bridge_relay_validation_public_empty)
+
+            McpUrlValidationReason.PUBLIC_MALFORMED ->
+                context.getString(R.string.mcp_bridge_relay_validation_public_malformed)
+
+            McpUrlValidationReason.PUBLIC_SCHEME ->
+                context.getString(R.string.mcp_bridge_relay_validation_public_scheme)
+
+            McpUrlValidationReason.PUBLIC_CREDENTIALS ->
+                context.getString(R.string.mcp_bridge_relay_validation_public_credentials)
+
+            McpUrlValidationReason.PUBLIC_HOST_MISSING ->
+                context.getString(R.string.mcp_bridge_relay_validation_public_host_missing)
+
+            McpUrlValidationReason.PUBLIC_PLAIN_HTTP ->
+                context.getString(R.string.mcp_bridge_relay_validation_public_plain_http)
+
+            McpUrlValidationReason.BLOCKED_METADATA_HOST ->
+                context.getString(R.string.mcp_bridge_relay_validation_blocked_metadata_host)
+
+            McpUrlValidationReason.BLOCKED_NON_PUBLIC_HOST ->
+                invalid.detail?.let { detail ->
+                    context.getString(
+                        R.string.mcp_bridge_relay_validation_blocked_non_public_host_detail,
+                        detail,
+                    )
+                } ?: context.getString(R.string.mcp_bridge_relay_validation_blocked_non_public_host)
+
+            null -> invalid.reason
+        }
 
         internal fun localizedScopeLabel(context: Context, scope: McpAccessScope): String = when (scope) {
             McpAccessScope.LOOPBACK -> context.getString(R.string.mcp_bridge_scope_loopback)
