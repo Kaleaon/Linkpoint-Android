@@ -1578,6 +1578,10 @@
     <string name="world_hud_hidden_badge">Versteckt</string>
     <string name="world_hud_hide_all">Verstecken Sie alle</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">Live-Gesicht</string>
+    <string name="world_hud_live_face_active_cd">Live-Gesichtskamera aktiv, zum Stoppen tippen</string>
+    <string name="world_hud_live_face_inactive_cd">Live-Gesichtssteuerung per Kamera starten</string>
+    <string name="world_hud_live_face_on">Live-Gesicht · KAM</string>
     <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
     <string name="world_hud_pan_down_cd">HUD nach unten bewegen</string>
     <string name="world_hud_pan_left_cd">HUD nach links</string>
@@ -1603,6 +1607,11 @@
     <string name="world_joystick_mode_strafe_cd">Joystick-Horizontalmodus: Strafe. Tippen Sie auf Turn</string>
     <string name="world_joystick_mode_turn">Wendel</string>
     <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Tippen Sie auf Strafe</string>
+    <string name="world_live_face_camera_denied">Kameraberechtigung für Live-Gesichtssteuerung erforderlich. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_live_face_camera_error">Live-Gesichtskamera wegen eines Kamerafehlers pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_live_face_paused_battery">Live-Gesichtskamera im Energiesparmodus pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_live_face_paused_privacy">Live-Gesichtskamera bei aktivem Datenschutzschild pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_live_face_paused_thermal">Live-Gesichtskamera wegen Gerätewärme pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_lsl_script_editor_close">Skript-Editor schließen</string>
     <string name="world_lsl_script_editor_close_search">Suchen und Ersetzen schließen</string>
     <string name="world_lsl_script_editor_discard_body">Ihre Änderungen zu \"%1$s\" wurden noch nicht gespeichert und kompiliert.</string>

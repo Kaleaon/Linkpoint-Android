@@ -2411,6 +2411,27 @@ class WorldRenderer(
             }
         }
 
+    /** Ephemeral live camera facial overrides for the local avatar (never mutates [avatarPoseState]). */
+    @Volatile override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
+        app.linkpoint.core.scene.LiveFacialOverride.EMPTY
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarRenderer.selfLiveFaceOverrides = value
+            }
+        }
+
+    /** Ephemeral per-avatar voice lip-sync overrides keyed by resident UUID. */
+    @Volatile override var voiceLipSyncOverrides: Map<UUID, app.linkpoint.core.scene.LiveFacialOverride> = emptyMap()
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarRenderer.voiceLipSyncOverrides = value
+            }
+        }
+
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
         avatarPoseState = AvatarPoseState.INACTIVE
         avatarRenderer.resetAvatarSkeleton(ownAvatarId)

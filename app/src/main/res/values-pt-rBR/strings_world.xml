@@ -1637,6 +1637,10 @@
     <string name="world_hud_hidden_badge">Escondido</string>
     <string name="world_hud_hide_all">Escondam tudo.</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">Rosto ao vivo</string>
+    <string name="world_hud_live_face_active_cd">Câmera de rosto ao vivo ativa, toque para parar</string>
+    <string name="world_hud_live_face_inactive_cd">Iniciar animação facial ao vivo pela câmera</string>
+    <string name="world_hud_live_face_on">Rosto ao vivo · CÂM</string>
     <string name="world_hud_menu_scale_padding">Escala global e margens…</string>
     <string name="world_hud_pan_down_cd">Mova HUD para baixo.</string>
     <string name="world_hud_pan_left_cd">Mover HUD para a esquerda.</string>
@@ -1662,6 +1666,11 @@
     <string name="world_joystick_mode_strafe_cd">Toque para mudar para a rotação.</string>
     <string name="world_joystick_mode_turn">Vire.</string>
     <string name="world_joystick_mode_turn_cd">Toque para mudar para Strafe.</string>
+    <string name="world_live_face_camera_denied">Permissão de câmera necessária para animação facial ao vivo. A sincronização labial por voz continua ativa.</string>
+    <string name="world_live_face_camera_error">Câmera facial ao vivo pausada devido a um erro de câmera. A sincronização labial por voz continua ativa.</string>
+    <string name="world_live_face_paused_battery">Câmera facial ao vivo pausada com a economia de bateria ativa. A sincronização labial por voz continua ativa.</string>
+    <string name="world_live_face_paused_privacy">Câmera facial ao vivo pausada com o escudo de privacidade ativo. A sincronização labial por voz continua ativa.</string>
+    <string name="world_live_face_paused_thermal">Câmera facial ao vivo pausada devido ao aquecimento do aparelho. A sincronização labial por voz continua ativa.</string>
     <string name="world_lsl_script_editor_close">Fechar editor de scripts</string>
     <string name="world_lsl_script_editor_close_search">Fechar localizar e substituir</string>
     <string name="world_lsl_script_editor_discard_body">Suas edições para \"%1$s\" ainda não foram salvas e compiladas.</string>

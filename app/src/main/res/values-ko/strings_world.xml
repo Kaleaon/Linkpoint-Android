@@ -1519,6 +1519,10 @@
     <string name="world_hud_hidden_badge">숨김</string>
     <string name="world_hud_hide_all">모든 것</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">라이브 얼굴</string>
+    <string name="world_hud_live_face_active_cd">라이브 얼굴 카메라 활성 중, 탭하여 중지</string>
+    <string name="world_hud_live_face_inactive_cd">카메라 라이브 얼굴 표정 추적 시작</string>
+    <string name="world_hud_live_face_on">라이브 얼굴 · 카메라</string>
     <string name="world_hud_menu_scale_padding">전체 배율 및 여백…</string>
     <string name="world_hud_pan_down_cd">HUD를 아래로 이동하십시오</string>
     <string name="world_hud_pan_left_cd">HUD 이동</string>
@@ -1544,6 +1548,11 @@
     <string name="world_joystick_mode_strafe_cd">Joystick 수평 모드 : Strafe. 스위치를 켜기</string>
     <string name="world_joystick_mode_turn">을 얻</string>
     <string name="world_joystick_mode_turn_cd">Joystick 수평 모드 : 턴. 스트랩으로 전환 탭</string>
+    <string name="world_live_face_camera_denied">라이브 얼굴 표정 추적에는 카메라 권한이 필요합니다. 음성 립싱크는 계속 활성 상태입니다.</string>
+    <string name="world_live_face_camera_error">카메라 오류로 인해 라이브 얼굴 카메라가 일시 중지되었습니다. 음성 립싱크는 계속 활성 상태입니다.</string>
+    <string name="world_live_face_paused_battery">배터리 절약 모드에서는 라이브 얼굴 카메라가 일시 중지됩니다. 음성 립싱크는 계속 활성 상태입니다.</string>
+    <string name="world_live_face_paused_privacy">개인정보 보호 쉴드가 활성화된 동안 라이브 얼굴 카메라가 일시 중지됩니다. 음성 립싱크는 계속 활성 상태입니다.</string>
+    <string name="world_live_face_paused_thermal">기기 발열로 인해 라이브 얼굴 카메라가 일시 중지되었습니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_lsl_script_editor_close">닫기 스크립트 편집기</string>
     <string name="world_lsl_script_editor_close_search">찾기 및 바꾸기 닫기</string>
     <string name="world_lsl_script_editor_discard_body">\"%1$s\"로 편집하면 저장되지 않았고 아직 컴파일되지 않았습니다. 종료하면 됩니다.</string>

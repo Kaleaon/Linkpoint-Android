@@ -529,6 +529,27 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile
+    override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
+        app.linkpoint.core.scene.LiveFacialOverride.EMPTY
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarTracker.selfLiveFaceOverrides = value
+            }
+        }
+
+    @Volatile
+    override var voiceLipSyncOverrides: Map<UUID, app.linkpoint.core.scene.LiveFacialOverride> = emptyMap()
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarTracker.voiceLipSyncOverrides = value
+            }
+        }
+
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
         avatarPoseState = app.linkpoint.core.scene.AvatarPoseState.INACTIVE
         avatarTracker.requestSelfSkeletonReset(ownAvatarId)

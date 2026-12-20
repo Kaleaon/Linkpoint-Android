@@ -1814,6 +1814,10 @@
     <string name="world_hud_hidden_badge">مخفي</string>
     <string name="world_hud_hide_all">اختبئوا جميعا</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">وجه مباشر</string>
+    <string name="world_hud_live_face_active_cd">كاميرا الوجه المباشر نشطة، اضغط للإيقاف</string>
+    <string name="world_hud_live_face_inactive_cd">بدء تحريك الوجه المباشر بالكاميرا</string>
+    <string name="world_hud_live_face_on">وجه مباشر · كاميرا</string>
     <string name="world_hud_menu_scale_padding">المقياس العام والهوامش…</string>
     <string name="world_hud_pan_down_cd">\"تحركوا\"</string>
     <string name="world_hud_pan_left_cd">حرّكْ HUD اليسار</string>
@@ -1839,6 +1843,11 @@
     <string name="world_joystick_mode_strafe_cd">طريقة (جوستيك) الأفقية: (سترايف)</string>
     <string name="world_joystick_mode_turn">استدر</string>
     <string name="world_joystick_mode_turn_cd">\"الطريقة الأفقية لـ \"جوستيك استدر، قفز إلى \"ستراف</string>
+    <string name="world_live_face_camera_denied">يلزم إذن الكاميرا لتحريك الوجه المباشر. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_live_face_camera_error">تم إيقاف كاميرا الوجه المباشر بسبب خطأ في الكاميرا. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_live_face_paused_battery">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل موفر البطارية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_live_face_paused_privacy">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل درع الخصوصية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_lsl_script_editor_close">محرر النصوص المغلقة</string>
     <string name="world_lsl_script_editor_close_search">إغلاق البحث والاستبدال</string>
     <string name="world_lsl_script_editor_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" وترجمتها بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>

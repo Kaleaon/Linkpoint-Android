@@ -1637,6 +1637,10 @@
     <string name="world_hud_hidden_badge">Caché</string>
     <string name="world_hud_hide_all">Cacher tout</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">Visage direct</string>
+    <string name="world_hud_live_face_active_cd">Caméra de visage en direct active, appuyer pour arrêter</string>
+    <string name="world_hud_live_face_inactive_cd">Démarrer la capture faciale en direct par caméra</string>
+    <string name="world_hud_live_face_on">Visage direct · CAM</string>
     <string name="world_hud_menu_scale_padding">Échelle globale et marges…</string>
     <string name="world_hud_pan_down_cd">Déplacer HUD vers le bas</string>
     <string name="world_hud_pan_left_cd">Déplacer HUD à gauche</string>
@@ -1662,6 +1666,11 @@
     <string name="world_joystick_mode_strafe_cd">Mode horizontal Joystick : Strafe. Appuyez pour passer à Tourner</string>
     <string name="world_joystick_mode_turn">Tourner</string>
     <string name="world_joystick_mode_turn_cd">Mode horizontal du joystick : Tournez. Appuyez sur pour passer à Strafe</string>
+    <string name="world_live_face_camera_denied">L’autorisation caméra est requise pour l’animation faciale en direct. La synchronisation labiale vocale reste active.</string>
+    <string name="world_live_face_camera_error">Caméra faciale en direct mise en pause suite à une erreur caméra. La synchronisation labiale vocale reste active.</string>
+    <string name="world_live_face_paused_battery">Caméra faciale en direct mise en pause en mode économie de batterie. La synchronisation labiale vocale reste active.</string>
+    <string name="world_live_face_paused_privacy">Caméra faciale en direct mise en pause lorsque le bouclier de confidentialité est actif. La synchronisation labiale vocale reste active.</string>
+    <string name="world_live_face_paused_thermal">Caméra faciale en direct mise en pause en raison de la chaleur. La synchronisation labiale vocale reste active.</string>
     <string name="world_lsl_script_editor_close">Fermer l\'éditeur de script</string>
     <string name="world_lsl_script_editor_close_search">Fermer Rechercher et remplacer</string>
     <string name="world_lsl_script_editor_discard_body">Vos modifications à \"%1$s\" n\'ont pas encore été enregistrées et compilées. La fermeture va maintenant les jeter.</string>

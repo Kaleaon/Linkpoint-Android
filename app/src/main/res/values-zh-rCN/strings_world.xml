@@ -1519,6 +1519,10 @@
     <string name="world_hud_hidden_badge">隐藏</string>
     <string name="world_hud_hide_all">全部隐藏</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">实时面部</string>
+    <string name="world_hud_live_face_active_cd">实时面部相机已开启，点按停止</string>
+    <string name="world_hud_live_face_inactive_cd">开启相机实时面部捕捉</string>
+    <string name="world_hud_live_face_on">实时面部 · 相机</string>
     <string name="world_hud_menu_scale_padding">全局缩放与边距…</string>
     <string name="world_hud_pan_down_cd">向下移动 HUD</string>
     <string name="world_hud_pan_left_cd">将 HUD 左移</string>
@@ -1544,6 +1548,11 @@
     <string name="world_joystick_mode_strafe_cd">Joystick 水平模式: Strafe. 要切换到回合的磁盘</string>
     <string name="world_joystick_mode_turn">转弯</string>
     <string name="world_joystick_mode_turn_cd">Joystick 水平模式: 翻转。 踢入切换到 Strafe</string>
+    <string name="world_live_face_camera_denied">实时面部捕捉需要相机权限。语音口型同步仍保持启用。</string>
+    <string name="world_live_face_camera_error">相机发生错误，已暂停实时面部相机。语音口型同步仍保持启用。</string>
+    <string name="world_live_face_paused_battery">省电模式已开启，已暂停实时面部相机。语音口型同步仍保持启用。</string>
+    <string name="world_live_face_paused_privacy">隐私护盾已开启，已暂停实时面部相机。语音口型同步仍保持启用。</string>
+    <string name="world_live_face_paused_thermal">设备发热，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_lsl_script_editor_close">关闭脚本编辑器</string>
     <string name="world_lsl_script_editor_close_search">关闭查找和替换</string>
     <string name="world_lsl_script_editor_discard_body">您的编辑到\" %1$s\" 尚未被保存和编译。 现在关闭将会丢弃它们 。</string>

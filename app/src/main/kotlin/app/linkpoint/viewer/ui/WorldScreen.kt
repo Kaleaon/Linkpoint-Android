@@ -295,6 +295,9 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
+import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
+import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
+import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -898,6 +901,8 @@ private class WorldScreenState(
     var privacyShield by mutableStateOf(host.privacyShieldState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
+    var liveFaceState by mutableStateOf(LiveFacePuppeteerState())
+    var onToggleLiveFace: () -> Unit = {}
     var miniMapState by mutableStateOf(host.miniMapState.value)
     var autoPilotState by mutableStateOf(host.session.autoPilot.value)
     var mcpStatus by mutableStateOf(host.mcpStatus.value)
@@ -1958,6 +1963,16 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     val disableCameraConstraintsState by host.disableCameraConstraints.collectAsState()
     val studioLightThermalCapState by renderer.studioLightThermalCapActive.collectAsState()
     val connectionStateVal by host.session.state.collectAsState()
+    val (liveFaceStateVal, toggleLiveFace) = rememberWorldLiveFacePuppeteerBinding(
+        host = host,
+        renderer = renderer,
+        freezeFrameEnabled = freezeFrameEnabled,
+        isLifecycleResumed = isLifecycleResumed,
+        connectionState = connectionStateVal,
+        snackbarHost = worldSnackbarHost,
+    )
+    this.liveFaceState = liveFaceStateVal
+    this.onToggleLiveFace = toggleLiveFace
     val currentRegionVal by host.session.region.collectAsState()
     val recentTeleportsVal by host.recentTeleportLocations.collectAsState()
     val hudOverlayLayoutVal by host.hudOverlayLayoutSettings.collectAsState()
@@ -3988,6 +4003,13 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                 } else {
                                     activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
                                 }
+                            },
+                        )
+                        LiveFaceHudChip(
+                            state = liveFaceState,
+                            onToggle = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onToggleLiveFace()
                             },
                         )
                         ThemedHudChip(

@@ -1519,6 +1519,10 @@
     <string name="world_hud_hidden_badge">隠し</string>
     <string name="world_hud_hide_all">すべてを隠す</string>
     <string name="world_hud_label">HUD</string>
+    <string name="world_hud_live_face">ライブ表情</string>
+    <string name="world_hud_live_face_active_cd">ライブ表情カメラが有効です。タップして停止</string>
+    <string name="world_hud_live_face_inactive_cd">カメラでライブ表情トラッキングを開始</string>
+    <string name="world_hud_live_face_on">ライブ表情 · カメラ</string>
     <string name="world_hud_menu_scale_padding">全体の倍率と余白…</string>
     <string name="world_hud_pan_down_cd">HUD を下に移動</string>
     <string name="world_hud_pan_left_cd">HUDを左に移動</string>
@@ -1544,6 +1548,11 @@
     <string name="world_joystick_mode_strafe_cd">ジョイスティック水平モード: Strafe。 タップして回転する</string>
     <string name="world_joystick_mode_turn">ターンオフ</string>
     <string name="world_joystick_mode_turn_cd">ジョイスティック水平モード: 回転します。 タップしてStrafeに切り替えます</string>
+    <string name="world_live_face_camera_denied">ライブ表情トラッキングにはカメラ権限が必要です。音声リップシンクは継続します。</string>
+    <string name="world_live_face_camera_error">カメラエラーによりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
+    <string name="world_live_face_paused_battery">バッテリーセーバー有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
+    <string name="world_live_face_paused_privacy">プライバシー保護の有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
+    <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_lsl_script_editor_close">スクリプトエディタを閉じる</string>
     <string name="world_lsl_script_editor_close_search">検索と置換を閉じる</string>
     <string name="world_lsl_script_editor_discard_body">「%1$s」への編集は保存されず、まだコンパイルされていない。最後に、それらを破棄します。</string>
