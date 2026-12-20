@@ -10,9 +10,86 @@ import com.google.android.filament.SurfaceOrientation
 import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+/**
+ * Reference-counted ownership handle for a Filament [VertexBuffer]/[IndexBuffer] pair shared across
+ * one or more [GpuFace] slices of a consolidated object.
+ *
+ * Each referencing [GpuFace] releases its claim at most once via [GpuFace.destroy]; the underlying
+ * GPU buffers are destroyed exactly once when the last referencing face retires.
+ */
+class SharedGpuBufferHandle internal constructor(
+    initialRefCount: Int,
+    private val destroyBuffers: () -> Unit,
+) {
+    private val refCount = AtomicInteger(initialRefCount.coerceAtLeast(1))
+    private val destroyed = AtomicBoolean(false)
+
+    val activeReferences: Int
+        get() = refCount.get().coerceAtLeast(0)
+
+    val isDestroyed: Boolean
+        get() = destroyed.get()
+
+    /** Decrement the reference count and destroy the shared buffers when it reaches zero. */
+    fun release(): Boolean {
+        val remaining = refCount.decrementAndGet()
+        if (remaining <= 0 && destroyed.compareAndSet(false, true)) {
+            destroyBuffers()
+            return true
+        }
+        return false
+    }
+}
+
+/**
+ * Lazily allocates and manages a [DirectVertexBufferRing] for dynamic [GpuFace] vertex uploads.
+ *
+ * Static faces allocate zero direct buffers until the first dynamic update. Once active, CPU
+ * writes rotate across [slotCount] (default 3) persistent native-order direct [ByteBuffer] slots
+ * to match Android's triple-buffered swapchain and Filament's asynchronous `setBufferAt` upload
+ * lifetime with zero steady-state allocations.
+ */
+internal class LazyDirectVertexBufferRing(
+    val slotCount: Int = DirectVertexBufferRing.DEFAULT_SLOT_COUNT,
+) {
+    private var ring: DirectVertexBufferRing? = null
+
+    init {
+        require(slotCount >= 2) { "slotCount must be at least 2 (was $slotCount)" }
+    }
+
+    val isAllocated: Boolean
+        get() = ring != null
+
+    val byteCapacity: Int
+        get() = ring?.byteCapacity ?: 0
+
+    fun acquire(byteCount: Int): ByteBuffer {
+        require(byteCount > 0) { "byteCount must be positive (was $byteCount)" }
+        var current = ring
+        if (current == null || current.byteCapacity < byteCount) {
+            // Allocate a fresh ring without mutating or reusing the previous ring's buffers so
+            // duplicated slices already handed to Filament remain intact while in flight.
+            current = DirectVertexBufferRing(byteCapacity = byteCount, slotCount = slotCount)
+            ring = current
+        }
+        val buf = current.acquire()
+        buf.limit(byteCount)
+        return buf
+    }
+
+    fun release() {
+        ring?.release()
+        ring = null
+    }
+}
 
 /** GPU buffers for one face. Positions are in unit space; the entity transform scales and places them. */
 class GpuFace(
@@ -23,32 +100,24 @@ class GpuFace(
     val faceIndex: Int,
     val vertexCount: Int = 0,
     val isGpuSkinned: Boolean = false,
+    val indexOffset: Int = 0,
+    val useUintIndices: Boolean = vertexCount > 65535,
+    internal val sharedBufferHandle: SharedGpuBufferHandle? = null,
 ) {
-    private var dynamicVertexBuffers: Array<ByteBuffer>? = null
-    private var nextDynamicBufferIndex: Int = 0
+    private val released = AtomicBoolean(false)
+    private var dynamicVertexBufferRing: LazyDirectVertexBufferRing? = null
     private var dynamicTangentScratch: FloatArray? = null
     private var dynamicBitangentScratch: FloatArray? = null
 
     /**
-     * Alternates between two persistent native-order direct vertex buffers so Filament's
-     * asynchronous `setBufferAt` uploads never race with the next frame's CPU write and
-     * steady-state updates perform zero `ByteBuffer.allocateDirect` allocations.
+     * Lazily allocates and rotates across three persistent native-order direct vertex buffers so
+     * Filament's asynchronous `setBufferAt` uploads never race with subsequent frames on Android's
+     * triple-buffered swapchain while steady-state updates perform zero `ByteBuffer.allocateDirect`
+     * allocations.
      */
     internal fun nextDynamicVertexBuffer(byteCount: Int): ByteBuffer {
-        var pair = dynamicVertexBuffers
-        if (pair == null || pair[0].capacity() < byteCount) {
-            pair = arrayOf(
-                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
-                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
-            )
-            dynamicVertexBuffers = pair
-            nextDynamicBufferIndex = 0
-        }
-        val buf = pair[nextDynamicBufferIndex]
-        nextDynamicBufferIndex = nextDynamicBufferIndex xor 1
-        buf.clear()
-        buf.limit(byteCount)
-        return buf
+        val ring = dynamicVertexBufferRing ?: LazyDirectVertexBufferRing().also { dynamicVertexBufferRing = it }
+        return ring.acquire(byteCount)
     }
 
     internal fun tangentScratch(floatCount: Int): FloatArray {
@@ -63,14 +132,21 @@ class GpuFace(
         return FloatArray(floatCount).also { dynamicBitangentScratch = it }
     }
 
-    fun estimatedGpuBytes(): Long = estimatedGpuBytes(vertexCount, indexCount, isGpuSkinned)
+    fun estimatedGpuBytes(): Long = estimatedGpuBytes(vertexCount, indexCount, isGpuSkinned, useUintIndices)
 
     fun destroy(engine: Engine) {
-        dynamicVertexBuffers = null
+        if (!released.compareAndSet(false, true)) return
+        dynamicVertexBufferRing?.release()
+        dynamicVertexBufferRing = null
         dynamicTangentScratch = null
         dynamicBitangentScratch = null
-        engine.destroyVertexBuffer(vb)
-        engine.destroyIndexBuffer(ib)
+        val handle = sharedBufferHandle
+        if (handle != null) {
+            val _ = handle.release()
+        } else {
+            engine.destroyVertexBuffer(vb)
+            engine.destroyIndexBuffer(ib)
+        }
     }
 
     companion object {
@@ -78,9 +154,10 @@ class GpuFace(
             vertexCount: Int,
             indexCount: Int,
             isGpuSkinned: Boolean,
+            useUintIndices: Boolean = vertexCount > 65535,
         ): Long {
             val vertexStride = if (isGpuSkinned) Geometry.STRIDE + Geometry.SKIN_STRIDE.toLong() else Geometry.STRIDE.toLong()
-            val indexStride = if (vertexCount > 65535) 4L else 2L
+            val indexStride = if (useUintIndices) 4L else 2L
             return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
                 indexCount.toLong().coerceAtLeast(0L) * indexStride
         }
@@ -88,9 +165,143 @@ class GpuFace(
 }
 
 object Geometry {
-    internal const val STRIDE = 12 + 8 + 8 // position, tangent frame quaternion (4 x int16), uv
+    internal const val STRIDE = 12 + 8 + 4 // position (FLOAT3), tangent frame quaternion (SHORT4), uv (HALF2)
     internal const val SKIN_STRIDE = 4 + 4 // BONE_INDICES (4 x ubyte) + BONE_WEIGHTS (4 x normalized ubyte)
     private const val QUAT_SHORT_SCALE = 32767f
+    private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+    /**
+     * Encode a UV coordinate as IEEE 754 binary16 (`HALF2` component). Non-finite values (`NaN`,
+     * `±Inf`) are clamped to `0f` so malformed meshes never emit `NaN` or infinity into GPU vertex
+     * attributes.
+     */
+    internal fun encodeUvHalf(value: Float): Short {
+        if (!value.isFinite()) return 0
+        return floatToHalfBits(value)
+    }
+
+    /** Write a `HALF2` UV pair (4 bytes) into [out] at its current position. */
+    internal fun putUvHalf2(out: ByteBuffer, u: Float, v: Float) {
+        out.putShort(encodeUvHalf(u)).putShort(encodeUvHalf(v))
+    }
+
+    /** Layout metadata for consolidating multiple faces into one shared VertexBuffer and IndexBuffer. */
+    internal class ConsolidatedIndexPlan(
+        val totalVertices: Int,
+        val totalIndices: Int,
+        val useUintIndices: Boolean,
+        val faceBaseVertices: IntArray,
+        val faceIndexOffsets: IntArray,
+    )
+
+    internal fun computeConsolidatedLayout(
+        vertexCounts: IntArray,
+        indexCounts: IntArray,
+    ): ConsolidatedIndexPlan {
+        require(vertexCounts.size == indexCounts.size) {
+            "vertexCounts (${vertexCounts.size}) and indexCounts (${indexCounts.size}) must match"
+        }
+        val count = vertexCounts.size
+        val baseVertices = IntArray(count)
+        val indexOffsets = IntArray(count)
+        var totalVerts = 0
+        var totalIdx = 0
+        for (i in 0 until count) {
+            baseVertices[i] = totalVerts
+            indexOffsets[i] = totalIdx
+            totalVerts += vertexCounts[i].coerceAtLeast(0)
+            totalIdx += indexCounts[i].coerceAtLeast(0)
+        }
+        return ConsolidatedIndexPlan(
+            totalVertices = totalVerts,
+            totalIndices = totalIdx,
+            useUintIndices = totalVerts > 65535,
+            faceBaseVertices = baseVertices,
+            faceIndexOffsets = indexOffsets,
+        )
+    }
+
+    /** Pack all face indices into [out], offsetting each face's vertex indices by its base vertex. */
+    internal fun packConsolidatedIndicesInto(
+        faces: List<MeshFace>,
+        plan: ConsolidatedIndexPlan,
+        out: ByteBuffer,
+    ) {
+        val useUint = plan.useUintIndices
+        for (faceIdx in faces.indices) {
+            val baseVertex = plan.faceBaseVertices[faceIdx]
+            val indices = faces[faceIdx].indices
+            if (useUint) {
+                for (i in indices) {
+                    out.putInt(i + baseVertex)
+                }
+            } else {
+                for (i in indices) {
+                    out.putShort((i + baseVertex).toShort())
+                }
+            }
+        }
+    }
+
+    /**
+     * Pack pre-packed face index buffers into consolidated [out], widening `USHORT` to `UINT`
+     * when [plan.useUintIndices] is true and offsetting each face's indices by its base vertex.
+     */
+    internal fun packConsolidatedPackedIndicesInto(
+        packedFaces: List<PackedFilamentMeshFace>,
+        plan: ConsolidatedIndexPlan,
+        out: ByteBuffer,
+    ) {
+        val dstUint = plan.useUintIndices
+        for (faceIdx in packedFaces.indices) {
+            val p = packedFaces[faceIdx]
+            val baseVertex = plan.faceBaseVertices[faceIdx]
+            val src = p.indexBuffer.duplicate().order(ByteOrder.nativeOrder())
+            src.position(0)
+            val srcStride = if (p.useUintIndices) 4 else 2
+            src.limit(minOf(src.capacity(), p.indexCount * srcStride))
+            if (p.useUintIndices) {
+                for (k in 0 until p.indexCount) {
+                    val idx = src.getInt() + baseVertex
+                    if (dstUint) out.putInt(idx) else out.putShort(idx.toShort())
+                }
+            } else {
+                for (k in 0 until p.indexCount) {
+                    val idx = (src.getShort().toInt() and 0xFFFF) + baseVertex
+                    if (dstUint) out.putInt(idx) else out.putShort(idx.toShort())
+                }
+            }
+        }
+    }
+
+    /** Pack bone indices and normalized weights for all [faces] sequentially into [out]. */
+    internal fun packConsolidatedSkinInto(
+        faces: List<MeshFace>,
+        maxBoneIndex: Int,
+        out: ByteBuffer,
+    ) {
+        val clampMax = maxBoneIndex.coerceIn(0, 255)
+        for (f in faces) {
+            val n = f.vertexCount
+            val joints = f.skinJoints
+            val weights = f.skinWeights
+            for (i in 0 until n) {
+                val base = i * 4
+                packSkinVertexInto(
+                    j0 = joints?.getOrNull(base) ?: 0,
+                    j1 = joints?.getOrNull(base + 1) ?: 0,
+                    j2 = joints?.getOrNull(base + 2) ?: 0,
+                    j3 = joints?.getOrNull(base + 3) ?: 0,
+                    w0 = weights?.getOrNull(base) ?: 0f,
+                    w1 = weights?.getOrNull(base + 1) ?: 0f,
+                    w2 = weights?.getOrNull(base + 2) ?: 0f,
+                    w3 = weights?.getOrNull(base + 3) ?: 0f,
+                    maxBoneIndex = clampMax,
+                    out = out,
+                )
+            }
+        }
+    }
 
     /** Bitmask of negative object scale axes: bit 0 = X, bit 1 = Y, bit 2 = Z. */
     fun mirrorMask(sx: Float, sy: Float, sz: Float): Int = (if (sx < 0f) 1 else 0) or (if (sy < 0f) 2 else 0) or (if (sz < 0f) 4 else 0)
@@ -152,11 +363,15 @@ object Geometry {
         defaultScratchPool.clear()
     }
 
-    private fun packVertices(
+    private fun packFaceVerticesInto(
         f: MeshFace,
+        out: ByteBuffer,
         scratchPool: NativeBufferPool = defaultScratchPool,
-    ): Triple<ByteBuffer, FloatArray, FloatArray> {
+    ): Pair<FloatArray, FloatArray> {
         val n = f.vertexCount
+        if (n <= 0) {
+            return floatArrayOf(0f, 0f, 0f) to floatArrayOf(1e-4f, 1e-4f, 1e-4f)
+        }
         val quats = scratchPool.acquire(n * 4 * 2)
         val normals = scratchPool.acquire(n * 12)
         var posBuf: ByteBuffer? = null
@@ -190,7 +405,6 @@ object Geometry {
             so.getQuatsAsShort(quats.asShortBuffer())
             so.destroy()
 
-            val data = ByteBuffer.allocateDirect(n * STRIDE).order(ByteOrder.nativeOrder())
             var minX = Float.MAX_VALUE
             var minY = Float.MAX_VALUE
             var minZ = Float.MAX_VALUE
@@ -201,9 +415,12 @@ object Geometry {
                 val x = f.positions[i * 3]
                 val y = f.positions[i * 3 + 1]
                 val z = f.positions[i * 3 + 2]
-                data.putFloat(x).putFloat(y).putFloat(z)
-                data.putShort(quats.getShort(i * 8)).putShort(quats.getShort(i * 8 + 2)).putShort(quats.getShort(i * 8 + 4)).putShort(quats.getShort(i * 8 + 6))
-                data.putFloat(f.uvs[i * 2]).putFloat(f.uvs[i * 2 + 1])
+                out.putFloat(x).putFloat(y).putFloat(z)
+                out.putShort(quats.getShort(i * 8)).putShort(quats.getShort(i * 8 + 2)).putShort(quats.getShort(i * 8 + 4)).putShort(quats.getShort(i * 8 + 6))
+                val u2 = i * 2
+                val uCoord = if (u2 + 1 < f.uvs.size) f.uvs[u2] else 0f
+                val vCoord = if (u2 + 1 < f.uvs.size) f.uvs[u2 + 1] else 0f
+                putUvHalf2(out, uCoord, vCoord)
                 if (x < minX) minX = x
                 if (y < minY) minY = y
                 if (z < minZ) minZ = z
@@ -211,10 +428,9 @@ object Geometry {
                 if (y > maxY) maxY = y
                 if (z > maxZ) maxZ = z
             }
-            data.flip()
             val c = floatArrayOf((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
             val h = floatArrayOf(((maxX - minX) / 2).coerceAtLeast(1e-4f), ((maxY - minY) / 2).coerceAtLeast(1e-4f), ((maxZ - minZ) / 2).coerceAtLeast(1e-4f))
-            return Triple(data, c, h)
+            return c to h
         } finally {
             scratchPool.release(triBuf)
             scratchPool.release(uvBuf)
@@ -222,6 +438,16 @@ object Geometry {
             scratchPool.release(normals)
             scratchPool.release(quats)
         }
+    }
+
+    private fun packVertices(
+        f: MeshFace,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): Triple<ByteBuffer, FloatArray, FloatArray> {
+        val data = ByteBuffer.allocateDirect(f.vertexCount * STRIDE).order(ByteOrder.nativeOrder())
+        val (c, h) = packFaceVerticesInto(f, data, scratchPool)
+        data.flip()
+        return Triple(data, c, h)
     }
 
     private fun packIndexBuffer(f: MeshFace): Pair<ByteBuffer, Boolean> {
@@ -414,32 +640,102 @@ object Geometry {
         )
     }
 
-    /** Upload a pre-packed [PackedFilamentMeshFace] directly into Filament GPU buffers. */
-    fun uploadPacked(engine: Engine, packed: PackedFilamentMeshFace): GpuFace {
+    private fun buildVertexBuffer(engine: Engine, vertexCount: Int, isGpuSkinned: Boolean): VertexBuffer {
         val vbBuilder = VertexBuffer.Builder()
-            .bufferCount(if (packed.isGpuSkinned) 2 else 1)
-            .vertexCount(packed.vertexCount)
+            .bufferCount(if (isGpuSkinned) 2 else 1)
+            .vertexCount(vertexCount)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, STRIDE)
             .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.SHORT4, 12, STRIDE)
             .normalized(VertexBuffer.VertexAttribute.TANGENTS)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 20, STRIDE)
-        if (packed.isGpuSkinned) {
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.HALF2, 20, STRIDE)
+        if (isGpuSkinned) {
             vbBuilder
                 .attribute(VertexBuffer.VertexAttribute.BONE_INDICES, 1, VertexBuffer.AttributeType.UBYTE4, 0, SKIN_STRIDE)
                 .attribute(VertexBuffer.VertexAttribute.BONE_WEIGHTS, 1, VertexBuffer.AttributeType.UBYTE4, 4, SKIN_STRIDE)
                 .normalized(VertexBuffer.VertexAttribute.BONE_WEIGHTS)
         }
-        val vb = vbBuilder.build(engine)
-        vb.setBufferAt(engine, 0, packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder()))
+        return vbBuilder.build(engine)
+    }
+
+    private fun buildIndexBuffer(engine: Engine, indexCount: Int, useUintIndices: Boolean): IndexBuffer = IndexBuffer.Builder()
+        .indexCount(indexCount)
+        .bufferType(if (useUintIndices) IndexBuffer.Builder.IndexType.UINT else IndexBuffer.Builder.IndexType.USHORT)
+        .build(engine)
+
+    private fun releaseOnceCallback(pool: NativeBufferPool, buffer: ByteBuffer): Runnable {
+        val released = AtomicBoolean(false)
+        return Runnable {
+            if (released.compareAndSet(false, true)) {
+                pool.release(buffer)
+            }
+        }
+    }
+
+    private fun submitVertexBuffer(
+        engine: Engine,
+        vb: VertexBuffer,
+        bufferIndex: Int,
+        buffer: ByteBuffer,
+        byteCount: Int,
+        stagingPool: NativeBufferPool?,
+    ) {
+        if (stagingPool != null) {
+            vb.setBufferAt(
+                engine,
+                bufferIndex,
+                buffer,
+                0,
+                byteCount,
+                DIRECT_CALLBACK_EXECUTOR,
+                releaseOnceCallback(stagingPool, buffer),
+            )
+        } else {
+            vb.setBufferAt(engine, bufferIndex, buffer, 0, byteCount)
+        }
+    }
+
+    private fun submitIndexBuffer(
+        engine: Engine,
+        ib: IndexBuffer,
+        buffer: ByteBuffer,
+        byteCount: Int,
+        stagingPool: NativeBufferPool?,
+    ) {
+        if (stagingPool != null) {
+            ib.setBuffer(
+                engine,
+                buffer,
+                0,
+                byteCount,
+                DIRECT_CALLBACK_EXECUTOR,
+                releaseOnceCallback(stagingPool, buffer),
+            )
+        } else {
+            ib.setBuffer(engine, buffer, 0, byteCount)
+        }
+    }
+
+    /** Upload a pre-packed [PackedFilamentMeshFace] directly into Filament GPU buffers. */
+    fun uploadPacked(engine: Engine, packed: PackedFilamentMeshFace): GpuFace {
+        val vb = buildVertexBuffer(engine, packed.vertexCount, packed.isGpuSkinned)
+        val vertexBytes = packed.vertexCount * STRIDE
+        val vView = packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
+        vView.position(0)
+        vView.limit(minOf(vView.capacity(), vertexBytes))
+        vb.setBufferAt(engine, 0, vView, 0, vView.remaining())
         val skin = packed.skinBuffer
         if (packed.isGpuSkinned && skin != null) {
-            vb.setBufferAt(engine, 1, skin.duplicate().order(ByteOrder.nativeOrder()))
+            val sView = skin.duplicate().order(ByteOrder.nativeOrder())
+            sView.position(0)
+            sView.limit(minOf(sView.capacity(), packed.vertexCount * SKIN_STRIDE))
+            vb.setBufferAt(engine, 1, sView, 0, sView.remaining())
         }
-        val ib = IndexBuffer.Builder()
-            .indexCount(packed.indexCount)
-            .bufferType(if (packed.useUintIndices) IndexBuffer.Builder.IndexType.UINT else IndexBuffer.Builder.IndexType.USHORT)
-            .build(engine)
-        ib.setBuffer(engine, packed.indexBuffer.duplicate().order(ByteOrder.nativeOrder()))
+        val ib = buildIndexBuffer(engine, packed.indexCount, packed.useUintIndices)
+        val indexBytes = packed.indexCount * if (packed.useUintIndices) 4 else 2
+        val iView = packed.indexBuffer.duplicate().order(ByteOrder.nativeOrder())
+        iView.position(0)
+        iView.limit(minOf(iView.capacity(), indexBytes))
+        ib.setBuffer(engine, iView, 0, iView.remaining())
         val c = packed.boundsCenter
         val h = packed.boundsHalfExtents
         return GpuFace(
@@ -450,15 +746,247 @@ object Geometry {
             faceIndex = packed.faceIndex,
             vertexCount = packed.vertexCount,
             isGpuSkinned = packed.isGpuSkinned,
+            indexOffset = 0,
+            useUintIndices = packed.useUintIndices,
         )
     }
 
-    /** Upload a face with an interleaved vertex layout of position, tangent-frame quaternion and UV. */
+    /**
+     * Upload a list of pre-packed [PackedFilamentMeshFace]s into one consolidated Filament
+     * [VertexBuffer] (plus optional skin stream) and one consolidated [IndexBuffer] shared across
+     * all faces via a reference-counted [SharedGpuBufferHandle].
+     *
+     * When [stagingPool] is non-null (backend swap pin inactive), temporary consolidated staging
+     * slabs are borrowed from [stagingPool] and returned inside Filament upload completion
+     * callbacks. Input [PackedFilamentMeshFace] slabs are never released to [stagingPool].
+     */
+    fun uploadPacked(
+        engine: Engine,
+        packedFaces: List<PackedFilamentMeshFace>,
+        stagingPool: NativeBufferPool? = null,
+    ): List<GpuFace> {
+        if (packedFaces.isEmpty()) return emptyList()
+        if (packedFaces.size == 1) return listOf(uploadPacked(engine, packedFaces[0]))
+
+        val plan = computeConsolidatedLayout(
+            vertexCounts = IntArray(packedFaces.size) { packedFaces[it].vertexCount },
+            indexCounts = IntArray(packedFaces.size) { packedFaces[it].indexCount },
+        )
+        if (plan.totalVertices <= 0 || plan.totalIndices <= 0) return emptyList()
+        val isGpuSkinned = packedFaces.all { it.isGpuSkinned && it.skinBuffer != null }
+        val vertexBytes = plan.totalVertices * STRIDE
+        val skinBytes = if (isGpuSkinned) plan.totalVertices * SKIN_STRIDE else 0
+        val indexBytes = plan.totalIndices * if (plan.useUintIndices) 4 else 2
+
+        val vertexSlab = stagingPool?.acquire(vertexBytes)
+            ?: ByteBuffer.allocateDirect(vertexBytes).order(ByteOrder.nativeOrder())
+        var skinSlab: ByteBuffer? = null
+        var indexSlab: ByteBuffer? = null
+        var vertexHandedOff = false
+        var skinHandedOff = false
+        var indexHandedOff = false
+        try {
+            if (isGpuSkinned) {
+                skinSlab = stagingPool?.acquire(skinBytes)
+                    ?: ByteBuffer.allocateDirect(skinBytes).order(ByteOrder.nativeOrder())
+            }
+            indexSlab = stagingPool?.acquire(indexBytes)
+                ?: ByteBuffer.allocateDirect(indexBytes).order(ByteOrder.nativeOrder())
+
+            for (p in packedFaces) {
+                val srcV = p.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
+                srcV.position(0)
+                srcV.limit(minOf(srcV.capacity(), p.vertexCount * STRIDE))
+                vertexSlab.put(srcV)
+                if (isGpuSkinned) {
+                    val srcS = p.skinBuffer!!.duplicate().order(ByteOrder.nativeOrder())
+                    srcS.position(0)
+                    srcS.limit(minOf(srcS.capacity(), p.vertexCount * SKIN_STRIDE))
+                    skinSlab!!.put(srcS)
+                }
+            }
+            vertexSlab.flip()
+            skinSlab?.flip()
+            packConsolidatedPackedIndicesInto(packedFaces, plan, indexSlab)
+            indexSlab.flip()
+
+            val vb = buildVertexBuffer(engine, plan.totalVertices, isGpuSkinned)
+            submitVertexBuffer(engine, vb, 0, vertexSlab, vertexBytes, stagingPool)
+            vertexHandedOff = true
+            if (isGpuSkinned && skinSlab != null) {
+                submitVertexBuffer(engine, vb, 1, skinSlab, skinBytes, stagingPool)
+                skinHandedOff = true
+            }
+            val ib = buildIndexBuffer(engine, plan.totalIndices, plan.useUintIndices)
+            submitIndexBuffer(engine, ib, indexSlab, indexBytes, stagingPool)
+            indexHandedOff = true
+
+            val handle = SharedGpuBufferHandle(initialRefCount = packedFaces.size) {
+                engine.destroyVertexBuffer(vb)
+                engine.destroyIndexBuffer(ib)
+            }
+            return List(packedFaces.size) { i ->
+                val p = packedFaces[i]
+                val c = p.boundsCenter
+                val h = p.boundsHalfExtents
+                GpuFace(
+                    vb = vb,
+                    ib = ib,
+                    indexCount = p.indexCount,
+                    bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
+                    faceIndex = p.faceIndex,
+                    vertexCount = p.vertexCount,
+                    isGpuSkinned = isGpuSkinned,
+                    indexOffset = plan.faceIndexOffsets[i],
+                    useUintIndices = plan.useUintIndices,
+                    sharedBufferHandle = handle,
+                )
+            }
+        } finally {
+            if (stagingPool != null) {
+                if (!indexHandedOff) stagingPool.release(indexSlab)
+                if (!skinHandedOff) stagingPool.release(skinSlab)
+                if (!vertexHandedOff) stagingPool.release(vertexSlab)
+            }
+        }
+    }
+
+    private fun uploadConsolidated(
+        engine: Engine,
+        faces: List<MeshFace>,
+        isGpuSkinned: Boolean,
+        maxBoneIndex: Int,
+        stagingPool: NativeBufferPool,
+    ): List<GpuFace> {
+        if (faces.isEmpty()) return emptyList()
+        val plan = computeConsolidatedLayout(
+            vertexCounts = IntArray(faces.size) { faces[it].vertexCount },
+            indexCounts = IntArray(faces.size) { faces[it].indices.size },
+        )
+        if (plan.totalVertices <= 0 || plan.totalIndices <= 0) return emptyList()
+        val vertexBytes = plan.totalVertices * STRIDE
+        val skinBytes = if (isGpuSkinned) plan.totalVertices * SKIN_STRIDE else 0
+        val indexBytes = plan.totalIndices * if (plan.useUintIndices) 4 else 2
+
+        val vertexSlab = stagingPool.acquire(vertexBytes)
+        var skinSlab: ByteBuffer? = null
+        var indexSlab: ByteBuffer? = null
+        var vertexHandedOff = false
+        var skinHandedOff = false
+        var indexHandedOff = false
+        try {
+            val centers = Array(faces.size) { FloatArray(3) }
+            val halfExtents = Array(faces.size) { FloatArray(3) }
+            for (i in faces.indices) {
+                val (c, h) = packFaceVerticesInto(faces[i], vertexSlab, stagingPool)
+                centers[i] = c
+                halfExtents[i] = if (isGpuSkinned) {
+                    floatArrayOf(
+                        (h[0] + 0.5f).coerceAtLeast(1.0f),
+                        (h[1] + 0.5f).coerceAtLeast(1.0f),
+                        (h[2] + 0.5f).coerceAtLeast(1.2f),
+                    )
+                } else {
+                    h
+                }
+            }
+            vertexSlab.flip()
+
+            if (isGpuSkinned) {
+                skinSlab = stagingPool.acquire(skinBytes)
+                packConsolidatedSkinInto(faces, maxBoneIndex, skinSlab)
+                skinSlab.flip()
+            }
+
+            indexSlab = stagingPool.acquire(indexBytes)
+            packConsolidatedIndicesInto(faces, plan, indexSlab)
+            indexSlab.flip()
+
+            val vb = buildVertexBuffer(engine, plan.totalVertices, isGpuSkinned)
+            submitVertexBuffer(engine, vb, 0, vertexSlab, vertexBytes, stagingPool)
+            vertexHandedOff = true
+            if (isGpuSkinned && skinSlab != null) {
+                submitVertexBuffer(engine, vb, 1, skinSlab, skinBytes, stagingPool)
+                skinHandedOff = true
+            }
+            val ib = buildIndexBuffer(engine, plan.totalIndices, plan.useUintIndices)
+            submitIndexBuffer(engine, ib, indexSlab, indexBytes, stagingPool)
+            indexHandedOff = true
+
+            val handle = if (faces.size > 1) {
+                SharedGpuBufferHandle(initialRefCount = faces.size) {
+                    engine.destroyVertexBuffer(vb)
+                    engine.destroyIndexBuffer(ib)
+                }
+            } else {
+                null
+            }
+            return List(faces.size) { i ->
+                val f = faces[i]
+                val c = centers[i]
+                val h = halfExtents[i]
+                GpuFace(
+                    vb = vb,
+                    ib = ib,
+                    indexCount = f.indices.size,
+                    bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
+                    faceIndex = f.faceIndex,
+                    vertexCount = f.vertexCount,
+                    isGpuSkinned = isGpuSkinned,
+                    indexOffset = plan.faceIndexOffsets[i],
+                    useUintIndices = plan.useUintIndices,
+                    sharedBufferHandle = handle,
+                )
+            }
+        } finally {
+            if (!indexHandedOff) stagingPool.release(indexSlab)
+            if (!skinHandedOff) stagingPool.release(skinSlab)
+            if (!vertexHandedOff) stagingPool.release(vertexSlab)
+        }
+    }
+
+    /**
+     * Pack and upload all static [faces] of one object into a single consolidated Filament
+     * [VertexBuffer] and [IndexBuffer], recycling transient staging slabs through [stagingPool]
+     * inside Filament upload completion callbacks.
+     */
+    fun uploadConsolidatedStatic(
+        engine: Engine,
+        faces: List<MeshFace>,
+        stagingPool: NativeBufferPool = defaultScratchPool,
+    ): List<GpuFace> = uploadConsolidated(
+        engine = engine,
+        faces = faces,
+        isGpuSkinned = false,
+        maxBoneIndex = 0,
+        stagingPool = stagingPool,
+    )
+
+    /**
+     * Pack and upload all bind-pose GPU-skinned [faces] of one rigged mesh or avatar body into a
+     * single consolidated Filament [VertexBuffer] (vertex + skin streams) and [IndexBuffer],
+     * recycling transient staging slabs through [stagingPool] inside Filament completion callbacks.
+     */
+    fun uploadConsolidatedRigged(
+        engine: Engine,
+        faces: List<MeshFace>,
+        maxBoneIndex: Int,
+        stagingPool: NativeBufferPool = defaultScratchPool,
+    ): List<GpuFace> = uploadConsolidated(
+        engine = engine,
+        faces = faces,
+        isGpuSkinned = true,
+        maxBoneIndex = maxBoneIndex,
+        stagingPool = stagingPool,
+    )
+
+    /** Upload a face with an interleaved vertex layout of position, tangent-frame quaternion and HALF2 UV. */
     fun upload(
         engine: Engine,
         f: MeshFace,
         scratchPool: NativeBufferPool = defaultScratchPool,
-    ): GpuFace = uploadPacked(engine, packStaticFace(f, scratchPool))
+    ): GpuFace = uploadConsolidatedStatic(engine, listOf(f), scratchPool).firstOrNull()
+        ?: uploadPacked(engine, packStaticFace(f, scratchPool))
 
     /**
      * Upload a static bind-pose rigged face with GPU `BONE_INDICES` (`UBYTE4`) and normalized
@@ -470,7 +998,8 @@ object Geometry {
         f: MeshFace,
         maxBoneIndex: Int,
         scratchPool: NativeBufferPool = defaultScratchPool,
-    ): GpuFace = uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
+    ): GpuFace = uploadConsolidatedRigged(engine, listOf(f), maxBoneIndex, scratchPool).firstOrNull()
+        ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
 
     /**
      * Encode an orthonormalized TBN frame `(T, B, N)` with [handedness] (`>= 0f` right-handed,
@@ -903,7 +1432,7 @@ object Geometry {
             val u2 = i * 2
             val u = if (u2 + 1 < uvs.size) uvs[u2] else 0f
             val v = if (u2 + 1 < uvs.size) uvs[u2 + 1] else 0f
-            out.putFloat(u).putFloat(v)
+            putUvHalf2(out, u, v)
             if (x < minX) minX = x
             if (y < minY) minY = y
             if (z < minZ) minZ = z
