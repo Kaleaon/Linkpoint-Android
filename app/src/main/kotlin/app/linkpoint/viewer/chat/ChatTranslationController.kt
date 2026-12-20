@@ -39,6 +39,22 @@ sealed class MessageTranslationState {
 }
 
 /**
+ * User-facing chat translation failures. The controller and engine stay
+ * resource-free: the host maps each case to a localized string resource,
+ * and the English [defaultMessage] keeps JVM tests and previews stable.
+ */
+enum class ChatTranslationError(
+    val defaultMessage: String,
+) {
+    TRANSLATION_FAILED("Translation failed"),
+    DOWNLOAD_FAILED("Download failed"),
+    DELETE_FAILED("Delete failed"),
+    INSUFFICIENT_STORAGE("Insufficient storage space"),
+    INSUFFICIENT_STORAGE_DOWNLOAD("Insufficient free storage to download language pack"),
+    OFFLINE_PACK_REQUIRED("Offline language pack required"),
+}
+
+/**
  * Prompt emitted when a required offline language pack is not yet downloaded and the user
  * should confirm downloading ~30 MB (especially when Wi-Fi-only is enabled on a metered connection).
  */
@@ -64,6 +80,7 @@ class ChatTranslationController(
     private val wifiOnlyProvider: () -> Boolean,
     private val isMeteredNetworkProvider: () -> Boolean,
     private val governance: TranslationModelGovernance? = null,
+    private val errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
     private val maxMessageStates: Int = DEFAULT_MAX_MESSAGE_STATES,
     private val maxConversationDetectedLanguages: Int = DEFAULT_MAX_CONVERSATION_DETECTED_LANGUAGES,
 ) {
@@ -229,7 +246,9 @@ class ChatTranslationController(
                         if (_sessionEpoch.value == capturedEpoch) {
                             putBoundedMessageStateLocked(
                                 messageId,
-                                MessageTranslationState.Error(e.message ?: "Translation failed"),
+                                MessageTranslationState.Error(
+                                    e.message ?: errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
+                                ),
                             )
                         }
                     }
@@ -575,7 +594,7 @@ class ChatTranslationController(
                 it + (
                     normalized to LanguagePackDownloadState.Failed(
                         languageCode = normalized,
-                        message = "Insufficient storage space",
+                        message = errorMessageProvider(ChatTranslationError.INSUFFICIENT_STORAGE),
                     )
                     )
             }
@@ -598,7 +617,8 @@ class ChatTranslationController(
                         it + (
                             normalized to LanguagePackDownloadState.Failed(
                                 languageCode = normalized,
-                                message = err.message?.takeIf { m -> m.isNotBlank() } ?: "Download failed",
+                                message = err.message?.takeIf { m -> m.isNotBlank() }
+                                    ?: errorMessageProvider(ChatTranslationError.DOWNLOAD_FAILED),
                             )
                             )
                     }
@@ -623,7 +643,8 @@ class ChatTranslationController(
                         it + (
                             normalized to LanguagePackDownloadState.Failed(
                                 languageCode = normalized,
-                                message = err.message?.takeIf { m -> m.isNotBlank() } ?: "Delete failed",
+                                message = err.message?.takeIf { m -> m.isNotBlank() }
+                                    ?: errorMessageProvider(ChatTranslationError.DELETE_FAILED),
                             )
                             )
                     }
@@ -755,7 +776,9 @@ class ChatTranslationController(
                 is TranslationResult.ModelDownloadRequired -> {
                     putBoundedMessageStateLocked(
                         messageId,
-                        MessageTranslationState.Error("Offline language pack required"),
+                        MessageTranslationState.Error(
+                            errorMessageProvider(ChatTranslationError.OFFLINE_PACK_REQUIRED),
+                        ),
                     )
                 }
 
