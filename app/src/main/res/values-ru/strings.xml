@@ -1770,6 +1770,8 @@
     <string name="thumbnail_status_synced">Миниатюра для %1$s синхронизирована.</string>
     <string name="thumbnail_status_update_failed">Не удалось обновить миниатюру для %1$s: %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">Функция загрузки текстур недоступна в этом регионе.</string>
+    <string name="thumbnail_upload_asset_description">Миниатюра для %1$s</string>
+    <string name="thumbnail_upload_asset_name">%1$s миниатюра</string>
     <string name="thumbnail_upload_confirm_balance">Баланс: L$%1$d · Остаток: L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">Загрузка этой текстуры миниатюры в Second Life стоит L$%1$d. Подтвердите загрузку и синхронизацию между клиентами.</string>
     <string name="thumbnail_upload_confirm_body_free">Загрузка этой текстуры миниатюры бесплатна (L$0). Подтвердите загрузку и синхронизацию между клиентами.</string>
