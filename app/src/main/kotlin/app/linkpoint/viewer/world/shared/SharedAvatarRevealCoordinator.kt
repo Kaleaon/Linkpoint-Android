@@ -208,6 +208,16 @@ class SharedAvatarRevealCoordinator(
     /** True if any tracked avatar is currently animating a feet-up reveal sweep (requiring continuous frames). */
     fun hasActiveRevealAnimation(): Boolean = entries.values.any { it.phase == AvatarLoadPhase.REVEALING }
 
+    /**
+     * True while any tracked avatar is still [AvatarLoadPhase.LOADING] or
+     * [AvatarLoadPhase.REVEALING]. Renderers with retained draw lists must keep
+     * rebuilding while this is true: the load timeout and reveal sweep only
+     * advance when [updateAvatar] is re-evaluated, so retaining a draw list
+     * built during LOADING freezes the avatar as a silhouette blob with its
+     * rigged attachments gated off indefinitely.
+     */
+    fun hasLoadingOrRevealingAvatars(): Boolean = entries.values.any { it.phase != AvatarLoadPhase.READY }
+
     /** Remove entries for avatars no longer present in the region. */
     fun pruneAbsent(activeAvatarIds: Set<Long>) {
         if (entries.isEmpty()) return

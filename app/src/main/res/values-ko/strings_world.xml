@@ -916,6 +916,7 @@
     <string name="world_build_studio_local_texture_load_failed">선택한 이미지를 로컬 텍스처로 불러오지 못했습니다.</string>
     <string name="world_build_studio_local_texture_pick_photo">사진 선택</string>
     <string name="world_build_studio_local_texture_remove">제거</string>
+    <string name="world_build_studio_local_texture_removed_status">로컬 텍스처 "%1$s"을(를) 제거했습니다.</string>
     <string name="world_build_studio_local_texture_revert">되돌리기</string>
     <string name="world_build_studio_local_texture_reverted_status">로컬 텍스처 미리보기를 서버 텍스처로 되돌렸습니다.</string>
     <string name="world_build_studio_local_texture_subtitle">기기나 카메라의 이미지를 L$ 비용 없이 클라이언트 측에서 이 프림 면에 미리 봅니다. 업로드하기 전까지 로컬 텍스처는 본인에게만 보입니다.</string>
@@ -2261,6 +2262,19 @@
     <string name="world_upload_selected_image_preview_cd">선택한 이미지 미리보기</string>
     <string name="world_upload_step_choose_file">2. 로컬 파일 선택</string>
     <string name="world_upload_step_select_category">1. 애셋 카테고리 선택</string>
+    <string name="world_video_error_encoder_drain_failed">비디오 인코더 배출에 실패했습니다</string>
+    <string name="world_video_error_encoder_failed">비디오 인코더가 실패했습니다</string>
+    <string name="world_video_error_encoder_init_failed">비디오 인코더 초기화에 실패했습니다</string>
+    <string name="world_video_error_encoder_worker_unavailable">비디오 인코더 작업을 사용할 수 없습니다</string>
+    <string name="world_video_error_finalize_failed">비디오 마무리에 실패했습니다</string>
+    <string name="world_video_error_replay_encoder_init_failed">리플레이 인코더 초기화에 실패했습니다</string>
+    <string name="world_video_error_replay_save_worker_unavailable">리플레이 저장 작업을 사용할 수 없습니다</string>
+    <string name="world_video_error_save_failed">비디오 클립을 저장할 수 없습니다</string>
+    <string name="world_video_error_save_failed_movies">비디오 클립을 Movies/Linkpoint에 저장할 수 없습니다</string>
+    <string name="world_video_error_save_replay_failed">리플레이 클립을 저장할 수 없습니다</string>
+    <string name="world_video_error_save_replay_failed_movies">리플레이 클립을 Movies/Linkpoint에 저장할 수 없습니다</string>
+    <string name="world_video_error_storage_record">비디오를 녹화할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
+    <string name="world_video_error_storage_save_replay">리플레이를 저장할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_viewport_3d_cd">3D 월드 뷰포트</string>
     <string name="world_world_action_beacon">베라콘</string>
     <string name="world_world_action_cancel">취소</string>
