@@ -458,16 +458,16 @@ class OpenSimLiveSessionTest {
                     return response
                 }
                 val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-                // Capture EventQueueGet from the seed capability response before returning it to
-                // ViewerSession so the synthetic 503 is deterministically injected on the very first
-                // EventQueueGet poll (before initial simulator events such as EnableSimulator are
-                // drained and before an idle long-poll can block for OpenSim's 30s hold timeout).
-                if (response.ok && url == seedUrlRef.get()) {
-                    val eqCap = runCatching {
+                if (eqUrl == null && response.ok && url == seedUrlRef.get()) {
+                    // Capture EventQueueGet directly from the seed-capabilities response before ViewerSession
+                    // parses it and starts the first EventQueue poll, avoiding a race with the test thread
+                    // (before initial simulator events such as EnableSimulator are drained and before an
+                    // idle long-poll can block for OpenSim's 30s hold timeout).
+                    val parsedEqUrl = runCatching {
                         Llsd.parseXml(response.body).asLlsdMap()?.get("EventQueueGet") as? String
                     }.getOrNull()
-                    if (!eqCap.isNullOrBlank()) {
-                        val _ = eventQueueUrlRef.compareAndSet(null, eqCap)
+                    if (!parsedEqUrl.isNullOrBlank()) {
+                        val _ = eventQueueUrlRef.compareAndSet(null, parsedEqUrl)
                     }
                 }
                 return response
@@ -533,7 +533,7 @@ class OpenSimLiveSessionTest {
             if (recoveredAtNs.get() < 0L) {
                 s.teleport(home, 110f, 110f, 45f)
             }
-            val recoveredNs = eventually(timeoutMs = 30_000, what = "EventQueueGet recovery and poll response") {
+            val recoveredNs = eventually(timeoutMs = 60_000, what = "EventQueueGet recovery and poll response") {
                 recoveredAtNs.get().takeIf { it >= 0L }
             }
             val deliveryElapsedMs = (System.nanoTime() - deliveryStartNs) / 1_000_000L
