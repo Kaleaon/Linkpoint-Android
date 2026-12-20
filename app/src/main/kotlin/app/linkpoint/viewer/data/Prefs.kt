@@ -894,6 +894,38 @@ class Prefs(
             val tag = readAndMigrateLocaleTag(localeSp, legacySp)
             return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(tag)
         }
+
+        fun countAffectedSavedAccountsForCustomGrid(
+            grid: Grid,
+            customGrids: List<Grid>,
+            savedAccounts: List<SavedAccountProfile>,
+        ): Int {
+            val cleanKey = grid.key.trim().lowercase(Locale.ROOT)
+            if (cleanKey.isEmpty()) return 0
+            val gridScope = GridCacheKey.fromGrid(grid)
+            val remainingCustomGrids = customGrids.filterNot { it.key.trim().lowercase(Locale.ROOT) == cleanKey }
+            val gridScopeInUse = remainingCustomGrids.any { GridCacheKey.fromGrid(it) == gridScope } ||
+                Grid.ALL.any { GridCacheKey.fromGrid(it) == gridScope }
+            return savedAccounts.count { profile ->
+                val profileGrid = profile.gridKey.trim().lowercase(Locale.ROOT)
+                if (gridScopeInUse) {
+                    profileGrid == cleanKey && cleanKey != gridScope
+                } else {
+                    val profileCanonical = when {
+                        profileGrid.isEmpty() || profileGrid == GridCacheKey.DEFAULT -> GridCacheKey.DEFAULT
+
+                        else -> customGrids.firstOrNull { it.key.trim().lowercase(Locale.ROOT) == profileGrid }
+                            ?.let { GridCacheKey.fromGrid(it) }
+                            ?: if (customGrids.any { GridCacheKey.fromGrid(it) == profileGrid }) {
+                                profileGrid
+                            } else {
+                                GridCacheKey.fromIdentity(profileGrid)
+                            }
+                    }
+                    profileGrid == cleanKey || profileCanonical == gridScope
+                }
+            }
+        }
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
