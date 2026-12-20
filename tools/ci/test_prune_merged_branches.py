@@ -2071,6 +2071,95 @@ class PruneMergedBranchesTest(unittest.TestCase):
             "post-merge-push-guard should set cancel-in-progress: true so newer pushes supersede stale guard checks",
         )
 
+    def test_handle_post_merge_push_warns_gracefully_when_pr_creation_forbidden_403(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        self._git(work, "checkout", "-b", "stitch/pr2292", base_sha)
+        merged_sha = self._commit_file(work, "base2292.txt", "base\n", "pr2292 original")
+        clean_sha = self._commit_file(work, "followup2292.txt", "fix\n", "post-merge fix")
+        self._git(work, "push", "-u", "origin", "stitch/pr2292")
+
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "base2292.txt", "base\n", "squash pr2292")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        closed_2292 = [
+            {
+                "number": 2292,
+                "state": "closed",
+                "merged_at": "2026-12-20T19:00:00Z",
+                "head": {"ref": "stitch/pr2292", "sha": merged_sha},
+            }
+        ]
+        posted_comments: list[str] = []
+
+        def _forbidden_pr_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST" and req.full_url.endswith("/pulls"):
+                raise urllib.error.HTTPError(
+                    req.full_url,
+                    403,
+                    "Forbidden",
+                    {},
+                    io.BytesIO(
+                        json.dumps(
+                            {"message": "GitHub Actions is not permitted to create or approve pull requests."}
+                        ).encode("utf-8")
+                    ),
+                )
+            if req.method == "POST" and "/issues/2292/comments" in req.full_url:
+                assert req.data is not None
+                posted_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                return _FakeResp({"id": 888}, status=201)
+            if "issues/2292/comments" in req.full_url and req.method == "GET":
+                return _FakeResp([])
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_2292)
+            if "/git/ref/heads/follow-up/pr-2292" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b"{}"))
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        summary = work / "forbidden_summary.md"
+        with mock.patch("urllib.request.urlopen", side_effect=_forbidden_pr_urlopen):
+            rc = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr2292",
+                pushed_sha=clean_sha,
+                token="tok",
+                cwd=work,
+                summary_file=summary,
+            )
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(posted_comments), 1)
+        self.assertIn("staged on recovery branch `follow-up/pr-2292`", posted_comments[0])
+        self.assertIn(
+            "https://github.com/Kaleaon/Linkpoint-Android/compare/main...follow-up/pr-2292",
+            posted_comments[0],
+        )
+        self.assertIn("GitHub Actions is not permitted to create pull requests", posted_comments[0])
+        summary_text = summary.read_text(encoding="utf-8")
+        self.assertIn("draft PR auto-creation is disabled", summary_text)
+        self._git(work, "fetch", "--prune", "origin")
+        self.assertIn("origin/follow-up/pr-2292", self._git(work, "branch", "-r"))
+
 
 if __name__ == "__main__":
     unittest.main()

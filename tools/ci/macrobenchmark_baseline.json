@@ -5,6 +5,8 @@
   "defaults": {
     "softThresholdPct": 50.0,
     "hardThresholdPct": 200.0,
+    "p95SoftThresholdPct": 100.0,
+    "p95HardThresholdPct": 250.0,
     "minDeltaAbs": 15.0
   },
   "commit": {

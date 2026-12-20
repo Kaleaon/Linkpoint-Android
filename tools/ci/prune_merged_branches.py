@@ -1120,26 +1120,32 @@ def build_post_merge_warning_comment(
             "and left the source branch intact.\n"
         )
 
-    if follow_up_compare_url:
+    if follow_up_compare_url or follow_up_branch:
         recovery_branch = follow_up_branch or follow_up_branch_name(pr_number)
         reason_line = (
             f"- **Automatic draft PR blocked (HTTP 403):** `{pr_creation_blocked_reason}`\n"
             if pr_creation_blocked_reason
             else "- **Automatic draft PR blocked:** GitHub returned HTTP 403 when attempting to create a draft pull request.\n"
         )
+        compare_line = (
+            f"- **Open follow-up PR:** [Create pull request from `{recovery_branch}`]({follow_up_compare_url})\n"
+            if follow_up_compare_url
+            else ""
+        )
         return (
             f"{marker}\n"
-            f"### Post-merge push recovered to `{recovery_branch}` (manual PR needed)\n\n"
+            f"### Post-merge push staged on recovery branch `{recovery_branch}`\n\n"
             f"A new commit was pushed to `{branch}` after PR #{pr_number} was already merged, "
             f"and its unlanded diff was pushed to recovery branch `{recovery_branch}`.\n\n"
             f"- **Source branch:** `{branch}`\n"
             f"- **Commit SHA:** `{pushed_sha}`\n"
             f"{actor_line}"
-            f"- **Follow-up branch:** `{recovery_branch}`\n"
+            f"- **Recovery branch:** `{recovery_branch}`\n"
             f"{reason_line}"
-            f"- **Open follow-up PR:** [Create pull request from `{recovery_branch}`]({follow_up_compare_url})\n"
-            "- **Action taken:** Pushed recovery branch and left the source branch intact; "
-            "use the compare link above to open the follow-up pull request.\n"
+            f"{compare_line}"
+            "- **Action taken:** Pushed the clean recovery commit to the branch above and left the source branch intact, "
+            "but GitHub Actions is not permitted to create pull requests automatically on this repository. "
+            "Please open a follow-up pull request from that branch.\n"
         )
 
     conflict_note = ""
@@ -1954,8 +1960,8 @@ def handle_post_merge_push(
                 quoted_target = urllib.parse.quote(target_branch, safe="/")
                 follow_up_compare_url = f"https://github.com/{repo}/compare/{quoted_base}...{quoted_target}?expand=1"
                 recovery_status = (
-                    f"pushed recovery branch `{target_branch}`, but draft PR creation was blocked (HTTP 403); "
-                    f"compare link: {follow_up_compare_url}"
+                    f"pushed recovery branch `{target_branch}`, but draft PR auto-creation is disabled "
+                    f"(HTTP 403; open manually: {follow_up_compare_url})"
                 )
 
         comment_status = "dry-run (comment not posted)"
