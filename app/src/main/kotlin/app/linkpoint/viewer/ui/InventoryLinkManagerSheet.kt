@@ -987,9 +987,9 @@ private fun ColumnScope.LinkManagerReplaceTab(
 
         if (isFolderReplaceBlocked) {
             item(key = "replace_folder_links_note") {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surfaceContainerHigh,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerHigh,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
