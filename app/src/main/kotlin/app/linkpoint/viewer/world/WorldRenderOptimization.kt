@@ -982,6 +982,7 @@ object WorldRenderOptimization {
         stereoActive: Boolean = false,
         fxaaSupported: Boolean = true,
         postProcessingSupported: Boolean = true,
+        directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level) >= GraphicsPreset.HIGH.level,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -1068,7 +1069,8 @@ object WorldRenderOptimization {
         val ssaoSsctEnabled = !throttled &&
             effectiveSsao == SsaoQuality.HIGH &&
             clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
-            deviceTier != DeviceTier.CONSTRAINED
+            deviceTier != DeviceTier.CONSTRAINED &&
+            !directionalContactShadowsActive
         val terrainTriplanarEnabled = !throttled &&
             clampedPresetLevel >= GraphicsPreset.HIGH.level
         val ssaoRadius = when (effectiveSsao) {
