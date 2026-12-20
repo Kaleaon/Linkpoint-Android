@@ -33,6 +33,7 @@ class CoreScreensComposeRobolectricTest {
             LinkpointApp(app.host)
         }
 
+        val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
         val _ = composeRule.onNodeWithTag("login_grid_selector").assertExists()
         val _ = composeRule.onNodeWithTag("login_name_input").assertExists()
         val _ = composeRule.onNodeWithTag("login_password_input").assertExists()

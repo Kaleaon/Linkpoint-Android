@@ -5,7 +5,9 @@ import android.graphics.Point
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.ByteArrayOutputStream
 
@@ -55,6 +57,7 @@ internal object BenchmarkConfig {
     const val TARGET_PACKAGE = "app.linkpoint.viewer"
     const val TARGET_ACTIVITY = "app.linkpoint.viewer.MainActivity"
 
+    const val TAG_LOGIN_SCROLL_CONTAINER = "login_scroll_container"
     const val TAG_LOGIN_GRID_SELECTOR = "login_grid_selector"
     const val TAG_LOGIN_NAME_INPUT = "login_name_input"
     const val TAG_LOGIN_PASSWORD_INPUT = "login_password_input"
@@ -210,20 +213,48 @@ internal object BenchmarkConfig {
         val found = device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR)) ||
             device.wait(Until.hasObject(By.res(TAG_LOGIN_NAME_INPUT)), 2_000L)
         if (!found) {
-            // Name what was actually on screen so the next failure is
-            // diagnosable from CI logs instead of a bare assertion.
-            val hierarchy = runCatching {
-                val out = ByteArrayOutputStream()
-                device.dumpWindowHierarchy(out)
-                out.toString(Charsets.UTF_8.name())
-            }.getOrDefault("<hierarchy dump failed>")
-            Log.e(
-                "BenchmarkConfig",
-                "login screen not found; currentPackage=${device.currentPackageName} " +
-                    "hierarchy[0..4000]=${hierarchy.take(4000)}",
-            )
+            logWindowHierarchy(device, "login screen not found")
         }
         return found
+    }
+
+    private fun logWindowHierarchy(device: UiDevice, reason: String) {
+        // Name what was actually on screen so the next failure is
+        // diagnosable from CI logs instead of a bare assertion.
+        val hierarchy = runCatching {
+            val out = ByteArrayOutputStream()
+            device.dumpWindowHierarchy(out)
+            out.toString(Charsets.UTF_8.name())
+        }.getOrDefault("<hierarchy dump failed>")
+        Log.e(
+            "BenchmarkConfig",
+            "$reason; currentPackage=${device.currentPackageName} " +
+                "hierarchy[0..4000]=${hierarchy.take(4000)}",
+        )
+    }
+
+    /**
+     * Finds the login screen's vertical scroll container and applies a proportional
+     * gesture margin so flings/scrolls never invert bounds on compact viewports.
+     */
+    fun findLoginScrollContainer(device: UiDevice): UiObject2? {
+        val container = device.findObject(By.res(TAG_LOGIN_SCROLL_CONTAINER))
+            ?: device.findObject(By.scrollable(true))
+        container?.setGestureMarginPercentage(0.15f)
+        return container
+    }
+
+    /**
+     * Clicks a Compose text input, waits for focus/IME relayout, re-queries the node
+     * to avoid [androidx.test.uiautomator.StaleObjectException], and sets its text.
+     */
+    fun setTextSafely(device: UiDevice, resourceTag: String, value: String) {
+        val target = device.findObject(By.res(resourceTag)) ?: return
+        target.click()
+        device.waitForIdle()
+        val refreshed = device.findObject(By.res(resourceTag)) ?: return
+        refreshed.text = value
+        device.waitForIdle()
     }
 
     /**
@@ -245,7 +276,11 @@ internal object BenchmarkConfig {
                 minOf(1_000L, remainingMs),
             )
         }
-        return device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))
+        val found = device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))
+        if (!found) {
+            logWindowHierarchy(device, "world_surface_view not found")
+        }
+        return found
     }
 
     /**
@@ -269,27 +304,26 @@ internal object BenchmarkConfig {
             if (localOption != null) {
                 localOption.click()
                 device.waitForIdle()
-            } else {
+            } else if (!device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR))) {
                 val _ = device.pressBack()
                 device.waitForIdle()
             }
         }
 
-        val nameInput = device.findObject(By.res(TAG_LOGIN_NAME_INPUT))
-        if (nameInput != null) {
-            nameInput.click()
-            nameInput.text = resolveAvatarName()
-            device.waitForIdle()
-        }
+        setTextSafely(device, TAG_LOGIN_NAME_INPUT, resolveAvatarName())
+        setTextSafely(device, TAG_LOGIN_PASSWORD_INPUT, resolveAvatarPassword())
 
-        val passwordInput = device.findObject(By.res(TAG_LOGIN_PASSWORD_INPUT))
-        if (passwordInput != null) {
-            passwordInput.click()
-            passwordInput.text = resolveAvatarPassword()
+        var submitButton = device.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON))
+        repeat(3) {
+            if (submitButton != null) return@repeat
+            val scrollContainer = findLoginScrollContainer(device) ?: return@repeat
+            val _ = scrollContainer.scroll(Direction.DOWN, 0.8f)
             device.waitForIdle()
+            submitButton = device.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON))
         }
-
-        val submitButton = device.wait(Until.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON)), 5_000L)
+        if (submitButton == null) {
+            submitButton = device.wait(Until.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON)), 5_000L)
+        }
         if (submitButton != null) {
             submitButton.click()
             device.waitForIdle()

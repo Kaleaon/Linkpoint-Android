@@ -7,6 +7,7 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -132,6 +133,7 @@ class FrameTimingBenchmark {
             iterations = iterations,
             startupMode = StartupMode.WARM,
             setupBlock = {
+                BenchmarkConfig.grantNotificationPermission(device)
                 pressHome()
                 startActivityAndWait()
                 assertTrue(
@@ -144,20 +146,25 @@ class FrameTimingBenchmark {
             if (gridSelector != null) {
                 gridSelector.click()
                 device.waitForIdle()
-                val _ = device.pressBack()
-                device.waitForIdle()
+                val menuOpened = device.wait(
+                    Until.hasObject(By.textContains(BenchmarkConfig.LOCAL_GRID_LABEL)),
+                    2_000L,
+                )
+                if (menuOpened) {
+                    val _ = device.pressBack()
+                    device.waitForIdle()
+                }
             }
-            val nameInput = device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_NAME_INPUT))
-            if (nameInput != null) {
-                nameInput.click()
-                nameInput.text = BenchmarkConfig.resolveAvatarName()
-                device.waitForIdle()
-            }
-            val scrollable = device.findObject(By.scrollable(true))
-            if (scrollable != null) {
-                scrollable.setGestureMargin(device.displayWidth / 5)
+            BenchmarkConfig.setTextSafely(
+                device = device,
+                resourceTag = BenchmarkConfig.TAG_LOGIN_NAME_INPUT,
+                value = BenchmarkConfig.resolveAvatarName(),
+            )
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
                 val _ = scrollable.fling(Direction.DOWN)
                 device.waitForIdle()
+            }
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
                 val _ = scrollable.fling(Direction.UP)
                 device.waitForIdle()
             }
@@ -189,6 +196,7 @@ class FrameTimingBenchmark {
                 iterations = iterations,
                 startupMode = StartupMode.WARM,
                 setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
                     pressHome()
                     startActivityAndWait { intent ->
                         BenchmarkConfig.applyBenchmarkExtras(
