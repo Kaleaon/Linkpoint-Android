@@ -221,7 +221,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupLandAndMoneyTab.kt",
         "GroupListSortFilter.kt",
         "HelpAndGridStatusScreen.kt",
-        "HudOverlayLayoutControls.kt",
         "InboundShareDestinationSheet.kt",
         "InventoryAssetPickerSheet.kt",
         "InventoryDialogs.kt",

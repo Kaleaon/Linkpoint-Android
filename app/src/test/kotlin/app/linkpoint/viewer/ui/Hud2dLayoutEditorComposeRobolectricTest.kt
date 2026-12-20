@@ -1,0 +1,212 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Offline Robolectric Compose & persistence tests for the interactive 2D HUD drag-to-snap
+ * grid editor, covering >= 48dp touch targets, TalkBack nudge actions, entry/reset controls,
+ * and SharedPreferences + backup key registry roundtrips.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
+class Hud2dLayoutEditorComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun prefsPersists2dClusterPositionsAcrossReloadAndIsRegisteredForBackup() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(context)
+
+        val saved = HudOverlayLayoutSettings.DEFAULT
+            .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(0f, 0.5f))
+            .withClusterPosition(Hud2dClusterId.CHAT_BAR, Hud2dClusterPosition(0.5f, 0f))
+        prefs.hudOverlayLayoutSettings = saved
+
+        // Fresh Prefs instance simulates cold restart reload from SharedPreferences.
+        val reloaded = Prefs(context).hudOverlayLayoutSettings
+        assertEquals(2, reloaded.clusterPositions.size)
+        assertEquals(0f, reloaded.clusterPositions[Hud2dClusterId.MINIMAP]!!.x, 1e-3f)
+        assertEquals(0.5f, reloaded.clusterPositions[Hud2dClusterId.MINIMAP]!!.y, 1e-3f)
+        assertEquals(0.5f, reloaded.clusterPositions[Hud2dClusterId.CHAT_BAR]!!.x, 1e-3f)
+        assertEquals(0f, reloaded.clusterPositions[Hud2dClusterId.CHAT_BAR]!!.y, 1e-3f)
+
+        // Verify key is registered in PrefsKeyRegistry for SettingsBackupCodec & Auto Backup.
+        val resolved = PrefsKeyRegistry.resolve(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, resolved?.category)
+
+        // Reset clears the persisted key cleanly.
+        prefs.hudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT
+        assertTrue(Prefs(context).hudOverlayLayoutSettings.clusterPositions.isEmpty())
+    }
+
+    @Test
+    fun hudOverlayLayoutControlsExposes48dpEdit2dButtonAndResetAction() {
+        var editClicked = false
+        var resetClicked = false
+        val settingsWithCustomCluster = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MOVEMENT_PAD,
+            Hud2dClusterPosition(1f, 0.5f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    HudOverlayLayoutControls(
+                        settings = settingsWithCustomCluster,
+                        onGlobalScaleChange = {},
+                        onHorizontalPaddingChange = {},
+                        onTopPaddingChange = {},
+                        onBottomPaddingChange = {},
+                        onSelectPreset = {},
+                        onReset = { resetClicked = true },
+                        onEdit2dLayout = { editClicked = true },
+                        tagPrefix = "test_hud_layout",
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("test_hud_layout_edit_2d_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue("Edit 2D HUD Layout button must invoke callback", editClicked)
+
+        composeRule.onNodeWithTag("test_hud_layout_reset_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue("Reset button must be enabled when custom 2D positions exist", resetClicked)
+    }
+
+    @Test
+    fun hud2dLayoutEditBannerButtonsMeet48dpTouchTargetsAndFireCallbacks() {
+        var resetTapped = false
+        var doneTapped = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Hud2dLayoutEditBanner(
+                    hasCustomPositions = true,
+                    onResetLayout = { resetTapped = true },
+                    onDone = { doneTapped = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("world_hud_2d_edit_reset")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(resetTapped)
+
+        composeRule.onNodeWithTag("world_hud_2d_edit_done")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(doneTapped)
+    }
+
+    @Test
+    fun allSixClustersRender48dpDragHandlesAndTalkBackNudgeActionsInEditMode() {
+        var committedCluster by mutableStateOf<Hud2dClusterId?>(null)
+        var committedPosition by mutableStateOf<Hud2dClusterPosition?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    for (clusterId in Hud2dClusterId.entries) {
+                        Hud2dClusterSlotBox(
+                            clusterId = clusterId,
+                            editMode = true,
+                            viewportWidthDp = 400.dp,
+                            viewportHeightDp = 800.dp,
+                            layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.TopStart,
+                            defaultModifier = Modifier,
+                            onCommitPosition = { id, pos ->
+                                committedCluster = id
+                                committedPosition = pos
+                            },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Text(clusterId.key)
+                        }
+                    }
+                }
+            }
+        }
+
+        for (clusterId in Hud2dClusterId.entries) {
+            val handleNode = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${clusterId.key}")
+            handleNode
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // Trigger TalkBack custom nudge action on TOP_ESSENTIALS (starts at 0,0 -> nudge right to 1,0).
+        val topHandle = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+        val customActions = topHandle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val nudgeRight = customActions.firstOrNull { it.label.contains("right", ignoreCase = true) }
+        assertNotNull("Drag handle must expose TalkBack nudge-right action", nudgeRight)
+        composeRule.runOnIdle {
+            assertTrue(nudgeRight!!.action())
+        }
+        assertEquals(Hud2dClusterId.TOP_ESSENTIALS, committedCluster)
+        assertEquals(1 to 0, committedPosition!!.cellIndices())
+    }
+}

@@ -246,6 +246,8 @@ import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -4123,6 +4125,7 @@ class ViewerHost(
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
     val zenModeActive = MutableStateFlow(false)
     val pendingZenModeRequest = MutableStateFlow<Pair<Long, Boolean>?>(null)
     val activeStartupOverlay = MutableStateFlow("NONE")
@@ -12019,6 +12022,32 @@ class ViewerHost(
 
     fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
         updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun setHud2dClusterPosition(
+        clusterId: Hud2dClusterId,
+        position: Hud2dClusterPosition,
+    ) {
+        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position) }
+    }
+
+    fun clearHud2dClusterPosition(clusterId: Hud2dClusterId) {
+        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId) }
+    }
+
+    fun resetHud2dClusterPositions() {
+        updateHudOverlayLayoutSettings { it.withClearedClusterPositions() }
+    }
+
+    fun requestHud2dEditLayoutMode() {
+        val nextId = (pendingHud2dEditLayoutRequest.value ?: 0L) + 1L
+        pendingHud2dEditLayoutRequest.value = nextId
+    }
+
+    fun consumeHud2dEditLayoutRequest(requestId: Long) {
+        if (pendingHud2dEditLayoutRequest.value == requestId) {
+            pendingHud2dEditLayoutRequest.value = null
+        }
     }
 
     fun resetHudOverlayLayoutSettings() {
