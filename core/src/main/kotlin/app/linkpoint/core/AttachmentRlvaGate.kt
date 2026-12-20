@@ -41,16 +41,21 @@ internal class AttachmentRlvaGate(
      * Evaluate whether attaching (or replacing when [add] is `false`) an object at [attachmentPt]
      * is permitted by RLVa (`@addattach`, `@attach:<point>`, `@defaultwear`, `@remattach`,
      * `@detach:<point>`, and per-object `@detach=n` self-locks on displaced attachments).
+     *
+     * When [ignoreGlobalAddAttach] is `true`, global manual `@addattach=n` and `@defaultwear=n`
+     * locks are bypassed while per-point `@addattach:<point>=n` and `@attach:<point>=n` locks
+     * remain enforced.
      */
     fun canAttach(
         attachmentPt: Int,
         add: Boolean,
         excludeItemIds: Set<UUID> = emptySet(),
         ignoreGlobalRemAttach: Boolean = false,
+        ignoreGlobalAddAttach: Boolean = false,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val basePt = attachmentPt and ATTACHMENT_POINT_MASK
-        if (basePt == 0 && !rlva.canDefaultWear()) {
+        if (basePt == 0 && !ignoreGlobalAddAttach && !rlva.canDefaultWear()) {
             return Decision.Blocked(
                 reason = "Attaching to default point is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaAttachDefaultPointRestricted,
@@ -62,13 +67,13 @@ internal class AttachmentRlvaGate(
         } else {
             emptyList()
         }
-        if (!rlva.canAddAttach()) {
+        if (!ignoreGlobalAddAttach && !rlva.canAddAttach()) {
             return Decision.Blocked(
                 reason = "Attaching objects is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaAttachObjectsRestricted,
             )
         }
-        if (candidates.any { !rlva.canAddAttach(it) }) {
+        if (candidates.any { !rlva.canAddAttachPoint(it) }) {
             val label = canonicalPoint.ifEmpty { "attachment point #$basePt" }
             return Decision.Blocked(
                 reason = "Attaching to $label is restricted by RLVa",
@@ -330,8 +335,9 @@ internal class AttachmentRlvaGate(
     /**
      * Evaluate whether `#RLV` forced attach of an attachment item in [folderPath] identified by
      * [itemIds] is permitted. Resolves any known attachment point internally before enforcing
-     * folder locks, `@addattach` / `@defaultwear`, and item/point locks on replace while allowing
-     * scripted `#RLV` actions under global manual `@remattach=n`.
+     * folder locks, per-point `@addattach:<point>` / `@attach:<point>`, and item/point locks on
+     * replace while allowing scripted `#RLV` actions under global manual `@addattach=n`,
+     * `@defaultwear=n`, and `@remattach=n`.
      */
     fun canAttachSharedItem(
         folderPath: String,
@@ -352,6 +358,7 @@ internal class AttachmentRlvaGate(
             add = !replaceExisting,
             excludeItemIds = objectIds,
             ignoreGlobalRemAttach = true,
+            ignoreGlobalAddAttach = true,
         )
     }
 

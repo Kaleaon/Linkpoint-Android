@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,6 +117,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -981,7 +981,7 @@ fun TransactionsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { selectedReceipt = notice }
+                                .audioClickable(role = Role.Button) { selectedReceipt = notice }
                                 .testTag("transactions_notice_row_${notice.id}"),
                         ) {
                             PaymentNoticeRow(
@@ -2236,7 +2236,7 @@ fun GridConsoleScreen(
                         val text = GridConsoleLogic.formatLogsForExport(filtered)
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipData.newPlainText("Grid Console Logs", text).toClipEntry(),
+                                ClipData.newPlainText(context.getString(R.string.shell_grid_console_logs_clipboard_label), text).toClipEntry(),
                             )
                             actionNotice = copiedNoticeTemplate
                         }

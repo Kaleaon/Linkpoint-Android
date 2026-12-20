@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,7 +31,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -79,9 +76,12 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -452,7 +452,8 @@ fun SnapshotPreviewSheet(
         contentAlignment = Alignment.BottomCenter,
         scrimTestTag = "snapshot_preview_backdrop",
     ) { headerFocusRequester, dismissOverlay ->
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
@@ -460,9 +461,6 @@ fun SnapshotPreviewSheet(
                 .accessibleOverlayPane(sheetTitle)
                 .testTag("snapshot_preview_sheet"),
             shape = LocalLinkpointLayout.current.topSheetShape(),
-            color = cs.surfaceContainer.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-            shadowElevation = 16.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -747,22 +745,23 @@ fun SnapshotPreviewSheet(
 
                 val bannerText = inlineStatus
                 if (!bannerText.isNullOrBlank()) {
-                    Surface(
+                    val bannerColors = cs.opaqueContainerColors(
+                        if (inlineStatusIsError) ContainerTone.ERROR else ContainerTone.PRIMARY,
+                    )
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus()
                             .testTag("snapshot_preview_status"),
-                        shape = MaterialTheme.shapes.small,
-                        color = if (inlineStatusIsError) {
-                            cs.opaqueContainerColors(ContainerTone.ERROR).container
-                        } else {
-                            cs.opaqueContainerColors(ContainerTone.PRIMARY).container
-                        },
+                        containerColor = bannerColors.container,
+                        contentColor = bannerColors.content,
+                        useDefaultBorder = false,
                     ) {
                         Text(
                             text = bannerText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (inlineStatusIsError) cs.onErrorContainer else cs.onSurface,
+                            color = bannerColors.content,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -1249,7 +1248,7 @@ private fun SnapshotPreviewImageCard(
                             .background(
                                 if (selected) cs.primaryContainer else Color.Transparent,
                             )
-                            .selectable(
+                            .audioSelectable(
                                 selected = selected,
                                 enabled = !isUploadingOrQuoting,
                                 role = Role.RadioButton,

@@ -1257,6 +1257,620 @@ class PruneMergedBranchesTest(unittest.TestCase):
 
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
         self.assertGreaterEqual(hygiene_wf.count('--prefix ""'), 2)
+        self.assertIn("--report-json", hygiene_wf)
+        self.assertIn("render_hygiene_triage_markdown", hygiene_wf)
+        self.assertIn("workflow_dispatch:", pr_cleanup_wf)
+        self.assertIn("--fetch", post_merge_section)
+        self.assertIn("contents: write", post_merge_section)
+
+    def test_evaluate_tree_equivalence_noop_clean_conflict_and_error(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        # 1. Merge-only no-op: squash-merged branch that later merged origin/main
+        self._git(work, "checkout", "-b", "stitch/merge-only-noop", base_sha)
+        self._commit_file(work, "feature_a.txt", "alpha\n", "feature a")
+        # Land the same file on main (simulating squash merge + extra main commit)
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "feature_a.txt", "alpha\n", "squash merge feature a")
+        self._commit_file(work, "main_extra.txt", "extra\n", "extra main commit")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "checkout", "stitch/merge-only-noop")
+        self._git(work, "merge", "--no-ff", "origin/main", "-m", "Merge origin/main")
+        self._git(work, "push", "-u", "origin", "stitch/merge-only-noop")
+
+        # 2. Already-landed patch no-op: branch with commit whose diff is already on main
+        self._git(work, "checkout", "-b", "stitch/already-landed-noop", base_sha)
+        self._commit_file(work, "feature_a.txt", "alpha\n", "already landed patch")
+        self._git(work, "push", "-u", "origin", "stitch/already-landed-noop")
+
+        # 3. Non-empty clean diff
+        self._git(work, "checkout", "-b", "stitch/clean-diff", base_sha)
+        self._commit_file(work, "clean_fix.txt", "fix\n", "clean review fix")
+        self._git(work, "push", "-u", "origin", "stitch/clean-diff")
+
+        # 4. Conflicting diff
+        self._git(work, "checkout", "-b", "stitch/conflict-diff", base_sha)
+        self._commit_file(work, "feature_a.txt", "conflicting content\n", "conflicting change")
+        self._git(work, "push", "-u", "origin", "stitch/conflict-diff")
+
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        ev_merge_noop = prune_merged_branches.evaluate_tree_equivalence(
+            "origin/main", "origin/stitch/merge-only-noop", cwd=work
+        )
+        self.assertEqual(ev_merge_noop.status, "noop")
+        self.assertTrue(ev_merge_noop.is_noop)
+        self.assertEqual(ev_merge_noop.merged_tree_oid, ev_merge_noop.base_tree_oid)
+
+        ev_landed_noop = prune_merged_branches.evaluate_tree_equivalence(
+            "origin/main", "origin/stitch/already-landed-noop", cwd=work
+        )
+        self.assertEqual(ev_landed_noop.status, "noop")
+        self.assertTrue(ev_landed_noop.is_noop)
+
+        ev_clean = prune_merged_branches.evaluate_tree_equivalence(
+            "origin/main", "origin/stitch/clean-diff", cwd=work
+        )
+        self.assertEqual(ev_clean.status, "clean")
+        self.assertTrue(ev_clean.is_clean_diff)
+        self.assertNotEqual(ev_clean.merged_tree_oid, ev_clean.base_tree_oid)
+
+        ev_conflict = prune_merged_branches.evaluate_tree_equivalence(
+            "origin/main", "origin/stitch/conflict-diff", cwd=work
+        )
+        self.assertEqual(ev_conflict.status, "conflict")
+        self.assertTrue(ev_conflict.is_conflict)
+        self.assertFalse(ev_conflict.is_noop)
+
+        ev_error = prune_merged_branches.evaluate_tree_equivalence(
+            "origin/main", "origin/stitch/does-not-exist", cwd=work
+        )
+        self.assertEqual(ev_error.status, "error")
+        self.assertFalse(ev_error.is_noop)
+
+    def test_classify_reconciliation_branch_noop_and_fail_closed(self) -> None:
+        merged_sha = "1" * 40
+        moved_sha = "2" * 40
+        merged_pr = prune_merged_branches.PullRequestInfo(
+            number=1898,
+            state="closed",
+            head_ref="stitch/merged-pr",
+            head_sha=merged_sha,
+            merged=True,
+            merged_at="2026-12-18T16:44:33Z",
+        )
+        closed_pr = prune_merged_branches.PullRequestInfo(
+            number=1577,
+            state="closed",
+            head_ref="stitch/closed-pr",
+            head_sha=merged_sha,
+            merged=False,
+            closed_at="2026-12-10T00:00:00Z",
+        )
+        noop_eval = prune_merged_branches.TreeMergeEvaluation(
+            status="noop", merged_tree_oid="a" * 40, base_tree_oid="a" * 40
+        )
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(
+            status="clean", merged_tree_oid="b" * 40, base_tree_oid="a" * 40
+        )
+        conflict_eval = prune_merged_branches.TreeMergeEvaluation(
+            status="conflict", base_tree_oid="a" * 40, detail="CONFLICT"
+        )
+        error_eval = prune_merged_branches.TreeMergeEvaluation(status="error", detail="git error")
+
+        # Merged PR + noop -> delete_post_merge_noop (skipped in stale_mode)
+        self.assertEqual(
+            prune_merged_branches.classify_reconciliation_branch(
+                branch="stitch/merged-pr",
+                current_sha=moved_sha,
+                is_git_merged=False,
+                open_pr_branches=set(),
+                closed_prs=[merged_pr],
+                stale_mode=False,
+                tree_eval=noop_eval,
+            ).action,
+            "delete_post_merge_noop",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_reconciliation_branch(
+                branch="stitch/merged-pr",
+                current_sha=moved_sha,
+                is_git_merged=False,
+                open_pr_branches=set(),
+                closed_prs=[merged_pr],
+                stale_mode=True,
+                tree_eval=noop_eval,
+            ).action,
+            "skip_handled_by_pr_reconciliation",
+        )
+
+        # Closed PR + noop -> delete_closed_pr_noop (skipped in stale_mode)
+        self.assertEqual(
+            prune_merged_branches.classify_reconciliation_branch(
+                branch="stitch/closed-pr",
+                current_sha=moved_sha,
+                is_git_merged=False,
+                open_pr_branches=set(),
+                closed_prs=[closed_pr],
+                stale_mode=False,
+                tree_eval=noop_eval,
+            ).action,
+            "delete_closed_pr_noop",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_reconciliation_branch(
+                branch="stitch/closed-pr",
+                current_sha=moved_sha,
+                is_git_merged=False,
+                open_pr_branches=set(),
+                closed_prs=[closed_pr],
+                stale_mode=True,
+                tree_eval=noop_eval,
+            ).action,
+            "skip_handled_by_pr_reconciliation",
+        )
+
+        # Fail closed on clean, conflict, error, or None
+        for ev in (clean_eval, conflict_eval, error_eval, None):
+            self.assertEqual(
+                prune_merged_branches.classify_reconciliation_branch(
+                    branch="stitch/merged-pr",
+                    current_sha=moved_sha,
+                    is_git_merged=False,
+                    open_pr_branches=set(),
+                    closed_prs=[merged_pr],
+                    tree_eval=ev,
+                ).action,
+                "skip_post_merge_commits",
+            )
+            self.assertEqual(
+                prune_merged_branches.classify_reconciliation_branch(
+                    branch="stitch/closed-pr",
+                    current_sha=moved_sha,
+                    is_git_merged=False,
+                    open_pr_branches=set(),
+                    closed_prs=[closed_pr],
+                    tree_eval=ev,
+                ).action,
+                "skip_sha_mismatch",
+            )
+
+    def test_reconciliation_prunes_post_merge_and_closed_noops_and_renders_triage_report(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        # Delete the default merged-feature branch first so counts are isolated to this test.
+        self._git(work, "push", "origin", "--delete", "stitch/merged-feature")
+        self._git(work, "fetch", "--prune", "origin")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        # Land base files on main to simulate squash-merged PRs and later main commits
+        self._git(work, "checkout", "-b", "stitch/merge-only-noop", base_sha)
+        pr1_head = self._commit_file(work, "pr1.txt", "pr1\n", "pr1 commit")
+
+        self._git(work, "checkout", "-b", "stitch/already-landed-noop", base_sha)
+        pr2_head = self._commit_file(work, "pr2.txt", "pr2\n", "pr2 commit")
+        pr2_post_sha = self._commit_file(work, "pr2_fix.txt", "pr2 fix\n", "already landed fix")
+        self._git(work, "push", "-u", "origin", "stitch/already-landed-noop")
+
+        self._git(work, "checkout", "-b", "stitch/closed-pr-noop", base_sha)
+        pr3_head = self._commit_file(work, "pr3.txt", "pr3\n", "closed pr commit")
+        pr3_moved_sha = self._commit_file(work, "pr3_more.txt", "pr3 more\n", "already on main")
+        self._git(work, "push", "-u", "origin", "stitch/closed-pr-noop")
+
+        self._git(work, "checkout", "-b", "stitch/post-merge-clean", base_sha)
+        pr4_head = self._commit_file(work, "pr4.txt", "pr4\n", "pr4 commit")
+        pr4_post_sha = self._commit_file(work, "pr4_review_fix.txt", "review fix\n", "clean post-merge fix")
+        self._git(work, "push", "-u", "origin", "stitch/post-merge-clean")
+
+        self._git(work, "checkout", "-b", "stitch/post-merge-conflict", base_sha)
+        pr5_head = self._commit_file(work, "pr5.txt", "pr5\n", "pr5 commit")
+        pr5_post_sha = self._commit_file(work, "conflict.txt", "branch version\n", "conflicting post-merge fix")
+        self._git(work, "push", "-u", "origin", "stitch/post-merge-conflict")
+
+        self._git(work, "checkout", "-b", "stitch/closed-pr-1577", base_sha)
+        pr1577_head = self._commit_file(work, "pr1577.txt", "old\n", "closed pr 1577")
+        pr1577_moved_sha = self._commit_file(work, "conflict.txt", "pr1577 conflict\n", "pr1577 newer commit")
+        self._git(work, "push", "-u", "origin", "stitch/closed-pr-1577")
+
+        # Advance main with squash-merged contents of pr1, pr2+pr2_fix, pr3+pr3_more, pr4, pr5, and conflict.txt
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "pr1.txt", "pr1\n", "squash pr1")
+        self._commit_file(work, "pr2.txt", "pr2\n", "squash pr2")
+        self._commit_file(work, "pr2_fix.txt", "pr2 fix\n", "landed pr2 fix")
+        self._commit_file(work, "pr3.txt", "pr3\n", "landed pr3")
+        self._commit_file(work, "pr3_more.txt", "pr3 more\n", "landed pr3 more")
+        self._commit_file(work, "pr4.txt", "pr4\n", "squash pr4")
+        self._commit_file(work, "pr5.txt", "pr5\n", "squash pr5")
+        self._commit_file(work, "conflict.txt", "main version\n", "main conflict file")
+        self._git(work, "push", "origin", "main")
+
+        # Merge origin/main into stitch/merge-only-noop to create a merge-only no-op branch
+        self._git(work, "checkout", "stitch/merge-only-noop")
+        self._git(work, "merge", "--no-ff", "origin/main", "-m", "Merge origin/main")
+        pr1_merge_sha = self._git(work, "rev-parse", "HEAD")
+        self._git(work, "push", "-u", "origin", "stitch/merge-only-noop")
+
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text("[]", encoding="utf-8")
+        closed_prs_file = work / "closed_prs.json"
+        closed_prs_file.write_text(
+            json.dumps(
+                [
+                    {"number": 2001, "state": "closed", "merged_at": "2026-12-18T00:00:00Z", "head": {"ref": "stitch/merge-only-noop", "sha": pr1_head}},
+                    {"number": 2002, "state": "closed", "merged_at": "2026-12-18T00:00:00Z", "head": {"ref": "stitch/already-landed-noop", "sha": pr2_head}},
+                    {"number": 2003, "state": "closed", "merged_at": None, "closed_at": "2026-12-18T00:00:00Z", "head": {"ref": "stitch/closed-pr-noop", "sha": pr3_head}},
+                    {"number": 1898, "state": "closed", "merged_at": "2026-12-18T00:00:00Z", "head": {"ref": "stitch/post-merge-clean", "sha": pr4_head}},
+                    {"number": 1899, "state": "closed", "merged_at": "2026-12-18T00:00:00Z", "head": {"ref": "stitch/post-merge-conflict", "sha": pr5_head}},
+                    {"number": 1577, "state": "closed", "merged_at": None, "closed_at": "2026-12-10T00:00:00Z", "head": {"ref": "stitch/closed-pr-1577", "sha": pr1577_head}},
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        dry_report_path = work / "dry_report.json"
+        dry = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--prefix",
+                "",
+                "--open-pr-branches-file",
+                str(open_prs_file),
+                "--closed-prs-file",
+                str(closed_prs_file),
+                "--report-json",
+                str(dry_report_path),
+                "--dry-run",
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(dry.returncode, 0, msg=dry.stderr)
+        self.assertIn("Dry-run: 3 merged branch(es) eligible", dry.stdout)
+        self.assertIn("reason=delete_post_merge_noop", dry.stdout)
+        self.assertIn("reason=delete_closed_pr_noop", dry.stdout)
+
+        dry_report = json.loads(dry_report_path.read_text(encoding="utf-8"))
+        self.assertEqual(dry_report["eligible_by_reason"]["delete_post_merge_noop"], 2)
+        self.assertEqual(dry_report["eligible_by_reason"]["delete_closed_pr_noop"], 1)
+
+        live_report_path = work / "live_report.json"
+        live = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--prefix",
+                "",
+                "--open-pr-branches-file",
+                str(open_prs_file),
+                "--closed-prs-file",
+                str(closed_prs_file),
+                "--report-json",
+                str(live_report_path),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(live.returncode, 0, msg=live.stderr)
+        self.assertIn("Deleted 3/3 merged branch(es)", live.stdout)
+        # Verify 40-char recovery SHAs logged for all deleted no-ops
+        self.assertIn(f"git push origin {pr1_merge_sha}:refs/heads/stitch/merge-only-noop", live.stdout)
+        self.assertIn(f"git push origin {pr2_post_sha}:refs/heads/stitch/already-landed-noop", live.stdout)
+        self.assertIn(f"git push origin {pr3_moved_sha}:refs/heads/stitch/closed-pr-noop", live.stdout)
+
+        # Verify remote branches after live deletion
+        self._git(work, "fetch", "--prune", "origin")
+        remaining = self._git(work, "branch", "-r")
+        self.assertNotIn("origin/stitch/merge-only-noop", remaining)
+        self.assertNotIn("origin/stitch/already-landed-noop", remaining)
+        self.assertNotIn("origin/stitch/closed-pr-noop", remaining)
+        self.assertIn("origin/stitch/post-merge-clean", remaining)
+        self.assertIn("origin/stitch/post-merge-conflict", remaining)
+        self.assertIn("origin/stitch/closed-pr-1577", remaining)
+
+        # Verify triage report JSON and rendered Markdown
+        live_report = json.loads(live_report_path.read_text(encoding="utf-8"))
+        self.assertEqual(live_report["deleted_by_reason"]["delete_post_merge_noop"], 2)
+        self.assertEqual(live_report["deleted_by_reason"]["delete_closed_pr_noop"], 1)
+        triage_md = "\n".join(prune_merged_branches.render_hygiene_triage_markdown(live_report, dry_run=False))
+        self.assertIn("Deleted post-merge no-op branches (`delete_post_merge_noop`):** `2`", triage_md)
+        self.assertIn("Deleted closed-PR no-op branches (`delete_closed_pr_noop`):** `1`", triage_md)
+        self.assertIn("##### Cleanly Recoverable Post-Merge Branches (1)", triage_md)
+        self.assertIn("##### Conflicting / Manual-Rebase Post-Merge Branches (1)", triage_md)
+        self.assertIn("##### Closed-PR SHA-Mismatch Branches (1)", triage_md)
+        self.assertIn(f"| #1898 | `stitch/post-merge-clean` | `{pr4_post_sha}` |", triage_md)
+        self.assertIn(f"| #1899 | `stitch/post-merge-conflict` | `{pr5_post_sha}` |", triage_md)
+        self.assertIn(f"| #1577 | `stitch/closed-pr-1577` | `{pr1577_moved_sha}` |", triage_md)
+
+    def test_handle_post_merge_push_noop_clean_recovery_idempotent_dry_run_and_conflict(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        # Create 3 post-merge branches: noop, clean fix, and conflicting fix
+        self._git(work, "checkout", "-b", "stitch/pr1898", base_sha)
+        pr1898_merged_sha = self._commit_file(work, "base1898.txt", "base\n", "pr1898 original")
+        pr1898_clean_sha = self._commit_file(work, "review_fix.txt", "fix +163/-10\n", "review fix")
+        self._git(work, "push", "-u", "origin", "stitch/pr1898")
+
+        self._git(work, "checkout", "-b", "stitch/pr1899", base_sha)
+        pr1899_merged_sha = self._commit_file(work, "base1899.txt", "base\n", "pr1899 original")
+        pr1899_conflict_sha = self._commit_file(work, "shared.txt", "branch conflict\n", "conflicting fix")
+        self._git(work, "push", "-u", "origin", "stitch/pr1899")
+
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "base1898.txt", "base\n", "squash pr1898")
+        self._commit_file(work, "base1899.txt", "base\n", "squash pr1899")
+        self._commit_file(work, "shared.txt", "main version\n", "main shared")
+        self._git(work, "push", "origin", "main")
+
+        # No-op branch: merges origin/main cleanly with zero tree diff
+        self._git(work, "checkout", "-b", "stitch/pr1900", base_sha)
+        pr1900_merged_sha = self._commit_file(work, "base1898.txt", "base\n", "pr1900 original")
+        self._git(work, "merge", "--no-ff", "origin/main", "-m", "Merge origin/main")
+        pr1900_noop_sha = self._git(work, "rev-parse", "HEAD")
+        self._git(work, "push", "-u", "origin", "stitch/pr1900")
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        # 1. No-op push: skips warning comment and makes zero POST calls
+        closed_1900 = [
+            {"number": 1900, "state": "closed", "merged_at": "2026-12-18T16:00:00Z", "head": {"ref": "stitch/pr1900", "sha": pr1900_merged_sha}}
+        ]
+
+        def _noop_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST":
+                raise AssertionError(f"no-op push should not POST: {req.full_url}")
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_1900)
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        noop_summary = work / "noop_summary.md"
+        with mock.patch("urllib.request.urlopen", side_effect=_noop_urlopen):
+            rc_noop = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr1900",
+                pushed_sha=pr1900_noop_sha,
+                token="tok",
+                cwd=work,
+                summary_file=noop_summary,
+            )
+        self.assertEqual(rc_noop, 0)
+        self.assertIn("No-Op Skipped", noop_summary.read_text(encoding="utf-8"))
+
+        # 2. Clean non-empty push in dry-run mode: no branch pushed, no POST calls
+        closed_1898 = [
+            {"number": 1898, "state": "closed", "merged_at": "2026-12-18T16:44:33Z", "head": {"ref": "stitch/pr1898", "sha": pr1898_merged_sha}}
+        ]
+
+        def _dry_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST":
+                raise AssertionError(f"dry-run should not POST: {req.full_url}")
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_1898)
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        dry_summary = work / "dry_recovery_summary.md"
+        with mock.patch("urllib.request.urlopen", side_effect=_dry_urlopen):
+            rc_dry = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr1898",
+                pushed_sha=pr1898_clean_sha,
+                token="tok",
+                dry_run=True,
+                cwd=work,
+                summary_file=dry_summary,
+            )
+        self.assertEqual(rc_dry, 0)
+        self.assertIn("dry-run: would push recovery commit to `follow-up/pr-1898`", dry_summary.read_text(encoding="utf-8"))
+        self._git(work, "fetch", "--prune", "origin")
+        self.assertNotIn("origin/follow-up/pr-1898", self._git(work, "branch", "-r"))
+
+        # 3. Clean non-empty push in live mode: pushes follow-up/pr-1898, opens draft PR, links it on PR #1898
+        created_prs: list[dict[str, object]] = []
+        posted_comments: list[str] = []
+
+        def _live_clean_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST" and req.full_url.endswith("/pulls"):
+                assert req.data is not None
+                payload = json.loads(req.data.decode("utf-8"))
+                created_prs.append(payload)
+                return _FakeResp(
+                    {"number": 2100, "html_url": "https://github.com/Kaleaon/Linkpoint-Android/pull/2100"},
+                    status=201,
+                )
+            if req.method == "POST" and "/issues/1898/comments" in req.full_url:
+                assert req.data is not None
+                posted_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                return _FakeResp({"id": 777}, status=201)
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_1898)
+            if "/git/ref/heads/follow-up/pr-1898" in req.full_url:
+                raise urllib.error.HTTPError(
+                    url=req.full_url,
+                    code=404,
+                    msg="Not Found",
+                    hdrs=None,  # type: ignore[arg-type]
+                    fp=io.BytesIO(b'{"message": "Not Found"}'),
+                )
+            if "/issues/1898/comments" in req.full_url:
+                return _FakeResp([])
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        live_summary = work / "live_recovery_summary.md"
+        with mock.patch("urllib.request.urlopen", side_effect=_live_clean_urlopen):
+            rc_live = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr1898",
+                pushed_sha=pr1898_clean_sha,
+                actor="dev-bot",
+                token="tok",
+                cwd=work,
+                summary_file=live_summary,
+            )
+        self.assertEqual(rc_live, 0)
+        self.assertEqual(len(created_prs), 1)
+        self.assertEqual(created_prs[0]["head"], "follow-up/pr-1898")
+        self.assertEqual(created_prs[0]["base"], "main")
+        self.assertTrue(created_prs[0]["draft"])
+        self.assertEqual(len(posted_comments), 1)
+        self.assertIn("#2100", posted_comments[0])
+        self.assertIn("follow-up/pr-1898", posted_comments[0])
+
+        # Verify follow-up/pr-1898 was pushed to bare remote with exact recovered file on top of main
+        self._git(work, "fetch", "--prune", "origin")
+        self.assertIn("origin/follow-up/pr-1898", self._git(work, "branch", "-r"))
+        recovered_content = self._git(work, "show", "origin/follow-up/pr-1898:review_fix.txt")
+        self.assertEqual(recovered_content, "fix +163/-10")
+        parent_sha = self._git(work, "rev-parse", "origin/follow-up/pr-1898^")
+        self.assertEqual(parent_sha, self._git(work, "rev-parse", "origin/main"))
+
+        # 4. Idempotent repeat push: existing open draft PR #2100 is reused, no second PR opened
+        repeat_comments: list[str] = []
+
+        def _idempotent_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST" and req.full_url.endswith("/pulls"):
+                raise AssertionError("must not create duplicate draft PR")
+            if req.method == "POST" and "/issues/1898/comments" in req.full_url:
+                assert req.data is not None
+                repeat_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                return _FakeResp({"id": 778}, status=201)
+            if "state=open" in req.full_url and "follow-up" in req.full_url:
+                return _FakeResp([{"number": 2100, "state": "open", "head": {"ref": "follow-up/pr-1898", "sha": "a" * 40}}])
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_1898)
+            if "/issues/1898/comments" in req.full_url:
+                return _FakeResp([{"body": posted_comments[0]}])
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        with mock.patch("urllib.request.urlopen", side_effect=_idempotent_urlopen):
+            rc_idem = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr1898",
+                pushed_sha=pr1898_clean_sha,
+                token="tok",
+                cwd=work,
+            )
+        self.assertEqual(rc_idem, 0)
+        self.assertEqual(len(repeat_comments), 0)
+
+        # 5. Conflicting push: preserves branch, creates zero draft PRs, posts manual-rebase warning
+        closed_1899 = [
+            {"number": 1899, "state": "closed", "merged_at": "2026-12-18T16:44:33Z", "head": {"ref": "stitch/pr1899", "sha": pr1899_merged_sha}}
+        ]
+        conflict_comments: list[str] = []
+
+        def _conflict_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST" and req.full_url.endswith("/pulls"):
+                raise AssertionError("conflicting push must not create draft PR")
+            if req.method == "POST" and "/issues/1899/comments" in req.full_url:
+                assert req.data is not None
+                conflict_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                return _FakeResp({"id": 779}, status=201)
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_1899)
+            if "/issues/1899/comments" in req.full_url:
+                return _FakeResp([])
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        with mock.patch("urllib.request.urlopen", side_effect=_conflict_urlopen):
+            rc_conflict = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr1899",
+                pushed_sha=pr1899_conflict_sha,
+                token="tok",
+                cwd=work,
+            )
+        self.assertEqual(rc_conflict, 0)
+        self.assertEqual(len(conflict_comments), 1)
+        self.assertIn("Conflicts with `origin/main`", conflict_comments[0])
+        self.assertIn("cherry-pick", conflict_comments[0])
+        self._git(work, "fetch", "--prune", "origin")
+        self.assertNotIn("origin/follow-up/pr-1899", self._git(work, "branch", "-r"))
+
+    def test_pr_branch_cleanup_workflow_uses_disjoint_job_concurrency_groups(self) -> None:
+        workflow_path = REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml"
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            "puts JSON.generate(wf)"
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(workflow_path)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflow = json.loads(proc.stdout)
+
+        self.assertNotIn(
+            "concurrency",
+            workflow,
+            "pr-branch-cleanup.yml must not share a workflow-level concurrency group across pull_request and push",
+        )
+
+        jobs = workflow.get("jobs", {})
+        close_conc = jobs["pr-close-cleanup"].get("concurrency")
+        guard_conc = jobs["post-merge-push-guard"].get("concurrency")
+
+        self.assertIsInstance(close_conc, dict)
+        self.assertIsInstance(guard_conc, dict)
+
+        close_group = close_conc.get("group")
+        guard_group = guard_conc.get("group")
+
+        self.assertIsInstance(close_group, str)
+        self.assertIsInstance(guard_group, str)
+        self.assertTrue(close_group.strip(), "pr-close-cleanup must define a non-empty concurrency.group")
+        self.assertTrue(guard_group.strip(), "post-merge-push-guard must define a non-empty concurrency.group")
+        self.assertNotEqual(
+            close_group.strip(),
+            guard_group.strip(),
+            "pr-close-cleanup and post-merge-push-guard must use distinct concurrency.group expressions",
+        )
+        self.assertEqual(close_group.strip(), "pr-close-cleanup-${{ github.event.pull_request.head.ref }}")
+        self.assertEqual(guard_group.strip(), "post-merge-push-guard-${{ github.ref_name }}")
+        self.assertIs(
+            close_conc.get("cancel-in-progress"),
+            False,
+            "pr-close-cleanup must set cancel-in-progress: false to avoid cancelling pending branch deletions",
+        )
+        self.assertIs(
+            guard_conc.get("cancel-in-progress"),
+            True,
+            "post-merge-push-guard should set cancel-in-progress: true so newer pushes supersede stale guard checks",
+        )
 
 
 if __name__ == "__main__":
