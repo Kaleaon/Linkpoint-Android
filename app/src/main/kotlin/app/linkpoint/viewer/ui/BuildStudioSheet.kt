@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -4444,6 +4445,26 @@ private enum class BulkScriptAction {
     STOP_ALL,
 }
 
+/**
+ * Maps a [TaskItemCopyResult] to a localized `(message, isError)` status pair,
+ * keeping [BuildStudioContentsTab] inside its line-count ratchet ceiling.
+ */
+private fun formatTaskItemCopyOutcome(
+    context: Context,
+    itemName: String,
+    outcome: TaskItemCopyResult,
+): Pair<String, Boolean> = when (outcome) {
+    is TaskItemCopyResult.Verified -> {
+        context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName) to false
+    }
+
+    is TaskItemCopyResult.PermissionDenied -> outcome.reason.asString(context) to true
+
+    is TaskItemCopyResult.Unconfirmed -> outcome.reason.asString(context) to true
+
+    is TaskItemCopyResult.Error -> outcome.reason.asString(context) to true
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioContentsTab(
@@ -5044,23 +5065,8 @@ internal fun BuildStudioContentsTab(
                                                 true,
                                             )
                                         } else {
-                                            when (val outcome = copyResult.getOrThrow()) {
-                                                is TaskItemCopyResult.Verified -> {
-                                                    onStatus(resources.getString(R.string.world_build_studio_status_copied_to_inventory, item.name), false)
-                                                }
-
-                                                is TaskItemCopyResult.PermissionDenied -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Unconfirmed -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Error -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-                                            }
+                                            val (message, isError) = formatTaskItemCopyOutcome(context, item.name, copyResult.getOrThrow())
+                                            onStatus(message, isError)
                                         }
                                     }
                                 },
