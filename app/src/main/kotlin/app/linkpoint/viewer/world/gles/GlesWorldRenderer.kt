@@ -293,6 +293,7 @@ class GlesWorldRenderer(
     private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
     private val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
     private val flexiScratch = FlexiScratchBuffers()
+    private val cpuSkinScratch = MeshSkinner.CpuSkinScratch()
     private val ownerTransformCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
     private val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
     private val scratchTx = FloatArray(16)
@@ -3224,14 +3225,16 @@ class GlesWorldRenderer(
         pose = pose,
         rawFaces = rawFaces,
         flattenBonePalette = avatarTracker::flattenBonePalette,
+        boundsScratch = posedBoundsScratch,
         updateStaticVertices = { buf, face ->
-            GlesGeometryBuilder.updateStaticVertices(
+            val _ = GlesGeometryBuilder.updateStaticVertices(
                 buf,
                 face,
                 scratchPool = sharedPool.geometryScratchPool,
             )
         },
-        boundsScratch = posedBoundsScratch,
+        cpuSkinScratch = cpuSkinScratch,
+        updateStaticVerticesRaw = glesFlexiVertexUploader,
     )
 
     private fun updateObjectTransform(
@@ -5352,14 +5355,13 @@ class GlesWorldRenderer(
         isTransparentPass: Boolean,
         cameraPos: FloatArray,
     ) {
-        drawShadowState.beginPass()
+        val entryCullEnabled = !isTransparentPass
+        drawShadowState.beginPass(initialCullEnabled = entryCullEnabled)
         var activeProg: GlesProgram? = null
         var boundTex = -1
         var boundNormalTex = -1
         var boundMrTex = -1
         var boundEmissiveTex = -1
-        var lastBoneMatrices: FloatArray? = null
-        var cullEnabled = !isTransparentPass
         val fogCol = aurora.skyFogHorizonColor
         val toneMapFlag = if (directToneMap) 1f else 0f
         val isEs3 = glContext.isEs3
@@ -5460,17 +5462,15 @@ class GlesWorldRenderer(
             }
 
             val wantCull = !isTransparentPass && !item.doubleSided
-            if (wantCull != cullEnabled) {
+            if (drawShadowState.shouldChangeCullFace(wantCull)) {
                 if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
-                cullEnabled = wantCull
             }
 
             if (item.isRigged && item.boneMatrices != null && item.boneCount > 0) {
                 val count = minOf(item.boneCount, prog.maxBones)
                 if (prog.usesBoneUbo && uboReady) {
-                    if (item.boneMatrices !== lastBoneMatrices) {
+                    if (drawShadowState.shouldUploadBoneUbo(item.boneMatrices, count)) {
                         uniformBuffers.uploadBones(item.boneMatrices, count)
-                        lastBoneMatrices = item.boneMatrices
                     }
                 } else {
                     val bonesLoc = prog.uBonesLoc
@@ -5764,6 +5764,9 @@ class GlesWorldRenderer(
             GlesGeometryBuilder.drawMesh(prog, item.mesh)
         }
 
+        if (drawShadowState.shouldRestoreCullFace()) {
+            if (entryCullEnabled) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+        }
         if (drawShadowState.shouldRestoreTextureUnit0()) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
@@ -6607,7 +6610,42 @@ internal fun updateGlesRiggedPoseInPlace(
     flattenBonePalette: (LlMesh.MeshSkin, AvatarPose, FloatArray?) -> FloatArray,
     boundsScratch: FloatArray?,
     updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+    cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
+    updateStaticVerticesRaw: GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader? = null,
 ): Boolean {
+    fun skinAndUploadCpuFace(buffer: GlesMeshBuffer, rawFace: MeshFace, flatPal: FloatArray) {
+        if (cpuSkinScratch != null && updateStaticVerticesRaw != null) {
+            val written = MeshSkinner.skinFaceInto(rawFace, skin, pose, flatPal, cpuSkinScratch)
+            if (written > 0) {
+                updateStaticVerticesRaw.upload(
+                    buffer,
+                    written,
+                    cpuSkinScratch.positions,
+                    cpuSkinScratch.normals,
+                    rawFace.uvs,
+                    cpuSkinScratch.boundsMinMax,
+                )
+            }
+            return
+        }
+        val n = rawFace.vertexCount
+        val outPos = FloatArray(n * 3)
+        val outNrm = FloatArray(n * 3)
+        val _ = MeshSkinner.skinFaceInto(rawFace, skin, pose, flatPal, outPos, outNrm, cpuSkinScratch)
+        updateStaticVertices(
+            buffer,
+            MeshFace(
+                rawFace.faceIndex,
+                outPos,
+                outNrm,
+                rawFace.uvs,
+                rawFace.indices,
+                rawFace.skinJoints,
+                rawFace.skinWeights,
+            ),
+        )
+    }
+
     val faceJoints = d.faceActiveJoints
     if (faceJoints != null) {
         val prevBoneScratch = d.boneScratch
@@ -6628,7 +6666,6 @@ internal fun updateGlesRiggedPoseInPlace(
                     d.faceBoneScratch = it
                     refChanged = true
                 }
-        var cpuPal: Array<FloatArray>? = null
         for (i in d.faces.indices) {
             val active = faceJoints.getOrNull(i)
             if (active != null && d.faces[i].isRigged) {
@@ -6644,11 +6681,7 @@ internal fun updateGlesRiggedPoseInPlace(
                         ?: rawFaces.firstOrNull { it != null && it.faceIndex == d.faces[i].faceIndex }
                         ?: rawFaces.getOrNull(i)
                 if (rawFace != null) {
-                    val pal =
-                        cpuPal ?: Array(skin.jointNames.size) { j ->
-                            flatPal.copyOfRange(j * 16, j * 16 + 16)
-                        }.also { cpuPal = it }
-                    updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFace, skin, pose, pal))
+                    skinAndUploadCpuFace(d.faces[i], rawFace, flatPal)
                 }
             }
         }
@@ -6667,9 +6700,10 @@ internal fun updateGlesRiggedPoseInPlace(
         }
         return flatPal !== prevBoneScratch
     }
+    if (d.jointBounds == null && rawFaces == null) return false
+    val flatPal = flattenBonePalette(skin, pose, d.boneScratch)
+    d.boneScratch = flatPal
     if (d.jointBounds != null) {
-        val flatPal = flattenBonePalette(skin, pose, d.boneScratch)
-        d.boneScratch = flatPal
         val _ = updateGlesPosedBoundsFromPalette(
             d = d,
             flatPalette = flatPal,
@@ -6677,10 +6711,9 @@ internal fun updateGlesRiggedPoseInPlace(
         )
     }
     if (rawFaces == null) return false
-    val pal = MeshSkinner.palette(skin, pose)
     for (i in d.faces.indices) {
         val rawFace = rawFaces.getOrNull(i) ?: continue
-        updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFace, skin, pose, pal))
+        skinAndUploadCpuFace(d.faces[i], rawFace, flatPal)
     }
     return false
 }
@@ -7075,6 +7108,13 @@ internal class GlesDrawShadowState {
     var activeTextureUnit: Int = -1
         private set
 
+    private var lastUboBoneMatrices: FloatArray? = null
+    private var lastUboBoneCount: Int = -1
+    private var entryCullEnabled: Boolean = true
+    private var currentCullEnabled: Boolean = true
+
+    val isCullFaceEnabled: Boolean get() = currentCullEnabled
+
     private var lastBoneMatrices: FloatArray? = null
     private var lastBoneCount: Int = -1
 
@@ -7149,10 +7189,17 @@ internal class GlesDrawShadowState {
 
     private var lastFullbright = -1
 
-    /** Reset all per-program uniform shadow state and mark the active texture unit unknown for a new bucket pass. */
-    fun beginPass() {
+    /**
+     * Reset all per-program uniform shadow state, pass-level UBO bone tracking, cull-face state,
+     * and mark the active texture unit unknown for a new bucket pass.
+     */
+    fun beginPass(initialCullEnabled: Boolean = true) {
         reset()
         activeTextureUnit = -1
+        lastUboBoneMatrices = null
+        lastUboBoneCount = -1
+        entryCullEnabled = initialCullEnabled
+        currentCullEnabled = initialCullEnabled
     }
 
     /** Reset all per-program uniform shadow state (called on every `prog !== activeProg` switch or new pass). */
@@ -7196,6 +7243,35 @@ internal class GlesDrawShadowState {
     fun shouldRestoreTextureUnit0(): Boolean {
         if (activeTextureUnit <= 0) return false
         activeTextureUnit = 0
+        return true
+    }
+
+    fun shouldChangeCullFace(wantCull: Boolean): Boolean {
+        if (wantCull == currentCullEnabled) return false
+        currentCullEnabled = wantCull
+        return true
+    }
+
+    /**
+     * Returns true if `GL_CULL_FACE` currently differs from the pass-entry state so `drawBucket()`
+     * can restore it before returning to downstream passes.
+     */
+    fun shouldRestoreCullFace(): Boolean {
+        if (currentCullEnabled == entryCullEnabled) return false
+        currentCullEnabled = entryCullEnabled
+        return true
+    }
+
+    /**
+     * Pass-level UBO bone upload tracker: returns true when either the bone array reference or
+     * uploaded bone [count] differs from the last UBO upload in this pass. Persists across
+     * per-program [reset] calls because the bone UBO binding is shared across programs.
+     */
+    fun shouldUploadBoneUbo(boneMatrices: FloatArray, count: Int): Boolean {
+        if (count <= 0) return false
+        if (lastUboBoneMatrices === boneMatrices && lastUboBoneCount == count) return false
+        lastUboBoneMatrices = boneMatrices
+        lastUboBoneCount = count
         return true
     }
 
