@@ -95,7 +95,7 @@ internal data class RenderBackendLabels(
     val sunMoonSummaryFilament: String = "4-cascade PCF directional Sun/Moon shadow maps",
     val projectorsSummaryGles: String = "Spot projector shadow maps require the Filament PBR engine",
     val projectorsSummaryFilament: String = "Directional CSM + contact shadows + spot projectors",
-    val statusLine: String = "Detected GPU: %1$s \u00b7 Active: %2$s \u00b7 %3$s",
+    val statusLine: String = "Detected GPU: %1\$s \u00b7 Active: %2\$s \u00b7 %3\$s",
     val statusSuffixEs2: String = "OpenGL ES 2.0 fallback (shadows off)",
     val statusSuffixGles: String = "glTF 2.0 PBR active",
     val dynamicResolutionUnsupported: String =

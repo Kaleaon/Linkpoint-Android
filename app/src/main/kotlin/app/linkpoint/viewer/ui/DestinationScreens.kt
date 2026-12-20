@@ -193,13 +193,13 @@ internal data class TopRecipientTotal(
 
 /** User-visible receipt field copy; English defaults keep the pure formatter testable. */
 internal data class ReceiptLabels(
-    val transactionId: String = "Transaction ID: %1$s",
-    val counterparty: String = "Counterparty: %1$s",
-    val amount: String = "Amount: %1$s",
-    val status: String = "Status: %1$s",
-    val timestamp: String = "Timestamp: %1$s",
-    val balanceAfter: String = "Balance After: %1$s",
-    val details: String = "Details: %1$s",
+    val transactionId: String = "Transaction ID: %1\$s",
+    val counterparty: String = "Counterparty: %1\$s",
+    val amount: String = "Amount: %1\$s",
+    val status: String = "Status: %1\$s",
+    val timestamp: String = "Timestamp: %1\$s",
+    val balanceAfter: String = "Balance After: %1\$s",
+    val details: String = "Details: %1\$s",
 )
 
 @Composable
