@@ -3,7 +3,10 @@ package app.linkpoint.core.appearance
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.model.AppearanceBakeStage
+import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -683,7 +686,7 @@ class AppearanceBakeCoordinator(
 
         if (emitBakeState) {
             if (bakeGeneration.get() != bakeGen) return false
-            onBakeState(AppearanceSyncState.Baking("Requesting grid bake…"))
+            onBakeState(AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE))
         }
         var terminalStateEmitted = false
         try {
@@ -714,7 +717,9 @@ class AppearanceBakeCoordinator(
                                 terminalStateEmitted = true
                                 onBakeState(
                                     AppearanceSyncState.Failed(
-                                        message = e.message?.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
+                                        failureReason = AppearanceSyncFailureReason.GridBakeRequestFailed(
+                                            detail = e.message?.takeIf { it.isNotBlank() },
+                                        ),
                                         retryable = true,
                                     ),
                                 )
@@ -737,7 +742,7 @@ class AppearanceBakeCoordinator(
                             terminalStateEmitted = true
                             onBakeState(
                                 AppearanceSyncState.Failed(
-                                    message = "Grid bake request failed (HTTP ${response.status}). Please try again.",
+                                    failureReason = AppearanceSyncFailureReason.GridBakeHttpError(response.status),
                                     retryable = true,
                                 ),
                             )
@@ -756,7 +761,7 @@ class AppearanceBakeCoordinator(
                         terminalStateEmitted = true
                         onBakeState(
                             AppearanceSyncState.Failed(
-                                message = "Grid bake request failed (HTTP ${response.status}). Please try again.",
+                                failureReason = AppearanceSyncFailureReason.GridBakeHttpError(response.status),
                                 retryable = true,
                             ),
                         )
@@ -785,7 +790,7 @@ class AppearanceBakeCoordinator(
                     onBakeEvent("UpdateAvatarAppearance succeeded for cof_version=$cofVersion")
                     if (emitBakeState && bakeGeneration.get() == bakeGen) {
                         terminalStateEmitted = true
-                        onBakeState(AppearanceSyncState.Succeeded("Appearance baked on grid"))
+                        onBakeState(AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.BakedOnGrid))
                     }
                     return true
                 }
@@ -799,7 +804,9 @@ class AppearanceBakeCoordinator(
                         terminalStateEmitted = true
                         onBakeState(
                             AppearanceSyncState.Failed(
-                                message = errorText.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
+                                failureReason = AppearanceSyncFailureReason.GridBakeRequestFailed(
+                                    detail = errorText.takeIf { it.isNotBlank() },
+                                ),
                                 retryable = true,
                             ),
                         )
