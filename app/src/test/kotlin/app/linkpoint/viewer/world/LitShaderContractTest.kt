@@ -367,7 +367,7 @@ class LitShaderContractTest {
                 replacementRequiresShaderSrgbDecode = true,
             ),
         )
-        // Unlit materials share the hardware sRGB / RGB565 uUseTexture contract.
+        // Unlit materials share the hardware sRGB / RGB565 uUseTexture and uUseEmissiveMap contract.
         assertEquals(
             2f,
             TextureRebindLogic.resolveRebindUseFlag(
@@ -383,6 +383,24 @@ class LitShaderContractTest {
                 hasReplacement = true,
                 isLitMaterial = false,
                 useFlagParam = "uUseTexture",
+                replacementRequiresShaderSrgbDecode = false,
+            ),
+        )
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = false,
+                useFlagParam = "uUseEmissiveMap",
+                replacementRequiresShaderSrgbDecode = true,
+            ),
+        )
+        assertEquals(
+            1f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = false,
+                useFlagParam = "uUseEmissiveMap",
                 replacementRequiresShaderSrgbDecode = false,
             ),
         )
