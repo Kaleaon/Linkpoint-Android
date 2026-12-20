@@ -158,6 +158,8 @@
     <string name="experiences_allow_cd">Erlebnis %1$s erlauben</string>
     <string name="experiences_block">Blockieren</string>
     <string name="experiences_block_cd">Erlebnis %1$s blockieren</string>
+    <string name="experiences_clear_search">Suche löschen</string>
+    <string name="experiences_clear_search_cd">Experiences-Suche löschen</string>
     <string name="experiences_detail_close_cd">Erlebnisdetails schließen</string>
     <string name="experiences_detail_description_empty">Für dieses Erlebnis wurde keine Beschreibung angegeben.</string>
     <string name="experiences_detail_maturity_label">Altersfreigabe: %1$s</string>
@@ -193,6 +195,8 @@
     <string name="experiences_search_label">Nach Name, Eigentümer oder UUID suchen</string>
     <string name="experiences_unsupported_body">Dieses Grid bietet weder AgentExperiences noch UpdateAgentExperiences an. Second Life-Erlebnisse sind auf OpenSim- und lokalen Grids nicht verfügbar.</string>
     <string name="experiences_unsupported_title">Erlebnisse werden in diesem Grid nicht unterstützt</string>
+    <string name="experiences_view_allowed">Erlaubte anzeigen</string>
+    <string name="experiences_view_blocked">Blockierte anzeigen</string>
     <string name="local_grid_error_no_lan_address">Keine private WLAN-/LAN-Adresse gefunden. Verbinde dich mit WLAN oder wähle den Nur-Gerät-Modus.</string>
     <string name="local_grid_error_no_network_interface">Keine Netzwerkschnittstelle verfügbar</string>
     <string name="local_grid_error_start_failed">Lokale Region konnte nicht gestartet werden</string>
@@ -1133,6 +1137,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_owner">%1$s · Eigentümer: %2$s</string>
     <string name="shell_notification_center_requested">Angefordert: %1$s</string>
     <string name="shell_notification_center_response">Antwort</string>
+    <string name="shell_notification_center_show_all">Alle anzeigen</string>
     <string name="shell_notification_center_submit">Einreichung</string>
     <string name="shell_notification_center_this_link_will_open_in">Dieser Link öffnet sich in Ihrem Gerätebrowser außerhalb von Linkpoint. Überprüfen Sie den Host, bevor Sie fortfahren.</string>
     <string name="shell_notification_web_link_clipboard_label">Weblink</string>

@@ -153,6 +153,8 @@
     <string name="experiences_allow_cd">익스피리언스 %1$s 허용</string>
     <string name="experiences_block">차단</string>
     <string name="experiences_block_cd">익스피리언스 %1$s 차단</string>
+    <string name="experiences_clear_search">검색어 지우기</string>
+    <string name="experiences_clear_search_cd">익스피리언스 검색 지우기</string>
     <string name="experiences_detail_close_cd">익스피리언스 세부정보 닫기</string>
     <string name="experiences_detail_description_empty">이 익스피리언스에 제공된 설명이 없습니다.</string>
     <string name="experiences_detail_maturity_label">등급: %1$s</string>
@@ -186,6 +188,8 @@
     <string name="experiences_search_label">이름, 소유자 또는 UUID로 검색</string>
     <string name="experiences_unsupported_body">이 그리드는 AgentExperiences 또는 UpdateAgentExperiences를 제공하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다.</string>
     <string name="experiences_unsupported_title">이 그리드에서는 익스피리언스를 지원하지 않습니다</string>
+    <string name="experiences_view_allowed">허용됨 표시</string>
+    <string name="experiences_view_blocked">차단됨 표시</string>
     <string name="local_grid_error_no_lan_address">사설 Wi-Fi/LAN 주소를 찾을 수 없습니다. Wi-Fi에 연결하거나 기기 전용 모드를 선택하세요.</string>
     <string name="local_grid_error_no_network_interface">사용 가능한 네트워크 인터페이스가 없습니다</string>
     <string name="local_grid_error_start_failed">로컬 리전을 시작할 수 없습니다</string>
@@ -1098,6 +1102,7 @@
     <string name="shell_notification_center_owner">%1$s · 소유자 : %2$s</string>
     <string name="shell_notification_center_requested">요구된: %1$s</string>
     <string name="shell_notification_center_response">의논하기</string>
+    <string name="shell_notification_center_show_all">모두 표시</string>
     <string name="shell_notification_center_submit">제출하기</string>
     <string name="shell_notification_center_this_link_will_open_in">이 링크는 Linkpoint 이외의 장치 브라우저에서 열립니다. 계속하기 전에 호스트를 검증합니다.</string>
     <string name="shell_notification_web_link_clipboard_label">웹 링크</string>

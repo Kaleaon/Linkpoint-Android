@@ -1243,6 +1243,7 @@
     <string name="social_recent_filter_im">MP</string>
     <string name="social_recent_filter_nearby">À proximité</string>
     <string name="social_recent_filtered_empty">Aucun résident récent ne correspond à votre recherche ou filtre.</string>
+    <string name="social_recent_reset_filters">Réinitialiser les filtres</string>
     <string name="social_recent_search_placeholder">Rechercher des résidents récents</string>
     <string name="social_recent_sort_label">Trier : %1$s</string>
     <string name="social_recent_sort_most_recent">Plus récents</string>

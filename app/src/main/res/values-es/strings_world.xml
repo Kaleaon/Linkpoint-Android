@@ -780,6 +780,8 @@
         <item quantity="many">¿Tomar %1$d de objetos?</item>
         <item quantity="other">¿Tomar %1$d objetos?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Conéctate a una región para buscar objetos y residentes cercanos.</string>
+    <string name="world_area_search_empty_region">Aún no se han detectado objetos ni residentes en esta región.</string>
     <string name="world_area_search_empty_selection">Aún no hay ningún objeto seleccionado. Elige un objeto en Cercanos o inspecciona el más cercano.</string>
     <string name="world_area_search_filter_click_action_any">Cualquiera</string>
     <string name="world_area_search_filter_creator_placeholder">Nombre del creador o UUID…</string>
@@ -815,6 +817,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Región</string>
+    <string name="world_area_search_refresh">Actualizar</string>
     <string name="world_area_search_scripted">Con scripts</string>
     <string name="world_area_search_search_name_hover_text_owner">Nombre de la búsqueda, texto de la manguera, propietario, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Buscar objetos y avatares cercanos</string>
@@ -2338,7 +2341,10 @@
     <string name="world_places_action_share_qr">Compartir QR</string>
     <string name="world_places_action_share_slurl">Mostrar QR / Copiar SLurl</string>
     <string name="world_places_action_show_on_map">Mostrar en el mapa</string>
+    <string name="world_places_clear_filter">Borrar filtro</string>
     <string name="world_places_clear_history">Historia clara</string>
+    <string name="world_places_clear_landmark_filter_cd">Borrar filtro de marcadores</string>
+    <string name="world_places_clear_search">Borrar búsqueda</string>
     <string name="world_places_close_cd">Cerrar Lugares</string>
     <string name="world_places_create_folder_button">Nueva carpeta</string>
     <string name="world_places_create_folder_name_label">Nombre de la carpeta</string>
@@ -2392,6 +2398,7 @@
     <string name="world_places_landmark_unresolved">Las coordenadas del hito aún no están disponibles.</string>
     <string name="world_places_landmark_update_failed">No se pudo actualizar el hito.</string>
     <string name="world_places_landmark_updated">Hito actualizado</string>
+    <string name="world_places_landmarks_empty_filter">Ningún marcador coincide con tu filtro.</string>
     <string name="world_places_move_landmark_title">Mover hito</string>
     <string name="world_places_no_favorites_chip">Pin favoritos en Lugares</string>
     <string name="world_places_slurl_copied">SLurl copiada al portapapeles</string>

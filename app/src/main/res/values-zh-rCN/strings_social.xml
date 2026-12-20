@@ -1149,6 +1149,7 @@
     <string name="social_recent_filter_im">私聊</string>
     <string name="social_recent_filter_nearby">附近</string>
     <string name="social_recent_filtered_empty">没有符合搜索或筛选条件的最近居民。</string>
+    <string name="social_recent_reset_filters">重置筛选</string>
     <string name="social_recent_search_placeholder">搜索最近遇到的居民</string>
     <string name="social_recent_sort_label">排序：%1$s</string>
     <string name="social_recent_sort_most_recent">最近时间</string>

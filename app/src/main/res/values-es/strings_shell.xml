@@ -163,6 +163,8 @@
     <string name="experiences_allow_cd">Permitir la Experiencia %1$s</string>
     <string name="experiences_block">Bloquear</string>
     <string name="experiences_block_cd">Bloquear la Experiencia %1$s</string>
+    <string name="experiences_clear_search">Borrar búsqueda</string>
+    <string name="experiences_clear_search_cd">Borrar búsqueda de Experiencias</string>
     <string name="experiences_detail_close_cd">Cerrar detalles de la Experiencia</string>
     <string name="experiences_detail_description_empty">Esta Experiencia no proporcionó una descripción.</string>
     <string name="experiences_detail_maturity_label">Clasificación: %1$s</string>
@@ -200,6 +202,8 @@
     <string name="experiences_search_label">Buscar por nombre, propietario o UUID</string>
     <string name="experiences_unsupported_body">Esta cuadrícula no anuncia AgentExperiences ni UpdateAgentExperiences. Las Experiencias de Second Life no están disponibles en OpenSim ni en cuadrículas locales.</string>
     <string name="experiences_unsupported_title">Experiencias no compatibles en esta cuadrícula</string>
+    <string name="experiences_view_allowed">Mostrar permitidas</string>
+    <string name="experiences_view_blocked">Mostrar bloqueadas</string>
     <string name="local_grid_error_no_lan_address">No se encontró ninguna dirección Wi-Fi/LAN privada. Conéctate a Wi-Fi o elige el modo solo en este dispositivo.</string>
     <string name="local_grid_error_no_network_interface">No hay ninguna interfaz de red disponible</string>
     <string name="local_grid_error_start_failed">No se pudo iniciar la región local</string>
@@ -1168,6 +1172,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_owner">%1$s · Propietario: %2$s</string>
     <string name="shell_notification_center_requested">Solicitado: %1$s</string>
     <string name="shell_notification_center_response">Respuesta</string>
+    <string name="shell_notification_center_show_all">Mostrar todo</string>
     <string name="shell_notification_center_submit">Enviar</string>
     <string name="shell_notification_center_this_link_will_open_in">Este enlace se abrirá en el navegador de dispositivo fuera de Linkpoint. Verifique el host antes de continuar.</string>
     <string name="shell_notification_web_link_clipboard_label">Enlace web</string>
