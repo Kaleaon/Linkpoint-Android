@@ -682,8 +682,8 @@
     <string name="shell_bug_report_notes">Заметки: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Открыт GitHub issue для %1$s (полный отчёт скопирован в буфер обмена).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Открыт GitHub issue для %1$s (полный Markdown скопирован).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Открыт предзаполненный GitHub issue в Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Открыт GitHub issue в Kaleaon/Linkpoint-Android (полная 3D-сцена скопирована в буфер обмена).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Открыт предзаполненный GitHub issue в %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Открыт GitHub issue в %1$s (полная 3D-сцена скопирована в буфер обмена).</string>
     <string name="shell_bug_report_pick_snapshot">Выбрать снимок</string>
     <string name="shell_bug_report_pick_snapshot_cd">Выбрать снимок из галереи устройства</string>
     <string name="shell_bug_report_preview_of_cd">Предпросмотр: %1$s</string>

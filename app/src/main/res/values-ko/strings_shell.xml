@@ -622,8 +622,8 @@
     <string name="shell_bug_report_notes">주: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">%1$s에 대한 GitHub 이슈를 열었습니다(전체 보고서를 클립보드에 복사).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">%1$s에 대한 GitHub 이슈를 열었습니다(전체 Markdown 복사).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Kaleaon/Linkpoint-Android에 미리 채워진 GitHub 이슈를 열었습니다.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Kaleaon/Linkpoint-Android에 GitHub 이슈를 열었습니다(전체 3D 장면을 클립보드에 복사).</string>
+    <string name="shell_bug_report_opened_github_prefilled">%1$s에 미리 채워진 GitHub 이슈를 열었습니다.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">%1$s에 GitHub 이슈를 열었습니다(전체 3D 장면을 클립보드에 복사).</string>
     <string name="shell_bug_report_pick_snapshot">스냅샷 선택</string>
     <string name="shell_bug_report_pick_snapshot_cd">기기 갤러리에서 스냅샷 이미지 선택</string>
     <string name="shell_bug_report_preview_of_cd">%1$s 미리보기</string>

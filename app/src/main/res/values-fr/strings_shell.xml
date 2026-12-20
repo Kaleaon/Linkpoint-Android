@@ -662,8 +662,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_notes">Remarques: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Issue GitHub ouverte pour %1$s (rapport complet copié dans le presse-papiers).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Issue GitHub ouverte pour %1$s (Markdown complet copié).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub préremplie ouverte sur Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub ouverte sur Kaleaon/Linkpoint-Android (scène 3D complète copiée dans le presse-papiers).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub préremplie ouverte sur %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub ouverte sur %1$s (scène 3D complète copiée dans le presse-papiers).</string>
     <string name="shell_bug_report_pick_snapshot">Choisir une capture</string>
     <string name="shell_bug_report_pick_snapshot_cd">Choisir une capture depuis la galerie de l’appareil</string>
     <string name="shell_bug_report_preview_of_cd">Aperçu de %1$s</string>

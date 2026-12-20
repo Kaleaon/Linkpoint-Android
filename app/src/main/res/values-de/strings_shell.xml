@@ -642,8 +642,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Anmerkungen: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">GitHub-Issue für %1$s geöffnet (vollständiger Bericht in Zwischenablage kopiert).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">GitHub-Issue für %1$s geöffnet (vollständiges Markdown kopiert).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Vorausgefülltes GitHub-Issue in Kaleaon/Linkpoint-Android geöffnet.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">GitHub-Issue in Kaleaon/Linkpoint-Android geöffnet (vollständige 3D-Szene in Zwischenablage kopiert).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Vorausgefülltes GitHub-Issue in %1$s geöffnet.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">GitHub-Issue in %1$s geöffnet (vollständige 3D-Szene in Zwischenablage kopiert).</string>
     <string name="shell_bug_report_pick_snapshot">Aufnahme wählen</string>
     <string name="shell_bug_report_pick_snapshot_cd">Schnappschuss aus der Gerätegalerie auswählen</string>
     <string name="shell_bug_report_preview_of_cd">Vorschau von %1$s</string>
@@ -697,7 +697,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Schnappschuss (%1$dx%2$d) an Fehlerbericht angehängt.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Wähle unten ein Bild aus oder nimm eines aus 3D-Welt / Phototools auf.</string>
-    <string name="shell_bug_report_snapshot_suffix"> + Snapshot</string>
+    <string name="shell_bug_report_snapshot_suffix"> + Schnappschuss</string>
     <string name="shell_bug_report_status_error">Fehler</string>
     <string name="shell_bug_report_status_flagged">Markiert</string>
     <string name="shell_bug_report_status_healthy">In Ordnung</string>

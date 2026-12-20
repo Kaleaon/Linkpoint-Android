@@ -722,8 +722,8 @@
     <string name="shell_bug_report_notes">الحواشي: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">تم فتح مشكلة GitHub لـ %1$s (تم نسخ التقرير الكامل إلى الحافظة).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">تم فتح مشكلة GitHub لـ %1$s (تم نسخ Markdown الكامل).</string>
-    <string name="shell_bug_report_opened_github_prefilled">تم فتح مشكلة GitHub مملوءة مسبقًا في Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">تم فتح مشكلة GitHub في Kaleaon/Linkpoint-Android (تم نسخ المشهد ثلاثي الأبعاد الكامل إلى الحافظة).</string>
+    <string name="shell_bug_report_opened_github_prefilled">تم فتح مشكلة GitHub مملوءة مسبقًا في %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">تم فتح مشكلة GitHub في %1$s (تم نسخ المشهد ثلاثي الأبعاد الكامل إلى الحافظة).</string>
     <string name="shell_bug_report_pick_snapshot">اختيار لقطة</string>
     <string name="shell_bug_report_pick_snapshot_cd">اختيار صورة لقطة من معرض الجهاز</string>
     <string name="shell_bug_report_preview_of_cd">معاينة %1$s</string>

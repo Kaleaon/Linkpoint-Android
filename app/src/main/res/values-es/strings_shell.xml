@@ -662,8 +662,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Notas: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Se abrió un issue de GitHub para %1$s (informe completo copiado al portapapeles).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Se abrió un issue de GitHub para %1$s (Markdown completo copiado).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Se abrió un issue de GitHub prellenado en Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Se abrió un issue de GitHub en Kaleaon/Linkpoint-Android (escena 3D completa copiada al portapapeles).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Se abrió un issue de GitHub prellenado en %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Se abrió un issue de GitHub en %1$s (escena 3D completa copiada al portapapeles).</string>
     <string name="shell_bug_report_pick_snapshot">Elegir captura</string>
     <string name="shell_bug_report_pick_snapshot_cd">Elegir imagen de captura desde la galería</string>
     <string name="shell_bug_report_preview_of_cd">Vista previa de %1$s</string>

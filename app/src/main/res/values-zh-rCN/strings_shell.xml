@@ -622,8 +622,8 @@
     <string name="shell_bug_report_notes">注: %1$s 号</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">已为 %1$s 打开 GitHub issue（完整报告已复制到剪贴板）。</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">已为 %1$s 打开 GitHub issue（完整 Markdown 已复制）。</string>
-    <string name="shell_bug_report_opened_github_prefilled">已在 Kaleaon/Linkpoint-Android 打开预填的 GitHub issue。</string>
-    <string name="shell_bug_report_opened_github_scene_copied">已在 Kaleaon/Linkpoint-Android 打开 GitHub issue（完整 3D 场景已复制到剪贴板）。</string>
+    <string name="shell_bug_report_opened_github_prefilled">已在 %1$s 打开预填的 GitHub issue。</string>
+    <string name="shell_bug_report_opened_github_scene_copied">已在 %1$s 打开 GitHub issue（完整 3D 场景已复制到剪贴板）。</string>
     <string name="shell_bug_report_pick_snapshot">选择截图</string>
     <string name="shell_bug_report_pick_snapshot_cd">从设备相册选择快照图片</string>
     <string name="shell_bug_report_preview_of_cd">%1$s 的预览</string>
