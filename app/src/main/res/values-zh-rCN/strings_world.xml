@@ -946,6 +946,7 @@
     <string name="world_build_studio_local_texture_load_failed">无法将所选图片加载为本地纹理。</string>
     <string name="world_build_studio_local_texture_pick_photo">选择照片</string>
     <string name="world_build_studio_local_texture_remove">移除</string>
+    <string name="world_build_studio_local_texture_removed_status">已移除本地纹理“%1$s”。</string>
     <string name="world_build_studio_local_texture_revert">还原</string>
     <string name="world_build_studio_local_texture_reverted_status">已将本地纹理预览还原为服务器纹理。</string>
     <string name="world_build_studio_local_texture_subtitle">在客户端以 L$0 成本预览设备或相机中的图片。在您上传之前，只有您能看到本地纹理。</string>

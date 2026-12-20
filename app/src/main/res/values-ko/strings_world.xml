@@ -946,6 +946,7 @@
     <string name="world_build_studio_local_texture_load_failed">선택한 이미지를 로컬 텍스처로 불러오지 못했습니다.</string>
     <string name="world_build_studio_local_texture_pick_photo">사진 선택</string>
     <string name="world_build_studio_local_texture_remove">제거</string>
+    <string name="world_build_studio_local_texture_removed_status">로컬 텍스처 "%1$s"을(를) 제거했습니다.</string>
     <string name="world_build_studio_local_texture_revert">되돌리기</string>
     <string name="world_build_studio_local_texture_reverted_status">로컬 텍스처 미리보기를 서버 텍스처로 되돌렸습니다.</string>
     <string name="world_build_studio_local_texture_subtitle">기기나 카메라의 이미지를 L$ 비용 없이 클라이언트 측에서 이 프림 면에 미리 봅니다. 업로드하기 전까지 로컬 텍스처는 본인에게만 보입니다.</string>

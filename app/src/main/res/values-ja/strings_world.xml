@@ -946,6 +946,7 @@
     <string name="world_build_studio_local_texture_load_failed">選択した画像をローカルテクスチャとして読み込めませんでした。</string>
     <string name="world_build_studio_local_texture_pick_photo">写真を選択</string>
     <string name="world_build_studio_local_texture_remove">削除</string>
+    <string name="world_build_studio_local_texture_removed_status">ローカルテクスチャ「%1$s」を削除しました。</string>
     <string name="world_build_studio_local_texture_revert">元に戻す</string>
     <string name="world_build_studio_local_texture_reverted_status">ローカルテクスチャのプレビューをサーバーのテクスチャに戻しました。</string>
     <string name="world_build_studio_local_texture_subtitle">端末やカメラの画像を L$0 でクライアント側のプリム面にプレビューできます。アップロードするまでローカルテクスチャは自分にのみ表示されます。</string>
