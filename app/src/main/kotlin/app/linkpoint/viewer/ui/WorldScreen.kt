@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -4983,12 +4982,11 @@ private fun WorldScreenState.WorldDockedToolContent(
                 accentColor = cs.primary,
                 paneTitleText = dragHandleCd,
                 showDragHandle = false,
-                applyNavigationBarsPadding = false,
+                applyNavigationBarsPadding = true,
                 applyImePadding = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = effectiveDockMaxHeight)
-                    .navigationBarsPadding()
                     .imePadding()
                     .consumeUnconsumedScrollEvents()
                     .predictiveBackSheetPreview(

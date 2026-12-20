@@ -1301,7 +1301,14 @@
     <string name="world_chat_error_command_failed">Falha no comando</string>
     <string name="world_chat_error_no_nearby_resident">Nenhum residente próximo corresponde a "%1$s"</string>
     <string name="world_chat_error_region_lookup_failed">Falha na consulta da região</string>
+    <string name="world_chat_error_teleport_altitude_not_started">Não foi possível iniciar o teletransporte para a altitude</string>
+    <string name="world_chat_error_teleport_camera_not_started">Não foi possível iniciar o teletransporte para a câmera</string>
+    <string name="world_chat_error_teleport_ground_not_started">Não foi possível iniciar o teletransporte para o chão</string>
+    <string name="world_chat_error_teleport_local_not_started">Não foi possível iniciar o teletransporte local</string>
     <string name="world_chat_error_teleport_location_rlva">O teletransporte por localização está restrito por RLVa</string>
+    <string name="world_chat_error_teleport_region_failed">O teletransporte para \"%1$s\" falhou: %2$s</string>
+    <string name="world_chat_error_teleport_region_not_started">Não foi possível iniciar o teletransporte para \"%1$s\"</string>
+    <string name="world_chat_error_teleport_target_failed">Não foi possível teletransportar para %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">A altura do terreno ainda não foi carregada</string>
     <string name="world_chat_history_hide_cd">Ocultar chat local recente</string>
     <string name="world_chat_history_show_cd">Mostrar chat local recente</string>
@@ -1310,6 +1317,22 @@
         <item quantity="many">Mostrar chat local recente, %1$d mensagens não lidas</item>
         <item quantity="other">Mostrar chat local recente, %1$d mensagens não lidas</item>
     </plurals>
+    <string name="world_chat_status_autopilot_stopped">Piloto automático parado</string>
+    <string name="world_chat_status_chat_cleared">Histórico de chat limpo</string>
+    <string name="world_chat_status_client_ao_disabled">AO do cliente desativado</string>
+    <string name="world_chat_status_client_ao_enabled">AO do cliente ativado</string>
+    <string name="world_chat_status_draw_distance_set">Distância de desenho definida para %1$d m</string>
+    <string name="world_chat_status_following">Seguindo %1$s</string>
+    <string name="world_chat_status_home_set">Local de casa definido</string>
+    <string name="world_chat_status_landmark_created">Landmark criado</string>
+    <string name="world_chat_status_landmark_created_named">Landmark \"%1$s\" criado</string>
+    <string name="world_chat_status_looking_at">Olhando para %1$s</string>
+    <string name="world_chat_status_teleport_altitude">Teletransportando para a altitude %1$d m</string>
+    <string name="world_chat_status_teleport_camera">Teletransportando para a câmera (%1$d, %2$d, %3$d)</string>
+    <string name="world_chat_status_teleport_coords">Teletransportando para %1$d, %2$d, %3$d</string>
+    <string name="world_chat_status_teleport_ground">Teletransportando para o chão (%1$d m)</string>
+    <string name="world_chat_status_teleport_home">Teletransportando para casa</string>
+    <string name="world_chat_status_teleport_target">Teletransportando para %1$s</string>
     <string name="world_chat_toast_open_history_action">Abrir chat local recente</string>
     <string name="world_clear_overlays_cd">Desativar todas as balizas de categoria e destaques transparentes</string>
     <string name="world_clear_overlays_chip">Limpar camadas</string>
