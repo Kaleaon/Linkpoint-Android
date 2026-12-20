@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
@@ -234,6 +235,72 @@ class HudOverlayContrastAndSafeAreaTest {
                     radar.whisperRingHalo,
                     baseFill = washFill,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun soundRadarOverlayMaintainsChromeContrastAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val intensities = listOf("min" to 0f, "max" to 1f)
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val radar = resolveSoundRadarContrastColors(cs, extra)
+                val tag = "${palette.key}+$modeName"
+
+                assertDualLayerSceneContrast(
+                    "$tag sound radar idle guide ring",
+                    radar.guideRingIdle.foreground,
+                    radar.guideRingIdle.halo,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag sound radar active guide ring",
+                    radar.guideRingActive.foreground,
+                    radar.guideRingActive.halo,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag sound radar front cardinal tick",
+                    radar.frontCardinalTick.foreground,
+                    radar.frontCardinalTick.halo,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag sound radar side cardinal tick",
+                    radar.sideCardinalTick.foreground,
+                    radar.sideCardinalTick.halo,
+                )
+
+                for (kind in SoundRadarBlipKind.entries) {
+                    for ((intensityLabel, intensity) in intensities) {
+                        val arc = radar.blipArc(kind, intensity)
+                        assertDualLayerSceneContrast(
+                            "$tag sound radar $kind arc ($intensityLabel)",
+                            arc.foreground,
+                            arc.halo,
+                        )
+
+                        val marker = radar.midpointMarker(kind, intensity)
+                        if (marker != null) {
+                            assertDualLayerSceneContrast(
+                                "$tag sound radar $kind midpoint marker ($intensityLabel)",
+                                marker.foreground,
+                                marker.halo,
+                            )
+                        }
+
+                        val chevron = radar.elevationChevron(kind, intensity)
+                        assertDualLayerSceneContrast(
+                            "$tag sound radar $kind elevation chevron ($intensityLabel)",
+                            chevron.foreground,
+                            chevron.halo,
+                        )
+                    }
+                }
             }
         }
     }

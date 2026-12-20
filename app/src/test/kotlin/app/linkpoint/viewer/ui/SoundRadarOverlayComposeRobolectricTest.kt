@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -19,6 +20,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -154,5 +156,78 @@ class SoundRadarOverlayComposeRobolectricTest {
 
         val _ = offChip.performClick()
         assertEquals(SoundRadarMode.OFF, selected)
+    }
+
+    @Test
+    fun activeBlipsWithElevationChevronsRenderInStandardAndForceVoidThemes() {
+        var viewportClicks = 0
+        val activeLayout = mutableStateOf(LayoutPacks.DEFAULT)
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:1",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 4f,
+                    intensity = 0.05f,
+                    label = "Alice",
+                ),
+                SoundRadarBlip(
+                    id = "avatar:2",
+                    kind = SoundRadarBlipKind.AVATAR_SOUND,
+                    azimuthRad = (PI / 2.0).toFloat(),
+                    elevationRad = -(PI / 3.0).toFloat(),
+                    distanceMeters = 9f,
+                    intensity = 0.55f,
+                    label = "Bob",
+                ),
+                SoundRadarBlip(
+                    id = "object:3",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = -(PI / 2.0).toFloat(),
+                    elevationRad = (PI / 4.0).toFloat(),
+                    distanceMeters = 12f,
+                    intensity = 1.0f,
+                    label = "Waterfall",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activeLayout.value,
+            ) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("underlying_viewport_themes")
+                            .clickable { viewportClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 72.dp,
+                        hudBottomClearance = 96.dp,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("underlying_viewport_themes").performClick()
+        assertEquals(1, viewportClicks)
+
+        // Switch to forceVoid layout pack and confirm blips + chevrons render without regressions
+        activeLayout.value = LayoutPacks.LCARS
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("underlying_viewport_themes").performClick()
+        assertEquals(2, viewportClicks)
     }
 }
