@@ -342,7 +342,8 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
         val payload = Llsd.parseXml(withTimeout(5_000L) { postedBody.await() }).asLlsdMap()
         assertNotNull(payload)
         assertEquals(Messages.NULL_UUID, payload!!["media_id"])
-        assertEquals(false, payload["media_auto_scale"])
+        assertEquals(false, payload["auto_scale"])
+        assertEquals(false, payload.containsKey("media_auto_scale"))
         assertEquals(true, payload["media_loop"])
         assertEquals("video/webm", payload["media_type"])
         assertEquals("Main stage backdrop", payload["media_desc"])
@@ -623,5 +624,104 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("parcel_access_deny_anonymous_switch").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_access_deny_age_switch").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_access_gates_apply").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun nonMediaSaveDoesNotSendUnsavedMediaDraftFields() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val postedBody = CompletableDeferred<ByteArray>()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postedBody.complete(body)
+                return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            }
+        }
+        val liveTextureId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val parcel = ParcelInfo(
+            localId = 28,
+            name = "Live Media Lot",
+            description = "Original description",
+            areaSqm = 2048,
+            ownerId = ownerId,
+            maxPrims = 500,
+            totalPrims = 50,
+            musicUrl = "https://stream.live.example/music",
+            mediaUrl = "https://media.live.example/video.mp4",
+            obscureMusic = false,
+            obscureMedia = false,
+            media = ParcelMedia(
+                url = "https://media.live.example/video.mp4",
+                mediaId = liveTextureId,
+                autoScale = true,
+                type = "video/mp4",
+                description = "Live media desc",
+                width = 800,
+                height = 600,
+                loop = false,
+            ),
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            category = ParcelCategory.NONE.code,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+            fakeHttp = fakeHttp,
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        // Make unsaved edits on the Media tab
+        val _ = composeRule.onNodeWithTag("parcel_media_texture_clear").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_media_auto_scale_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_media_loop_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_media_desc_input").performScrollTo()
+        composeRule.onNodeWithTag("parcel_media_desc_input").performTextClearance()
+        composeRule.onNodeWithTag("parcel_media_desc_input").performTextInput("Unsaved media draft")
+        val _ = composeRule.onNodeWithTag("parcel_media_width_input").performScrollTo()
+        composeRule.onNodeWithTag("parcel_media_width_input").performTextClearance()
+        composeRule.onNodeWithTag("parcel_media_width_input").performTextInput("1920")
+
+        // Switch to Permissions tab without saving Media, and save Permissions
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "permissions")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_search_category_dropdown").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_search_category_option_${ParcelCategory.ARTS.code}").performClick()
+        val _ = composeRule.onNodeWithTag("parcel_save_flags").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val payload = Llsd.parseXml(withTimeout(5_000L) { postedBody.await() }).asLlsdMap()
+        assertNotNull(payload)
+        assertEquals(ParcelCategory.ARTS.code, payload!!["category"])
+        // Unsaved media draft edits must NOT leak into the non-Media save payload
+        assertEquals(liveTextureId, payload["media_id"])
+        assertEquals(true, payload["auto_scale"])
+        assertEquals(false, payload["media_loop"])
+        assertEquals("video/mp4", payload["media_type"])
+        assertEquals("Live media desc", payload["media_desc"])
+        assertEquals(800, payload["media_width"])
+        assertEquals(600, payload["media_height"])
+        assertEquals(false, payload["obscure_media"])
+        assertEquals(false, payload["obscure_music"])
     }
 }

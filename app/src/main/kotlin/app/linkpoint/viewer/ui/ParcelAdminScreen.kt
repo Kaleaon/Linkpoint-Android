@@ -415,12 +415,20 @@ private class ParcelAdminScreenState(
             return
         }
         val revBefore = host.session.parcelPropertiesRevision.value
+        val includeMusicUrl = (updateFlags and ParcelUpdateFlags.MUSIC_URL) != 0L
+        val includeMediaUrl = (updateFlags and ParcelUpdateFlags.MEDIA_URL) != 0L
+        val includeMediaId = (updateFlags and ParcelUpdateFlags.MEDIA_ID) != 0L
+        val includeMediaAutoScale = (updateFlags and ParcelUpdateFlags.MEDIA_AUTO_SCALE) != 0L
+        val includeExtendedMedia =
+            action == ParcelSaveAction.MEDIA || includeMediaId || includeMediaAutoScale
+        val includeCategory = (updateFlags and ParcelUpdateFlags.CATEGORY) != 0L
+        val includeSnapshotId = (updateFlags and ParcelUpdateFlags.SNAPSHOT_ID) != 0L
         val sent =
             host.session.updateParcelProperties(
                 name = currentDraft.name,
                 description = currentDraft.description,
-                musicUrl = currentDraft.musicUrl,
-                mediaUrl = currentDraft.mediaUrl,
+                musicUrl = if (includeMusicUrl) currentDraft.musicUrl else liveParcel.musicUrl,
+                mediaUrl = if (includeMediaUrl) currentDraft.mediaUrl else liveParcel.mediaUrl,
                 parcelFlags = currentDraft.flags,
                 passPrice = overridePassPrice,
                 passHours = overridePassHours,
@@ -428,17 +436,49 @@ private class ParcelAdminScreenState(
                 userLocation = overrideLandingLocation,
                 userLookAt = overrideLandingLookAt,
                 landingType = overrideLandingType,
-                obscureMusic = currentDraft.obscureMusic,
-                obscureMedia = currentDraft.obscureMedia,
-                mediaId = currentDraft.mediaTextureId ?: Messages.NULL_UUID,
-                mediaAutoScale = currentDraft.mediaAutoScale,
-                mediaType = currentDraft.mediaType,
-                mediaDescription = currentDraft.mediaDescription,
-                mediaWidth = normalizeParcelMediaDimension(currentDraft.mediaWidthText),
-                mediaHeight = normalizeParcelMediaDimension(currentDraft.mediaHeightText),
-                mediaLoop = currentDraft.mediaLoop,
-                category = currentDraft.searchCategory.code,
-                snapshotId = currentDraft.snapshotId ?: Messages.NULL_UUID,
+                obscureMusic = if (includeExtendedMedia && includeMusicUrl) currentDraft.obscureMusic else liveParcel.obscureMusic,
+                obscureMedia = if (includeExtendedMedia && includeMediaUrl) currentDraft.obscureMedia else liveParcel.obscureMedia,
+                mediaId = if (includeMediaId) {
+                    currentDraft.mediaTextureId ?: Messages.NULL_UUID
+                } else {
+                    liveParcel.media?.mediaId ?: Messages.NULL_UUID
+                },
+                mediaAutoScale = if (includeMediaAutoScale) {
+                    currentDraft.mediaAutoScale
+                } else {
+                    liveParcel.media?.autoScale ?: true
+                },
+                mediaType = if (includeExtendedMedia) {
+                    currentDraft.mediaType
+                } else {
+                    liveParcel.media?.type.orEmpty()
+                },
+                mediaDescription = if (includeExtendedMedia) {
+                    currentDraft.mediaDescription
+                } else {
+                    liveParcel.media?.description.orEmpty()
+                },
+                mediaWidth = if (includeExtendedMedia) {
+                    normalizeParcelMediaDimension(currentDraft.mediaWidthText)
+                } else {
+                    liveParcel.media?.width ?: 0
+                },
+                mediaHeight = if (includeExtendedMedia) {
+                    normalizeParcelMediaDimension(currentDraft.mediaHeightText)
+                } else {
+                    liveParcel.media?.height ?: 0
+                },
+                mediaLoop = if (includeExtendedMedia) {
+                    currentDraft.mediaLoop
+                } else {
+                    liveParcel.media?.loop ?: false
+                },
+                category = if (includeCategory) currentDraft.searchCategory.code else liveParcel.category,
+                snapshotId = if (includeSnapshotId) {
+                    currentDraft.snapshotId ?: Messages.NULL_UUID
+                } else {
+                    liveParcel.snapshotId ?: Messages.NULL_UUID
+                },
             )
         if (!sent) {
             retryAction = null
@@ -3933,7 +3973,7 @@ private fun ParcelMediaConfigCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(
+                        .audioClickable(
                             enabled = capEditable,
                             role = Role.DropdownList,
                             onClick = { mimeMenuExpanded = true },
@@ -4115,7 +4155,7 @@ private fun ParcelSearchListingCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(
+                        .audioClickable(
                             enabled = canManage,
                             role = Role.DropdownList,
                             onClick = { categoryMenuExpanded = true },

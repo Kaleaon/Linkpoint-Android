@@ -6855,20 +6855,22 @@ class ViewerSession(
     private fun parcelMediaOf(d: Map<*, *>, extra: Map<*, *>?): ParcelMedia? {
         fun str(k: String) = (extra?.get(k) ?: d[k])?.toString().orEmpty()
         fun int(k: String) = ((extra?.get(k) ?: d[k]) as? Number)?.toInt() ?: 0
-        fun bool(k: String) = when (val v = extra?.get(k) ?: d[k]) {
+        fun boolOrNull(k: String): Boolean? = when (val v = extra?.get(k) ?: d[k]) {
             is Boolean -> v
             is Number -> v.toInt() != 0
-            else -> false
+            else -> null
         }
+        fun bool(k: String) = boolOrNull(k) ?: false
         val url = d["MediaURL"]?.toString().orEmpty()
         val id = (d["MediaID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        val autoScale = boolOrNull("MediaAutoScale")
         val type = mediaType(str("MediaType"))
         val desc = str("MediaDesc")
         val width = int("MediaWidth")
         val height = int("MediaHeight")
         val loop = bool("MediaLoop")
-        if (url.isBlank() && id == null && type.isBlank() && desc.isBlank() && width == 0 && height == 0 && !loop) return null
-        return ParcelMedia(url, id, bool("MediaAutoScale"), type, desc, width, height, loop)
+        if (url.isBlank() && id == null && autoScale != false && type.isBlank() && desc.isBlank() && width == 0 && height == 0 && !loop) return null
+        return ParcelMedia(url, id, autoScale ?: false, type, desc, width, height, loop)
     }
 
     /** Grids send "none/none" for "no type given"; that is the absence of a type, not a type. */
@@ -9929,7 +9931,7 @@ class ViewerSession(
                 "music_url" to trimmedMusicUrl.take(254),
                 "media_url" to trimmedMediaUrl.take(254),
                 "media_id" to mediaId,
-                "media_auto_scale" to mediaAutoScale,
+                "auto_scale" to mediaAutoScale,
                 "group_id" to groupId,
                 "pass_price" to passPrice,
                 "pass_hours" to passHours.toDouble(),

@@ -511,7 +511,8 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 assertEquals(ParcelCategory.ARTS.code, preservedMap["category"])
                 assertEquals(initialSnapshotId, preservedMap["snapshot_id"])
                 assertEquals(initialMediaId, preservedMap["media_id"])
-                assertEquals(true, preservedMap["media_auto_scale"])
+                assertEquals(true, preservedMap["auto_scale"])
+                assertFalse(preservedMap.containsKey("media_auto_scale"))
                 assertEquals("video/mp4", preservedMap["media_type"])
                 assertEquals("Main stage video", preservedMap["media_desc"])
                 assertEquals(1024, preservedMap["media_width"])
@@ -546,7 +547,8 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 assertEquals(ParcelCategory.STAGE.code, editedMap["category"])
                 assertEquals(nextSnapshotId, editedMap["snapshot_id"])
                 assertEquals(nextMediaId, editedMap["media_id"])
-                assertEquals(false, editedMap["media_auto_scale"])
+                assertEquals(false, editedMap["auto_scale"])
+                assertFalse(editedMap.containsKey("media_auto_scale"))
                 assertEquals("video/webm", editedMap["media_type"])
                 assertEquals("Feature trailer", editedMap["media_desc"])
                 assertEquals(2048, editedMap["media_width"])
@@ -683,6 +685,95 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 assertEquals(ParcelCategory.SHOPPING.code, r.u8()) // Category
                 assertEquals(Messages.NULL_UUID, r.uuid()) // AuthBuyerID
                 assertEquals(targetSnapshotId, r.uuid()) // SnapshotID
+            } finally {
+                session.logout()
+                eqQueue.close()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun preservesExplicitMediaAutoScaleFalseWhenOtherMediaFieldsAreEmpty() = runBlocking {
+        FakeSim().use { sim ->
+            val eqQueue = ScriptedEventQueue()
+            eqQueue.enqueue(
+                mapOf(
+                    "message" to "ParcelProperties",
+                    "body" to mapOf(
+                        "ParcelData" to listOf(
+                            mapOf(
+                                "LocalID" to 89,
+                                "Name" to "AutoScale Off Lot",
+                                "Desc" to "Explicit false",
+                                "Area" to 512,
+                                "OwnerID" to sim.agent,
+                                "OwnerIsGroup" to false,
+                                "ParcelFlags" to ParcelFlags.ALLOW_FLY.toInt(),
+                                "SalePrice" to 0,
+                                "MusicURL" to "",
+                                "MediaURL" to "",
+                                "MediaID" to Messages.NULL_UUID,
+                                "MediaAutoScale" to 0,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://cap.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("EventQueueGet" to "http://cap.test/eq")).toByteArray(),
+                    )
+
+                    "http://cap.test/eq" -> eqQueue.pollResponse()
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 106,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "http://cap.test/seed",
+                        firstName = "Media",
+                        lastName = "Owner",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    ),
+                )
+
+                val loaded = session.parcel.awaitStateValue(what = "parcel 89") { it?.takeIf { p -> p.localId == 89 } }
+                assertNotNull("Explicit MediaAutoScale=false must not drop ParcelMedia", loaded.media)
+                assertEquals(false, loaded.media?.autoScale)
             } finally {
                 session.logout()
                 eqQueue.close()
