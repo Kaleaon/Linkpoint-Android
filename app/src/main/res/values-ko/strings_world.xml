@@ -1867,6 +1867,13 @@
     <string name="world_object_detail_sale">판매</string>
     <string name="world_object_detail_traits">특성</string>
     <string name="world_object_detail_your_perms">내 권한</string>
+    <string name="world_object_kind_grass">풀</string>
+    <string name="world_object_kind_mesh">메시</string>
+    <string name="world_object_kind_object">오브젝트</string>
+    <string name="world_object_kind_prim">프림</string>
+    <string name="world_object_kind_sculpt">스컬프트</string>
+    <string name="world_object_kind_tree">나무</string>
+    <string name="world_object_perm_none">없음</string>
     <string name="world_object_trait_animesh">애니메시</string>
     <string name="world_object_trait_child_of">#%1$d의 자식</string>
     <string name="world_object_trait_for_sale">판매 중 %1$s (%2$s)</string>
