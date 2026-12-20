@@ -1416,6 +1416,17 @@ class McpSessionBridgeImpl(
                                 put("code", t.code)
                                 put("category", t.category)
                                 put("message", t.message)
+                                val details = t.details
+                                if (!details.isNullOrEmpty()) {
+                                    put(
+                                        "details",
+                                        buildJsonObject {
+                                            for ((k, v) in details) {
+                                                put(k, v)
+                                            }
+                                        },
+                                    )
+                                }
                             },
                         )
                     }
