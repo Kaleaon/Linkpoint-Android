@@ -416,15 +416,34 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         instrumentation_job = self._jobs["app-instrumentation"]
         self.assertEqual(
             instrumentation_job.get("outputs", {}).get("instrumentation_outcome"),
-            "${{ steps.app-instrumentation-tests.outcome }}",
+            "${{ (steps.app-instrumentation-tests.outcome == 'failure' || "
+            "steps.pss-soak-report.outcome == 'failure' || "
+            "steps.thermal-stability-report.outcome == 'failure') && 'failure' || "
+            "steps.app-instrumentation-tests.outcome }}",
         )
 
         steps = instrumentation_job["steps"]
         by_id = {s.get("id"): s for s in steps if isinstance(s, dict) and s.get("id")}
-        self.assertEqual(
-            by_id["app-instrumentation-tests"].get("continue-on-error"),
-            "${{ inputs.instrumentation_non_blocking }}",
+        for step_id in (
+            "app-instrumentation-tests",
+            "pss-soak-report",
+            "thermal-stability-report",
+        ):
+            self.assertEqual(
+                by_id[step_id].get("continue-on-error"),
+                "${{ inputs.instrumentation_non_blocking }}",
+            )
+        thermal_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id") == "thermal-stability-report"
         )
+        warn_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name")
+            == "Warn that instrumentation failure was overridden for this manual Publish"
+        )
+        self.assertGreater(warn_idx, thermal_idx)
 
         upload_steps = [
             s for s in steps
@@ -477,15 +496,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "app-instrumentation",
                 "app-instrumentation-tests",
+                "thermal-stability-report",
                 60,
                 55,
                 "Warn that instrumentation failure was overridden for this manual Publish",
                 "${{ inputs.instrumentation_non_blocking && "
-                "steps.app-instrumentation-tests.outcome == 'failure' }}",
+                "(steps.app-instrumentation-tests.outcome == 'failure' || "
+                "steps.pss-soak-report.outcome == 'failure' || "
+                "steps.thermal-stability-report.outcome == 'failure') }}",
             ),
             (
                 "app-macrobenchmark",
                 "app-macrobenchmark-tests",
+                "macrobenchmark-report",
                 90,
                 80,
                 "Warn that macrobenchmark failure was overridden for this manual Publish",
@@ -494,7 +517,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "steps.macrobenchmark-report.outcome == 'failure') }}",
             ),
         ]
-        for job_id, step_id, job_timeout, step_timeout, warn_name, warn_if in cases:
+        for (
+            job_id,
+            step_id,
+            last_report_step_id,
+            job_timeout,
+            step_timeout,
+            warn_name,
+            warn_if,
+        ) in cases:
             with self.subTest(job=job_id):
                 job = self._jobs[job_id]
                 self.assertEqual(int(job.get("timeout-minutes", 0)), job_timeout)
@@ -505,6 +536,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     if isinstance(s, dict) and s.get("id")
                 }
                 self.assertIn(step_id, by_id)
+                self.assertIn(last_report_step_id, by_id)
                 step = by_id[step_id]
                 self.assertEqual(int(step.get("timeout-minutes", 0)), step_timeout)
                 self.assertLess(step_timeout, job_timeout)
@@ -513,12 +545,20 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     step.get("continue-on-error"),
                     "${{ inputs.instrumentation_non_blocking }}",
                 )
-                warn_steps = [
-                    s for s in steps
+                warn_indices = [
+                    idx
+                    for idx, s in enumerate(steps)
                     if isinstance(s, dict) and s.get("name") == warn_name
                 ]
-                self.assertEqual(len(warn_steps), 1)
-                self.assertEqual(warn_steps[0].get("if"), warn_if)
+                self.assertEqual(len(warn_indices), 1)
+                warn_idx = warn_indices[0]
+                last_report_idx = next(
+                    idx
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and s.get("id") == last_report_step_id
+                )
+                self.assertGreater(warn_idx, last_report_idx)
+                self.assertEqual(steps[warn_idx].get("if"), warn_if)
 
     def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
         preflight_steps = self._jobs["preflight"]["steps"]
@@ -712,6 +752,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             and "verify_thermal_stability_report.py" in str(s.get("run") or "")
         )
         self.assertEqual(verify_idx, upload_idx + 1)
+        self.assertEqual(steps[verify_idx].get("id"), "thermal-stability-report")
+        self.assertEqual(
+            steps[verify_idx].get("if"),
+            "${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}",
+        )
+        self.assertEqual(
+            steps[verify_idx].get("continue-on-error"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         upload_step = steps[upload_idx]
         self.assertEqual(
             upload_step.get("uses"),
