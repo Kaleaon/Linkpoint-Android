@@ -3,11 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -119,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -783,6 +787,14 @@ internal object LslScriptEditorLogic {
     }
 }
 
+internal val LSL_FIND_ROW_STACK_THRESHOLD_DP = 480.dp
+internal val LSL_REPLACE_ROW_STACK_THRESHOLD_DP = 400.dp
+internal const val LSL_SEARCH_BAR_STACK_FONT_SCALE = 1.15f
+
+internal fun shouldStackLslFindRow(innerWidth: Dp, fontScale: Float): Boolean = innerWidth < LSL_FIND_ROW_STACK_THRESHOLD_DP || fontScale > LSL_SEARCH_BAR_STACK_FONT_SCALE
+
+internal fun shouldStackLslReplaceRow(innerWidth: Dp, fontScale: Float): Boolean = innerWidth < LSL_REPLACE_ROW_STACK_THRESHOLD_DP || fontScale > LSL_SEARCH_BAR_STACK_FONT_SCALE
+
 /**
  * Full-screen/adaptive LSL Script Editor IDE modal for reading, editing, syntax-highlighting,
  * resetting, toggling Running state, and saving/compiling scripts inside an in-world object.
@@ -1320,283 +1332,89 @@ private fun LslScriptEditorDialogContent(
             )
 
             AnimatedVisibility(visible = showSearchToolbar && canShowEditorTools) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainerLow)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("lsl_search_toolbar"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // Find row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ThemedTextField(
-                            value = searchQuery,
-                            onValueChange = { next ->
-                                searchQuery = next
-                                activeMatchIndex = 0
-                                val nextMatches = LslScriptEditorLogic.findMatches(source, next, matchCase)
-                                if (nextMatches.isNotEmpty()) {
-                                    val first = nextMatches.first()
-                                    scrollToOffset(first.first, first.last + 1)
-                                }
-                            },
-                            singleLine = true,
-                            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_find_placeholder),
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.world_lsl_script_editor_find_placeholder),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    val nextIdx = LslScriptEditorLogic.stepMatchIndex(
-                                        currentIndex = resolvedMatchIndex,
-                                        matchCount = searchMatches.size,
-                                        delta = 1,
-                                    )
-                                    jumpToMatch(nextIdx)
-                                },
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("lsl_find_input"),
+                LslSearchAndReplaceToolbar(
+                    host = host,
+                    readOnly = readOnly,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { next ->
+                        searchQuery = next
+                        activeMatchIndex = 0
+                        val nextMatches = LslScriptEditorLogic.findMatches(source, next, matchCase)
+                        if (nextMatches.isNotEmpty()) {
+                            val first = nextMatches.first()
+                            scrollToOffset(first.first, first.last + 1)
+                        }
+                    },
+                    matchCase = matchCase,
+                    onToggleMatchCase = {
+                        matchCase = !matchCase
+                        activeMatchIndex = 0
+                    },
+                    resolvedMatchIndex = resolvedMatchIndex,
+                    matchCount = searchMatches.size,
+                    onPrevMatch = {
+                        val prevIdx = LslScriptEditorLogic.stepMatchIndex(
+                            currentIndex = resolvedMatchIndex,
+                            matchCount = searchMatches.size,
+                            delta = -1,
                         )
-                        ThemedChip(
-                            selected = matchCase,
-                            onClick = {
-                                matchCase = !matchCase
-                                activeMatchIndex = 0
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.world_lsl_script_editor_match_case_short),
-                                    maxLines = 1,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .semantics {
-                                    contentDescription = context.getString(R.string.world_lsl_script_editor_match_case)
-                                }
-                                .testTag("lsl_match_case_toggle"),
+                        jumpToMatch(prevIdx)
+                    },
+                    onNextMatch = {
+                        val nextIdx = LslScriptEditorLogic.stepMatchIndex(
+                            currentIndex = resolvedMatchIndex,
+                            matchCount = searchMatches.size,
+                            delta = 1,
                         )
-                        Text(
-                            text = LslScriptEditorLogic.formatMatchCounter(resolvedMatchIndex, searchMatches.size),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .testTag("lsl_match_counter"),
+                        jumpToMatch(nextIdx)
+                    },
+                    showReplaceRow = showReplaceRow,
+                    onToggleReplaceRow = { showReplaceRow = !showReplaceRow },
+                    onCloseSearch = { showSearchToolbar = false },
+                    replaceQuery = replaceQuery,
+                    onReplaceQueryChange = { replaceQuery = it },
+                    onReplaceCurrent = {
+                        val result = LslScriptEditorLogic.replaceMatch(
+                            source = source,
+                            matches = searchMatches,
+                            activeIndex = resolvedMatchIndex,
+                            replacement = replaceQuery,
                         )
-                        ThemedIconButton(
-                            enabled = searchMatches.isNotEmpty(),
-                            onClick = {
-                                val prevIdx = LslScriptEditorLogic.stepMatchIndex(
-                                    currentIndex = resolvedMatchIndex,
-                                    matchCount = searchMatches.size,
-                                    delta = -1,
-                                )
-                                jumpToMatch(prevIdx)
-                            },
-                            modifier = Modifier.testTag("lsl_find_prev_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowUp,
-                                contentDescription = stringResource(R.string.world_lsl_script_editor_find_prev),
+                        if (result.replacedCount > 0) {
+                            val remaining = LslScriptEditorLogic.findMatches(result.text, searchQuery, matchCase)
+                            val nextIdx = if (remaining.isEmpty()) 0 else resolvedMatchIndex.coerceIn(0, remaining.lastIndex)
+                            activeMatchIndex = nextIdx
+                            applyEditorEdit(
+                                TextFieldValue(
+                                    text = result.text,
+                                    selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
+                                ),
                             )
                         }
-                        ThemedIconButton(
-                            enabled = searchMatches.isNotEmpty(),
-                            onClick = {
-                                val nextIdx = LslScriptEditorLogic.stepMatchIndex(
-                                    currentIndex = resolvedMatchIndex,
-                                    matchCount = searchMatches.size,
-                                    delta = 1,
-                                )
-                                jumpToMatch(nextIdx)
-                            },
-                            modifier = Modifier.testTag("lsl_find_next_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.world_lsl_script_editor_find_next),
-                            )
-                        }
-                        if (!readOnly) {
-                            if (showReplaceRow) {
-                                ThemedFilledTonalIconButton(
-                                    onClick = { showReplaceRow = false },
-                                    modifier = Modifier.testTag("lsl_replace_toggle_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.FindReplace,
-                                        contentDescription = stringResource(R.string.world_lsl_script_editor_replace_toggle),
-                                    )
-                                }
-                            } else {
-                                ThemedIconButton(
-                                    onClick = { showReplaceRow = true },
-                                    modifier = Modifier.testTag("lsl_replace_toggle_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.FindReplace,
-                                        contentDescription = stringResource(R.string.world_lsl_script_editor_replace_toggle),
-                                    )
-                                }
-                            }
-                        }
-                        ThemedIconButton(
-                            onClick = { showSearchToolbar = false },
-                            modifier = Modifier.testTag("lsl_search_close_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.world_lsl_script_editor_close_search),
-                            )
-                        }
-                    }
-
-                    // Replace row (hidden in read-only mode)
-                    AnimatedVisibility(visible = showReplaceRow && !readOnly) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("lsl_replace_row"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ThemedTextField(
-                                value = replaceQuery,
-                                onValueChange = { replaceQuery = it },
-                                singleLine = true,
-                                accessibilityLabel = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .worldTextInputFocus(host.worldInput)
-                                    .testTag("lsl_replace_input"),
-                            )
-                            ThemedButton(
-                                enabled = searchMatches.isNotEmpty(),
-                                onClick = {
-                                    val result = LslScriptEditorLogic.replaceMatch(
-                                        source = source,
-                                        matches = searchMatches,
-                                        activeIndex = resolvedMatchIndex,
-                                        replacement = replaceQuery,
-                                    )
-                                    if (result.replacedCount > 0) {
-                                        val remaining = LslScriptEditorLogic.findMatches(result.text, searchQuery, matchCase)
-                                        val nextIdx = if (remaining.isEmpty()) 0 else resolvedMatchIndex.coerceIn(0, remaining.lastIndex)
-                                        activeMatchIndex = nextIdx
-                                        applyEditorEdit(
-                                            TextFieldValue(
-                                                text = result.text,
-                                                selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
-                                            ),
-                                        )
-                                    }
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("lsl_replace_button"),
-                            ) {
-                                Text(stringResource(R.string.world_lsl_script_editor_replace_action))
-                            }
-                            ThemedButton(
-                                enabled = searchMatches.isNotEmpty(),
-                                onClick = {
-                                    val result = LslScriptEditorLogic.replaceAll(
-                                        source = source,
-                                        query = searchQuery,
-                                        replacement = replaceQuery,
-                                        matchCase = matchCase,
-                                    )
-                                    if (result.replacedCount > 0) {
-                                        activeMatchIndex = 0
-                                        applyEditorEdit(
-                                            TextFieldValue(
-                                                text = result.text,
-                                                selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
-                                            ),
-                                        )
-                                    }
-                                },
-                                variant = ThemedButtonVariant.TONAL,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("lsl_replace_all_button"),
-                            ) {
-                                Text(stringResource(R.string.world_lsl_script_editor_replace_all_action))
-                            }
-                        }
-                    }
-
-                    // Go-to-Line row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ThemedTextField(
-                            value = goToLineInput,
-                            onValueChange = { raw ->
-                                goToLineInput = raw.filter(Char::isDigit).take(7)
-                            },
-                            singleLine = true,
-                            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
-                                    maxLines = 1,
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Go,
-                            ),
-                            keyboardActions = KeyboardActions(onGo = { performGoToLine() }),
-                            modifier = Modifier
-                                .widthIn(min = 104.dp, max = 148.dp)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("lsl_goto_line_input"),
+                    },
+                    onReplaceAll = {
+                        val result = LslScriptEditorLogic.replaceAll(
+                            source = source,
+                            query = searchQuery,
+                            replacement = replaceQuery,
+                            matchCase = matchCase,
                         )
-                        ThemedButton(
-                            enabled = goToLineInput.isNotBlank(),
-                            onClick = performGoToLine,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("lsl_goto_line_button"),
-                        ) {
-                            Text(stringResource(R.string.world_lsl_script_editor_goto_action))
+                        if (result.replacedCount > 0) {
+                            activeMatchIndex = 0
+                            applyEditorEdit(
+                                TextFieldValue(
+                                    text = result.text,
+                                    selection = TextRange(result.cursorOffset.coerceIn(0, result.text.length)),
+                                ),
+                            )
                         }
-                    }
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                }
+                    },
+                    goToLineInput = goToLineInput,
+                    onGoToLineInputChange = { raw ->
+                        goToLineInput = raw.filter(Char::isDigit).take(7)
+                    },
+                    onGoToLine = performGoToLine,
+                )
             }
 
             // Code editor body with tabular line numbers or non-destructive load recovery
@@ -1842,7 +1660,7 @@ private fun LslScriptEditorDialogContent(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(MaterialTheme.shapes.small)
-                                    .clickable(
+                                    .audioClickable(
                                         role = Role.Button,
                                         onClickLabel = jumpLabel,
                                     ) {
@@ -2109,6 +1927,355 @@ private fun ScriptTargetSelectorChip(
 }
 
 @Composable
+private fun LslSearchAndReplaceToolbar(
+    host: ViewerHost,
+    readOnly: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    matchCase: Boolean,
+    onToggleMatchCase: () -> Unit,
+    resolvedMatchIndex: Int,
+    matchCount: Int,
+    onPrevMatch: () -> Unit,
+    onNextMatch: () -> Unit,
+    showReplaceRow: Boolean,
+    onToggleReplaceRow: () -> Unit,
+    onCloseSearch: () -> Unit,
+    replaceQuery: String,
+    onReplaceQueryChange: (String) -> Unit,
+    onReplaceCurrent: () -> Unit,
+    onReplaceAll: () -> Unit,
+    goToLineInput: String,
+    onGoToLineInputChange: (String) -> Unit,
+    onGoToLine: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerLow)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("lsl_search_toolbar"),
+    ) {
+        val fontScale = LocalDensity.current.fontScale
+        val stackFindRow = shouldStackLslFindRow(innerWidth = maxWidth, fontScale = fontScale)
+        val stackReplaceRow = shouldStackLslReplaceRow(innerWidth = maxWidth, fontScale = fontScale)
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LslFindSection(
+                host = host,
+                stackRow = stackFindRow,
+                readOnly = readOnly,
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                matchCase = matchCase,
+                onToggleMatchCase = onToggleMatchCase,
+                resolvedMatchIndex = resolvedMatchIndex,
+                matchCount = matchCount,
+                onPrevMatch = onPrevMatch,
+                onNextMatch = onNextMatch,
+                showReplaceRow = showReplaceRow,
+                onToggleReplaceRow = onToggleReplaceRow,
+                onCloseSearch = onCloseSearch,
+            )
+
+            AnimatedVisibility(visible = showReplaceRow && !readOnly) {
+                LslReplaceSection(
+                    host = host,
+                    stackRow = stackReplaceRow,
+                    replaceQuery = replaceQuery,
+                    onReplaceQueryChange = onReplaceQueryChange,
+                    hasMatches = matchCount > 0,
+                    onReplaceCurrent = onReplaceCurrent,
+                    onReplaceAll = onReplaceAll,
+                )
+            }
+
+            // Go-to-Line row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemedTextField(
+                    value = goToLineInput,
+                    onValueChange = onGoToLineInputChange,
+                    singleLine = true,
+                    accessibilityLabel = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
+                            maxLines = 1,
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Go,
+                    ),
+                    keyboardActions = KeyboardActions(onGo = { onGoToLine() }),
+                    modifier = Modifier
+                        .widthIn(min = 104.dp, max = 148.dp)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("lsl_goto_line_input"),
+                )
+                ThemedButton(
+                    enabled = goToLineInput.isNotBlank(),
+                    onClick = onGoToLine,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("lsl_goto_line_button"),
+                ) {
+                    Text(stringResource(R.string.world_lsl_script_editor_goto_action))
+                }
+            }
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LslFindSection(
+    host: ViewerHost,
+    stackRow: Boolean,
+    readOnly: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    matchCase: Boolean,
+    onToggleMatchCase: () -> Unit,
+    resolvedMatchIndex: Int,
+    matchCount: Int,
+    onPrevMatch: () -> Unit,
+    onNextMatch: () -> Unit,
+    showReplaceRow: Boolean,
+    onToggleReplaceRow: () -> Unit,
+    onCloseSearch: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val hasMatches = matchCount > 0
+
+    val findInput: @Composable (Modifier) -> Unit = { inputModifier ->
+        ThemedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            singleLine = true,
+            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_find_placeholder),
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.world_lsl_script_editor_find_placeholder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onNextMatch() }),
+            modifier = inputModifier
+                .worldTextInputFocus(host.worldInput)
+                .testTag("lsl_find_input"),
+        )
+    }
+
+    val findActions: @Composable () -> Unit = {
+        ThemedChip(
+            selected = matchCase,
+            onClick = onToggleMatchCase,
+            label = {
+                Text(
+                    text = stringResource(R.string.world_lsl_script_editor_match_case_short),
+                    maxLines = 1,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics {
+                    contentDescription = context.getString(R.string.world_lsl_script_editor_match_case)
+                }
+                .testTag("lsl_match_case_toggle"),
+        )
+        Text(
+            text = LslScriptEditorLogic.formatMatchCounter(resolvedMatchIndex, matchCount),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontFeatureSettings = "tnum",
+            ),
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .testTag("lsl_match_counter"),
+        )
+        ThemedIconButton(
+            enabled = hasMatches,
+            onClick = onPrevMatch,
+            modifier = Modifier.testTag("lsl_find_prev_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.world_lsl_script_editor_find_prev),
+            )
+        }
+        ThemedIconButton(
+            enabled = hasMatches,
+            onClick = onNextMatch,
+            modifier = Modifier.testTag("lsl_find_next_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.world_lsl_script_editor_find_next),
+            )
+        }
+        if (!readOnly) {
+            if (showReplaceRow) {
+                ThemedFilledTonalIconButton(
+                    onClick = onToggleReplaceRow,
+                    modifier = Modifier.testTag("lsl_replace_toggle_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FindReplace,
+                        contentDescription = stringResource(R.string.world_lsl_script_editor_replace_toggle),
+                    )
+                }
+            } else {
+                ThemedIconButton(
+                    onClick = onToggleReplaceRow,
+                    modifier = Modifier.testTag("lsl_replace_toggle_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FindReplace,
+                        contentDescription = stringResource(R.string.world_lsl_script_editor_replace_toggle),
+                    )
+                }
+            }
+        }
+        ThemedIconButton(
+            onClick = onCloseSearch,
+            modifier = Modifier.testTag("lsl_search_close_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.world_lsl_script_editor_close_search),
+            )
+        }
+    }
+
+    if (stackRow) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            findInput(Modifier.fillMaxWidth())
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                findActions()
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            findInput(Modifier.weight(1f))
+            findActions()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LslReplaceSection(
+    host: ViewerHost,
+    stackRow: Boolean,
+    replaceQuery: String,
+    onReplaceQueryChange: (String) -> Unit,
+    hasMatches: Boolean,
+    onReplaceCurrent: () -> Unit,
+    onReplaceAll: () -> Unit,
+) {
+    val replaceInput: @Composable (Modifier) -> Unit = { inputModifier ->
+        ThemedTextField(
+            value = replaceQuery,
+            onValueChange = onReplaceQueryChange,
+            singleLine = true,
+            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = inputModifier
+                .worldTextInputFocus(host.worldInput)
+                .testTag("lsl_replace_input"),
+        )
+    }
+
+    val replaceActions: @Composable () -> Unit = {
+        ThemedButton(
+            enabled = hasMatches,
+            onClick = onReplaceCurrent,
+            variant = ThemedButtonVariant.OUTLINED,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("lsl_replace_button"),
+        ) {
+            Text(stringResource(R.string.world_lsl_script_editor_replace_action))
+        }
+        ThemedButton(
+            enabled = hasMatches,
+            onClick = onReplaceAll,
+            variant = ThemedButtonVariant.TONAL,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("lsl_replace_all_button"),
+        ) {
+            Text(stringResource(R.string.world_lsl_script_editor_replace_all_action))
+        }
+    }
+
+    if (stackRow) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("lsl_replace_row"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            replaceInput(Modifier.fillMaxWidth())
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                replaceActions()
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("lsl_replace_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            replaceInput(Modifier.weight(1f))
+            replaceActions()
+        }
+    }
+}
+
+@Composable
 private fun ScriptEditorToolbar(
     activeLanguageLabel: String,
     canShowEditorTools: Boolean,
@@ -2289,7 +2456,7 @@ private fun SymbolAccessoryKey(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = contentDesc,
                 onClick = onClick,
