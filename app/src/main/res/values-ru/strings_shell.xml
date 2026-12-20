@@ -926,6 +926,8 @@
     <string name="shell_classic_app_playlist">ПЛЕЙЛИСТ</string>
     <string name="shell_classic_start">Пуск</string>
     <string name="shell_classic_start_menu">Меню «Пуск»</string>
+    <string name="shell_crystal_loader_content_description">Загрузка</string>
+    <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>
@@ -1368,6 +1370,7 @@
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Ход перехода телепортации</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">Очищена %1$d недавняя телепортация</item>
         <item quantity="few">Очищены %1$d недавние телепортации</item>

@@ -998,6 +998,8 @@
     <string name="shell_classic_app_playlist">قائمة التشغيل</string>
     <string name="shell_classic_start">ابدأ</string>
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
+    <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
+    <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s ; %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>
@@ -1460,6 +1462,7 @@
         <item quantity="many">%1$d غير مقروءة</item>
         <item quantity="other">%1$d غير مقروءة</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">تقدم انتقال النقل الآني</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="zero">تم مسح %1$d موقع انتقال حديث</item>
         <item quantity="one">تم مسح موقع انتقال حديث واحد (%1$d)</item>
