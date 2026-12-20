@@ -582,7 +582,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         for path in (
             "macrobenchmark/build.gradle.kts",
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
+            "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BaselineProfileGenerator.kt",
             "app/src/benchmark/res/xml/network_security_config.xml",
+            "tools/ci/macrobenchmark_baseline.json",
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -590,6 +592,25 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["import_build"], flags)
+
+    def test_world_renderer_and_core_viewport_ui_paths_trigger_app_instrumentation(self) -> None:
+        for path in (
+            "app/src/main/baseline-prof.txt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/AvatarRenderer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/EnvironmentRenderer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/shared/WorldRenderTelemetry.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudCoordinator.kt",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["mockgrid"], flags)
 
     def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
         for path in ("core/build.gradle.kts", "core/build.gradle"):
@@ -2964,11 +2985,14 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
         )
 
     def test_parity_check_fails_when_allowlist_rule_omits_referenced_production_file(self) -> None:
-        narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace("|NativeJ2kDecoder", "")
+        narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(
+            "|app/src/main/kotlin/app/linkpoint/viewer/world/",
+            "",
+        )
         self.assertNotEqual(
             narrowed_pattern,
             detector.APP_INSTRUMENTATION_RE.pattern,
-            "Expected APP_INSTRUMENTATION_RE to include NativeJ2kDecoder",
+            "Expected APP_INSTRUMENTATION_RE to include app/src/main/kotlin/app/linkpoint/viewer/world/",
         )
         with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
             uncovered = self._find_uncovered_android_test_files()

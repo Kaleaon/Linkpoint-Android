@@ -148,6 +148,7 @@ object SharedSceneCuller {
         fovYDegrees: Float = DEFAULT_FOV_Y_DEGREES,
         exemptLocalIds: Set<Long> = emptySet(),
         priorVisibleLocalIds: Set<Long> = emptySet(),
+        isHeadRiggedMesh: (UUID) -> Boolean = { false },
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val sizeCull = SizeCullParams.create(minScreenSizePx, viewportHeightPx, fovYDegrees)
@@ -232,6 +233,7 @@ object SharedSceneCuller {
                 val d2 = dx * dx + dy * dy + dz * dz
                 if (!isIsolated && d2 > maxDistSq) continue
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
+                val isRiggedHeadAtt = isSelfAtt && isMouselook && isMeshObj && o.sculpt?.let { isHeadRiggedMesh(it.assetId) } == true
                 if (!filter.shouldDrawObject(
                         localId = o.localId,
                         isAvatar = false,
@@ -244,6 +246,7 @@ object SharedSceneCuller {
                         isMouselook = isMouselook,
                         isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
                         attachmentPoint = attachRoot.attachmentPoint,
+                        isRiggedHeadAttachment = isRiggedHeadAtt,
                     )
                 ) {
                     continue
@@ -360,6 +363,7 @@ object SharedSceneCuller {
         fovYDegrees: Float = DEFAULT_FOV_Y_DEGREES,
         exemptLocalIds: Set<Long> = emptySet(),
         priorVisibleLocalIds: Set<Long> = emptySet(),
+        isHeadRiggedMesh: (UUID) -> Boolean = { false },
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -456,6 +460,7 @@ object SharedSceneCuller {
                 val isMeshObj = attObj.sculpt?.kind == SculptKind.MESH
                 val isSculptObj = attObj.sculpt?.kind == SculptKind.SCULPT
                 val isPrimObj = !isMeshObj && !isSculptObj
+                val isRiggedHeadAtt = isSelfAv && isMouselook && isMeshObj && attObj.sculpt?.let { isHeadRiggedMesh(it.assetId) } == true
                 if (!filter.shouldDrawObject(
                         localId = attObj.localId,
                         isAvatar = false,
@@ -468,6 +473,7 @@ object SharedSceneCuller {
                         isMouselook = isMouselook,
                         isReflectionProbe = attObj.isReflectionProbe && attObj.reflectionProbe?.isMirror != true,
                         attachmentPoint = attachRoot.attachmentPoint,
+                        isRiggedHeadAttachment = isRiggedHeadAtt,
                     )
                 ) {
                     continue
