@@ -462,6 +462,12 @@
     <string name="social_chat_translate_action">翻訳</string>
     <string name="social_chat_translated_from">%1$sから翻訳</string>
     <string name="social_chat_translating">翻訳中…</string>
+    <string name="social_chat_translation_error_delete_failed">削除に失敗しました</string>
+    <string name="social_chat_translation_error_download_failed">ダウンロードに失敗しました</string>
+    <string name="social_chat_translation_error_insufficient_storage">ストレージ容量が不足しています</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">言語パックをダウンロードするための空き容量が不足しています</string>
+    <string name="social_chat_translation_error_offline_pack_required">オフライン言語パックが必要です</string>
+    <string name="social_chat_translation_error_translation_failed">翻訳に失敗しました</string>
     <string name="social_chat_translation_pack_required">言語パックが必要です</string>
     <string name="social_chat_translation_retry">再試行</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>

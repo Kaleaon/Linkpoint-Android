@@ -43,6 +43,7 @@ jobs:
       app_build: ${{ steps.changes.outputs.app_build }}
       app_instrumentation: ${{ steps.changes.outputs.app_instrumentation }}
       import_build: ${{ steps.changes.outputs.import_build }}
+      benchmarks: ${{ steps.changes.outputs.benchmarks }}
       sensitive: ${{ steps.changes.outputs.sensitive }}
       sensitive_categories: ${{ steps.changes.outputs.sensitive_categories }}
       automerge_eligible: ${{ steps.changes.outputs.automerge_eligible }}
@@ -689,7 +690,9 @@ jobs:
           -Plinkpoint.benchmarkAbis=x86_64
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=1
+          -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=${{ github.event_name == 'pull_request' && '3' || '5' }}
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
           --dependency-verification=strict
           --build-cache
           --no-daemon
@@ -708,6 +711,17 @@ jobs:
             --title "Android App Instrumentation & JNI Tests" \
             --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
             --step-outcome "$STEP_OUTCOME"
+
+      - name: Compare macrobenchmark results against baseline
+        id: macrobenchmark-report
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
+        run: |
+          python3 tools/ci/report_benchmarks.py \
+            --title "Android Macrobenchmarks (Pixel 6 API 34 ATD)" \
+            --results "macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json" \
+            --baseline tools/ci/macrobenchmark_baseline.json \
+            --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}"
 
       - name: Upload instrumentation JUnit XML and HTML failure reports
         if: ${{ !cancelled() && (failure() || steps.app-instrumentation-tests.outcome == 'failure') }}
@@ -995,7 +1009,7 @@ jobs:
   benchmarks:
     name: JVM Benchmarks
     needs: [preflight]
-    if: needs.preflight.outputs.core == 'true' || needs.preflight.outputs.app == 'true'
+    if: needs.preflight.outputs.benchmarks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1114,7 +1128,7 @@ jobs:
           WEAR_TEST_LINT_RESULT: ${{ needs.wear-test-and-lint.result }}
           RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
           IMPORT_BUILD_RESULT: ${{ needs.import-build-compile.result }}
-          RUN_BENCHMARKS: ${{ needs.preflight.outputs.core == 'true' || needs.preflight.outputs.app == 'true' }}
+          RUN_BENCHMARKS: ${{ needs.preflight.outputs.benchmarks == 'true' }}
           BENCHMARKS_RESULT: ${{ needs.benchmarks.result }}
         run: |
           set -euo pipefail
