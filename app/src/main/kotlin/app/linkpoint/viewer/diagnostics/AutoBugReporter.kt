@@ -1161,8 +1161,7 @@ class AutoBugReporter(
     private fun uploadQuantityMessage(resId: Int, quantity: Int, fallback: String, vararg args: Any): String = context?.resources?.getQuantityString(resId, quantity, *args) ?: fallback
 
     /** Localized save-result message; English fallback keeps context-free unit tests stable. */
-    private fun saveMessage(ctx: Context?, resId: Int, fallback: String, vararg args: Any): String =
-        (ctx ?: context)?.getString(resId, *args) ?: fallback
+    private fun saveMessage(ctx: Context?, resId: Int, fallback: String, vararg args: Any): String = (ctx ?: context)?.getString(resId, *args) ?: fallback
 
     private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(ioDispatcher) {
         uploadMutex.withLock {
