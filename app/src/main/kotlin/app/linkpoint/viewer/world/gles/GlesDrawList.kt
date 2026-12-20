@@ -8,8 +8,54 @@ import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.LitMaterial
+import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** Material texture slot tracked on [GlesDrawItem] for incremental GPU texture rebinding. */
+enum class GlesTextureSlot {
+    DIFFUSE,
+    NORMAL,
+    METALLIC_ROUGHNESS,
+    EMISSIVE,
+}
+
+/**
+ * Policy describing how a newly uploaded diffuse texture's alpha channel affects a [GlesDrawItem]
+ * during incremental in-place rebinding.
+ */
+enum class GlesDiffuseAlphaPolicy {
+    /** Texture alpha does not alter bucket membership or `alphaCutoff`. */
+    FIXED,
+
+    /** Prim/attachment face whose opaque/transparent bucket follows diffuse texture alpha. */
+    BLEND_ON_ALPHA,
+
+    /** Classic avatar body face whose `alphaCutoff` switches to `0.5f` when diffuse has alpha. */
+    AVATAR_MASK_ON_ALPHA,
+
+    /** Debug highlight-transparent face that must rebuild if diffuse texture introduces alpha. */
+    REBUILD_ON_ALPHA,
+}
+
+/**
+ * Pure-Kotlin snapshot of a resident GLES texture's binding metadata used to update [GlesDrawItem]
+ * handles in place without requiring an active EGL/GL context.
+ */
+data class GlesResolvedTextureBinding(
+    val glId: Int,
+    val isTopDown: Boolean = false,
+    val hasAlpha: Boolean = false,
+    val isFullyTransparent: Boolean = false,
+)
+
+/** Summary of an incremental texture-binding pass over a draw-item list. */
+data class GlesTextureRebindResult(
+    val updatedCount: Int = 0,
+    val requiresFullRebuild: Boolean = false,
+    val bucketChanged: Boolean = false,
+    val opaqueSortKeyChanged: Boolean = false,
+)
 
 /** One dynamic point/spot light packed for OpenGL ES shader uniforms. */
 data class GlesLightUniform(
@@ -109,6 +155,18 @@ data class GlesDrawItem<T>(
     val silhouettePulsePhase: Float = 0f,
     /** Small outward normal push in meters during reveal sweep to prevent Z-fighting. */
     val silhouetteNormalOffset: Float = 0f,
+    /** Asset UUID bound or pending for the diffuse/base-color texture slot, if any. */
+    val diffuseTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the tangent-space normal map slot, if any. */
+    val normalTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the metallic-roughness or legacy specular map slot, if any. */
+    val mrTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR emissive map slot, if any. */
+    val emissiveTextureId: UUID? = null,
+    /** How newly uploaded diffuse texture alpha affects bucket membership or alpha masking. */
+    val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
+    /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
+    val usesAvatarPlaceholderTint: Boolean = false,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -170,12 +228,23 @@ data class GlesDrawListBuckets<T>(
 
 /**
  * Pure-Kotlin draw-list planner modeled on Lumiya's `DrawList` pipeline:
- * - Opaque faces are sorted by shader path (`isRigged`, `skeletonGroupKey`, `fullbright`),
- *   front-to-back distance (early-Z efficiency), and bound texture ID to minimize GL state churn.
+ * - Opaque faces are sorted by resolved shader program ([resolveProgramId]), rigging/skeleton group
+ *   (`isRigged`, `skeletonGroupKey`), alpha-masking (`alphaCutoff > 0f`), coarse quantized depth
+ *   bucket ([quantizeOpaqueDepthBucket]) for early-Z efficiency, bound `textureGlId` for texture
+ *   batching within each depth band, and exact `distSq` as a front-to-back tie-breaker.
  * - Transparent faces are sorted strictly back-to-front (`distSq` descending) for accurate alpha blending.
  * - Up to [GlesShaderCatalog.MAX_POINT_LIGHTS] nearest active lights are selected per frame.
  */
 object GlesDrawListPlanner {
+    private const val DEPTH_BUCKET_0_MAX_DIST_SQ = 64f // < 8 m
+    private const val DEPTH_BUCKET_1_MAX_DIST_SQ = 256f // 8..16 m
+    private const val DEPTH_BUCKET_2_MAX_DIST_SQ = 1024f // 16..32 m
+    private const val DEPTH_BUCKET_3_MAX_DIST_SQ = 4096f // 32..64 m
+    private const val DEPTH_BUCKET_4_MAX_DIST_SQ = 16384f // 64..128 m
+    private const val DEPTH_BUCKET_5_MAX_DIST_SQ = 65536f // 128..256 m
+    private const val DEPTH_BUCKET_FAR = 6
+    private const val DEPTH_BUCKET_NAN = 7
+
     /**
      * Returns true when a fullbright face needs `PRIM_LIT` (with `uFullbright = 1.0`) instead of
      * `PRIM_UNLIT` so glTF 2.0 PBR KHR UV transforms and emissive maps/factors remain active.
@@ -195,6 +264,33 @@ object GlesDrawListPlanner {
         item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
         item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
         else -> GlesShaderProgramId.PRIM_LIT
+    }
+
+    /** Stable opaque pass ordering for resolved draw-item shader programs. */
+    private fun programSortOrder(programId: GlesShaderProgramId): Int = when (programId) {
+        GlesShaderProgramId.PRIM_LIT -> 0
+        GlesShaderProgramId.PRIM_UNLIT -> 1
+        GlesShaderProgramId.RIGGED_MESH -> 2
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> 3
+        else -> 4 + programId.ordinal
+    }
+
+    /**
+     * Quantizes squared camera distance into coarse power-of-2 depth bands (`<8m`, `8..16m`,
+     * `16..32m`, `32..64m`, `64..128m`, `128..256m`, `>=256m`, `NaN`).
+     *
+     * Coarse buckets preserve front-to-back early-Z rejection across depth bands while allowing
+     * items at different distances within the same band to batch shared textures.
+     */
+    internal fun quantizeOpaqueDepthBucket(distSq: Float): Int = when {
+        distSq.isNaN() -> DEPTH_BUCKET_NAN
+        distSq < DEPTH_BUCKET_0_MAX_DIST_SQ -> 0
+        distSq < DEPTH_BUCKET_1_MAX_DIST_SQ -> 1
+        distSq < DEPTH_BUCKET_2_MAX_DIST_SQ -> 2
+        distSq < DEPTH_BUCKET_3_MAX_DIST_SQ -> 3
+        distSq < DEPTH_BUCKET_4_MAX_DIST_SQ -> 4
+        distSq < DEPTH_BUCKET_5_MAX_DIST_SQ -> 5
+        else -> DEPTH_BUCKET_FAR
     }
 
     /** Resolve the diagnostic shader path label aligned with [resolveProgramId] and [requiresLitFullbright]. */
@@ -237,17 +333,19 @@ object GlesDrawListPlanner {
 
     private val OPAQUE_COMPARATOR =
         Comparator<GlesDrawItem<*>> { a, b ->
-            var cmp = a.isRigged.compareTo(b.isRigged)
+            var cmp = programSortOrder(resolveProgramId(a)).compareTo(programSortOrder(resolveProgramId(b)))
+            if (cmp != 0) return@Comparator cmp
+            cmp = a.isRigged.compareTo(b.isRigged)
             if (cmp != 0) return@Comparator cmp
             cmp = a.skeletonGroupKey.compareTo(b.skeletonGroupKey)
             if (cmp != 0) return@Comparator cmp
             cmp = (a.alphaCutoff > 0f).compareTo(b.alphaCutoff > 0f)
             if (cmp != 0) return@Comparator cmp
-            cmp = a.fullbright.compareTo(b.fullbright)
+            cmp = quantizeOpaqueDepthBucket(a.distSq).compareTo(quantizeOpaqueDepthBucket(b.distSq))
             if (cmp != 0) return@Comparator cmp
-            cmp = a.distSq.compareTo(b.distSq)
+            cmp = a.textureGlId.compareTo(b.textureGlId)
             if (cmp != 0) return@Comparator cmp
-            a.textureGlId.compareTo(b.textureGlId)
+            a.distSq.compareTo(b.distSq)
         }
 
     private val TRANSPARENT_COMPARATOR =
@@ -456,6 +554,252 @@ fun <T> rebindOrClearDrawItemsTexture(
 }
 
 /**
+ * Incrementally updates texture bindings on [items] in place for textures that finished uploading.
+ *
+ * - When [uploadedIds] is non-null, only slots whose tracked UUID is contained in [uploadedIds]
+ *   are queried via [resolveBinding].
+ * - When [uploadedIds] is `null` (used after predictive preload warmups where individual warmed
+ *   UUIDs are not enumerated), only currently unbound slots (`textureGlId == whiteTextureId` or
+ *   `isSilhouette` for diffuse; `0` for normal/MR/emissive) are queried via [resolveBinding].
+ *
+ * Returns a [GlesTextureRebindResult] indicating how many items changed, whether any item flipped
+ * from opaque to transparent (`bucketChanged`), whether an opaque sort key (`alphaCutoff > 0f`)
+ * changed, or whether a structural change (`isSilhouette`, `isFullyTransparent`, or
+ * [GlesDiffuseAlphaPolicy.REBUILD_ON_ALPHA]) requires a full draw-list rebuild.
+ */
+fun <T> applyUploadedTexturesToDrawItems(
+    items: MutableList<GlesDrawItem<T>>,
+    uploadedIds: Set<UUID>?,
+    whiteTextureId: Int = 0,
+    resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
+    onGlIdBound: ((Int) -> Unit)? = null,
+    onItemBecameTransparent: ((Long) -> Unit)? = null,
+): GlesTextureRebindResult {
+    if (items.isEmpty()) return GlesTextureRebindResult()
+    if (uploadedIds != null && uploadedIds.isEmpty()) return GlesTextureRebindResult()
+
+    var updatedCount = 0
+    var requiresFullRebuild = false
+    var bucketChanged = false
+    var opaqueSortKeyChanged = false
+
+    for (i in items.indices) {
+        val item = items[i]
+        val diffId = item.diffuseTextureId
+        val normId = item.normalTextureId
+        val mrId = item.mrTextureId
+        val emisId = item.emissiveTextureId
+
+        val checkDiffuse =
+            diffId != null &&
+                if (uploadedIds != null) {
+                    diffId in uploadedIds
+                } else {
+                    item.textureGlId == whiteTextureId || item.isSilhouette
+                }
+        val checkNormal =
+            normId != null &&
+                if (uploadedIds != null) {
+                    normId in uploadedIds
+                } else {
+                    item.normalTexGlId == 0
+                }
+        val checkMr =
+            mrId != null &&
+                if (uploadedIds != null) {
+                    mrId in uploadedIds
+                } else {
+                    item.mrTexGlId == 0
+                }
+        val checkEmissive =
+            emisId != null &&
+                if (uploadedIds != null) {
+                    emisId in uploadedIds
+                } else {
+                    item.emissiveTexGlId == 0
+                }
+
+        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive) continue
+
+        var newTexGlId = item.textureGlId
+        var newTexFlipY = item.textureFlipY
+        var newColorR = item.colorR
+        var newColorG = item.colorG
+        var newColorB = item.colorB
+        var newAlphaCutoff = item.alphaCutoff
+        var newIsTransparent = item.isTransparent
+        var newUsesAvatarPlaceholder = item.usesAvatarPlaceholderTint
+        var newNormalGlId = item.normalTexGlId
+        var newHasNormalMap = item.hasNormalMap
+        var newNormalFlipY = item.normalTexFlipY
+        var newMrGlId = item.mrTexGlId
+        var newHasMrMap = item.hasMrMap
+        var newMrFlipY = item.mrTexFlipY
+        var newEmissiveGlId = item.emissiveTexGlId
+        var newHasEmissiveMap = item.hasEmissiveMap
+        var newEmissiveFlipY = item.emissiveTexFlipY
+        var itemChanged = false
+
+        if (checkDiffuse) {
+            val binding = resolveBinding(diffId, GlesTextureSlot.DIFFUSE)
+            if (binding != null && binding.glId != 0) {
+                if (item.isSilhouette || binding.isFullyTransparent) {
+                    requiresFullRebuild = true
+                } else {
+                    if (newTexGlId != binding.glId || newTexFlipY != binding.isTopDown) {
+                        newTexGlId = binding.glId
+                        newTexFlipY = binding.isTopDown
+                        itemChanged = true
+                    }
+                    onGlIdBound?.invoke(binding.glId)
+                    if (newUsesAvatarPlaceholder) {
+                        newColorR = 1f
+                        newColorG = 1f
+                        newColorB = 1f
+                        newUsesAvatarPlaceholder = false
+                        itemChanged = true
+                    }
+                    if (binding.hasAlpha) {
+                        when (item.diffuseAlphaPolicy) {
+                            GlesDiffuseAlphaPolicy.FIXED -> Unit
+
+                            GlesDiffuseAlphaPolicy.BLEND_ON_ALPHA -> {
+                                if (!newIsTransparent) {
+                                    newIsTransparent = true
+                                    bucketChanged = true
+                                    itemChanged = true
+                                    onItemBecameTransparent?.invoke(item.localId)
+                                }
+                            }
+
+                            GlesDiffuseAlphaPolicy.AVATAR_MASK_ON_ALPHA -> {
+                                if (newAlphaCutoff <= 0f) {
+                                    newAlphaCutoff = 0.5f
+                                    opaqueSortKeyChanged = true
+                                    itemChanged = true
+                                }
+                            }
+
+                            GlesDiffuseAlphaPolicy.REBUILD_ON_ALPHA -> {
+                                requiresFullRebuild = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (checkNormal) {
+            val binding = resolveBinding(normId, GlesTextureSlot.NORMAL)
+            if (binding != null && binding.glId != 0) {
+                if (newNormalGlId != binding.glId || !newHasNormalMap || newNormalFlipY != binding.isTopDown) {
+                    newNormalGlId = binding.glId
+                    newHasNormalMap = true
+                    newNormalFlipY = binding.isTopDown
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
+        if (checkMr) {
+            val binding = resolveBinding(mrId, GlesTextureSlot.METALLIC_ROUGHNESS)
+            if (binding != null && binding.glId != 0) {
+                if (newMrGlId != binding.glId || !newHasMrMap || newMrFlipY != binding.isTopDown) {
+                    newMrGlId = binding.glId
+                    newHasMrMap = true
+                    newMrFlipY = binding.isTopDown
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
+        if (checkEmissive) {
+            val binding = resolveBinding(emisId, GlesTextureSlot.EMISSIVE)
+            if (binding != null && binding.glId != 0) {
+                if (newEmissiveGlId != binding.glId || !newHasEmissiveMap || newEmissiveFlipY != binding.isTopDown) {
+                    newEmissiveGlId = binding.glId
+                    newHasEmissiveMap = true
+                    newEmissiveFlipY = binding.isTopDown
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
+        if (itemChanged) {
+            updatedCount++
+            items[i] =
+                item.copy(
+                    textureGlId = newTexGlId,
+                    colorR = newColorR,
+                    colorG = newColorG,
+                    colorB = newColorB,
+                    alphaCutoff = newAlphaCutoff,
+                    isTransparent = newIsTransparent,
+                    normalTexGlId = newNormalGlId,
+                    mrTexGlId = newMrGlId,
+                    emissiveTexGlId = newEmissiveGlId,
+                    hasNormalMap = newHasNormalMap,
+                    hasMrMap = newHasMrMap,
+                    hasEmissiveMap = newHasEmissiveMap,
+                    textureFlipY = newTexFlipY,
+                    normalTexFlipY = newNormalFlipY,
+                    mrTexFlipY = newMrFlipY,
+                    emissiveTexFlipY = newEmissiveFlipY,
+                    usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
+                )
+        }
+    }
+
+    return GlesTextureRebindResult(
+        updatedCount = updatedCount,
+        requiresFullRebuild = requiresFullRebuild,
+        bucketChanged = bucketChanged,
+        opaqueSortKeyChanged = opaqueSortKeyChanged,
+    )
+}
+
+/**
+ * Runs a single [buildDrawItems] pass into [scratchItems], optionally drains foreground texture
+ * uploads when pending textures remain, and patches [scratchItems] in place instead of running a
+ * second full [buildDrawItems] pass in the same frame.
+ *
+ * Returns `true` when textures remain pending after the pass. If an incremental patch encounters a
+ * structural change (avatar loading silhouette reveal, fully transparent hide, or debug highlight
+ * transition), [onRequiresNextFrameRebuild] is invoked so the cache refreshes on the next frame
+ * without re-running [buildDrawItems] twice in the same frame.
+ */
+internal fun <T> buildDrawItemsSinglePassWithPostUploadPatch(
+    scratchItems: MutableList<GlesDrawItem<T>>,
+    buildDrawItems: () -> Boolean,
+    canAcceptForegroundUpload: () -> Boolean,
+    drainPostUploads: () -> Set<UUID>,
+    resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
+    onItemBecameTransparent: ((Long) -> Unit)? = null,
+    onRequiresNextFrameRebuild: () -> Unit,
+): Boolean {
+    val pending = buildDrawItems()
+    if (pending && canAcceptForegroundUpload()) {
+        val postUploaded = drainPostUploads()
+        if (postUploaded.isNotEmpty()) {
+            val result =
+                applyUploadedTexturesToDrawItems(
+                    items = scratchItems,
+                    uploadedIds = postUploaded,
+                    resolveBinding = resolveBinding,
+                    onItemBecameTransparent = onItemBecameTransparent,
+                )
+            if (result.requiresFullRebuild) {
+                onRequiresNextFrameRebuild()
+            }
+        }
+    }
+    return pending
+}
+
+/**
  * Retained dirty-invalidated draw-list cache that decouples cheap in-place camera-distance
  * re-sorting from full `GlesDrawItem` reconstruction:
  * - Fine tier ([cameraCellMeters], default 0.5 m): updates `distSq` and re-sorts transparent
@@ -474,6 +818,7 @@ class RetainedGlesDrawCache<T>(
     private var cachedOpaque: MutableList<GlesDrawItem<T>>? = null
     private var cachedTransparent: MutableList<GlesDrawItem<T>>? = null
     private val referencedTextureIds = HashSet<Int>()
+    private val referencedTextureUuids = HashSet<UUID>()
     private var lastSceneVersion: Long = -1L
     private var lastGlowOn: Boolean = true
     private var lastCamCellX: Int = Int.MIN_VALUE
@@ -508,6 +853,8 @@ class RetainedGlesDrawCache<T>(
         get() = transparentResortPending
 
     internal fun isTextureReferenced(glId: Int): Boolean = referencedTextureIds.contains(glId)
+
+    internal fun isTextureUuidReferenced(id: UUID): Boolean = referencedTextureUuids.contains(id)
 
     fun invalidate() {
         dirty = true
@@ -571,6 +918,140 @@ class RetainedGlesDrawCache<T>(
             }
             invalidate()
         }
+    }
+
+    /**
+     * Incrementally binds newly uploaded textures ([uploadedIds]) into cached draw buckets without
+     * invalidating the draw list.
+     *
+     * - If the cache is empty/dirty or none of [uploadedIds] are referenced by any cached draw
+     *   item, this is an O([uploadedIds].size) no-op and returns `false`.
+     * - If a diffuse texture with alpha flips an opaque item to transparent, the item is moved in
+     *   place from `cachedOpaque` into `cachedTransparent` and transparent sorting is refreshed.
+     * - Returns `true` only when a structural change (avatar loading silhouette reveal, fully
+     *   transparent face hide, or debug highlight-transparent alpha transition) requires a full
+     *   rebuild on this frame.
+     */
+    fun applyUploadedTextures(
+        uploadedIds: Set<UUID>,
+        resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
+        onItemBecameTransparent: ((Long) -> Unit)? = null,
+    ): Boolean {
+        if (dirty || cachedBuckets == null || uploadedIds.isEmpty() || referencedTextureUuids.isEmpty()) {
+            return false
+        }
+        var anyReferenced = false
+        for (id in uploadedIds) {
+            if (id in referencedTextureUuids) {
+                anyReferenced = true
+                break
+            }
+        }
+        if (!anyReferenced) return false
+        return applyIncrementalTextureUpdates(
+            uploadedIds = uploadedIds,
+            whiteTextureId = 0,
+            resolveBinding = resolveBinding,
+            onItemBecameTransparent = onItemBecameTransparent,
+        )
+    }
+
+    /**
+     * Scans currently unbound texture slots in cached draw buckets and binds any that became
+     * resident (e.g. after predictive preload warmup) without invalidating the draw list.
+     *
+     * Returns `true` only when a structural change requires a full rebuild.
+     */
+    fun rebindPendingResidentTextures(
+        whiteTextureId: Int,
+        resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
+        onItemBecameTransparent: ((Long) -> Unit)? = null,
+    ): Boolean {
+        if (dirty || cachedBuckets == null || referencedTextureUuids.isEmpty()) {
+            return false
+        }
+        return applyIncrementalTextureUpdates(
+            uploadedIds = null,
+            whiteTextureId = whiteTextureId,
+            resolveBinding = resolveBinding,
+            onItemBecameTransparent = onItemBecameTransparent,
+        )
+    }
+
+    private fun applyIncrementalTextureUpdates(
+        uploadedIds: Set<UUID>?,
+        whiteTextureId: Int,
+        resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
+        onItemBecameTransparent: ((Long) -> Unit)?,
+    ): Boolean {
+        val opaque = cachedOpaque
+        val transparent = cachedTransparent
+        val recordGlId: (Int) -> Unit = { glId ->
+            if (glId != 0) {
+                val _ = referencedTextureIds.add(glId)
+            }
+        }
+        var requiresFullRebuild = false
+        var opaqueSortKeyChanged = false
+        var movedToTransparent = false
+
+        if (transparent != null && transparent.isNotEmpty()) {
+            val res =
+                applyUploadedTexturesToDrawItems(
+                    items = transparent,
+                    uploadedIds = uploadedIds,
+                    whiteTextureId = whiteTextureId,
+                    resolveBinding = resolveBinding,
+                    onGlIdBound = recordGlId,
+                    onItemBecameTransparent = onItemBecameTransparent,
+                )
+            if (res.requiresFullRebuild) requiresFullRebuild = true
+        }
+
+        if (opaque != null && opaque.isNotEmpty()) {
+            val res =
+                applyUploadedTexturesToDrawItems(
+                    items = opaque,
+                    uploadedIds = uploadedIds,
+                    whiteTextureId = whiteTextureId,
+                    resolveBinding = resolveBinding,
+                    onGlIdBound = recordGlId,
+                    onItemBecameTransparent = onItemBecameTransparent,
+                )
+            if (res.requiresFullRebuild) requiresFullRebuild = true
+            if (res.opaqueSortKeyChanged) opaqueSortKeyChanged = true
+            if (res.bucketChanged) {
+                if (transparent != null) {
+                    var writeIdx = 0
+                    for (readIdx in opaque.indices) {
+                        val item = opaque[readIdx]
+                        if (item.isTransparent) {
+                            transparent += item
+                            movedToTransparent = true
+                        } else {
+                            if (writeIdx != readIdx) {
+                                opaque[writeIdx] = item
+                            }
+                            writeIdx++
+                        }
+                    }
+                    for (trimIdx in opaque.size - 1 downTo writeIdx) {
+                        val _ = opaque.removeAt(trimIdx)
+                    }
+                } else {
+                    requiresFullRebuild = true
+                }
+            }
+        }
+
+        if (movedToTransparent && transparent != null && transparent.isNotEmpty()) {
+            GlesDrawListPlanner.sortTransparentInPlace(transparent)
+            transparentResortPending = true
+        }
+        if (opaqueSortKeyChanged && opaque != null && opaque.isNotEmpty()) {
+            GlesDrawListPlanner.sortOpaqueInPlace(opaque)
+        }
+        return requiresFullRebuild
     }
 
     fun getOrRebuild(
@@ -694,6 +1175,7 @@ class RetainedGlesDrawCache<T>(
         cachedOpaque = null
         cachedTransparent = null
         referencedTextureIds.clear()
+        referencedTextureUuids.clear()
         lastSceneVersion = -1L
         lastCamCellX = Int.MIN_VALUE
         lastCamCellY = Int.MIN_VALUE
@@ -729,6 +1211,7 @@ class RetainedGlesDrawCache<T>(
 
     private fun rebuildReferencedTextureIds(buckets: GlesDrawListBuckets<T>) {
         referencedTextureIds.clear()
+        referencedTextureUuids.clear()
         recordTextureIds(buckets.opaque)
         recordTextureIds(buckets.transparent)
     }
@@ -748,6 +1231,10 @@ class RetainedGlesDrawCache<T>(
             if (item.emissiveTexGlId != 0) {
                 val _ = referencedTextureIds.add(item.emissiveTexGlId)
             }
+            item.diffuseTextureId?.let { val _ = referencedTextureUuids.add(it) }
+            item.normalTextureId?.let { val _ = referencedTextureUuids.add(it) }
+            item.mrTextureId?.let { val _ = referencedTextureUuids.add(it) }
+            item.emissiveTextureId?.let { val _ = referencedTextureUuids.add(it) }
         }
     }
 
