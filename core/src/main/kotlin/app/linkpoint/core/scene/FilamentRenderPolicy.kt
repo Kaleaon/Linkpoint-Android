@@ -1353,6 +1353,53 @@ object FilamentRenderPolicy {
         LOCAL_PROBE_DYNAMIC_FACE_CADENCE_NORMAL_FRAMES
     }
 
+    /** Resolved local reflection probe cubemap resolution, mip count, and 2x2 SH readback mip level. */
+    data class LocalProbeResolutionSpec(
+        val size: Int,
+        val mipLevels: Int,
+    ) {
+        /** Mip level whose face dimensions are 2x2 texels (`mipLevels - 2`: 64->5, 128->6, 256->7). */
+        val shReadbackMipLevel: Int
+            get() = (mipLevels - 2).coerceAtLeast(0)
+    }
+
+    const val LOCAL_PROBE_SIZE_LOW: Int = 64
+    const val LOCAL_PROBE_LEVELS_LOW: Int = 7
+    const val LOCAL_PROBE_SIZE_STANDARD: Int = 128
+    const val LOCAL_PROBE_LEVELS_STANDARD: Int = 8
+    const val LOCAL_PROBE_SIZE_HIGH: Int = 256
+    const val LOCAL_PROBE_LEVELS_HIGH: Int = 9
+
+    /**
+     * Resolve the target local reflection probe cubemap resolution and mip count from [deviceTier],
+     * graphics [presetLevel] (`0` = Low .. `6` = Ultra), [powerPolicy], and [moderateLoad].
+     *
+     * - `HIGH_END` with High or Ultra presets (`presetLevel >= 4`) under normal load -> 256x256 (9 mips).
+     * - `STANDARD` (or `HIGH_END` below High) with Medium or higher presets (`presetLevel >= 2`)
+     *   under normal load -> 128x128 (8 mips).
+     * - Low presets (`presetLevel <= 1`), [moderateLoad], `CONSTRAINED` tier, or constrained
+     *   [powerPolicy] -> 64x64 (7 mips).
+     */
+    fun resolveLocalProbeResolution(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        presetLevel: Int = 2,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        moderateLoad: Boolean = false,
+    ): LocalProbeResolutionSpec {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (!tierPolicy.allowLocalProbeCapture || powerPolicy.isConstrained || moderateLoad || presetLevel <= 1) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
+        }
+        val maxSize = tierPolicy.maxLocalProbeCubemapSize
+        if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4 && maxSize >= LOCAL_PROBE_SIZE_HIGH) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_HIGH, LOCAL_PROBE_LEVELS_HIGH)
+        }
+        if (presetLevel >= 2 && maxSize >= LOCAL_PROBE_SIZE_STANDARD) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_STANDARD, LOCAL_PROBE_LEVELS_STANDARD)
+        }
+        return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
+    }
+
     /**
      * Decide whether amortized local reflection probe cubemap capture should run on the current
      * frame. Disabled when dynamic sky IBL is off, an object is isolated in diagnostics, on

@@ -61,6 +61,7 @@ string:group_meta_summary
 string:inventory_bulk_progress
 string:mcp_bridge_mode_lan
 string:notif_direct_reply_queued_message
+string:offline_outbox_sync_notice_partial
 string:outfits_arc_item_badge
 string:outfits_arc_score
 string:planet_readout_position

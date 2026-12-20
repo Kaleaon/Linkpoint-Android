@@ -623,9 +623,9 @@ fun InventoryScreen(
             }
         }
 
-        fun pasteClipboardIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardIntoFolder(host, ctx, inv, folder, ::runMutation) { outfitNotice = it }
+        fun pasteClipboardIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
-        fun pasteClipboardLinkIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardLinkIntoFolder(host, ctx, inv, folder, ::runMutation) { outfitNotice = it }
+        fun pasteClipboardLinkIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardLinkIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
         val nowEpochSec = remember(inv, filterState.tab, recentWindow, forceRefreshNonce) {
             System.currentTimeMillis() / 1000L
@@ -770,7 +770,7 @@ fun InventoryScreen(
 
                 InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
                     editingScriptIsNewState.value = false
-                    editingScript = resolved
+                    editingScript = item
                 }
 
                 InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
@@ -3479,8 +3479,14 @@ private fun InventoryOrganizeDialogsHost(
                         ),
                         onClick = {
                             confirmEmptyLostAndFound = false
+                            val prePurgeState = host.session.inventory.value
                             runMutation("empty Lost and Found") {
                                 host.session.purgeInventoryFolderAsync(lostAndFoundId)
+                                host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnFolderDeleted(
+                                    prePurgeState,
+                                    host.inventoryClipboard.value,
+                                    lostAndFoundId,
+                                )
                             }
                         },
                     ) { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) }
@@ -3596,9 +3602,10 @@ private fun InventoryPreviewAndEditorModalsHost(
 
         // Inventory LSL Script Editor Modal (compiles via UpdateScriptAgent)
         editingScript?.let { scriptItem ->
+            val resolvedScript = inv.resolveItem(scriptItem)
             LslScriptEditorDialog(
                 host = host,
-                inventoryItem = scriptItem,
+                inventoryItem = resolvedScript,
                 onDismiss = {
                     editingScript = null
                     editingScriptIsNewState.value = false
@@ -5790,7 +5797,7 @@ internal fun InventoryActionBottomSheet(
                                 leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onOpenScript(resolved) }
+                                    .audioClickable(role = Role.Button) { onOpenScript(item) }
                                     .testTag(
                                         if (isReadOnlyScript) {
                                             "inventory_sheet_view_script"
@@ -6794,13 +6801,6 @@ private fun InventoryClipboardActionSection(
     val inventoryClipboard by host.inventoryClipboard.collectAsState()
     val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
     val activeAgentId = host.session.selfId
-    val scopedClipboard = inventoryClipboard.filter {
-        InventoryClipboardPolicy.matchesSessionScope(
-            it,
-            activeGridCacheKey = activeGridCacheKey,
-            activeAgentId = activeAgentId,
-        )
-    }
 
     if (target is InventoryTarget.Item &&
         InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
@@ -6821,66 +6821,66 @@ private fun InventoryClipboardActionSection(
         )
     }
 
-    if (target is InventoryTarget.Folder &&
-        InventoryClipboardPolicy.canPasteAny(
+    if (target is InventoryTarget.Folder) {
+        val copyEntries = InventoryClipboardPolicy.pasteCopyEntries(
             inv,
             target.folder.id,
             inventoryClipboard,
             activeGridCacheKey = activeGridCacheKey,
             activeAgentId = activeAgentId,
         )
-    ) {
-        SafeListItem(
-            headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-            supportingContent = {
-                Text(
-                    if (scopedClipboard.size == 1) {
-                        scopedClipboard.single().name
-                    } else {
-                        pluralStringResource(
-                            R.plurals.inventory_clipboard_count,
-                            scopedClipboard.size,
-                            scopedClipboard.size,
-                        )
-                    },
-                )
-            },
-            leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
-            modifier = Modifier
-                .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
-                .testTag("inventory_sheet_paste"),
-        )
-    }
+        if (copyEntries.isNotEmpty()) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+                supportingContent = {
+                    Text(
+                        if (copyEntries.size == 1) {
+                            copyEntries.single().name
+                        } else {
+                            pluralStringResource(
+                                R.plurals.inventory_clipboard_count,
+                                copyEntries.size,
+                                copyEntries.size,
+                            )
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+                modifier = Modifier
+                    .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                    .testTag("inventory_sheet_paste"),
+            )
+        }
 
-    if (target is InventoryTarget.Folder &&
-        InventoryClipboardPolicy.canPasteAsLinkAny(
+        val linkPayloads = InventoryClipboardPolicy.pasteLinkPayloads(
             inv,
             target.folder.id,
             inventoryClipboard,
             activeGridCacheKey = activeGridCacheKey,
             activeAgentId = activeAgentId,
         )
-    ) {
-        SafeListItem(
-            headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-            supportingContent = {
-                Text(
-                    if (scopedClipboard.size == 1) {
-                        scopedClipboard.single().name
-                    } else {
-                        pluralStringResource(
-                            R.plurals.inventory_clipboard_count,
-                            scopedClipboard.size,
-                            scopedClipboard.size,
-                        )
-                    },
-                )
-            },
-            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-            modifier = Modifier
-                .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
-                .testTag("inventory_sheet_paste_as_link"),
-        )
+        if (linkPayloads.isNotEmpty()) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+                supportingContent = {
+                    Text(
+                        if (linkPayloads.size == 1) {
+                            linkPayloads.single().name
+                        } else {
+                            pluralStringResource(
+                                R.plurals.inventory_clipboard_count,
+                                linkPayloads.size,
+                                linkPayloads.size,
+                            )
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                modifier = Modifier
+                    .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                    .testTag("inventory_sheet_paste_as_link"),
+            )
+        }
     }
 }
 

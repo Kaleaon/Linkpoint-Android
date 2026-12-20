@@ -176,6 +176,8 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
+import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange
+import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnTrim
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -632,7 +634,10 @@ class GlesWorldRenderer(
         surfaceProvider = { attachedSurface },
         pickAt = { x, y, w, h -> hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) },
         pickHud = { hudRootId, x, y, w, h -> hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h) },
-        onTap = { x, y, w, h -> hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) == true },
+        onTap = { x, y, w, h ->
+            hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h)
+                ?: app.linkpoint.viewer.world.shared.HudTapOutcome.MISS
+        },
         activateVirtualPrim = { localId, centerX, centerY, w, h ->
             hudPass?.activateVirtualPrim(effectiveVisibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
         },
@@ -4598,24 +4603,16 @@ class GlesWorldRenderer(
                 val rawTexId = if (app?.hasTexture == true) app.textureId else null
                 val mediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                 val rawEffectiveId = effectiveBaseColorTexture(pbr, rawTexId, mediaId)
-                val isBom: Boolean
-                val isInvisibleTex: Boolean
-                val effectiveTexId: UUID?
-                if (ownerAv != null) {
-                    val resolved =
-                        AvatarAppearanceResolver.resolveTexture(
-                            rawEffectiveId,
-                            ownerAppState,
-                            ownerAv.textures,
-                        )
-                    isBom = resolved.isBom
-                    isInvisibleTex = resolved.isInvisible
-                    effectiveTexId = resolved.textureId
-                } else {
-                    isBom = false
-                    isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(rawEffectiveId)
-                    effectiveTexId = if (isInvisibleTex) null else rawEffectiveId
-                }
+                val resolvedBase =
+                    AvatarAppearanceResolver.resolveFaceTexture(
+                        id = rawEffectiveId,
+                        hasOwnerAvatar = ownerAv != null,
+                        state = ownerAppState,
+                        avatarObjectTextures = ownerAv?.textures,
+                    )
+                val isBom = resolvedBase.isBom
+                val isInvisibleTex = resolvedBase.isInvisible
+                val effectiveTexId = resolvedBase.textureId
                 d.appliedIsBom[i] = isBom
                 touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
                 d.appliedTextureIds[i] = effectiveTexId
@@ -4778,13 +4775,12 @@ class GlesWorldRenderer(
                     if (pbr != null) {
                         val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
                         emissiveId =
-                            if (ownerAv != null) {
-                                AvatarAppearanceResolver
-                                    .resolveTexture(rawEmissiveId, ownerAppState, ownerAv.textures)
-                                    .textureId
-                            } else {
-                                rawEmissiveId
-                            }
+                            AvatarAppearanceResolver.resolveSecondaryTexture(
+                                id = rawEmissiveId,
+                                hasOwnerAvatar = ownerAv != null,
+                                state = ownerAppState,
+                                avatarObjectTextures = ownerAv?.textures,
+                            )
                     }
                     touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
                     touchIfUnbound(tex, d.appliedMrIds[i], mrId)
@@ -4860,11 +4856,24 @@ class GlesWorldRenderer(
                 val faceTexGen = (app?.texGen ?: FaceAppearance.TEX_GEN_DEFAULT) and FaceAppearance.TEM_TEX_GEN_MASK
                 val faceShininess = LegacySurfaceMaterial.normalizedShininess(app?.shininess ?: 0)
                 val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
-                val effectiveLegacyBump = if (pbrMaterialsEnabled && glContext.isEs3 && !isJelly && normalTex == null) {
-                    resolveEffectiveLegacyBumpiness(pbr, legacyMat, faceBumpiness, hud = false)
-                } else {
-                    LegacySurfaceMaterial.BUMP_NONE
-                }
+                val effectiveLegacyBump =
+                    if (
+                        pbrMaterialsEnabled &&
+                        glContext.isEs3 &&
+                        !isJelly &&
+                        secondaryPolicy.allowSecondaryMaps &&
+                        normalTex == null
+                    ) {
+                        resolveEffectiveLegacyBumpiness(
+                            pbr = pbr,
+                            legacyMaterial = legacyMat,
+                            bumpiness = faceBumpiness,
+                            hud = false,
+                            allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
+                        )
+                    } else {
+                        LegacySurfaceMaterial.BUMP_NONE
+                    }
                 val fallbackBumpEntry = if (effectiveLegacyBump != LegacySurfaceMaterial.BUMP_NONE) {
                     legacyBumpCache.getOrCreate(effectiveLegacyBump, effectiveTexId)
                 } else {
@@ -5745,6 +5754,9 @@ class GlesWorldRenderer(
         val tier = pendingTrim.consumeTier() ?: return
         val aggressive = tier.isAggressive
         textures?.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
+        if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier) && legacyBumpCache.clearLuminanceCache()) {
+            retainedDrawCache.invalidate()
+        }
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive, activeBuffers)
         foliageCache.trim(aggressive, activeBuffers)
@@ -5768,7 +5780,13 @@ class GlesWorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
+        val previousTier = deviceTier
         deviceTier = nextTier
+        if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier) &&
+            legacyBumpCache.clearLuminanceCache()
+        ) {
+            retainedDrawCache.invalidate()
+        }
         envPasses?.releaseParticleBuffers()
         envPasses?.releaseWeatherBuffers()
         envPasses?.updateDeviceTier(nextTier)
@@ -5847,7 +5865,9 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
-            legacyBumpCache.clearLuminanceCache()
+            if (legacyBumpCache.clearLuminanceCache()) {
+                retainedDrawCache.invalidate()
+            }
         }
         if (request.flushMedia) {
             textures?.clearMediaTextures()
@@ -5879,6 +5899,9 @@ class GlesWorldRenderer(
     }
 
     private fun evictInactiveCachesOnRegionChange() {
+        if (legacyBumpCache.clearLuminanceCache()) {
+            retainedDrawCache.invalidate()
+        }
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive = true, activeFaces = activeBuffers)
         foliageCache.trim(aggressive = true, activeFaces = activeBuffers)
@@ -7110,13 +7133,12 @@ internal fun resolveGlesNormalTextureId(
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMaterial, mediaTextureId)
-    return if (hasOwnerAvatar) {
-        AvatarAppearanceResolver
-            .resolveTexture(rawNormalId, ownerAppearance, ownerAvatarTextures)
-            .textureId
-    } else {
-        rawNormalId
-    }
+    return AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawNormalId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+    )
 }
 
 /**
@@ -7140,13 +7162,12 @@ internal fun resolveGlesMrOrSpecTextureId(
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawMrOrSpecId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMaterial, mediaTextureId, hud = false)
-    return if (hasOwnerAvatar) {
-        AvatarAppearanceResolver
-            .resolveTexture(rawMrOrSpecId, ownerAppearance, ownerAvatarTextures)
-            .textureId
-    } else {
-        rawMrOrSpecId
-    }
+    return AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawMrOrSpecId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+    )
 }
 
 /**
