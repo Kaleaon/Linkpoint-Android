@@ -1200,6 +1200,8 @@
     <string name="phototools_camera_rail_stop">Stop Rail</string>
     <string name="phototools_dof_summary">Real-time lens blur for portraits</string>
     <string name="phototools_error_unknown">Unknown error</string>
+    <string name="phototools_frame_mask_label">Frame Mask</string>
+    <string name="phototools_guides_label">Guides</string>
     <string name="phototools_gyro_dutch_roll_summary">Tilt phone clockwise or counter-clockwise to roll the horizon</string>
     <string name="phototools_gyro_dutch_roll_title">Dutch-Angle Roll</string>
     <string name="phototools_gyro_lock_framing">Lock Framing</string>
@@ -1423,6 +1425,11 @@
     <string name="shortcut_teleport_landmark_long">Teleport to %1$s</string>
     <string name="shortcut_upload_texture_long">Upload Texture</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
+    <string name="snapshot_custom_height_label">Height</string>
+    <string name="snapshot_custom_lock_aspect_cd">Lock aspect ratio</string>
+    <string name="snapshot_custom_swap_orientation_cd">Swap orientation</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Unlock aspect ratio</string>
+    <string name="snapshot_custom_width_label">Width</string>
     <string name="snapshot_preview_animated_webp_failed">Could not export animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_label">Animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_summary">Export 15 fps looping WebP (up to 3s, 5 MB max) for Discord and messaging</string>

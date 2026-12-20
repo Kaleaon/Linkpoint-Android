@@ -4,9 +4,9 @@ package app.linkpoint.core.scene
  * Pure-Kotlin dirty-input gate for Filament punctual-light synchronization.
  *
  * Skips redundant light rescans, sorting, and fade ticks on stationary frames once all inputs
- * (scene version, camera pose/target, resolved light budget, shadow/battery/GPU overload state)
- * are unchanged and all tracked light fades have settled, while still retrying pending projector
- * textures on throttled scene-sync ticks.
+ * (light-relevant scene version via [SceneStore.lightVersion], camera pose/target, resolved light
+ * budget, shadow/battery/GPU overload state) are unchanged and all tracked light fades have
+ * settled, while still retrying pending projector textures on throttled scene-sync ticks.
  */
 class LightSyncGate {
     private var synced = false

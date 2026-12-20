@@ -1188,6 +1188,22 @@ object InventoryActionLogic {
             .sortedWith(itemNameComparator(locale = locale))
     }
 
+    /** Runs [collectSettingsItems] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun collectSettingsItemsOffMainThread(
+        state: InventoryState,
+        query: String = "",
+        excludeTrash: Boolean = true,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
+    ): List<InventoryItem> = withContext(dispatcher) {
+        collectSettingsItems(
+            state = state,
+            query = query,
+            excludeTrash = excludeTrash,
+            locale = locale,
+        )
+    }
+
     /**
      * Resolves the [EnvironmentSettingsKind] for an EEP Settings [InventoryItem] using a cached
      * parsed asset when available, falling back to Second Life's `II_FLAGS_SUBTYPE_MASK` (`0xFF`:

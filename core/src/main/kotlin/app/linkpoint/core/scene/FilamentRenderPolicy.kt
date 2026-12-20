@@ -147,6 +147,25 @@ data class FilamentTaaQualityPlan(
 }
 
 /**
+ * Resolved Filament `View.ScreenSpaceReflectionsOptions` ray-march quality configuration.
+ *
+ * Pure Kotlin model in `:core` so unit tests can pin preset- and device-tier-scaled SSR ray
+ * parameters (`thickness`, `bias`, `maxDistance`, `stride`) independently of Android JNI bindings.
+ */
+data class FilamentSsrQualityPlan(
+    val enabled: Boolean = false,
+    val thickness: Float = FilamentRenderPolicy.DEFAULT_SSR_THICKNESS,
+    val bias: Float = FilamentRenderPolicy.DEFAULT_SSR_BIAS,
+    val maxDistance: Float = FilamentRenderPolicy.DEFAULT_SSR_MAX_DISTANCE,
+    val stride: Float = FilamentRenderPolicy.DEFAULT_SSR_STRIDE,
+) {
+    companion object {
+        /** Disabled Filament SSR defaults (safe fallback constants when SSR is off or throttled). */
+        val DISABLED: FilamentSsrQualityPlan = FilamentSsrQualityPlan()
+    }
+}
+
+/**
  * Resolved Filament 1.81 view-level quality configuration (AA, dithering, MSAA, SSAO, SSR,
  * shadow filtering, and TAA quality) mapped from the active graphics preset tier and runtime
  * throttle state.
@@ -738,6 +757,101 @@ object FilamentRenderPolicy {
     /** Post-TAA sharpening when TAA runs with `1.25f` upscaling without FSR 1.0 RCAS. */
     const val TAA_UPSCALING_SHARPNESS: Float = 0.25f
 
+    /** Disabled/fallback Filament `ScreenSpaceReflectionsOptions` ray parameters. */
+    const val DEFAULT_SSR_THICKNESS: Float = 0.10f
+    const val DEFAULT_SSR_BIAS: Float = 0.01f
+    const val DEFAULT_SSR_MAX_DISTANCE: Float = 3.0f
+    const val DEFAULT_SSR_STRIDE: Float = 2.0f
+
+    /** Active SSR ray parameters for `HIGH` (and custom presets `<= 4` when SSR is toggled on). */
+    const val HIGH_SSR_THICKNESS: Float = 0.15f
+    const val HIGH_SSR_BIAS: Float = 0.01f
+    const val HIGH_SSR_MAX_DISTANCE: Float = 12.0f
+    const val HIGH_SSR_STRIDE: Float = 2.0f
+
+    /** Active SSR ray parameters for `HIGH_ULTRA` (tier `5`). */
+    const val HIGH_ULTRA_SSR_THICKNESS: Float = 0.20f
+    const val HIGH_ULTRA_SSR_BIAS: Float = 0.015f
+    const val HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE: Float = 16.0f
+    const val HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE: Float = 24.0f
+    const val HIGH_ULTRA_STANDARD_SSR_STRIDE: Float = 2.0f
+    const val HIGH_ULTRA_HIGH_END_SSR_STRIDE: Float = 1.5f
+
+    /** Active SSR ray parameters for `ULTRA` (tier `6`). */
+    const val ULTRA_SSR_THICKNESS: Float = 0.25f
+    const val ULTRA_SSR_BIAS: Float = 0.02f
+    const val ULTRA_STANDARD_SSR_MAX_DISTANCE: Float = 24.0f
+    const val ULTRA_HIGH_END_SSR_MAX_DISTANCE: Float = 48.0f
+    const val ULTRA_STANDARD_SSR_STRIDE: Float = 1.5f
+    const val ULTRA_HIGH_END_SSR_STRIDE: Float = 1.0f
+
+    /**
+     * Resolve Filament `View.ScreenSpaceReflectionsOptions` ray parameters from the 7-step
+     * graphics tier (`0` = Low through `6` = Ultra), [DeviceTier], dynamic sky IBL availability,
+     * and active battery/thermal/GPU load throttles.
+     *
+     * - Returns [FilamentSsrQualityPlan.DISABLED] whenever [ssrRequested] is `false`,
+     *   [dynamicSkyIbl] is `false`, [deviceTier] is [DeviceTier.CONSTRAINED], or any power,
+     *   thermal, GPU-overload, or `CONSERVE` throttle guard is active.
+     * - Scales `maxDistance`, `thickness`, `bias`, and `stride` progressively from `HIGH` (tier 4)
+     *   through `HIGH_ULTRA` (tier 5) to `ULTRA` (tier 6), capping ray-march distance and stride
+     *   cost on [DeviceTier.STANDARD] versus [DeviceTier.HIGH_END].
+     * - Maps custom presets below tier `4` with [ssrRequested] = `true` to the `HIGH` baseline so
+     *   manual SSR toggles keep valid ray-march parameters (`stride >= 1.0f`,
+     *   `thickness > bias > 0f`).
+     */
+    fun resolveSsrQuality(
+        presetLevel: Int,
+        ssrRequested: Boolean = presetLevel >= 4,
+        dynamicSkyIbl: Boolean = true,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+        ),
+    ): FilamentSsrQualityPlan {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val throttled = !powerPolicy.allowHighViewQuality ||
+            batterySaver ||
+            gpuOverloaded ||
+            thermalThrottling ||
+            !tierPolicy.allowHeavyPostAndAa
+        if (throttled || !ssrRequested || !dynamicSkyIbl) {
+            return FilamentSsrQualityPlan.DISABLED
+        }
+        val tier = presetLevel.coerceIn(0, 6)
+        val highEnd = deviceTier == DeviceTier.HIGH_END
+        return when {
+            tier >= 6 -> FilamentSsrQualityPlan(
+                enabled = true,
+                thickness = ULTRA_SSR_THICKNESS,
+                bias = ULTRA_SSR_BIAS,
+                maxDistance = if (highEnd) ULTRA_HIGH_END_SSR_MAX_DISTANCE else ULTRA_STANDARD_SSR_MAX_DISTANCE,
+                stride = if (highEnd) ULTRA_HIGH_END_SSR_STRIDE else ULTRA_STANDARD_SSR_STRIDE,
+            )
+
+            tier == 5 -> FilamentSsrQualityPlan(
+                enabled = true,
+                thickness = HIGH_ULTRA_SSR_THICKNESS,
+                bias = HIGH_ULTRA_SSR_BIAS,
+                maxDistance = if (highEnd) HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE else HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE,
+                stride = if (highEnd) HIGH_ULTRA_HIGH_END_SSR_STRIDE else HIGH_ULTRA_STANDARD_SSR_STRIDE,
+            )
+
+            else -> FilamentSsrQualityPlan(
+                enabled = true,
+                thickness = HIGH_SSR_THICKNESS,
+                bias = HIGH_SSR_BIAS,
+                maxDistance = HIGH_SSR_MAX_DISTANCE,
+                stride = HIGH_SSR_STRIDE,
+            )
+        }
+    }
+
     /**
      * Resolve Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality parameters from the
      * 7-step graphics tier (`0` = Low through `6` = Ultra), dynamic-resolution / FSR state,
@@ -907,11 +1021,11 @@ object FilamentRenderPolicy {
                 ssaoUpsampling = FilamentQualityLevel.LOW,
                 ssaoBentNormals = false,
                 ssaoSsctEnabled = false,
-                ssrEnabled = false,
-                ssrThickness = 0.10f,
-                ssrBias = 0.01f,
-                ssrMaxDistance = 3.0f,
-                ssrStride = 2.0f,
+                ssrEnabled = FilamentSsrQualityPlan.DISABLED.enabled,
+                ssrThickness = FilamentSsrQualityPlan.DISABLED.thickness,
+                ssrBias = FilamentSsrQualityPlan.DISABLED.bias,
+                ssrMaxDistance = FilamentSsrQualityPlan.DISABLED.maxDistance,
+                ssrStride = FilamentSsrQualityPlan.DISABLED.stride,
                 shadowType = FilamentShadowType.PCF,
                 softShadowOptions = null,
                 taaOptions = FilamentTaaQualityPlan.DISABLED,
@@ -963,7 +1077,16 @@ object FilamentRenderPolicy {
             2, 3 -> 0.05f
             else -> 0.04f
         }
-        val ssrEnabled = tier >= 4 && dynamicSkyIbl
+        val ssrOptions = resolveSsrQuality(
+            presetLevel = tier,
+            ssrRequested = tier >= 4,
+            dynamicSkyIbl = dynamicSkyIbl,
+            batterySaver = batterySaver,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+            powerPolicy = powerPolicy,
+        )
         val shadowType = if (tier >= 5 && tierPolicy.maxShadowType == FilamentShadowType.PCSS) {
             FilamentShadowType.PCSS
         } else {
@@ -998,11 +1121,11 @@ object FilamentRenderPolicy {
             ssaoUpsampling = ssaoUpsampling,
             ssaoBentNormals = ssaoBentNormals,
             ssaoSsctEnabled = ssaoSsctEnabled,
-            ssrEnabled = ssrEnabled,
-            ssrThickness = 0.10f,
-            ssrBias = 0.01f,
-            ssrMaxDistance = 3.0f,
-            ssrStride = 2.0f,
+            ssrEnabled = ssrOptions.enabled,
+            ssrThickness = ssrOptions.thickness,
+            ssrBias = ssrOptions.bias,
+            ssrMaxDistance = ssrOptions.maxDistance,
+            ssrStride = ssrOptions.stride,
             shadowType = shadowType,
             softShadowOptions = softShadowOptions,
             taaOptions = taaOptions,

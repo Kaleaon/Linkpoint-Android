@@ -1151,6 +1151,8 @@
     <string name="phototools_camera_rail_stop">レール停止</string>
     <string name="phototools_dof_summary">ポートレート用リアルタイムレンズブラー</string>
     <string name="phototools_error_unknown">未知のエラー</string>
+    <string name="phototools_frame_mask_label">フレームマスク</string>
+    <string name="phototools_guides_label">ガイド</string>
     <string name="phototools_gyro_dutch_roll_summary">端末を時計回りまたは反時計回りに傾けて水平線を回転</string>
     <string name="phototools_gyro_dutch_roll_title">ダッチアングル傾き</string>
     <string name="phototools_gyro_lock_framing">構図をロック</string>
@@ -1369,6 +1371,11 @@
     <string name="shortcut_teleport_landmark_long">%1$s へテレポート</string>
     <string name="shortcut_upload_texture_long">テクスチャをアップロード</string>
     <string name="shortcut_upload_texture_short">テクスチャをアップロード</string>
+    <string name="snapshot_custom_height_label">高さ</string>
+    <string name="snapshot_custom_lock_aspect_cd">縦横比をロック</string>
+    <string name="snapshot_custom_swap_orientation_cd">幅と高さを入れ替え</string>
+    <string name="snapshot_custom_unlock_aspect_cd">縦横比のロックを解除</string>
+    <string name="snapshot_custom_width_label">幅</string>
     <string name="snapshot_preview_animated_webp_failed">アニメーション WebP ループを書き出せませんでした</string>
     <string name="snapshot_preview_animated_webp_label">アニメーション WebP ループ</string>
     <string name="snapshot_preview_animated_webp_summary">Discord やメッセージアプリ向けに 15 fps のループ WebP（最大 3 秒・5 MB）を書き出し</string>
