@@ -1460,6 +1460,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/wrapper/gradle-wrapper.jar",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
+            "gradle/signing.gradle.kts",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -1486,6 +1487,22 @@ class SensitivePathClassificationTest(unittest.TestCase):
                 result = detector.classify_sensitive_paths([path])
                 self.assertTrue(result["sensitive"])
                 self.assertIn("security", result["sensitive_categories"])
+                self.assertFalse(result["automerge_eligible"])
+
+    def test_all_tracked_gradle_scripts_are_classified_as_security(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        tracked_output = subprocess.check_output(
+            ["git", "ls-files", "--", "*.gradle", "*.gradle.kts"],
+            cwd=repo_root,
+            text=True,
+        )
+        gradle_scripts = [line.strip() for line in tracked_output.splitlines() if line.strip()]
+        self.assertIn("gradle/signing.gradle.kts", gradle_scripts)
+        for path in gradle_scripts:
+            with self.subTest(gradle_script=path):
+                result = detector.classify_sensitive_paths([path])
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["security"])
                 self.assertFalse(result["automerge_eligible"])
 
     def test_multi_category_overlap_and_combined_pr(self) -> None:
