@@ -32,7 +32,7 @@ class ViewerUriRouterTest {
         var confirmChatCommand: Pair<Int, String>? = null
         var webCaution: Triple<String, String, String?>? = null
         var localRegionPairing: PairingPayload.LocalRegion? = null
-        var routineTrigger: PairingPayload.RoutineTrigger? = null
+        var routineTrigger: Pair<PairingPayload.RoutineTrigger, String?>? = null
         val breadcrumbs = mutableListOf<Pair<String, String>>()
 
         override fun onDisconnectedTeleport(
@@ -89,8 +89,11 @@ class ViewerUriRouterTest {
             localRegionPairing = payload
         }
 
-        override fun onRunRoutineTrigger(payload: PairingPayload.RoutineTrigger) {
-            routineTrigger = payload
+        override fun onRunRoutineTrigger(
+            payload: PairingPayload.RoutineTrigger,
+            sourceLabel: String?,
+        ) {
+            routineTrigger = payload to sourceLabel
         }
 
         override fun onRecordBreadcrumb(
@@ -226,8 +229,8 @@ class ViewerUriRouterTest {
         val router = ViewerUriRouter(target)
 
         val validUri = PairingPayloadCodec.encodeRoutineTrigger("club_night_01")!!
-        assertTrue(router.route(validUri))
-        assertEquals(PairingPayload.RoutineTrigger("club_night_01"), target.routineTrigger)
+        assertTrue(router.route(validUri, sourceLabel = "QR"))
+        assertEquals(PairingPayload.RoutineTrigger("club_night_01") to "QR", target.routineTrigger)
 
         target.routineTrigger = null
         assertFalse(router.route("linkpoint://routine/club_night_01?extra=1"))

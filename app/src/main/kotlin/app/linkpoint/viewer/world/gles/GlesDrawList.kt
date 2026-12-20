@@ -49,6 +49,7 @@ data class GlesResolvedTextureBinding(
     val isTopDown: Boolean = false,
     val hasAlpha: Boolean = false,
     val isFullyTransparent: Boolean = false,
+    val isSrgb: Boolean = false,
 )
 
 /** Summary of an incremental texture-binding pass over a draw-item list. */
@@ -167,6 +168,8 @@ data class GlesDrawItem<T>(
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
     val emissiveTexFlipY: Boolean = false,
+    val textureIsSrgb: Boolean = false,
+    val emissiveTexIsSrgb: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -567,6 +570,7 @@ fun <T> rebindOrClearDrawItemsTexture(
     replacementGlId: Int?,
     whiteTextureId: Int,
     replacementFlipY: Boolean = false,
+    replacementIsSrgb: Boolean = false,
 ): Boolean {
     if (oldGlId == 0) return false
     val replacement = replacementGlId?.takeIf { it != 0 }
@@ -591,6 +595,8 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
+                    textureIsSrgb = if (matchDiffuse) replacementIsSrgb else item.textureIsSrgb,
+                    emissiveTexIsSrgb = if (matchEmissive) replacementIsSrgb else item.emissiveTexIsSrgb,
                 )
             } else {
                 item.copy(
@@ -605,6 +611,8 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
+                    textureIsSrgb = if (matchDiffuse) false else item.textureIsSrgb,
+                    emissiveTexIsSrgb = if (matchEmissive) false else item.emissiveTexIsSrgb,
                 )
             }
     }
@@ -681,6 +689,7 @@ fun <T> applyUploadedTexturesToDrawItems(
 
         var newTexGlId = item.textureGlId
         var newTexFlipY = item.textureFlipY
+        var newTexIsSrgb = item.textureIsSrgb
         var newColorR = item.colorR
         var newColorG = item.colorG
         var newColorB = item.colorB
@@ -696,6 +705,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newEmissiveGlId = item.emissiveTexGlId
         var newHasEmissiveMap = item.hasEmissiveMap
         var newEmissiveFlipY = item.emissiveTexFlipY
+        var newEmissiveIsSrgb = item.emissiveTexIsSrgb
         var itemChanged = false
 
         if (checkDiffuse) {
@@ -704,9 +714,10 @@ fun <T> applyUploadedTexturesToDrawItems(
                 if (item.isSilhouette || binding.isFullyTransparent) {
                     requiresFullRebuild = true
                 } else {
-                    if (newTexGlId != binding.glId || newTexFlipY != binding.isTopDown) {
+                    if (newTexGlId != binding.glId || newTexFlipY != binding.isTopDown || newTexIsSrgb != binding.isSrgb) {
                         newTexGlId = binding.glId
                         newTexFlipY = binding.isTopDown
+                        newTexIsSrgb = binding.isSrgb
                         itemChanged = true
                     }
                     onGlIdBound?.invoke(binding.glId)
@@ -776,10 +787,16 @@ fun <T> applyUploadedTexturesToDrawItems(
         if (checkEmissive) {
             val binding = resolveBinding(emisId, GlesTextureSlot.EMISSIVE)
             if (binding != null && binding.glId != 0) {
-                if (newEmissiveGlId != binding.glId || !newHasEmissiveMap || newEmissiveFlipY != binding.isTopDown) {
+                if (
+                    newEmissiveGlId != binding.glId ||
+                    !newHasEmissiveMap ||
+                    newEmissiveFlipY != binding.isTopDown ||
+                    newEmissiveIsSrgb != binding.isSrgb
+                ) {
                     newEmissiveGlId = binding.glId
                     newHasEmissiveMap = true
                     newEmissiveFlipY = binding.isTopDown
+                    newEmissiveIsSrgb = binding.isSrgb
                     itemChanged = true
                 }
                 onGlIdBound?.invoke(binding.glId)
@@ -806,6 +823,8 @@ fun <T> applyUploadedTexturesToDrawItems(
                     normalTexFlipY = newNormalFlipY,
                     mrTexFlipY = newMrFlipY,
                     emissiveTexFlipY = newEmissiveFlipY,
+                    textureIsSrgb = newTexIsSrgb,
+                    emissiveTexIsSrgb = newEmissiveIsSrgb,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
                 )
         }
@@ -1043,6 +1062,7 @@ class RetainedGlesDrawCache<T>(
         replacementGlId: Int?,
         whiteTextureId: Int,
         replacementFlipY: Boolean = false,
+        replacementIsSrgb: Boolean = false,
     ) {
         if (oldGlId == 0 || !referencedTextureIdCounts.containsKey(oldGlId)) return
         val replacement = replacementGlId?.takeIf { it != 0 }
@@ -1050,12 +1070,12 @@ class RetainedGlesDrawCache<T>(
 
         var matched = false
         cachedOpaque?.let { opaque ->
-            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
+            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
                 matched = true
             }
         }
         cachedTransparent?.let { transparent ->
-            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
+            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
                 matched = true
             }
         }

@@ -10,6 +10,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponseTooLargeException
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.util.XmlSupport
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -984,6 +985,8 @@ object LoginClient {
                 maxResponseBytes = MAX_GRID_INFO_RESPONSE_BYTES,
             )
             if (response.ok) parseGridInfoXml(response.text) else null
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
         }.getOrNull()
         val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() }?.let { candidate ->
             validateLoginRedirectTarget(fallbackLoginUrl, candidate)

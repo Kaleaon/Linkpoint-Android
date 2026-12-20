@@ -366,11 +366,14 @@ data class FramePerformanceTelemetry(
     val fps: Int = 0,
     val targetFps: Int = 60,
     val meanFrameMs: Float = 0f,
+    val cpuFrameMs: Float = 0f,
+    val gpuFrameMs: Float = 0f,
     val p50FrameMs: Float = 0f,
     val p95FrameMs: Float = 0f,
     val p99FrameMs: Float = 0f,
     val jankFrames: Int = 0,
     val sampleCount: Int = 0,
+    val jankPercent: Float = if (sampleCount > 0) (jankFrames * 100f) / sampleCount else 0f,
     val uiToSwapMs: Float = 0f,
     val source: String = SOURCE_RENDER_LOOP_FALLBACK,
     val syncPhaseMs: Float = 0f,
@@ -1026,6 +1029,8 @@ object SceneDiagnosticsFormatter {
                     fps = ft.fps,
                     targetFps = ft.targetFps,
                     meanFrameMs = cleanFloat(ft.meanFrameMs),
+                    cpuFrameMs = cleanFloat(ft.cpuFrameMs),
+                    gpuFrameMs = cleanFloat(ft.gpuFrameMs),
                     percentiles = JsonFramePercentiles(
                         p50Ms = cleanFloat(ft.p50FrameMs),
                         p95Ms = cleanFloat(ft.p95FrameMs),
@@ -1033,6 +1038,7 @@ object SceneDiagnosticsFormatter {
                     ),
                     jankFrames = ft.jankFrames,
                     sampleCount = ft.sampleCount,
+                    jankPercent = cleanFloat(ft.jankPercent),
                     uiToSwapMs = cleanFloat(ft.uiToSwapMs),
                     source = cleanStr(ft.source),
                     phases = JsonFramePhases(
@@ -1235,9 +1241,11 @@ object SceneDiagnosticsFormatter {
                 appendLine()
                 appendLine("## Frame Pacing, Phase Splits & Memory Telemetry")
                 appendLine(
-                    "- **Frame Pacing:** fps=`${ft.fps}/${ft.targetFps}`, mean=`${f2(ft.meanFrameMs)} ms`, " +
-                        "p50=`${f2(ft.p50FrameMs)} ms`, p95=`${f2(ft.p95FrameMs)} ms`, p99=`${f2(ft.p99FrameMs)} ms`, " +
-                        "jank=`${ft.jankFrames}/${ft.sampleCount}`, uiToSwap=`${f2(ft.uiToSwapMs)} ms`, source=`${ft.source}`",
+                    "- **Frame Pacing:** fps=`${ft.fps}/${ft.targetFps}`, mean=`${f2(cleanFloat(ft.meanFrameMs))} ms`, " +
+                        "cpu=`${f2(cleanFloat(ft.cpuFrameMs))} ms`, gpu=`${f2(cleanFloat(ft.gpuFrameMs))} ms`, " +
+                        "p50=`${f2(cleanFloat(ft.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ft.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ft.p99FrameMs))} ms`, " +
+                        "jank=`${ft.jankFrames}/${ft.sampleCount}` (`${f2(cleanFloat(ft.jankPercent))}%`), " +
+                        "uiToSwap=`${f2(cleanFloat(ft.uiToSwapMs))} ms`, source=`${ft.source}`",
                 )
                 appendLine(
                     "- **Phase Splits:** sync=`${f2(ft.syncPhaseMs)} ms`, avatarSkin=`${f2(ft.avatarSkinPhaseMs)} ms`, " +
@@ -1603,9 +1611,12 @@ object SceneDiagnosticsFormatter {
         val fps: Int,
         val targetFps: Int,
         val meanFrameMs: Float,
+        val cpuFrameMs: Float,
+        val gpuFrameMs: Float,
         val percentiles: JsonFramePercentiles,
         val jankFrames: Int,
         val sampleCount: Int,
+        val jankPercent: Float,
         val uiToSwapMs: Float,
         val source: String,
         val phases: JsonFramePhases,

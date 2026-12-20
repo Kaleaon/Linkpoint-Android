@@ -53,6 +53,7 @@ class GlesDrawShadowStateTest {
                 "uUvTransform",
                 "uUvRot",
                 "uTexFlipY",
+                "uColorTexLinear",
                 "uAlphaCutoff",
                 "uGlow",
                 "uFullbright",
@@ -123,11 +124,12 @@ class GlesDrawShadowStateTest {
         assertEquals(24, prog.uUvTransformLoc)
         assertEquals(25, prog.uUvRotLoc)
         assertEquals(26, prog.uTexFlipYLoc)
-        assertEquals(27, prog.uAlphaCutoffLoc)
-        assertEquals(28, prog.uGlowLoc)
-        assertEquals(29, prog.uFullbrightLoc)
-        assertEquals(30, prog.uOrthoProjLoc)
-        assertEquals(31, prog.uTexLoc)
+        assertEquals(27, prog.uColorTexLinearLoc)
+        assertEquals(28, prog.uAlphaCutoffLoc)
+        assertEquals(29, prog.uGlowLoc)
+        assertEquals(30, prog.uFullbrightLoc)
+        assertEquals(31, prog.uOrthoProjLoc)
+        assertEquals(32, prog.uTexLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)
@@ -137,6 +139,7 @@ class GlesDrawShadowStateTest {
         // destroy() with handle == 0 resets all cached locations without touching GLES20.
         prog.destroy()
         assertEquals(-1, prog.uModelLoc)
+        assertEquals(-1, prog.uColorTexLinearLoc)
         assertEquals(-1, prog.uPbrParamsLoc)
         assertEquals(-1, prog.uNormalScaleLoc)
         assertEquals(-1, prog.uOcclusionStrengthLoc)
