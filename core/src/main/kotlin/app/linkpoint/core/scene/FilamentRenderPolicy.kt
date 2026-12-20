@@ -1150,14 +1150,18 @@ object FilamentRenderPolicy {
 
     /**
      * Decide whether inactive offscreen [RefractionPass] targets should be released to reclaim VRAM.
-     * Releases when `LOW` preset (`shadowDetail <= 0`) or the shared power/load policy disables
+     * Releases when `LOW` preset (`shadowDetail <= 0`), the active [deviceTier] policy disallows
+     * water refraction (such as [DeviceTier.CONSTRAINED]), or the shared power/load policy disables
      * offscreen refraction (Battery Saver, GPU overload, thermal throttling, or `CONSERVE` mode),
      * while keeping targets allocated across transient frustum culls or brief camera tilts.
      */
     fun shouldReleaseRefractionTarget(
         shadowDetail: Int,
         powerPolicy: FilamentPowerLoadPolicy,
-    ): Boolean = shadowDetail <= 0 || !powerPolicy.allowWaterRefraction
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Boolean = shadowDetail <= 0 ||
+        !RenderTierPolicy.forTier(deviceTier).allowWaterRefraction ||
+        !powerPolicy.allowWaterRefraction
 
     // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
 
