@@ -2227,6 +2227,9 @@
     <string name="world_shared_media_action_retry">重试</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">媒体</string>
+    <string name="world_shared_media_detail_face">媒体面</string>
+    <string name="world_shared_media_detail_home_url">主页 URL</string>
+    <string name="world_shared_media_detail_state">媒体状态</string>
     <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
     <string name="world_shared_media_dismiss_banner_cd">关闭状态提示</string>
     <string name="world_shared_media_error_navigation_blocked">此对象的媒体权限或白名单阻止了导航。</string>
@@ -2259,6 +2262,11 @@
     <string name="world_shared_media_reload_cd">重新加载媒体</string>
     <string name="world_shared_media_scrubber_cd">媒体播放位置</string>
     <string name="world_shared_media_scrubber_state">%1$s, %2$s 号机车</string>
+    <string name="world_shared_media_state_idle">空闲</string>
+    <string name="world_shared_media_state_loading">加载中</string>
+    <string name="world_shared_media_state_paused">已暂停</string>
+    <string name="world_shared_media_state_playing">正在播放</string>
+    <string name="world_shared_media_state_stopped">已停止</string>
     <string name="world_shared_media_status_touched_face">已触碰面 %1$d。</string>
     <string name="world_shared_media_subtitle">所有者: %1$s · %2$.1f 米 · 面 %3$d</string>
     <string name="world_shared_media_unsupported">不支持的媒体类型</string>

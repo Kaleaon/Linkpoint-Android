@@ -2452,6 +2452,9 @@
     <string name="world_shared_media_action_retry">Повторить</string>
     <string name="world_shared_media_badge_status">Г%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Медиа</string>
+    <string name="world_shared_media_detail_face">Грань медиа</string>
+    <string name="world_shared_media_detail_home_url">Домашний URL</string>
+    <string name="world_shared_media_detail_state">Состояние медиа</string>
     <string name="world_shared_media_details_heading">Сведения об объекте и медиа</string>
     <string name="world_shared_media_dismiss_banner_cd">Скрыть уведомление о состоянии</string>
     <string name="world_shared_media_error_navigation_blocked">Переход заблокирован правами мультимедиа или списком разрешённых адресов этого объекта.</string>
@@ -2484,6 +2487,11 @@
     <string name="world_shared_media_reload_cd">Перезагрузить медиа</string>
     <string name="world_shared_media_scrubber_cd">Позиция воспроизведения медиа</string>
     <string name="world_shared_media_scrubber_state">%1$s из %2$s</string>
+    <string name="world_shared_media_state_idle">Неактивно</string>
+    <string name="world_shared_media_state_loading">Загрузка</string>
+    <string name="world_shared_media_state_paused">На паузе</string>
+    <string name="world_shared_media_state_playing">Воспроизведение</string>
+    <string name="world_shared_media_state_stopped">Остановлено</string>
     <string name="world_shared_media_status_touched_face">Нажата грань %1$d.</string>
     <string name="world_shared_media_subtitle">Владелец: %1$s · %2$.1f м · Грань %3$d</string>
     <string name="world_shared_media_unsupported">Неподдерживаемый тип медиа</string>

@@ -2227,6 +2227,9 @@
     <string name="world_shared_media_action_retry">다시 시도</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">(주)디지</string>
+    <string name="world_shared_media_detail_face">미디어 면</string>
+    <string name="world_shared_media_detail_home_url">홈 URL</string>
+    <string name="world_shared_media_detail_state">미디어 상태</string>
     <string name="world_shared_media_details_heading">Object &amp; Media 세부 정보</string>
     <string name="world_shared_media_dismiss_banner_cd">상태 알림 닫기</string>
     <string name="world_shared_media_error_navigation_blocked">이 오브젝트의 미디어 권한 또는 허용 목록에 의해 탐색이 차단되었습니다.</string>
@@ -2259,6 +2262,11 @@
     <string name="world_shared_media_reload_cd">미디어 새로고침</string>
     <string name="world_shared_media_scrubber_cd">미디어 재생 위치</string>
     <string name="world_shared_media_scrubber_state">%1$s의 %2$s</string>
+    <string name="world_shared_media_state_idle">대기 중</string>
+    <string name="world_shared_media_state_loading">로딩 중</string>
+    <string name="world_shared_media_state_paused">일시정지됨</string>
+    <string name="world_shared_media_state_playing">재생 중</string>
+    <string name="world_shared_media_state_stopped">중지됨</string>
     <string name="world_shared_media_status_touched_face">면 %1$d을(를) 터치했습니다.</string>
     <string name="world_shared_media_subtitle">소유자: %1$s · %2$.1f m · 얼굴 %3$d</string>
     <string name="world_shared_media_unsupported">지원되는 매체 유형</string>

@@ -2602,6 +2602,9 @@
     <string name="world_shared_media_action_retry">إعادة المحاولة</string>
     <string name="world_shared_media_badge_status">F%1$d ; %2$s</string>
     <string name="world_shared_media_chip_label">وسائط الإعلام</string>
+    <string name="world_shared_media_detail_face">وجه الوسائط</string>
+    <string name="world_shared_media_detail_home_url">عنوان URL الرئيسي</string>
+    <string name="world_shared_media_detail_state">حالة الوسائط</string>
     <string name="world_shared_media_details_heading">التفاصيل المتعلقة بوسائط الإعلام</string>
     <string name="world_shared_media_dismiss_banner_cd">إغلاق إشعار الحالة</string>
     <string name="world_shared_media_error_navigation_blocked">تم حظر التنقل بواسطة أذونات وسائط هذا الكائن أو القائمة البيضاء.</string>
@@ -2634,6 +2637,11 @@
     <string name="world_shared_media_reload_cd">إعادة تحميل الوسائط</string>
     <string name="world_shared_media_scrubber_cd">موقف وسائط الإعلام</string>
     <string name="world_shared_media_scrubber_state">%1$s من %2$s</string>
+    <string name="world_shared_media_state_idle">خامل</string>
+    <string name="world_shared_media_state_loading">جارٍ التحميل</string>
+    <string name="world_shared_media_state_paused">متوقف مؤقتًا</string>
+    <string name="world_shared_media_state_playing">قيد التشغيل</string>
+    <string name="world_shared_media_state_stopped">متوقف</string>
     <string name="world_shared_media_status_touched_face">تم لمس الوجه %1$d.</string>
     <string name="world_shared_media_subtitle">مالك: %1$s ; %2$.1f m ; Face %3$d</string>
     <string name="world_shared_media_unsupported">نوع وسائط الإعلام غير المدعومة</string>

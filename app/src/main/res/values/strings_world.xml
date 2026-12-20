@@ -2304,6 +2304,9 @@
     <string name="world_shared_media_action_retry">Retry</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Media</string>
+    <string name="world_shared_media_detail_face">Media Face</string>
+    <string name="world_shared_media_detail_home_url">Home URL</string>
+    <string name="world_shared_media_detail_state">Media State</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
     <string name="world_shared_media_dismiss_banner_cd">Dismiss status notice</string>
     <string name="world_shared_media_error_navigation_blocked">Navigation was blocked by this object’s media permissions or whitelist.</string>
@@ -2336,6 +2339,11 @@
     <string name="world_shared_media_reload_cd">Reload media</string>
     <string name="world_shared_media_scrubber_cd">Media playback position</string>
     <string name="world_shared_media_scrubber_state">%1$s of %2$s</string>
+    <string name="world_shared_media_state_idle">Idle</string>
+    <string name="world_shared_media_state_loading">Loading</string>
+    <string name="world_shared_media_state_paused">Paused</string>
+    <string name="world_shared_media_state_playing">Playing</string>
+    <string name="world_shared_media_state_stopped">Stopped</string>
     <string name="world_shared_media_status_touched_face">Touched face %1$d.</string>
     <string name="world_shared_media_subtitle">Owner: %1$s · %2$.1f m · Face %3$d</string>
     <string name="world_shared_media_unsupported">Unsupported media type</string>

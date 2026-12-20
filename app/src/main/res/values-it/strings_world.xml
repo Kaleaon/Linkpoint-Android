@@ -2377,6 +2377,9 @@
     <string name="world_shared_media_action_retry">Riprova</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Media</string>
+    <string name="world_shared_media_detail_face">Faccia media</string>
+    <string name="world_shared_media_detail_home_url">URL home</string>
+    <string name="world_shared_media_detail_state">Stato media</string>
     <string name="world_shared_media_details_heading">Dettagli oggetto e media</string>
     <string name="world_shared_media_dismiss_banner_cd">Chiudi avviso di stato</string>
     <string name="world_shared_media_error_navigation_blocked">La navigazione è stata bloccata dai permessi multimediali o dalla lista consentita di questo oggetto.</string>
@@ -2409,6 +2412,11 @@
     <string name="world_shared_media_reload_cd">Ricarica media</string>
     <string name="world_shared_media_scrubber_cd">Posizione riproduzione media</string>
     <string name="world_shared_media_scrubber_state">%1$s di %2$s</string>
+    <string name="world_shared_media_state_idle">Inattivo</string>
+    <string name="world_shared_media_state_loading">Caricamento</string>
+    <string name="world_shared_media_state_paused">In pausa</string>
+    <string name="world_shared_media_state_playing">In riproduzione</string>
+    <string name="world_shared_media_state_stopped">Interrotto</string>
     <string name="world_shared_media_status_touched_face">Faccia %1$d toccata.</string>
     <string name="world_shared_media_subtitle">Proprietario: %1$s · %2$.1f m · Faccia %3$d</string>
     <string name="world_shared_media_unsupported">Tipo di media non supportato</string>
