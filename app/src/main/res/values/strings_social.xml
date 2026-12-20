@@ -411,11 +411,26 @@
     <string name="social_chat_announce_incoming_in_from">Incoming in %1$s from %2$s: %3$s</string>
     <string name="social_chat_announce_incoming_message_from">Incoming message from %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_sender">Incoming</string>
-    <string name="social_chat_announce_new_conference_messages_latest">%1$d new conference messages. Latest from %2$s: %3$s</string>
-    <string name="social_chat_announce_new_conference_messages_latest_in">%1$d new conference messages. Latest in %2$s from %3$s: %4$s</string>
-    <string name="social_chat_announce_new_group_messages_latest">%1$d new group messages. Latest from %2$s: %3$s</string>
-    <string name="social_chat_announce_new_group_messages_latest_in">%1$d new group messages. Latest in %2$s from %3$s: %4$s</string>
-    <string name="social_chat_announce_new_messages_latest">%1$d new messages. Latest from %2$s: %3$s</string>
+    <plurals name="social_chat_announce_new_conference_messages_latest">
+        <item quantity="one">%1$d new conference message. Latest from %2$s: %3$s</item>
+        <item quantity="other">%1$d new conference messages. Latest from %2$s: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_conference_messages_latest_in">
+        <item quantity="one">%1$d new conference message. Latest in %2$s from %3$s: %4$s</item>
+        <item quantity="other">%1$d new conference messages. Latest in %2$s from %3$s: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest">
+        <item quantity="one">%1$d new group message. Latest from %2$s: %3$s</item>
+        <item quantity="other">%1$d new group messages. Latest from %2$s: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest_in">
+        <item quantity="one">%1$d new group message. Latest in %2$s from %3$s: %4$s</item>
+        <item quantity="other">%1$d new group messages. Latest in %2$s from %3$s: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_messages_latest">
+        <item quantity="one">%1$d new message. Latest from %2$s: %3$s</item>
+        <item quantity="other">%1$d new messages. Latest from %2$s: %3$s</item>
+    </plurals>
     <string name="social_chat_announce_row_announcement">%1$s, %2$s: %3$s</string>
     <string name="social_chat_announce_sender_header">%1$s · %2$s</string>
     <string name="social_chat_announce_shouts_body">(shouts) %1$s</string>

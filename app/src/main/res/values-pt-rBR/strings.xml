@@ -1662,7 +1662,7 @@
     <string name="transactions_receipt_copy">Copiar recibo</string>
     <string name="transactions_receipt_counterparty">Contraparte: %1$s</string>
     <string name="transactions_receipt_details">Detalhes: %1$s</string>
-    <string name="transactions_receipt_status">Status: %1$s</string>
+    <string name="transactions_receipt_status">Situação: %1$s</string>
     <string name="transactions_receipt_timestamp">Data e hora: %1$s</string>
     <string name="transactions_receipt_title">Recibo da transação</string>
     <string name="transactions_receipt_transaction_id">ID da transação: %1$s</string>

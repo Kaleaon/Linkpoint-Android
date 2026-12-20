@@ -390,13 +390,23 @@
     <string name="social_chat_announce_incoming_in_from">%1$s で %2$s から受信: %3$s</string>
     <string name="social_chat_announce_incoming_message_from">%1$s からのメッセージ: %2$s</string>
     <string name="social_chat_announce_incoming_sender">受信</string>
-    <string name="social_chat_announce_new_conference_messages_latest">新しい会議メッセージ %1$d 件。最新は %2$s から: %3$s</string>
-    <string name="social_chat_announce_new_conference_messages_latest_in">新しい会議メッセージ %1$d 件。%2$s の最新は %3$s から: %4$s</string>
-    <string name="social_chat_announce_new_group_messages_latest">新しいグループメッセージ %1$d 件。最新は %2$s から: %3$s</string>
-    <string name="social_chat_announce_new_group_messages_latest_in">新しいグループメッセージ %1$d 件。%2$s の最新は %3$s から: %4$s</string>
-    <string name="social_chat_announce_new_messages_latest">新しいメッセージ %1$d 件。最新は %2$s から: %3$s</string>
+    <plurals name="social_chat_announce_new_conference_messages_latest">
+        <item quantity="other">新しい会議メッセージ %1$d 件。最新は %2$s から: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_conference_messages_latest_in">
+        <item quantity="other">新しい会議メッセージ %1$d 件。%2$s の最新は %3$s から: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest">
+        <item quantity="other">新しいグループメッセージ %1$d 件。最新は %2$s から: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest_in">
+        <item quantity="other">新しいグループメッセージ %1$d 件。%2$s の最新は %3$s から: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_messages_latest">
+        <item quantity="other">新しいメッセージ %1$d 件。最新は %2$s から: %3$s</item>
+    </plurals>
     <string name="social_chat_announce_row_announcement">%1$s、%2$s: %3$s</string>
-    <string name="social_chat_announce_sender_header">%1$s · %2$s</string>
+    <string name="social_chat_announce_sender_header">%1$s・%2$s</string>
     <string name="social_chat_announce_shouts_body">(叫ぶ) %1$s</string>
     <string name="social_chat_announce_system_notice">システム通知: %1$s</string>
     <string name="social_chat_announce_unknown_sender">不明</string>

@@ -25,17 +25,16 @@ data class ResidentSuggestionSourceLabels(
 
 /** Production source labels from string resources (nearby/friend reuse existing keys). */
 @Composable
-fun residentSuggestionSourceLabels(): ResidentSuggestionSourceLabels =
-    ResidentSuggestionSourceLabels(
-        directoryOnline = stringResource(
-            app.linkpoint.viewer.R.string.social_resident_source_directory_online,
-        ),
-        directoryOffline = stringResource(
-            app.linkpoint.viewer.R.string.social_resident_source_directory_offline,
-        ),
-        nearby = stringResource(app.linkpoint.viewer.R.string.social_people_hub_tab_nearby),
-        friend = stringResource(app.linkpoint.viewer.R.string.social_people_badge_friend),
-    )
+fun residentSuggestionSourceLabels(): ResidentSuggestionSourceLabels = ResidentSuggestionSourceLabels(
+    directoryOnline = stringResource(
+        app.linkpoint.viewer.R.string.social_resident_source_directory_online,
+    ),
+    directoryOffline = stringResource(
+        app.linkpoint.viewer.R.string.social_resident_source_directory_offline,
+    ),
+    nearby = stringResource(app.linkpoint.viewer.R.string.social_people_hub_tab_nearby),
+    friend = stringResource(app.linkpoint.viewer.R.string.social_people_badge_friend),
+)
 
 /** Display name for a resident, never blank and never a raw UUID. */
 fun resolveResidentDisplayName(

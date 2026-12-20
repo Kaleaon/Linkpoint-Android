@@ -1610,8 +1610,8 @@
     <string name="transactions_receipt_copied">Beleg in die Zwischenablage kopiert.</string>
     <string name="transactions_receipt_copy">Beleg kopieren</string>
     <string name="transactions_receipt_counterparty">Gegenpartei: %1$s</string>
-    <string name="transactions_receipt_details">Details: %1$s</string>
-    <string name="transactions_receipt_status">Status: %1$s</string>
+    <string name="transactions_receipt_details">Einzelheiten: %1$s</string>
+    <string name="transactions_receipt_status">Zustand: %1$s</string>
     <string name="transactions_receipt_timestamp">Zeitstempel: %1$s</string>
     <string name="transactions_receipt_title">Transaktionsbeleg</string>
     <string name="transactions_receipt_transaction_id">Transaktions-ID: %1$s</string>

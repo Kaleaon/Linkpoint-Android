@@ -485,13 +485,48 @@
     <string name="social_chat_announce_incoming_in_from">وارد في %1$s من %2$s: %3$s</string>
     <string name="social_chat_announce_incoming_message_from">رسالة واردة من %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_sender">وارد</string>
-    <string name="social_chat_announce_new_conference_messages_latest">%1$d رسائل مؤتمر جديدة. الأحدث من %2$s: %3$s</string>
-    <string name="social_chat_announce_new_conference_messages_latest_in">%1$d رسائل مؤتمر جديدة. الأحدث في %2$s من %3$s: %4$s</string>
-    <string name="social_chat_announce_new_group_messages_latest">%1$d رسائل مجموعة جديدة. الأحدث من %2$s: %3$s</string>
-    <string name="social_chat_announce_new_group_messages_latest_in">%1$d رسائل مجموعة جديدة. الأحدث في %2$s من %3$s: %4$s</string>
-    <string name="social_chat_announce_new_messages_latest">%1$d رسائل جديدة. الأحدث من %2$s: %3$s</string>
+    <plurals name="social_chat_announce_new_conference_messages_latest">
+        <item quantity="zero">%1$d رسالة مؤتمر جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="one">%1$d رسالة مؤتمر جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="two">%1$d رسالتا مؤتمر جديدتان. الأحدث من %2$s: %3$s</item>
+        <item quantity="few">%1$d رسائل مؤتمر جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="many">%1$d رسالة مؤتمر جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="other">%1$d رسالة مؤتمر جديدة. الأحدث من %2$s: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_conference_messages_latest_in">
+        <item quantity="zero">%1$d رسالة مؤتمر جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="one">%1$d رسالة مؤتمر جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="two">%1$d رسالتا مؤتمر جديدتان. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="few">%1$d رسائل مؤتمر جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="many">%1$d رسالة مؤتمر جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="other">%1$d رسالة مؤتمر جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest">
+        <item quantity="zero">%1$d رسالة مجموعة جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="one">%1$d رسالة مجموعة جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="two">%1$d رسالتا مجموعة جديدتان. الأحدث من %2$s: %3$s</item>
+        <item quantity="few">%1$d رسائل مجموعة جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="many">%1$d رسالة مجموعة جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="other">%1$d رسالة مجموعة جديدة. الأحدث من %2$s: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest_in">
+        <item quantity="zero">%1$d رسالة مجموعة جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="one">%1$d رسالة مجموعة جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="two">%1$d رسالتا مجموعة جديدتان. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="few">%1$d رسائل مجموعة جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="many">%1$d رسالة مجموعة جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+        <item quantity="other">%1$d رسالة مجموعة جديدة. الأحدث في %2$s من %3$s: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_messages_latest">
+        <item quantity="zero">%1$d رسالة جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="one">%1$d رسالة جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="two">%1$d رسالتان جديدتان. الأحدث من %2$s: %3$s</item>
+        <item quantity="few">%1$d رسائل جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="many">%1$d رسالة جديدة. الأحدث من %2$s: %3$s</item>
+        <item quantity="other">%1$d رسالة جديدة. الأحدث من %2$s: %3$s</item>
+    </plurals>
     <string name="social_chat_announce_row_announcement">%1$s، %2$s: %3$s</string>
-    <string name="social_chat_announce_sender_header">%1$s · %2$s</string>
+    <string name="social_chat_announce_sender_header">%1$s، %2$s</string>
     <string name="social_chat_announce_shouts_body">(يصرخ) %1$s</string>
     <string name="social_chat_announce_system_notice">إشعار النظام: %1$s</string>
     <string name="social_chat_announce_unknown_sender">غير معروف</string>
