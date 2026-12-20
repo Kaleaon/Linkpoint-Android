@@ -3,11 +3,13 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacySurfaceMaterial
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
@@ -332,5 +334,103 @@ class LegacySurfaceAndPlanarCacheTest {
         assertNull(keyDefault.planarKey)
         assertNotEquals(keyDefault, keyPlanarA)
         assertNotEquals(keyPlanarA, keyPlanarB)
+    }
+
+    @Test
+    fun meshAndSculptCacheKeysAndSignaturesIsolatePlanarMappingAndScale() {
+        val assetId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val defaultTe = TextureEntry(face(texGen = FaceAppearance.TEX_GEN_DEFAULT), emptyMap())
+        val planarTe = TextureEntry(face(texGen = FaceAppearance.TEX_GEN_PLANAR), emptyMap())
+        val scaleA = Vec3(1f, 1f, 1f)
+        val scaleB = Vec3(3f, 1f, 1f)
+
+        // SharedGeometryKey.Mesh keeps planarKey == null for default texGen and isolates planar/scale.
+        val meshDefaultImplicit = SharedGeometryKey.Mesh(assetId, "high_lod", mirrorMask = 0)
+        val meshDefaultExplicit = SharedGeometryKey.Mesh(assetId, "high_lod", mirrorMask = 0, planarKey = PlanarUvProjector.cacheKey(defaultTe, scaleA))
+        val meshPlanarA = SharedGeometryKey.Mesh(assetId, "high_lod", mirrorMask = 0, planarKey = PlanarUvProjector.cacheKey(planarTe, scaleA))
+        val meshPlanarB = SharedGeometryKey.Mesh(assetId, "high_lod", mirrorMask = 0, planarKey = PlanarUvProjector.cacheKey(planarTe, scaleB))
+        assertNull(meshDefaultExplicit.planarKey)
+        assertEquals(meshDefaultImplicit, meshDefaultExplicit)
+        assertNotEquals(meshDefaultExplicit, meshPlanarA)
+        assertNotEquals(meshPlanarA, meshPlanarB)
+
+        // SharedGeometryKey.Sculpt keeps planarKey == null for default texGen and isolates planar/scale.
+        val sculptDefaultImplicit = SharedGeometryKey.Sculpt(assetId, type = 1, mirrorMask = 0, gridSize = 32)
+        val sculptDefaultExplicit = SharedGeometryKey.Sculpt(assetId, type = 1, mirrorMask = 0, gridSize = 32, planarKey = PlanarUvProjector.cacheKey(defaultTe, scaleA))
+        val sculptPlanarA = SharedGeometryKey.Sculpt(assetId, type = 1, mirrorMask = 0, gridSize = 32, planarKey = PlanarUvProjector.cacheKey(planarTe, scaleA))
+        val sculptPlanarB = SharedGeometryKey.Sculpt(assetId, type = 1, mirrorMask = 0, gridSize = 32, planarKey = PlanarUvProjector.cacheKey(planarTe, scaleB))
+        assertNull(sculptDefaultExplicit.planarKey)
+        assertEquals(sculptDefaultImplicit, sculptDefaultExplicit)
+        assertNotEquals(sculptDefaultExplicit, sculptPlanarA)
+        assertNotEquals(sculptPlanarA, sculptPlanarB)
+
+        // computeGlesObjectSignature stays stable for non-planar meshes/sculpts and invalidates on planar toggle/scale.
+        val meshInfo = SculptInfo(assetId, type = 5)
+        val sculptInfo = SculptInfo(assetId, type = 1)
+        for (info in listOf(meshInfo, sculptInfo)) {
+            val defaultObjA = primObj(scale = scaleA, textures = defaultTe).copy(sculpt = info)
+            val defaultObjB = primObj(scale = scaleB, textures = defaultTe).copy(sculpt = info)
+            val planarObjA = primObj(scale = scaleA, textures = planarTe).copy(sculpt = info)
+            val planarObjB = primObj(scale = scaleB, textures = planarTe).copy(sculpt = info)
+
+            assertEquals(
+                computeGlesObjectSignature(defaultObjA, "high_lod", 0L),
+                computeGlesObjectSignature(defaultObjB, "high_lod", 0L),
+            )
+            assertNotEquals(
+                computeGlesObjectSignature(defaultObjA, "high_lod", 0L),
+                computeGlesObjectSignature(planarObjA, "high_lod", 0L),
+            )
+            assertNotEquals(
+                computeGlesObjectSignature(planarObjA, "high_lod", 0L),
+                computeGlesObjectSignature(planarObjB, "high_lod", 0L),
+            )
+        }
+    }
+
+    @Test
+    fun negativeScaleMirroringBeforePlanarProjectionUsesMirroredNormals() {
+        val rawFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0.5f, -0.5f, -0.5f,
+                0.5f, 0.5f, -0.5f,
+                0.5f, 0.5f, 0.5f,
+                0.5f, -0.5f, 0.5f,
+            ),
+            normals = floatArrayOf(
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        val negativeScale = Vec3(-2f, 1.5f, 1f)
+        val mask = Geometry.mirrorMask(negativeScale.x, negativeScale.y, negativeScale.z)
+        assertNotEquals(0, mask)
+
+        val planarTe = TextureEntry(face(texGen = FaceAppearance.TEX_GEN_PLANAR), emptyMap())
+        val mirroredFirst = PlanarUvProjector.applyIfNeeded(
+            listOf(Geometry.mirrorFace(rawFace, mask)),
+            negativeScale,
+            planarTe,
+        ).single()
+        val projectedBeforeMirror = Geometry.mirrorFace(
+            PlanarUvProjector.applyIfNeeded(listOf(rawFace), negativeScale, planarTe).single(),
+            mask,
+        )
+
+        // Mirroring along X flips the +X normal to -X, reversing the planar U tangent direction.
+        assertEquals(-1f, mirroredFirst.normals[0], 1e-5f)
+        for (i in 0 until mirroredFirst.vertexCount) {
+            assertTrue(mirroredFirst.uvs[i * 2].isFinite())
+            assertTrue(mirroredFirst.uvs[i * 2 + 1].isFinite())
+        }
+        // Vertex 0 (y = -0.5, z = -0.5): +X normal projects U = -1.0, whereas mirrored -X normal projects U = +2.0.
+        assertNotEquals(projectedBeforeMirror.uvs[0], mirroredFirst.uvs[0], 1e-3f)
+        assertEquals(1f - projectedBeforeMirror.uvs[0], mirroredFirst.uvs[0], 1e-4f)
+        assertEquals(projectedBeforeMirror.uvs[1], mirroredFirst.uvs[1], 1e-4f)
     }
 }

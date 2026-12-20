@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
@@ -22,6 +23,7 @@ import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.shouldInvalidateDrawCacheForTextures
 import app.linkpoint.viewer.world.gles.updateGlesObjectTransform
 import app.linkpoint.viewer.world.gles.updateGlesRiggedPoseInPlace
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1478,5 +1480,235 @@ class GlesDynamicPoseCacheTest {
             txScratch = txScratch,
         )
         assertEquals(sigBeforeExternalWrite, dRigidRoot.appliedAttachmentTransformSignature)
+    }
+
+    @Test
+    fun glesResolveAvatarSkinDistancesRespectsTierBudgetBatterySaverDrawDistanceAndFloors() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (budget in listOf(AdaptiveFrameGovernor.BudgetTier.FULL, AdaptiveFrameGovernor.BudgetTier.BALANCED)) {
+                val normal = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+                    deviceTier = tier,
+                    budgetTier = budget,
+                    batterySaverEnabled = false,
+                    drawDistanceMeters = 128f,
+                )
+                assertEquals(GlesWorldRenderer.GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE, normal.cpuDistanceMeters, 0.001f)
+                assertEquals(GlesWorldRenderer.GlesDynamicGeometryStepper.AVATAR_GPU_SKIN_DISTANCE, normal.gpuDistanceMeters, 0.001f)
+                assertEquals(48f, normal.activeDistanceMeters(gpuSkinningEnabled = false), 0.001f)
+                assertEquals(96f, normal.activeDistanceMeters(gpuSkinningEnabled = true), 0.001f)
+            }
+        }
+
+        val constrained = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+        )
+        assertEquals(36f, constrained.cpuDistanceMeters, 0.001f)
+        assertEquals(72f, constrained.gpuDistanceMeters, 0.001f)
+
+        val conserve = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+        )
+        assertEquals(36f, conserve.cpuDistanceMeters, 0.001f)
+        assertEquals(72f, conserve.gpuDistanceMeters, 0.001f)
+
+        val batterySaver = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = true,
+            drawDistanceMeters = 128f,
+        )
+        assertEquals(31.2f, batterySaver.cpuDistanceMeters, 0.001f)
+        assertEquals(62.4f, batterySaver.gpuDistanceMeters, 0.001f)
+
+        // Stacked pressure respects 16m CPU / 24m GPU minimum floors when draw distance allows.
+        val stacked = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = true,
+            drawDistanceMeters = 128f,
+        )
+        assertEquals(48f * 0.75f * 0.75f * 0.65f, stacked.cpuDistanceMeters, 0.001f)
+        assertEquals(96f * 0.75f * 0.75f * 0.65f, stacked.gpuDistanceMeters, 0.001f)
+        assertTrue(stacked.cpuDistanceMeters >= WorldRenderOptimization.AVATAR_SKIN_MIN_CPU_DISTANCE_METERS)
+        assertTrue(stacked.gpuDistanceMeters >= WorldRenderOptimization.AVATAR_SKIN_MIN_GPU_DISTANCE_METERS)
+
+        // Short draw distance clamps GPU-only (64m), both (32m), and below-floor (12m).
+        val draw64 = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 64f,
+        )
+        assertEquals(48f, draw64.cpuDistanceMeters, 0.001f)
+        assertEquals(64f, draw64.gpuDistanceMeters, 0.001f)
+
+        val draw32 = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 32f,
+        )
+        assertEquals(32f, draw32.cpuDistanceMeters, 0.001f)
+        assertEquals(32f, draw32.gpuDistanceMeters, 0.001f)
+
+        val draw12 = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = true,
+            drawDistanceMeters = 12f,
+        )
+        assertEquals(12f, draw12.cpuDistanceMeters, 0.001f)
+        assertEquals(12f, draw12.gpuDistanceMeters, 0.001f)
+    }
+
+    @Test
+    fun glesDynamicGeometryStepperRespectsAdaptiveSkinDistancesForConstrainedConserveBatterySaverAndShortDraw() {
+        data class Case(
+            val label: String,
+            val deviceTier: DeviceTier,
+            val budgetTier: AdaptiveFrameGovernor.BudgetTier,
+            val batterySaver: Boolean,
+            val drawDistance: Float,
+            val cpuInsideDist: Float,
+            val cpuOutsideDist: Float,
+            val gpuInsideDist: Float,
+            val gpuOutsideDist: Float,
+        )
+
+        val cases = listOf(
+            // CONSTRAINED: 36m CPU / 72m GPU
+            Case("CONSTRAINED", DeviceTier.CONSTRAINED, AdaptiveFrameGovernor.BudgetTier.FULL, false, 128f, 34f, 40f, 70f, 80f),
+            // CONSERVE: 36m CPU / 72m GPU
+            Case("CONSERVE", DeviceTier.STANDARD, AdaptiveFrameGovernor.BudgetTier.CONSERVE, false, 128f, 34f, 40f, 70f, 80f),
+            // Battery Saver: 31.2m CPU / 62.4m GPU
+            Case("Battery Saver", DeviceTier.STANDARD, AdaptiveFrameGovernor.BudgetTier.FULL, true, 128f, 30f, 35f, 60f, 68f),
+            // Short draw distance: 28m CPU / 28m GPU
+            Case("Short draw 28m", DeviceTier.STANDARD, AdaptiveFrameGovernor.BudgetTier.FULL, false, 28f, 26f, 32f, 26f, 32f),
+            // Stacked CONSTRAINED + CONSERVE + Battery Saver: 17.55m CPU / 35.1m GPU (above 16m / 24m floors)
+            Case("Stacked floors", DeviceTier.CONSTRAINED, AdaptiveFrameGovernor.BudgetTier.CONSERVE, true, 128f, 16f, 20f, 24f, 40f),
+        )
+
+        for (c in cases) {
+            val skinDistances = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+                deviceTier = c.deviceTier,
+                budgetTier = c.budgetTier,
+                batterySaverEnabled = c.batterySaver,
+                drawDistanceMeters = c.drawDistance,
+            )
+
+            val scene = SceneStore()
+            val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+            val cpuInsideAv = makeAvatarObject(localId = 1L, pos = Vec3(c.cpuInsideDist, 0f, 25f))
+            val cpuOutsideAv = makeAvatarObject(localId = 2L, pos = Vec3(c.cpuOutsideDist, 0f, 25f))
+            val gpuInsideAv = makeAvatarObject(localId = 3L, pos = Vec3(c.gpuInsideDist, 0f, 25f))
+            val gpuOutsideAv = makeAvatarObject(localId = 4L, pos = Vec3(c.gpuOutsideDist, 0f, 25f))
+            val selfFarAv = makeAvatarObject(localId = 5L, pos = Vec3(120f, 0f, 25f))
+            val gpuOutsideAttach = SimObject(
+                localId = 104L,
+                fullId = UUID(0x7000L, 104L),
+                parentId = gpuOutsideAv.localId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 5,
+            )
+            listOf(cpuInsideAv, cpuOutsideAv, gpuInsideAv, gpuOutsideAv, selfFarAv, gpuOutsideAttach).forEach {
+                scene.putForTest(it)
+            }
+
+            // Initial pose update so every avatar has an initial pose state.
+            tracker.updatePoses(
+                scene = scene,
+                dt = 0.016f,
+                nowNanos = 1_000_000_000L,
+                ownAvatarId = selfFarAv.fullId,
+                cameraPos = Vec3(0f, 0f, 25f),
+                batterySaverEnabled = c.batterySaver,
+                governorTier = c.budgetTier,
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled = true),
+            )
+
+            val dCpuInside = makeCpuSkinnedAvatarDrawn(cpuInsideAv.localId).apply { appliedPoseRevision = 1L }
+            val dCpuOutside = makeCpuSkinnedAvatarDrawn(cpuOutsideAv.localId).apply { appliedPoseRevision = 1L }
+            val dGpuInside = makeGpuSkinnedAvatarDrawn(gpuInsideAv.localId).apply { appliedPoseRevision = 1L }
+            val dGpuOutside = makeGpuSkinnedAvatarDrawn(gpuOutsideAv.localId).apply { appliedPoseRevision = 1L }
+            val dSelfFar = GlesDrawnObject(
+                localId = selfFarAv.localId,
+                signature = 1,
+                faces = AvatarBodyMesh.FACES.map { makeBuffer(faceIndex = it.faceIndex, isRigged = false) },
+                apps = List(AvatarBodyMesh.FACES.size) { null },
+                ownsFaces = false,
+                ownerAvatarLocalId = selfFarAv.localId,
+                isGpuSkinned = false,
+                isSelfAvatar = true,
+                geometryKind = "AvatarBody",
+            ).apply { appliedPoseRevision = 1L }
+            val dGpuOutsideAttach = GlesDrawnObject(
+                localId = gpuOutsideAttach.localId,
+                signature = 1,
+                faces = listOf(makeBuffer(isRigged = true)),
+                apps = listOf(null),
+                ownsFaces = false,
+                ownerAvatarLocalId = gpuOutsideAv.localId,
+                isBodyAttachment = true,
+                isRiggedAttachment = true,
+                isGpuSkinned = true,
+                riggedSkin = AvatarBodyMesh.SKIN,
+            ).apply { appliedPoseRevision = 1L }
+
+            val drawn = mapOf(
+                cpuInsideAv.localId to dCpuInside,
+                cpuOutsideAv.localId to dCpuOutside,
+                gpuInsideAv.localId to dGpuInside,
+                gpuOutsideAv.localId to dGpuOutside,
+                selfFarAv.localId to dSelfFar,
+                gpuOutsideAttach.localId to dGpuOutsideAttach,
+            )
+
+            listOf(cpuInsideAv, cpuOutsideAv, gpuInsideAv, gpuOutsideAv, selfFarAv).forEach { av ->
+                tracker.stateFor(av.localId)!!.poseRevision = 2L
+            }
+
+            val gpuReskinned = mutableSetOf<Long>()
+            val cpuReskinned = mutableSetOf<Long>()
+            val cpuFaceToLocalId = mapOf(
+                dCpuInside.faces[0] to cpuInsideAv.localId,
+                dCpuOutside.faces[0] to cpuOutsideAv.localId,
+                dSelfFar.faces[0] to selfFarAv.localId,
+            )
+
+            val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+                drawn = drawn,
+                animatedDrawnIds = drawn.keys,
+                flexDrawnIds = emptySet(),
+                scene = scene,
+                avatarTracker = tracker,
+                dt = 0.016f,
+                nowNanos = 1_016_000_000L,
+                elapsedSeconds = 0.016f,
+                updateObjectTransform = { _, _, _, _, _, _ -> },
+                updateRiggedPose = { d, _, _, _ ->
+                    gpuReskinned += d.localId
+                    false
+                },
+                updateStaticVertices = { buf, _ ->
+                    cpuFaceToLocalId[buf]?.let { cpuReskinned += it }
+                },
+                camPos = floatArrayOf(0f, 0f, 25f),
+                maxSkinDistance = skinDistances.cpuDistanceMeters,
+                maxGpuSkinDistance = skinDistances.gpuDistanceMeters,
+            )
+
+            assertTrue("${c.label}: CPU avatar inside cutoff (${c.cpuInsideDist}m) must reskin", cpuInsideAv.localId in cpuReskinned)
+            assertFalse("${c.label}: CPU avatar outside cutoff (${c.cpuOutsideDist}m) must skip reskin", cpuOutsideAv.localId in cpuReskinned)
+            assertTrue("${c.label}: GPU avatar inside cutoff (${c.gpuInsideDist}m) must reskin", gpuInsideAv.localId in gpuReskinned)
+            assertFalse("${c.label}: GPU avatar outside cutoff (${c.gpuOutsideDist}m) must skip reskin", gpuOutsideAv.localId in gpuReskinned)
+            assertFalse("${c.label}: GPU rigged attachment outside cutoff (${c.gpuOutsideDist}m) must skip reskin", gpuOutsideAttach.localId in gpuReskinned)
+            assertTrue("${c.label}: Self avatar beyond cutoff must remain exempt and reskin", selfFarAv.localId in cpuReskinned)
+        }
     }
 }

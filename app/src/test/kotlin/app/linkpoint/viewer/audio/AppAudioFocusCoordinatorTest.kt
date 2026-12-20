@@ -2071,4 +2071,207 @@ class AppAudioFocusCoordinatorTest {
         coordinator.release()
         assertEquals(1, bridge.micCaptureAbandonCount)
     }
+
+    @Test
+    fun overlayLeaseAcquiresAudioFocusWhenParcelIdleAndAbandonsOnRelease() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertFalse(coordinator.isOverlayMediaFocusActive)
+        assertEquals(0, coordinator.activeOverlayMediaLeases)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        val lease = coordinator.acquireOverlayMediaLease()
+        assertTrue(coordinator.isOverlayMediaFocusActive)
+        assertEquals(1, coordinator.activeOverlayMediaLeases)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        coordinator.releaseOverlayMediaLease(lease)
+        assertFalse(coordinator.isOverlayMediaFocusActive)
+        assertEquals(0, coordinator.activeOverlayMediaLeases)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // Idempotent second release does not double-abandon.
+        coordinator.releaseOverlayMediaLease(lease)
+        assertEquals(1, bridge.mediaAbandonCount)
+    }
+
+    @Test
+    fun overlayLeasePausesParcelAudioWhileActiveAndRestoresOnRelease() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Acquiring an overlay lease pauses parcel background streams and reuses held AUDIOFOCUS_GAIN.
+        val lease = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Parcel playback remaining wanted or requesting recovery stays paused while overlay is active.
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.PAUSED, coordinator.requestMediaFocusRecovery())
+
+        // Releasing the overlay lease restores parcel background streams without dropping focus.
+        coordinator.releaseOverlayMediaLease(lease)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(0, bridge.mediaAbandonCount)
+    }
+
+    @Test
+    fun overlayLeaseYieldsToHigherLanesAndRestoresWhenHigherLanesEnd() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val lease = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // 1. WebRTC voice ducks overlay and keeps parcel paused.
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+        coordinator.abandonVoiceFocus(voiceOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // 2. Telecom voice ducks overlay, pauses on hold, and restores on call end.
+        coordinator.setTelecomVoiceActive(true)
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        coordinator.setTelecomVoiceHeld(true)
+        assertEquals(MediaFocusState.PAUSED, coordinator.overlayMediaFocusState.value)
+        coordinator.setTelecomVoiceHeld(false)
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        coordinator.setTelecomVoiceActive(false)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // 3. Foreground ringtone ducks overlay and restores on abandon.
+        val ringtoneOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestRingtoneFocus(ringtoneOwner) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        coordinator.abandonRingtoneFocus(ringtoneOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // 4. Mic capture pauses overlay and restores on abandon.
+        val micOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestMicCaptureFocus(micOwner) {},
+        )
+        assertEquals(MediaFocusState.PAUSED, coordinator.overlayMediaFocusState.value)
+        coordinator.abandonMicCaptureFocus(micOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // 5. Notification tone preview ducks overlay and restores on abandon.
+        val toneOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(toneOwner) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        coordinator.abandonTonePreviewFocus(toneOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // 6. Spoken readout ducks overlay and restores on abandon.
+        val spokenOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(spokenOwner) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        coordinator.abandonSpokenReadoutFocus(spokenOwner)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // Releasing overlay lease restores parcel audio.
+        coordinator.releaseOverlayMediaLease(lease)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun overlayLeaseIsReferenceCountedAcrossMultipleOverlays() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val lease1 = coordinator.acquireOverlayMediaLease()
+        val lease2 = coordinator.acquireOverlayMediaLease()
+        assertEquals(2, coordinator.activeOverlayMediaLeases)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Releasing first lease keeps overlay active and parcel paused.
+        coordinator.releaseOverlayMediaLease(lease1)
+        assertEquals(1, coordinator.activeOverlayMediaLeases)
+        assertTrue(coordinator.isOverlayMediaFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Releasing second lease restores parcel audio.
+        coordinator.releaseOverlayMediaLease(lease2)
+        assertEquals(0, coordinator.activeOverlayMediaLeases)
+        assertFalse(coordinator.isOverlayMediaFocusActive)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun overlayLeaseHandlesExternalFocusLossAndNoisyDisconnectWithoutAutoResume() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val lease = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // External transient duck -> gain.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // External permanent AUDIOFOCUS_LOSS pauses both overlay and parcel media without auto-resume.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(MediaFocusState.PAUSED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Releasing the overlay lease must NOT auto-resume parcel media after permanent loss.
+        coordinator.releaseOverlayMediaLease(lease)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Explicit new overlay lease + noisy disconnect pauses both and abandons focus.
+        val lease2 = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        coordinator.onOverlayMediaAudioBecomingNoisy()
+        assertEquals(MediaFocusState.PAUSED, coordinator.overlayMediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Explicit user recovery re-acquires focus for overlay.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestOverlayMediaFocusRecovery())
+        assertTrue(coordinator.isMediaFocusHeld)
+        coordinator.releaseOverlayMediaLease(lease2)
+    }
 }
