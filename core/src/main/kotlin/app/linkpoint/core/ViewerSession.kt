@@ -406,6 +406,7 @@ class ViewerSession(
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
     private val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    private val gesturesEnabled: () -> Boolean = { true },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     private val notificationStore: NotificationStore = InMemoryNotificationStore(),
     internal val assetDiskCache: DiskByteCache? = null,
@@ -9612,7 +9613,11 @@ class ViewerSession(
         }
         if (channel == 0) {
             setLocalChatTyping(false)
-            val matched = GestureEngine.matchChatTrigger(t, _activeGestures.value)
+            val matched = if (gesturesEnabled()) {
+                GestureEngine.matchChatTrigger(t, _activeGestures.value)
+            } else {
+                null
+            }
             if (matched != null) {
                 val (gesture, replacement) = matched
                 scope.launch { executeGestureSteps(gesture) }
@@ -9733,11 +9738,25 @@ class ViewerSession(
     internal var gestureAnimStartAckTimeoutMs: Long = 1_500L
     internal var gestureAnimWaitTimeoutMs: Long = 15_000L
 
+    internal fun areGesturesEnabled(): Boolean = gesturesEnabled()
+
     internal fun setActiveGesturesForTest(gestures: List<ActiveGesture>) {
         _activeGestures.value = gestures
     }
 
-    suspend fun executeGestureSteps(gesture: ActiveGesture) = gestureHandler.executeGestureSteps(gesture)
+    suspend fun executeGestureSteps(
+        gesture: ActiveGesture,
+        localOnly: Boolean = false,
+        onLocalChat: ((String) -> Unit)? = null,
+        onLocalSound: ((UUID) -> Unit)? = null,
+        onStopLocalPreview: (() -> Unit)? = null,
+    ) = gestureHandler.executeGestureSteps(
+        gesture = gesture,
+        localOnly = localOnly,
+        onLocalChat = onLocalChat,
+        onLocalSound = onLocalSound,
+        onStopLocalPreview = onStopLocalPreview,
+    )
 
     // ---- Grid Directory Search -----------------------------------------------------------------
 

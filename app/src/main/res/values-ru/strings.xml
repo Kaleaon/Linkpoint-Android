@@ -159,6 +159,7 @@
     <string name="core_notice_editable_no_modify">У вас нет прав на изменение этого предмета.</string>
     <string name="core_notice_event_queue_error">Ошибка очереди событий: %1$s</string>
     <string name="core_notice_event_queue_gone">Очередь событий региона больше недоступна</string>
+    <string name="core_notice_gestures_disabled">Жесты сейчас отключены. Включите их в разделе «Жесты» для воспроизведения.</string>
     <string name="core_notice_group_ban_failed">Не удалось обновить список заблокированных участников группы.</string>
     <string name="core_notice_group_ban_failed_detail">Не удалось обновить список заблокированных участников группы: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Запрос блокировки в группе не выполнен (HTTP %1$d).</string>

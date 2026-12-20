@@ -157,6 +157,7 @@
     <string name="core_notice_editable_no_modify">Você não tem permissão para modificar este item.</string>
     <string name="core_notice_event_queue_error">Erro na fila de eventos: %1$s</string>
     <string name="core_notice_event_queue_gone">A fila de eventos da região não está mais disponível</string>
+    <string name="core_notice_gestures_disabled">Os gestos estão desativados. Ative-os em Gestos para reproduzir.</string>
     <string name="core_notice_group_ban_failed">Não foi possível atualizar a lista de banidos do grupo.</string>
     <string name="core_notice_group_ban_failed_detail">Não foi possível atualizar a lista de banidos do grupo: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Falha na solicitação de banimento do grupo (HTTP %1$d).</string>

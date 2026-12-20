@@ -163,6 +163,7 @@
     <string name="core_notice_editable_no_modify">ليس لديك إذن لتعديل هذا العنصر.</string>
     <string name="core_notice_event_queue_error">خطأ في قائمة الأحداث: %1$s</string>
     <string name="core_notice_event_queue_gone">قائمة أحداث المنطقة لم تعد متاحة</string>
+    <string name="core_notice_gestures_disabled">الإيماءات معطّلة حاليًا. فعّلها من قسم الإيماءات لتشغيلها.</string>
     <string name="core_notice_group_ban_failed">تعذر تحديث قائمة حظر المجموعة.</string>
     <string name="core_notice_group_ban_failed_detail">تعذر تحديث قائمة حظر المجموعة: %1$s</string>
     <string name="core_notice_group_ban_http_failed">فشل طلب حظر المجموعة (HTTP %1$d).</string>

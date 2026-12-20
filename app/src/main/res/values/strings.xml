@@ -159,6 +159,7 @@
     <string name="core_notice_event_queue_error">Event queue error: %1$s</string>
     <string name="core_notice_event_queue_gone">Region event queue is no longer available</string>
     <string name="core_notice_generic_detail" translatable="false">%1$s</string>
+    <string name="core_notice_gestures_disabled">Gestures are currently disabled. Enable them in Gestures to play.</string>
     <string name="core_notice_group_ban_failed">Could not update the group ban list.</string>
     <string name="core_notice_group_ban_failed_detail">Could not update the group ban list: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Group ban request failed (HTTP %1$d).</string>

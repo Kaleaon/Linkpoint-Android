@@ -153,6 +153,7 @@
     <string name="core_notice_editable_no_modify">您没有修改此项目的权限。</string>
     <string name="core_notice_event_queue_error">事件队列错误：%1$s</string>
     <string name="core_notice_event_queue_gone">区域事件队列已不再可用</string>
+    <string name="core_notice_gestures_disabled">手势当前已停用。请在手势中启用后再播放。</string>
     <string name="core_notice_group_ban_failed">无法更新群组封禁列表。</string>
     <string name="core_notice_group_ban_failed_detail">无法更新群组封禁列表：%1$s</string>
     <string name="core_notice_group_ban_http_failed">群组封禁请求失败（HTTP %1$d）。</string>
