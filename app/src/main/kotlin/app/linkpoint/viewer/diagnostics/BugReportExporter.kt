@@ -110,8 +110,8 @@ object BugReportExporter {
         return try {
             insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: return BugReportSaveResult.Failed(
-                        ctx.getString(R.string.shell_bug_report_save_result_mediastore_declined, safeName),
-                    )
+                    ctx.getString(R.string.shell_bug_report_save_result_mediastore_declined, safeName),
+                )
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(cleanContent.toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -172,8 +172,8 @@ object BugReportExporter {
         return try {
             insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: return BugReportSaveResult.Failed(
-                        ctx.getString(R.string.shell_bug_report_save_result_mediastore_declined, safeName),
-                    )
+                    ctx.getString(R.string.shell_bug_report_save_result_mediastore_declined, safeName),
+                )
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(bytes)
                 out.flush()
