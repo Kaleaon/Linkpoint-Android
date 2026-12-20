@@ -66,6 +66,7 @@ fun EstateToolsSection(
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val parcelFallback = stringResource(R.string.settings_estate_tools_parcel_fallback)
     val onStatus: (String) -> Unit = { onFeedback(AsyncActionFeedback.Error(it)) }
     val covenant by host.session.estateCovenant.collectAsState()
     val region by host.session.region.collectAsState()
@@ -233,7 +234,7 @@ fun EstateToolsSection(
 
         if (groups.isNotEmpty()) {
             Box {
-                val chosenName = groups.firstOrNull { it.id == selectedDeedGroup }?.name ?: "Choose Group"
+                val chosenName = groups.firstOrNull { it.id == selectedDeedGroup }?.name ?: stringResource(R.string.settings_estate_tools_choose_group)
                 ThemedButton(
                     onClick = { groupMenuOpen = true },
                     modifier = Modifier.fillMaxWidth(),
@@ -311,7 +312,7 @@ fun EstateToolsSection(
                     }
                 ) {
                     covenantRetryNonce++
-                    onFeedback(AsyncActionFeedback.Success("Requested estate covenant."))
+                    onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_covenant_requested)))
                 }
             },
             enabled = isConnected,
@@ -353,13 +354,13 @@ fun EstateToolsSection(
         if (canManageEstate) {
             ThemedButton(
                 onClick = {
-                    val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
+                    val sender = host.session.selfId?.let { host.session.knownName(it) } ?: context.getString(R.string.settings_estate_tools_manager_fallback)
                     val trimmedMsg = broadcastMsg.trim()
                     if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
                             host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
                         }
                     ) {
-                        onFeedback(AsyncActionFeedback.Success("Sent estate region broadcast."))
+                        onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_broadcast_sent)))
                         broadcastMsg = ""
                     }
                 },
@@ -412,7 +413,7 @@ fun EstateToolsSection(
                             host.session.sendEstateOwnerMessage("restart", listOf("-1"))
                         }
                     ) {
-                        onFeedback(AsyncActionFeedback.Success("Requested region restart cancellation."))
+                        onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_restart_cancel_requested)))
                     }
                 },
                 enabled = isConnected && canManageEstate,
@@ -498,7 +499,7 @@ fun EstateToolsSection(
     }
 
     if (showAbandonDialog) {
-        val parcelLabel = parcel.name.ifBlank { "Parcel" }
+        val parcelLabel = parcel.name.ifBlank { parcelFallback }
         val areaLabel = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
         ConfirmDestructiveDialog(
             title = stringResource(R.string.settings_abandon_land_title),
@@ -533,17 +534,20 @@ fun EstateToolsSection(
             "BUY_PASS" -> stringResource(R.string.settings_estate_tools_buy_pass_title) to
                 stringResource(
                     R.string.settings_estate_tools_buy_pass_body,
-                    parcel.name.ifBlank { "Parcel" },
+                    parcel.name.ifBlank { parcelFallback },
                     passPriceText,
                     passDurationText,
                     formattedBalance,
                 )
 
-            "RECLAIM" -> "Reclaim Parcel?" to "Reclaim parcel \"${parcel.name.ifBlank { "Parcel" }}\" as Estate Owner?"
+            "RECLAIM" -> stringResource(R.string.settings_estate_tools_reclaim_title) to
+                stringResource(R.string.settings_estate_tools_reclaim_body, parcel.name.ifBlank { parcelFallback })
 
-            "DEED" -> "Deed Parcel to Group?" to "Transfer ownership of \"${parcel.name.ifBlank { "Parcel" }}\" to the selected group?"
+            "DEED" -> stringResource(R.string.settings_estate_tools_deed_title) to
+                stringResource(R.string.settings_estate_tools_deed_body, parcel.name.ifBlank { parcelFallback })
 
-            else -> "Restart Region?" to "Schedule a simulator restart in 120 seconds for all residents in this region?"
+            else -> stringResource(R.string.settings_estate_tools_restart_title) to
+                stringResource(R.string.settings_estate_tools_restart_body)
         }
         val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
         ThemedDialog(
@@ -578,7 +582,7 @@ fun EstateToolsSection(
                                         AsyncActionFeedback.Error(
                                             context.getString(
                                                 R.string.commerce_buy_land_rejected,
-                                                "Not connected to a simulator.",
+                                                context.getString(R.string.settings_estate_tools_not_connected),
                                             ),
                                         ),
                                     )
@@ -590,7 +594,7 @@ fun EstateToolsSection(
                                         host.session.reclaimCurrentParcel()
                                     }
                                 ) {
-                                    onFeedback(AsyncActionFeedback.Success("Sent parcel reclaim request."))
+                                    onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_reclaim_sent)))
                                 }
                             }
 
@@ -600,7 +604,7 @@ fun EstateToolsSection(
                                             host.session.deedCurrentParcelToGroup(gid)
                                         }
                                     ) {
-                                        onFeedback(AsyncActionFeedback.Success("Deeded parcel to group."))
+                                        onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_deed_sent)))
                                     }
                                 }
                             }
@@ -610,7 +614,7 @@ fun EstateToolsSection(
                                         host.session.sendEstateOwnerMessage("restart", listOf("120"))
                                     }
                                 ) {
-                                    onFeedback(AsyncActionFeedback.Success("Scheduled 120s region restart."))
+                                    onFeedback(AsyncActionFeedback.Success(context.getString(R.string.settings_estate_tools_restart_scheduled)))
                                 }
                             }
                         }

@@ -268,6 +268,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.SaveShapeFailed(isNewShape = false))
             add(SessionNoticeReason.SaveShapeFailed(isNewShape = true))
             CofSyncFailureKind.entries.forEach { add(SessionNoticeReason.CofSyncFailed(it)) }
+            add(SessionNoticeReason.GesturesDisabled)
             add(SessionNoticeReason.Generic("Simulator message"))
         }
 
