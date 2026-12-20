@@ -437,6 +437,13 @@
         <item quantity="one">%1$d vorgemerktes Element synchronisiert.</item>
         <item quantity="other">%1$d vorgemerkte Elemente synchronisiert.</item>
     </plurals>
+    <string name="parcel_action_about_region">Über die Region</string>
+    <string name="parcel_action_landmark">Landmarke</string>
+    <string name="parcel_action_landmark_failed">Landmarke konnte hier nicht gespeichert werden</string>
+    <string name="parcel_action_landmark_saved">Landmarke gespeichert</string>
+    <string name="parcel_action_teleport_here">Hierher teleportieren</string>
+    <string name="parcel_action_teleport_started">Teleportiere zur Parzelle…</string>
+    <string name="parcel_action_teleport_unavailable">Teleport derzeit nicht verfügbar</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Parzellen-Audio über getaktetes Netzwerk erlauben</string>
     <string name="parcel_audio_bar_badge_buffering">PUFFERT</string>
@@ -459,6 +466,11 @@
     <string name="parcel_audio_play">Spiel</string>
     <string name="parcel_audio_stop">Stoppen</string>
     <string name="parcel_audio_volume_label">Paketmusikvolumen</string>
+    <string name="parcel_prim_breakdown_group">Gruppe</string>
+    <string name="parcel_prim_breakdown_others">Andere</string>
+    <string name="parcel_prim_breakdown_owner">Eigentümer</string>
+    <string name="parcel_prim_breakdown_temp">Temporär</string>
+    <string name="parcel_prim_remaining_label">%1$s verbleibend</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parzellen-Prim-Nutzung</string>
     <string name="privacy_shield_redacted_notification_body">Bei aktivem Datenschutzschild ausgeblendet</string>
@@ -663,7 +675,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">3D-Mesh-Diagnosebericht in Zwischenablage kopiert.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Vorausgefülltes GitHub-Issue mit 3D-Mesh-Metadaten-Scan geöffnet.</string>
-    <string name="shell_bug_report_mesh_scanned">%1$d 3D-Assets gescannt: %2$d markiert, %3$d in Ordnung.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">%1$d 3D-Asset gescannt: %2$d markiert, %3$d in Ordnung.</item>
+        <item quantity="other">%1$d 3D-Assets gescannt: %2$d markiert, %3$d in Ordnung.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D-Asset-Metadaten- &amp; Mesh-Integritätsscanner</string>
     <string name="shell_bug_report_meshes_only">Nur Meshes</string>
     <string name="shell_bug_report_metadata">Metadaten</string>
@@ -700,7 +715,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Bericht in Downloads speichern</string>
     <string name="shell_bug_report_save_snapshot">Speichern Sie Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Speichern Sie für Downloads</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Fehlerbericht mit vollständiger Diagnose gespeichert (%1$d Szenenobjekte%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Fehlerbericht mit vollständiger Diagnose gespeichert (%1$d Szenenobjekt%2$s).</item>
+        <item quantity="other">Fehlerbericht mit vollständiger Diagnose gespeichert (%1$d Szenenobjekte%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Fehlerbericht lokal gespeichert%1$s.</string>
     <string name="shell_bug_report_saved_to">Gespeichert unter %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Geladene 3D-Meshes scannen</string>
@@ -937,6 +955,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Gespeicherte Passwörter und MFA-Hashes werden im Android Keystore verschlüsselt gespeichert und nur an dein gewähltes Grid gesendet.</string>
     <string name="shell_login_qr_destination_set">Ziel festgelegt: %1$s</string>
     <string name="shell_login_qr_mcp_hint">MCP-QR-Codes werden von deinem externen KI-Client gescannt.</string>
+    <string name="shell_login_qr_routine_hint">Melde dich zuerst an, um Routinen-Auslöser-Tags auszuführen.</string>
     <string name="shell_login_read_the_terms_of_service">Lesen Sie die %1$s Nutzungsbedingungen</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z oder SLurl</string>
     <string name="shell_login_remember_name">Meinen Namen auf diesem Gerät merken</string>

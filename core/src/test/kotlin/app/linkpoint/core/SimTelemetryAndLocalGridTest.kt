@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,6 +27,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
+import java.time.Instant
+import java.util.TimeZone
 import java.util.zip.GZIPOutputStream
 
 class SimTelemetryAndLocalGridTest {
@@ -214,6 +217,26 @@ class SimTelemetryAndLocalGridTest {
         assertTrue(stale.contains("SIMSTATS·STALE (last-known)"))
         assertTrue(stale.contains("source: SimStats from Sandbox"))
         assertTrue(SimTelemetry().formatSnapshotWithFreshness(null, 1L).contains("NO SAMPLE"))
+    }
+
+    @Test
+    fun `SimTelemetry lastUpdateLabel formats epoch millis in system default timezone and returns null without sample`() {
+        assertNull(SimTelemetry(updatedAtMs = 0L).lastUpdateLabel())
+        assertNull(SimTelemetry(updatedAtMs = -1_000L).lastUpdateLabel())
+
+        val previousZone = TimeZone.getDefault()
+        try {
+            val epochMs = Instant.parse("2026-06-15T14:05:09Z").toEpochMilli()
+            val telemetry = SimTelemetry(simFps = 45f, updatedAtMs = epochMs)
+
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            assertEquals("2026-06-15 14:05:09", telemetry.lastUpdateLabel())
+
+            TimeZone.setDefault(TimeZone.getTimeZone("GMT+02:00"))
+            assertEquals("2026-06-15 16:05:09", telemetry.lastUpdateLabel())
+        } finally {
+            TimeZone.setDefault(previousZone)
+        }
     }
 
     @Test

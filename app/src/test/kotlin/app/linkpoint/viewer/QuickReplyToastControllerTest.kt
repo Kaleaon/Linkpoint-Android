@@ -1,10 +1,12 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.model.ConnectionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class QuickReplyToastControllerTest {
     private fun candidate(
@@ -159,5 +161,164 @@ class QuickReplyToastControllerTest {
         controller.clear()
         assertTrue(controller.items.value.isEmpty())
         assertNull(controller.nextExpiryMs())
+    }
+
+    @Test
+    fun sharedDraftStoreHydratesDraftPausesExpiryAndSurvivesDismiss() {
+        val peerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val draftStore = ChatDraftStore()
+        draftStore.setDraft(ChatDraftKey.Im(peerId), "already typing")
+        val controller = QuickReplyToastController(draftStore = draftStore)
+
+        val shown = controller.offer(
+            candidate = candidate(conversationKey = "im:$peerId"),
+            title = "Ada",
+            text = "ping",
+            context = context(nowMs = 100_000L),
+            replyTargetId = peerId,
+        )
+        val item = shown.item!!
+        assertEquals("already typing", item.draft)
+        assertTrue(item.expiryPaused)
+        assertNull(controller.nextExpiryMs())
+        assertTrue(controller.pruneExpired(500_000L).isEmpty())
+
+        // Editing updates ChatDraftStore and clears transient sendError
+        controller.setSendError(item.coalesceKey, QuickReplySendFailure.Offline)
+        assertEquals(QuickReplySendFailure.Offline, controller.items.value.single().sendError)
+        controller.setDraft(item.coalesceKey, "updated draft")
+        assertEquals("updated draft", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+        assertNull(controller.items.value.single().sendError)
+
+        // Dismiss preserves draft in ChatDraftStore
+        assertTrue(controller.dismiss(item.coalesceKey))
+        assertEquals("updated draft", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+
+        // Re-showing hydrates the preserved draft; clearDraft clears ChatDraftStore
+        val reshow = controller.offer(
+            candidate = candidate(conversationKey = "im:$peerId", timestampMs = 105_000L),
+            title = "Ada",
+            text = "ping 2",
+            context = context(nowMs = 105_000L),
+            replyTargetId = peerId,
+        )
+        val reshowItem = reshow.item!!
+        assertEquals("updated draft", reshowItem.draft)
+        controller.clearDraft(reshowItem.coalesceKey)
+        assertEquals("", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+        assertEquals("", controller.items.value.single().draft)
+    }
+
+    @Test
+    fun evaluateQuickReplySendReturnsTypedOutcomesForAllFailureAndSuccessCases() {
+        val peerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val baseItem = QuickReplyToastItem(
+            coalesceKey = "PRIVATE_IM\u0000im:$peerId",
+            kind = QuickReplyToastKind.PRIVATE_IM,
+            conversationKey = "im:$peerId",
+            title = "Ada",
+            latestText = "hi",
+            firstShownAtMs = 100L,
+            lastShownAtMs = 100L,
+            expiresAtMs = 10_100L,
+            replyTargetId = peerId,
+            replyPeerName = "Ada Resident",
+        )
+
+        // Missing target
+        assertEquals(
+            QuickReplySendFailure.MissingTarget,
+            evaluateQuickReplySend(
+                item = baseItem.copy(replyTargetId = null),
+                text = "hello",
+                connectionState = ConnectionState.CONNECTED,
+                rlvaEnabled = false,
+                canSendIm = { true },
+                dispatch = { _, _, _, _ -> },
+            ),
+        )
+
+        // Empty message
+        assertEquals(
+            QuickReplySendResult.EmptyMessage,
+            evaluateQuickReplySend(
+                item = baseItem,
+                text = "   ",
+                connectionState = ConnectionState.CONNECTED,
+                rlvaEnabled = false,
+                canSendIm = { true },
+                dispatch = { _, _, _, _ -> },
+            ),
+        )
+
+        // Offline
+        assertEquals(
+            QuickReplySendFailure.Offline,
+            evaluateQuickReplySend(
+                item = baseItem,
+                text = "hello",
+                connectionState = ConnectionState.CONNECTING,
+                rlvaEnabled = false,
+                canSendIm = { true },
+                dispatch = { _, _, _, _ -> },
+            ),
+        )
+
+        // RLVa @sendim lock when enabled
+        assertEquals(
+            QuickReplySendFailure.RlvaRestricted,
+            evaluateQuickReplySend(
+                item = baseItem,
+                text = "hello",
+                connectionState = ConnectionState.CONNECTED,
+                rlvaEnabled = true,
+                canSendIm = { false },
+                dispatch = { _, _, _, _ -> },
+            ),
+        )
+
+        // RLVa disabled ignores lock
+        var dispatched: Triple<QuickReplyToastKind, UUID, String>? = null
+        assertEquals(
+            QuickReplySendResult.Sent,
+            evaluateQuickReplySend(
+                item = baseItem,
+                text = "  hello  ",
+                connectionState = ConnectionState.CONNECTED,
+                rlvaEnabled = false,
+                canSendIm = { false },
+                dispatch = { kind, target, clean, _ -> dispatched = Triple(kind, target, clean) },
+            ),
+        )
+        assertEquals(Triple(QuickReplyToastKind.PRIVATE_IM, peerId, "hello"), dispatched)
+
+        // Transport exception
+        val transportResult = evaluateQuickReplySend(
+            item = baseItem,
+            text = "hello",
+            connectionState = ConnectionState.CONNECTED,
+            rlvaEnabled = false,
+            canSendIm = { true },
+            dispatch = { _, _, _, _ -> throw IllegalStateException("circuit closed") },
+        )
+        assertTrue(transportResult is QuickReplySendFailure.TransportError)
+        assertEquals("circuit closed", (transportResult as QuickReplySendFailure.TransportError).detail)
+
+        // Proactive availability helper matches offline / RLVa / missing target / available
+        assertEquals(
+            QuickReplySendFailure.Offline,
+            resolveQuickReplyAvailabilityFailure(baseItem, ConnectionState.DISCONNECTED, false) { true },
+        )
+        assertEquals(
+            QuickReplySendFailure.RlvaRestricted,
+            resolveQuickReplyAvailabilityFailure(baseItem, ConnectionState.CONNECTED, true) { false },
+        )
+        assertEquals(
+            QuickReplySendFailure.MissingTarget,
+            resolveQuickReplyAvailabilityFailure(baseItem.copy(replyTargetId = null), ConnectionState.CONNECTED, false) { true },
+        )
+        assertNull(
+            resolveQuickReplyAvailabilityFailure(baseItem, ConnectionState.CONNECTED, true) { true },
+        )
     }
 }

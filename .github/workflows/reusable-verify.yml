@@ -320,6 +320,7 @@ jobs:
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
           --dependency-verification=strict
+          --continue
           --build-cache
           --no-daemon
           --stacktrace

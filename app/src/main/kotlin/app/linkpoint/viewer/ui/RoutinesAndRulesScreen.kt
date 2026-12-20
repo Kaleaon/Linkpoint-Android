@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.nfc.NfcAdapter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,7 +27,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,8 +75,14 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.AutomationBannerState
+import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
+import app.linkpoint.viewer.LauncherShortcutPublisher
+import app.linkpoint.viewer.NfcAvailabilityChecker
+import app.linkpoint.viewer.NfcPairingHelper
+import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -309,8 +322,13 @@ fun RoutinesAndRulesContent(
     showTopBar: Boolean = true,
     availableOutfits: List<RoutineOutfitOption> = emptyList(),
     availableLandmarks: List<RoutineLandmarkOption> = emptyList(),
+    nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
 ) {
     val cs = MaterialTheme.colorScheme
+    val screenContext = LocalContext.current
+    val nfcAvailable = remember(screenContext, nfcAvailabilityChecker) {
+        nfcAvailabilityChecker.isNfcAvailable(screenContext)
+    }
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     var editingRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
     var showRoutineBuilder by remember { mutableStateOf(false) }
@@ -318,6 +336,10 @@ fun RoutinesAndRulesContent(
     var showRuleEditor by remember { mutableStateOf(false) }
     var pendingDeleteRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
     var pendingDeleteRule by remember { mutableStateOf<AutomationRule?>(null) }
+    var nfcWriteTargetRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
+    var nfcStatusMessage by remember { mutableStateOf<String?>(null) }
+    var nfcStatusIsError by remember { mutableStateOf(false) }
+    var shortcutNotice by remember { mutableStateOf<String?>(null) }
 
     val routinesTabLabel = stringResource(R.string.automation_tab_routines)
     val autoRulesTabLabel = stringResource(R.string.automation_tab_auto_rules)
@@ -489,6 +511,19 @@ fun RoutinesAndRulesContent(
                         }
                     }
                 } else {
+                    val notice = shortcutNotice ?: nfcStatusMessage
+                    if (notice != null) {
+                        ThemedInlineStatusBanner(
+                            message = notice,
+                            tone = if (nfcStatusIsError && shortcutNotice == null) {
+                                StatusBadgeTone.ERROR
+                            } else {
+                                StatusBadgeTone.PRIMARY
+                            },
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("automation_routine_action_notice"),
+                        )
+                    }
                     // Custom routines first (editable, reorderable, deletable)
                     if (customRoutines.isNotEmpty()) {
                         ThemedSectionTitle(stringResource(R.string.automation_custom_routines_heading))
@@ -499,7 +534,27 @@ fun RoutinesAndRulesContent(
                                 canRun = running == null && !killSwitchEngaged,
                                 canMoveUp = idx > 0,
                                 canMoveDown = idx < customRoutines.lastIndex,
+                                nfcAvailable = nfcAvailable,
                                 onRun = { onRunRoutine(routine) },
+                                onWriteNfcTag = if (nfcAvailable) {
+                                    {
+                                        shortcutNotice = null
+                                        nfcStatusMessage = null
+                                        nfcStatusIsError = false
+                                        nfcWriteTargetRoutine = routine
+                                    }
+                                } else {
+                                    null
+                                },
+                                onPinShortcut = {
+                                    val pinned = LauncherShortcutPublisher.requestPinRoutineShortcut(screenContext, routine)
+                                    val displayName = LocalizedQuickRoutines.localizedName(screenContext, routine)
+                                    shortcutNotice = if (pinned) {
+                                        screenContext.getString(R.string.automation_pin_shortcut_requested, displayName)
+                                    } else {
+                                        screenContext.getString(R.string.automation_pin_shortcut_unsupported)
+                                    }
+                                },
                                 onEdit = {
                                     editingRoutine = routine
                                     showRoutineBuilder = true
@@ -522,7 +577,27 @@ fun RoutinesAndRulesContent(
                             canRun = running == null && !killSwitchEngaged,
                             canMoveUp = false,
                             canMoveDown = false,
+                            nfcAvailable = nfcAvailable,
                             onRun = { onRunRoutine(routine) },
+                            onWriteNfcTag = if (nfcAvailable) {
+                                {
+                                    shortcutNotice = null
+                                    nfcStatusMessage = null
+                                    nfcStatusIsError = false
+                                    nfcWriteTargetRoutine = routine
+                                }
+                            } else {
+                                null
+                            },
+                            onPinShortcut = {
+                                val pinned = LauncherShortcutPublisher.requestPinRoutineShortcut(context, routine)
+                                val displayName = LocalizedQuickRoutines.localizedName(context, routine)
+                                shortcutNotice = if (pinned) {
+                                    context.getString(R.string.automation_pin_shortcut_requested, displayName)
+                                } else {
+                                    context.getString(R.string.automation_pin_shortcut_unsupported)
+                                }
+                            },
                             onEdit = {
                                 // Duplicate built-in as a new custom routine
                                 editingRoutine = routine.copy(
@@ -541,6 +616,20 @@ fun RoutinesAndRulesContent(
                         )
                     }
                 }
+            }
+
+            nfcWriteTargetRoutine?.let { target ->
+                RoutineNfcWriteDialog(
+                    routine = target,
+                    statusMessage = nfcStatusMessage,
+                    statusIsError = nfcStatusIsError,
+                    onWriteFeedback = { message, isError, dismiss ->
+                        nfcStatusMessage = message
+                        nfcStatusIsError = isError
+                        if (dismiss) nfcWriteTargetRoutine = null
+                    },
+                    onDismiss = { nfcWriteTargetRoutine = null },
+                )
             }
 
             // Pinned execution / Undo confirmation banner at bottom (matching Stitch mockup)
@@ -858,7 +947,10 @@ private fun RoutineManageCard(
     canRun: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
+    nfcAvailable: Boolean,
     onRun: () -> Unit,
+    onWriteNfcTag: (() -> Unit)?,
+    onPinShortcut: (() -> Unit)?,
     onEdit: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -925,11 +1017,36 @@ private fun RoutineManageCard(
                 }
             }
 
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = 4.dp,
             ) {
+                if (nfcAvailable && onWriteNfcTag != null) {
+                    ThemedButton(
+                        onClick = onWriteNfcTag,
+                        variant = ThemedButtonVariant.TEXT,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("automation_routine_nfc_${routine.id}"),
+                    ) {
+                        Icon(Icons.Filled.Nfc, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(R.string.automation_nfc_write_button))
+                    }
+                }
+                if (onPinShortcut != null) {
+                    ThemedButton(
+                        onClick = onPinShortcut,
+                        variant = ThemedButtonVariant.TEXT,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("automation_routine_pin_${routine.id}"),
+                    ) {
+                        Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(R.string.automation_pin_shortcut_button))
+                    }
+                }
                 if (!routine.isBuiltIn) {
                     ThemedIconButton(
                         onClick = onMoveUp,
@@ -1857,17 +1974,20 @@ private fun AutomationRuleEditorSheet(
                 }
             }
 
-            if (triggerType.requiresLocationMatch) {
+            if (triggerType.requiresLocationMatch ||
+                triggerType == AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED ||
+                triggerType == AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED
+            ) {
                 ThemedTextField(
                     value = matchValue,
                     onValueChange = { matchValue = it.take(96) },
                     label = {
                         Text(
                             stringResource(
-                                if (triggerType == AutomationTriggerType.REGION_ENTER) {
-                                    R.string.automation_match_region_label
-                                } else {
-                                    R.string.automation_match_parcel_label
+                                when (triggerType) {
+                                    AutomationTriggerType.REGION_ENTER -> R.string.automation_match_region_label
+                                    AutomationTriggerType.PARCEL_ENTER -> R.string.automation_match_parcel_label
+                                    else -> R.string.automation_match_bt_device_label
                                 },
                             ),
                         )
@@ -2156,6 +2276,26 @@ private fun formatTriggerDescription(rule: AutomationRule): String = when (rule.
         R.string.automation_trigger_desc_background,
         (rule.debounceMs / 1_000L).toInt(),
     )
+
+    AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED -> {
+        if (rule.matchValue.isNotBlank()) {
+            stringResource(R.string.automation_trigger_desc_bt_connected_device, rule.matchValue)
+        } else {
+            stringResource(R.string.automation_trigger_desc_bt_connected)
+        }
+    }
+
+    AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> {
+        if (rule.matchValue.isNotBlank()) {
+            stringResource(R.string.automation_trigger_desc_bt_disconnected_device, rule.matchValue)
+        } else {
+            stringResource(R.string.automation_trigger_desc_bt_disconnected)
+        }
+    }
+
+    AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_desc_network_wifi)
+
+    AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_desc_network_cellular)
 }
 
 @Composable
@@ -2166,6 +2306,125 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.THERMAL_THROTTLE -> stringResource(R.string.automation_trigger_thermal)
     AutomationTriggerType.BATTERY_OR_THERMAL -> stringResource(R.string.automation_trigger_battery_thermal)
     AutomationTriggerType.APP_BACKGROUND -> stringResource(R.string.automation_trigger_background)
+    AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED -> stringResource(R.string.automation_trigger_bt_connected)
+    AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> stringResource(R.string.automation_trigger_bt_disconnected)
+    AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_network_wifi)
+    AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_network_cellular)
+}
+
+private tailrec fun Context.findActivityForRoutineNfc(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivityForRoutineNfc()
+    else -> null
+}
+
+@Composable
+private fun RoutineNfcWriteDialog(
+    routine: QuickRoutine,
+    statusMessage: String?,
+    statusIsError: Boolean,
+    onWriteFeedback: (message: String, isError: Boolean, dismiss: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val targetUri = remember(routine.id) { PairingPayloadCodec.encodeRoutineTrigger(routine.id).orEmpty() }
+
+    DisposableEffect(routine.id, targetUri, context) {
+        val activity = context.findActivityForRoutineNfc()
+        val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
+        if (activity != null && adapter != null && targetUri.isNotEmpty()) {
+            val _ = runCatching {
+                adapter.enableReaderMode(
+                    activity,
+                    { tag ->
+                        val result = NfcPairingHelper.writeUriToTag(tag, targetUri)
+                        activity.runOnUiThread {
+                            when (result) {
+                                NfcWriteResult.Success -> onWriteFeedback(
+                                    context.getString(R.string.qr_nfc_write_success),
+                                    false,
+                                    true,
+                                )
+
+                                NfcWriteResult.InvalidPayload -> onWriteFeedback(
+                                    context.getString(R.string.qr_nfc_error_invalid_payload),
+                                    true,
+                                    false,
+                                )
+
+                                NfcWriteResult.TagNotWritable -> onWriteFeedback(
+                                    context.getString(R.string.qr_nfc_error_not_writable),
+                                    true,
+                                    false,
+                                )
+
+                                is NfcWriteResult.TagTooSmall -> onWriteFeedback(
+                                    context.resources.getQuantityString(
+                                        R.plurals.qr_nfc_error_too_small,
+                                        result.requiredBytes,
+                                        result.requiredBytes,
+                                        result.maxBytes,
+                                    ),
+                                    true,
+                                    false,
+                                )
+
+                                is NfcWriteResult.IoError -> onWriteFeedback(
+                                    context.getString(R.string.qr_nfc_error_failed, result.message),
+                                    true,
+                                    false,
+                                )
+                            }
+                        }
+                    },
+                    NfcPairingHelper.READER_MODE_FLAGS,
+                    null,
+                )
+            }
+        }
+        onDispose {
+            if (activity != null && adapter != null) {
+                val _ = runCatching { adapter.disableReaderMode(activity) }
+            }
+        }
+    }
+
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.automation_nfc_write_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.automation_nfc_write_dialog_summary,
+                        routine.localizedName(),
+                        targetUri,
+                    ),
+                )
+                Text(
+                    text = stringResource(R.string.qr_nfc_waiting_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.primary,
+                )
+                statusMessage?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (statusIsError) cs.error else cs.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.automation_cancel_button))
+            }
+        },
+    )
 }
 
 @Composable

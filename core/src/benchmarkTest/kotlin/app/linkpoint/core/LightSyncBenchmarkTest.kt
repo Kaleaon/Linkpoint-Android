@@ -108,7 +108,7 @@ class LightSyncBenchmarkTest {
             var lastSpecCount = 0
 
             fun syncOnce(camX: Float, camY: Float, camZ: Float) {
-                val sceneVersion = store.version
+                val sceneVersion = store.lightVersion
                 if (!gate.shouldSync(
                         sceneVersion = sceneVersion,
                         camX = camX,

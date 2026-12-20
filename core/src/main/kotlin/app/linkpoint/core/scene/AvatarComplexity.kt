@@ -35,6 +35,7 @@ data class AvatarComplexityReport(
     val triangleEstimate: Int,
     val isJellyDoll: Boolean,
     val attachments: List<AttachmentComplexity> = emptyList(),
+    val isCrasherSpike: Boolean = false,
 )
 
 /**
@@ -48,6 +49,7 @@ object AvatarComplexity {
     const val DEFAULT_MAX_COMPLEXITY = 120_000
     const val MIN_COMPLEXITY_LIMIT = 15_000
     const val MAX_COMPLEXITY_LIMIT = 350_000
+    const val DEFAULT_CRASHER_COMPLEXITY_THRESHOLD = 350_000
     const val BASE_SYSTEM_AVATAR_COST = 1_500
 
     private class AttachmentAccumulator(
@@ -69,6 +71,8 @@ object AvatarComplexity {
         isSelf: Boolean = false,
         override: AvatarRenderOverride = AvatarRenderOverride.AUTO,
         nameLookup: ((SimObject) -> String?)? = null,
+        crasherComplexityThreshold: Int = DEFAULT_CRASHER_COMPLEXITY_THRESHOLD,
+        forceJellyDoll: Boolean = false,
     ): AvatarComplexityReport {
         var score = BASE_SYSTEM_AVATAR_COST
         var totalTris = 2_400
@@ -138,10 +142,16 @@ object AvatarComplexity {
             }
         }
 
+        val crasherSpike = !isSelf &&
+            crasherComplexityThreshold > 0 &&
+            score >= crasherComplexityThreshold
+
         val jelly = when {
             isSelf -> false
 
             // Never JellyDoll the resident's own avatar.
+            forceJellyDoll || crasherSpike -> true
+
             override == AvatarRenderOverride.ALWAYS_RENDER -> false
 
             override == AvatarRenderOverride.ALWAYS_JELLYDOLL -> true
@@ -160,6 +170,7 @@ object AvatarComplexity {
             triangleEstimate = totalTris,
             isJellyDoll = jelly,
             attachments = attachmentEntries,
+            isCrasherSpike = crasherSpike,
         )
     }
 

@@ -6,6 +6,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.ActiveGesture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -232,5 +233,96 @@ class OutfitLinkPlannerTest {
         assertTrue(plan.linkRequests.isEmpty())
         assertTrue(plan.desiredWearableDescriptions.isEmpty())
         assertEquals(4, plan.skippedBrokenLinkCount)
+    }
+
+    @Test
+    fun planReconcilesActiveGesturesAndExcludesInactiveLibraryAndConfirmedMissingGestures() {
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val libraryGesturesId = UUID.fromString("00000000-0000-4000-8000-000000000098")
+        val gesturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000005")
+
+        val activeCofGestureId = UUID.randomUUID()
+        val inactiveCofGestureId = UUID.randomUUID()
+        val unlinkedActiveGestureId = UUID.randomUUID()
+        val libraryGestureId = UUID.randomUUID()
+        val confirmedMissingGestureId = UUID.randomUUID()
+
+        val activeCofGesture = testItem(
+            id = activeCofGestureId,
+            parentId = gesturesFolderId,
+            name = "Wave",
+            assetType = 21,
+            invType = 0,
+            description = "Friendly wave",
+            assetId = UUID.randomUUID(),
+        )
+        val inactiveCofGesture = testItem(
+            id = inactiveCofGestureId,
+            parentId = gesturesFolderId,
+            name = "Stale Dance",
+            assetType = 21,
+            invType = 20,
+            assetId = UUID.randomUUID(),
+        )
+        val unlinkedActiveGesture = testItem(
+            id = unlinkedActiveGestureId,
+            parentId = gesturesFolderId,
+            name = "Cheer",
+            assetType = 21,
+            invType = 20,
+            description = "Victory cheer",
+            assetId = UUID.randomUUID(),
+        )
+        val libraryGesture = testItem(
+            id = libraryGestureId,
+            parentId = libraryGesturesId,
+            name = "Library Bow",
+            assetType = 21,
+            invType = 20,
+            assetId = UUID.randomUUID(),
+        )
+
+        val cofItems = listOf(
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Wave", assetType = 24, invType = 0, assetId = activeCofGestureId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Stale Dance", assetType = 24, invType = 20, assetId = inactiveCofGestureId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Library Bow", assetType = 24, invType = 20, assetId = libraryGestureId),
+        )
+
+        val inventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = baseFolders() + mapOf(
+                gesturesFolderId to InventoryFolder(gesturesFolderId, rootId, "Gestures", 21, 1),
+                libraryRootId to InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                libraryGesturesId to InventoryFolder(libraryGesturesId, libraryRootId, "Library Gestures", 21, 1),
+            ),
+            items = mapOf(
+                gesturesFolderId to listOf(activeCofGesture, inactiveCofGesture, unlinkedActiveGesture),
+                libraryGesturesId to listOf(libraryGesture),
+                cofId to cofItems,
+            ),
+        )
+
+        val activeGestures = listOf(
+            ActiveGesture(itemId = activeCofGestureId, assetId = activeCofGesture.assetId!!, name = "Wave"),
+            ActiveGesture(itemId = unlinkedActiveGestureId, assetId = unlinkedActiveGesture.assetId!!, name = "Cheer"),
+            ActiveGesture(itemId = libraryGestureId, assetId = libraryGesture.assetId!!, name = "Library Bow"),
+            ActiveGesture(itemId = confirmedMissingGestureId, assetId = UUID.randomUUID(), name = "Missing Gesture"),
+        )
+
+        val plan = OutfitLinkPlanner.plan(
+            inventory = inventory,
+            cofId = cofId,
+            wornWearables = emptyMap(),
+            confirmedMissingItemIds = setOf(confirmedMissingGestureId),
+            activeGestures = activeGestures,
+            resolveWearableSlot = { _, _ -> null },
+        )
+
+        assertEquals(listOf(activeCofGestureId, unlinkedActiveGestureId), plan.desiredLinksByTarget.keys.toList())
+        assertEquals(20, plan.desiredLinksByTarget[activeCofGestureId]?.invType)
+        assertEquals(20, plan.desiredLinksByTarget[unlinkedActiveGestureId]?.invType)
+        assertEquals("Victory cheer", plan.desiredLinksByTarget[unlinkedActiveGestureId]?.description)
+        assertEquals(0, plan.skippedBrokenLinkCount)
     }
 }

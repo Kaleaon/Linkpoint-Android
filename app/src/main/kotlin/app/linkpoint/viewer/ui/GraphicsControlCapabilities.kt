@@ -137,6 +137,7 @@ internal data class GraphicsControlCapabilities(
     val glowBloomEnabled: Boolean,
     val glowBloomBadgeKey: GraphicsCapabilityBadgeKey?,
     val bloomStrengthBadgeKey: GraphicsCapabilityBadgeKey?,
+    val filamentBloomOptionsBadgeKey: GraphicsCapabilityBadgeKey? = null,
     val godRaysEnabled: Boolean,
     val godRaysBadgeKey: GraphicsCapabilityBadgeKey?,
     val godRaysSummaryKey: OptionalPostFxSummaryKey,
@@ -207,6 +208,10 @@ internal data class GraphicsControlCapabilities(
     }
 
     fun isBloomStrengthEnabled(rawGlowOn: Boolean): Boolean = glowBloomEnabled && rawGlowOn
+
+    fun isFilamentBloomOptionsEnabled(rawGlowOn: Boolean): Boolean = filamentQualityEnabled && isBloomStrengthEnabled(rawGlowOn)
+
+    fun effectiveBloomLensFlareChecked(rawGlowOn: Boolean, rawLensFlare: Boolean): Boolean = isFilamentBloomOptionsEnabled(rawGlowOn) && rawLensFlare
 
     fun bloomStrengthSummaryKey(rawGlowOn: Boolean): BloomStrengthSummaryKey = when {
         batterySaverEnabled -> BloomStrengthSummaryKey.BATTERY_SAVER
@@ -335,6 +340,12 @@ internal fun resolveGraphicsControlCapabilities(
     }
 
     val filamentQualityEnabled = !backend.isGlesActive
+    val filamentBloomOptionsBadgeKey = when {
+        !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        tierPolicy.capOptionalPostFx -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
     val heavyPostAndAaEnabled = filamentQualityEnabled && !batterySaverEnabled && tierPolicy.allowHeavyPostAndAa
     val heavyQualityBadgeKey = when {
         !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
@@ -383,6 +394,7 @@ internal fun resolveGraphicsControlCapabilities(
         glowBloomEnabled = optionalPostFxEnabled,
         glowBloomBadgeKey = optionalPostFxBadgeKey,
         bloomStrengthBadgeKey = optionalPostFxBadgeKey,
+        filamentBloomOptionsBadgeKey = filamentBloomOptionsBadgeKey,
         godRaysEnabled = optionalPostFxEnabled,
         godRaysBadgeKey = optionalPostFxBadgeKey,
         godRaysSummaryKey = optionalPostFxSummaryKey,
