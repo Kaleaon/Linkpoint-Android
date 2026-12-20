@@ -166,6 +166,10 @@ class FilamentRenderPolicyTest {
             ToneMapperCurve.NEUTRAL to "GENERIC",
             ToneMapperCurve.ACES to "ACES",
             ToneMapperCurve.FILMIC to "FILMIC",
+            ToneMapperCurve.AGX to "AGX",
+            ToneMapperCurve.AGX_PUNCHY to "AGX_PUNCHY",
+            ToneMapperCurve.AGX_GOLDEN to "AGX_GOLDEN",
+            ToneMapperCurve.PBR_NEUTRAL to "PBR_NEUTRAL",
             ToneMapperCurve.LINEAR to "LINEAR",
         )
         for ((curve, expected) in expectedLabels) {
@@ -228,6 +232,87 @@ class FilamentRenderPolicyTest {
         assertTrue(phototoolsWithAdaptive.active)
         assertEquals(ToneMapperCurve.LINEAR, phototoolsWithAdaptive.toneMapper)
         assertEquals(0.5f, phototoolsWithAdaptive.exposureEv, 0.0001f)
+    }
+
+    @Test
+    fun `post process clamps bloom anamorphism, forwards lens flare, and resets both when bloom is disabled or constrained`() {
+        val settings = AuroraRenderSettings(bloomStrength = 0.8f)
+        val frame = sampleAuroraFrame(bloomStrength = 0.8f)
+
+        val anamorphic = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            bloomAnamorphism = 2.5f,
+            bloomLensFlare = true,
+        )
+        assertTrue(anamorphic.bloomEnabled)
+        assertEquals(2.5f, anamorphic.bloomAnamorphism, 1e-5f)
+        assertTrue(anamorphic.bloomLensFlare)
+
+        val lowClamped = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            bloomAnamorphism = 0.05f,
+            bloomLensFlare = true,
+        )
+        assertEquals(FilamentRenderPolicy.MIN_BLOOM_ANAMORPHISM, lowClamped.bloomAnamorphism, 1e-5f)
+
+        val highClamped = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            bloomAnamorphism = 12.0f,
+            bloomLensFlare = false,
+        )
+        assertEquals(FilamentRenderPolicy.MAX_BLOOM_ANAMORPHISM, highClamped.bloomAnamorphism, 1e-5f)
+
+        val nonFinite = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            bloomAnamorphism = Float.NaN,
+            bloomLensFlare = true,
+        )
+        assertEquals(FilamentRenderPolicy.DEFAULT_BLOOM_ANAMORPHISM, nonFinite.bloomAnamorphism, 1e-5f)
+        assertTrue(nonFinite.bloomLensFlare)
+
+        // Thermal throttling, battery saver, and glowOn=false must disable bloom and ignore non-default options.
+        val thermalDisabled = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            bloomAnamorphism = 2.5f,
+            bloomLensFlare = true,
+        )
+        assertFalse(thermalDisabled.bloomEnabled)
+        assertEquals(1.0f, thermalDisabled.bloomAnamorphism, 1e-5f)
+        assertFalse(thermalDisabled.bloomLensFlare)
+
+        val batteryDisabled = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
+            bloomAnamorphism = 3.0f,
+            bloomLensFlare = true,
+        )
+        assertFalse(batteryDisabled.bloomEnabled)
+        assertEquals(1.0f, batteryDisabled.bloomAnamorphism, 1e-5f)
+        assertFalse(batteryDisabled.bloomLensFlare)
+
+        val glowOff = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = false,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            bloomAnamorphism = 0.5f,
+            bloomLensFlare = true,
+        )
+        assertFalse(glowOff.bloomEnabled)
+        assertEquals(1.0f, glowOff.bloomAnamorphism, 1e-5f)
+        assertFalse(glowOff.bloomLensFlare)
     }
 
     @Test
@@ -2026,6 +2111,44 @@ class FilamentRenderPolicyTest {
         assertEquals(3, highEndThrottled.fastGatherRingCount)
         assertEquals(24, highEndThrottled.maxForegroundCoc)
         assertEquals(24, highEndThrottled.maxBackgroundCoc)
+
+        // Forwarding CinematicLook.dofCocScale preserves f-stop scaling and clamps/sanitizes extremes.
+        val wideApertureGrade = CinematicLook.resolve(
+            CinematicLookSettings(dofEnabled = true, dofApertureFStop = 1.4f),
+        )
+        val forwardedWide = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            cocScale = wideApertureGrade.dofCocScale,
+        )
+        assertTrue(forwardedWide.enabled)
+        assertEquals(wideApertureGrade.dofCocScale, forwardedWide.cocScale, 1e-5f)
+        assertEquals(2.0f, forwardedWide.cocScale, 1e-5f)
+
+        val stoppedDownGrade = CinematicLook.resolve(
+            CinematicLookSettings(dofEnabled = true, dofApertureFStop = 11.0f),
+        )
+        val forwardedNarrow = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.STANDARD,
+            cocScale = stoppedDownGrade.dofCocScale,
+        )
+        assertTrue(forwardedNarrow.enabled)
+        assertEquals(stoppedDownGrade.dofCocScale, forwardedNarrow.cocScale, 1e-5f)
+
+        val clampedHigh = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.STANDARD,
+            cocScale = 9.0f,
+        )
+        assertEquals(4.0f, clampedHigh.cocScale, 1e-5f)
+
+        val nonFiniteCoc = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.STANDARD,
+            cocScale = Float.NaN,
+        )
+        assertEquals(1.0f, nonFiniteCoc.cocScale, 1e-5f)
     }
 
     @Test

@@ -1533,11 +1533,16 @@ class WorldRenderer(
         val planarKey: PlanarUvCacheKey? = null,
     )
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
-    private val legacyBumpCache by lazy(LazyThreadSafetyMode.NONE) {
-        FilamentLegacyBumpCache(engine, sharedPool) { oldTex ->
+    private val legacyBumpCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
+        FilamentLegacyBumpCache(
+            engine = engine,
+            sharedPool = sharedPool,
+            textureDestroyer = textureDestroyer,
+        ) { oldTex ->
             materials.onBeforeDestroyTexture(oldTex, null, false)
         }
     }
+    private val legacyBumpCache: FilamentLegacyBumpCache by legacyBumpCacheLazy
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
@@ -1557,8 +1562,8 @@ class WorldRenderer(
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val foliageCache = BoundedGpuGeometryCache<SharedGeometryKey.Foliage, GpuFace>(
-        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
-        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
+        maxEntries = memoryBudgetProfile.gpuFoliageCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuFoliageCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(
@@ -1744,6 +1749,15 @@ class WorldRenderer(
                         }
                     }
                 }
+            }
+
+            name == RenderTierPolicy.MATERIAL_WATER_LIT -> {
+                environmentRenderer.onWaterLitMaterialAttached()
+                waterPrimRenderer.onWaterLitMaterialAttached()
+                lastEnv = 0L
+                waterPrimSyncCache.clear()
+                sunShadowsDirty = true
+                forceSync = true
             }
 
             WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
@@ -2399,6 +2413,27 @@ class WorldRenderer(
                 field = value
                 avatarRenderer.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
                 avatarRenderer.selfPoserPositionOverrides = AvatarPoser.toPositionOffsetMap(value)
+            }
+        }
+
+    /** Ephemeral live camera facial overrides for the local avatar (never mutates [avatarPoseState]). */
+    @Volatile override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
+        app.linkpoint.core.scene.LiveFacialOverride.EMPTY
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarRenderer.selfLiveFaceOverrides = value
+            }
+        }
+
+    /** Ephemeral per-avatar voice lip-sync overrides keyed by resident UUID. */
+    @Volatile override var voiceLipSyncOverrides: Map<UUID, app.linkpoint.core.scene.LiveFacialOverride> = emptyMap()
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarRenderer.voiceLipSyncOverrides = value
             }
         }
 
@@ -4680,6 +4715,7 @@ class WorldRenderer(
             )
             val geometryBytes =
                 primCache.totalEstimatedBytes +
+                    foliageCache.totalEstimatedBytes +
                     meshCache.totalEstimatedBytes +
                     riggedMeshCache.totalEstimatedBytes +
                     sculptCache.totalEstimatedBytes
@@ -8213,7 +8249,7 @@ class WorldRenderer(
             return materials.faceMirror(app, o.localId) to "prim_mirror"
         }
         val resolved = pbr ?: resolvePbr(o, f)
-        val legacyMat = if (hud) null else (legacyMaterial ?: resolveLegacyMaterial(app))
+        val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
             if (app.hasTexture) app.textureId else null,
@@ -8438,6 +8474,8 @@ class WorldRenderer(
      * override returns null and faceLit applies sDefault itself.
      */
     internal fun isMaterialResolved(id: UUID): Boolean = materialFetcher.peek(id) != null || materialFetcher.failure(id) != null
+
+    internal fun isLegacyMaterialPending(id: UUID): Boolean = legacyMaterialFetcher?.isPending(id) == true
 
     private fun resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? = resolvePbr(o, f.faceIndex)
 
@@ -9863,11 +9901,11 @@ class WorldRenderer(
         for ((i, app) in d.apps.withIndex()) {
             val f = d.faces[i]
             val pbr = resolvePbr(o, f)
-            val legacyMat = if (hud) null else resolveLegacyMaterial(app)
+            val legacyMat = resolveLegacyMaterial(app)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
-            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId)
+            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
@@ -11559,6 +11597,8 @@ class WorldRenderer(
             filter = renderDebugFilter,
             powerPolicy = powerPolicy,
             toneMapper = grade.toneMapper,
+            bloomAnamorphism = grade.bloomAnamorphism,
+            bloomLensFlare = grade.bloomLensFlare,
         )
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
@@ -11591,6 +11631,7 @@ class WorldRenderer(
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             capOptionalPostFx = capOptionalPostFx,
             powerPolicy = powerPolicy,
+            cocScale = grade.dofCocScale,
         )
         val vignettePlan = FilamentRenderPolicy.resolveVignette(
             enabled = grade.vignetteEnabled,
@@ -11632,6 +11673,8 @@ class WorldRenderer(
                 bloom.levels = plan.bloomLevels
                 bloom.threshold = plan.bloomThreshold
                 bloom.highlight = plan.bloomHighlightClamp
+                // Filament 1.82.0 Android Java View.BloomOptions does not yet bridge C++ BloomOptions::anamorphism;
+                // plan.bloomAnamorphism remains resolved and clamped in FilamentPostProcessPlan for future JNI exposure.
                 bloom.lensFlare = plan.bloomLensFlare
                 bloom.blendMode = if (plan.bloomAdditive) {
                     View.BloomOptions.BlendMode.ADD
@@ -11719,6 +11762,10 @@ class WorldRenderer(
                 ToneMapperCurve.LINEAR -> ToneMapper.Linear()
                 ToneMapperCurve.ACES -> ToneMapper.ACES()
                 ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
+                ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
+                ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
+                ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
                 ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
             }
             val threeWay = CinematicLook.threeWayWeights(grade)
@@ -11729,7 +11776,7 @@ class WorldRenderer(
             }
             val newGrading = ColorGrading.Builder()
                 .quality(lutQuality)
-                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
+                .gamutMapping(true)
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
@@ -12356,6 +12403,7 @@ class WorldRenderer(
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
         val geometryBytes = primCache.totalEstimatedBytes +
+            foliageCache.totalEstimatedBytes +
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
@@ -12589,6 +12637,7 @@ class WorldRenderer(
         resizeAndSweepGpuGeometryCaches(
             budget = budget,
             primCache = primCache,
+            foliageCache = foliageCache,
             meshCache = meshCache,
             riggedMeshCache = riggedMeshCache,
             sculptCache = sculptCache,
@@ -12624,7 +12673,9 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
-            legacyBumpCache.clearLuminanceCache()
+            if (legacyBumpCacheLazy.isInitialized()) {
+                legacyBumpCache.clearLuminanceCache()
+            }
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
@@ -13171,7 +13222,9 @@ class WorldRenderer(
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
-        legacyBumpCache.destroy()
+        if (legacyBumpCacheLazy.isInitialized()) {
+            legacyBumpCache.destroy()
+        }
         planarMirrorPass.destroy()
         projectorShadowPass.destroy()
         gpuTextures.destroy()
@@ -13481,16 +13534,19 @@ internal fun resolveFaceDoubleSided(
 
 /**
  * Resolve the normal map texture UUID for one face with strict glTF PBR precedence over legacy
- * `RenderMaterials` `NormMap`.
+ * `RenderMaterials` `NormMap`. HUD faces always skip legacy normal map resolution.
  */
 internal fun resolveEffectiveNormalTextureId(
     pbr: ResolvedPbr?,
     legacyMaterial: LegacyMaterial?,
     mediaTextureId: UUID? = null,
+    hud: Boolean = false,
 ): UUID? = if (pbr != null) {
     effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaTextureId)
-} else {
+} else if (!hud) {
     legacyMaterial?.normMap
+} else {
+    null
 }
 
 /**

@@ -5,7 +5,9 @@ import android.content.Intent
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.data.SavedAccountProfile
 import java.util.UUID
 
@@ -18,6 +20,7 @@ object LauncherShortcutActions {
     const val ACTION_EQUIP_OUTFIT = "app.linkpoint.viewer.action.SHORTCUT_EQUIP_OUTFIT"
     const val ACTION_OPEN_FRIEND_IM = "app.linkpoint.viewer.action.SHORTCUT_OPEN_FRIEND_IM"
     const val ACTION_OPEN_FRIEND_PROFILE = "app.linkpoint.viewer.action.SHORTCUT_OPEN_FRIEND_PROFILE"
+    const val ACTION_RUN_ROUTINE = "app.linkpoint.viewer.action.SHORTCUT_RUN_ROUTINE"
 
     /** Non-sensitive account lookup extras (never store passwords or MFA tokens here). */
     const val EXTRA_GRID_KEY = "app.linkpoint.extra.SHORTCUT_GRID_KEY"
@@ -36,10 +39,14 @@ object LauncherShortcutActions {
     const val EXTRA_FRIEND_AGENT_ID = "app.linkpoint.extra.SHORTCUT_FRIEND_AGENT_ID"
     const val EXTRA_FRIEND_NAME = "app.linkpoint.extra.SHORTCUT_FRIEND_NAME"
 
+    const val EXTRA_ROUTINE_ID = "app.linkpoint.extra.SHORTCUT_ROUTINE_ID"
+    const val EXTRA_ROUTINE_NAME = "app.linkpoint.extra.SHORTCUT_ROUTINE_NAME"
+
     const val ID_STATIC_TELEPORT_HOME = "static_teleport_home"
     const val ID_STATIC_UPLOAD_TEXTURE = "static_upload_texture"
     const val ID_DYNAMIC_SAVED_ACCOUNT = "dynamic_saved_account"
     const val ID_DYNAMIC_FAVORITE_LANDMARK = "dynamic_favorite_landmark"
+    const val ID_PINNED_ROUTINE_PREFIX = "pinned_routine_"
 }
 
 /** Parsed action from a tapped Android launcher shortcut or AppSearch result intent. */
@@ -80,6 +87,11 @@ sealed class LauncherShortcutAction {
         val agentId: UUID,
         val friendName: String,
     ) : LauncherShortcutAction()
+
+    data class RunRoutine(
+        val routineId: String,
+        val routineName: String,
+    ) : LauncherShortcutAction()
 }
 
 /** Pure JVM-testable descriptor for a dynamic launcher shortcut before Android framework wrapping. */
@@ -96,6 +108,7 @@ data class DynamicShortcutSpec(
 enum class ShortcutIconKind {
     ACCOUNT,
     LANDMARK,
+    ROUTINE,
 }
 
 /**
@@ -193,6 +206,8 @@ object LauncherShortcutPlanner {
         outfitName: String? = null,
         friendAgentId: String? = null,
         friendName: String? = null,
+        routineId: String? = null,
+        routineName: String? = null,
     ): LauncherShortcutAction? = when (action) {
         LauncherShortcutActions.ACTION_TELEPORT_HOME -> LauncherShortcutAction.TeleportHome
 
@@ -278,6 +293,18 @@ object LauncherShortcutPlanner {
             }
         }
 
+        LauncherShortcutActions.ACTION_RUN_ROUTINE -> {
+            val cleanRoutineId = routineId?.trim().orEmpty()
+            if (PairingPayloadCodec.isValidRoutineId(cleanRoutineId)) {
+                LauncherShortcutAction.RunRoutine(
+                    routineId = cleanRoutineId,
+                    routineName = routineName?.trim().orEmpty().ifBlank { cleanRoutineId },
+                )
+            } else {
+                null
+            }
+        }
+
         else -> null
     }
 
@@ -300,6 +327,8 @@ object LauncherShortcutPlanner {
             outfitName = intent.getStringExtra(LauncherShortcutActions.EXTRA_OUTFIT_NAME),
             friendAgentId = intent.getStringExtra(LauncherShortcutActions.EXTRA_FRIEND_AGENT_ID),
             friendName = intent.getStringExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME),
+            routineId = intent.getStringExtra(LauncherShortcutActions.EXTRA_ROUTINE_ID),
+            routineName = intent.getStringExtra(LauncherShortcutActions.EXTRA_ROUTINE_NAME),
         )
     }
 
@@ -313,6 +342,7 @@ object LauncherShortcutPlanner {
             LauncherShortcutActions.ACTION_EQUIP_OUTFIT,
             LauncherShortcutActions.ACTION_OPEN_FRIEND_IM,
             LauncherShortcutActions.ACTION_OPEN_FRIEND_PROFILE,
+            LauncherShortcutActions.ACTION_RUN_ROUTINE,
             -> {
                 intent.action = null
                 intent.removeExtra(LauncherShortcutActions.EXTRA_GRID_KEY)
@@ -327,8 +357,44 @@ object LauncherShortcutPlanner {
                 intent.removeExtra(LauncherShortcutActions.EXTRA_OUTFIT_NAME)
                 intent.removeExtra(LauncherShortcutActions.EXTRA_FRIEND_AGENT_ID)
                 intent.removeExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_ROUTINE_ID)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_ROUTINE_NAME)
             }
         }
+    }
+
+    fun pinnedRoutineShortcutId(routineId: String): String = "${LauncherShortcutActions.ID_PINNED_ROUTINE_PREFIX}${routineId.trim()}"
+
+    fun planPinnedRoutineShortcut(
+        routine: QuickRoutine,
+        formatLongLabel: (routineName: String) -> String = { name -> "Run routine: $name" },
+    ): DynamicShortcutSpec? {
+        val cleanId = routine.id.trim()
+        if (!PairingPayloadCodec.isValidRoutineId(cleanId)) return null
+        val displayName = routine.name.trim().ifBlank { cleanId }
+        return DynamicShortcutSpec(
+            id = pinnedRoutineShortcutId(cleanId),
+            shortLabel = truncateLabel(displayName, MAX_SHORT_LABEL_CHARS),
+            longLabel = truncateLabel(formatLongLabel(displayName), MAX_LONG_LABEL_CHARS),
+            action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
+            rank = 0,
+            extras = mapOf(
+                LauncherShortcutActions.EXTRA_ROUTINE_ID to cleanId,
+                LauncherShortcutActions.EXTRA_ROUTINE_NAME to displayName,
+            ),
+            iconKind = ShortcutIconKind.ROUTINE,
+        )
+    }
+
+    fun buildRunRoutineIntent(
+        context: Context,
+        routineId: String,
+        routineName: String,
+    ): Intent = Intent(context, LauncherShortcutActivity::class.java).apply {
+        action = LauncherShortcutActions.ACTION_RUN_ROUTINE
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        putExtra(LauncherShortcutActions.EXTRA_ROUTINE_ID, routineId.trim())
+        putExtra(LauncherShortcutActions.EXTRA_ROUTINE_NAME, routineName.trim())
     }
 
     fun buildEquipOutfitIntent(
@@ -444,6 +510,7 @@ object LauncherShortcutPublisher {
             val iconRes = when (spec.iconKind) {
                 ShortcutIconKind.ACCOUNT -> R.drawable.ic_shortcut_account
                 ShortcutIconKind.LANDMARK -> R.drawable.ic_shortcut_landmark
+                ShortcutIconKind.ROUTINE -> R.drawable.ic_shortcut_routine
             }
             ShortcutInfoCompat.Builder(context, spec.id)
                 .setShortLabel(spec.shortLabel)
@@ -465,6 +532,38 @@ object LauncherShortcutPublisher {
         }
     }
 
+    fun isPinShortcutSupported(context: Context): Boolean = runCatching {
+        ShortcutManagerCompat.isRequestPinShortcutSupported(context)
+    }.getOrDefault(false)
+
+    fun requestPinRoutineShortcut(
+        context: Context,
+        routine: QuickRoutine,
+    ): Boolean {
+        if (!isPinShortcutSupported(context)) return false
+        val localized = LocalizedContextProvider.wrap(context)
+        val spec = LauncherShortcutPlanner.planPinnedRoutineShortcut(
+            routine = routine,
+            formatLongLabel = { routineName ->
+                localized.getString(R.string.shortcut_run_routine_long, routineName)
+            },
+        ) ?: return false
+        val launchIntent = LauncherShortcutPlanner.buildRunRoutineIntent(
+            context = context,
+            routineId = routine.id,
+            routineName = routine.name,
+        )
+        val shortcutInfo = ShortcutInfoCompat.Builder(context, spec.id)
+            .setShortLabel(spec.shortLabel)
+            .setLongLabel(spec.longLabel)
+            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_routine))
+            .setIntent(launchIntent)
+            .build()
+        return runCatching {
+            ShortcutManagerCompat.requestPinShortcut(context, shortcutInfo, null)
+        }.getOrDefault(false)
+    }
+
     fun reportUsed(
         context: Context,
         action: LauncherShortcutAction,
@@ -477,6 +576,8 @@ object LauncherShortcutPublisher {
             is LauncherShortcutAction.SwitchAccount -> LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT
 
             is LauncherShortcutAction.TeleportLandmark -> LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK
+
+            is LauncherShortcutAction.RunRoutine -> LauncherShortcutPlanner.pinnedRoutineShortcutId(action.routineId)
 
             is LauncherShortcutAction.TeleportLocation,
             is LauncherShortcutAction.EquipOutfit,

@@ -21,11 +21,14 @@
         <item quantity="many">%1$d menzioni</item>
         <item quantity="other">%1$d menzioni</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Menzioni</string>
+    <string name="chat_ai_digest_open_slurl_cd">Apri SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="many">%1$d SLURL</item>
         <item quantity="other">%1$d SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">SLURL condivisi</string>
     <string name="chat_ai_thread_opt_out">Sospendi assistenza IA in questa chat</string>
     <string name="chat_ai_thread_resume">Riprendi assistenza IA in questa chat</string>
     <string name="chat_ai_tier_aicore">Riepilogo IA sul dispositivo</string>
@@ -595,6 +598,8 @@
     <string name="social_display_name_format_title">Formato nome visualizzato</string>
     <string name="social_groups_grid_sent_no_groups">La griglia non ha (ancora) inviato i tuoi gruppi.</string>
     <string name="social_info_activate_gesture">Attiva gesto</string>
+    <string name="social_info_active_group_title_none">Nessun titolo di gruppo attivo</string>
+    <string name="social_info_active_group_title_tag">Tag titolo gruppo attivo</string>
     <string name="social_info_add_event_ics">Aggiungi evento (.ics)</string>
     <string name="social_info_add_layer">Aggiungi livello</string>
     <string name="social_info_add_stack">Aggiungi (Sovrapponi)</string>
@@ -606,6 +611,7 @@
     <string name="social_info_assign_to_stand_walk_run">Assegna a In piedi, Cammina, Corri, Vola, Siediti o altro slot AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Sostituisce abbigliamento e allegati attuali con questa cartella</string>
     <string name="social_info_attached_badge">Collegato</string>
+    <string name="social_info_back_to_groups">Torna ai gruppi</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Cartella corrente</string>
     <string name="social_info_by_sender">Da %1$s</string>
     <string name="social_info_cancel">Annulla</string>
@@ -651,6 +657,7 @@
     <string name="social_info_folder_actions">Azioni cartella</string>
     <string name="social_info_folder_fallback">cartella</string>
     <string name="social_info_folder_name">Nome cartella</string>
+    <string name="social_info_group_action_roles">Ruoli</string>
     <string name="social_info_group_active_tag_prefix">Tag attivo · </string>
     <string name="social_info_group_active_title_header">%1$s · Titolo attivo</string>
     <string name="social_info_group_chat_active_suffix"> · Chat attiva</string>
@@ -662,7 +669,9 @@
     <string name="social_info_group_notice_fallback">Avviso di gruppo</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avvisi di gruppo (%1$d)</string>
+    <string name="social_info_group_notices_muted">Avvisi silenziati</string>
     <string name="social_info_group_notices_off">Avvisi disattivati</string>
+    <string name="social_info_group_notices_on">Avvisi attivi</string>
     <string name="social_info_group_receives_notices">Riceve avvisi del gruppo</string>
     <string name="social_info_group_roles_count">Ruoli del gruppo (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Tocca un gruppo per statuto e avvisi, apri la chat di gruppo o attiva il tuo titolo</string>
@@ -912,6 +921,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Accedi con Ricorda selezionato per aggiungere account qui e cambiare rapidamente.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s righe salvate</string>
     <string name="social_presence_and_logs_switch">Cambia</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Teletrasportati automaticamente quando un amico invia un invito</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Accetta automaticamente i teletrasporti dagli amici</string>
     <string name="social_presence_auto_away_background_summary">Imposta subito Assente quando cambi app e ripristina Online al ritorno</string>
     <string name="social_presence_auto_away_background_title">Assente automatico in background</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
@@ -928,6 +939,8 @@
     <string name="social_presence_busy_decline_inventory_title">Rifiuta offerte inventario quando Occupato</string>
     <string name="social_presence_busy_decline_tp_summary">Rifiuta automaticamente gli inviti di teletrasporto in arrivo mentre sei Occupato</string>
     <string name="social_presence_busy_decline_tp_title">Rifiuta teletrasporti quando Occupato</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Mantieni attivi gli inviti degli amici in modalità Occupato</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Esenta gli amici dal rifiuto in Occupato</string>
     <string name="social_presence_collapse_away_busy_messages">Comprimi messaggi personalizzati Assente e Occupato</string>
     <string name="social_presence_custom_away_busy_replies_summary">Tocca per personalizzare i messaggi IM automatici Assente e Occupato</string>
     <string name="social_presence_custom_away_busy_replies_title">Risposte personalizzate Assente e Occupato</string>
@@ -1255,6 +1268,15 @@
     <string name="social_social_and_rlva_requests">Richieste: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) è disabilitata per impostazione predefinita. Attivala in Impostazioni → Avanzate e sicurezza se usi oggetti RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa è attiva. Nessun oggetto sta attualmente imponendo restrizioni al viewer.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Teletrasporti in arrivo dagli amici</string>
+    <string name="social_teleport_dialog_offer_helper">Lascia vuoto per inviare \'Join me\' (max 254 byte)</string>
+    <string name="social_teleport_dialog_recipient">A: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">A: %1$s (Amico)</string>
+    <string name="social_teleport_dialog_request_helper">Lascia vuoto per inviare \'Could you send me a teleport?\' (max 254 byte)</string>
+    <string name="social_teleport_dialog_send_offer">Invia offerta</string>
+    <string name="social_teleport_dialog_send_request">Invia richiesta</string>
+    <string name="social_teleport_offer_dialog_title">Offri teletrasporto</string>
+    <string name="social_teleport_request_dialog_title">Richiedi teletrasporto</string>
     <string name="social_texture_picker_empty">Nessuna texture trovata nelle cartelle caricate dell\'inventario.</string>
     <string name="social_texture_picker_load_more">Carica cartella Texture</string>
     <string name="social_texture_picker_loading">Caricamento texture dell\'inventario…</string>
