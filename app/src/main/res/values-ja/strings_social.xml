@@ -39,6 +39,7 @@
     <string name="chat_conference_roster">参加者</string>
     <string name="chat_conference_roster_empty">まだ参加者が表示されていません。</string>
     <string name="chat_conference_roster_title">カンファレンス参加者</string>
+    <string name="chat_conference_session_ended">このカンファレンスセッションは終了しました。</string>
     <string name="chat_conference_tap_to_open">タップしてカンファレンスを開く</string>
     <string name="chat_group_empty">グループはまだありません。グループに参加したり、グループリストを送信するためにグリッドを待ちます。</string>
     <plurals name="chat_group_notice_count">

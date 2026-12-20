@@ -43,6 +43,7 @@
     <string name="chat_conference_roster">Teilnehmer</string>
     <string name="chat_conference_roster_empty">Noch keine Teilnehmer aufgeführt.</string>
     <string name="chat_conference_roster_title">Konferenzteilnehmer</string>
+    <string name="chat_conference_session_ended">Diese Konferenzsitzung wurde beendet.</string>
     <string name="chat_conference_tap_to_open">Tippen, um Konferenz zu öffnen</string>
     <string name="chat_group_empty">Noch keine Gruppen. Treten Sie einer Gruppe bei oder warten Sie, bis das Raster Ihre Gruppenliste sendet.</string>
     <plurals name="chat_group_notice_count">

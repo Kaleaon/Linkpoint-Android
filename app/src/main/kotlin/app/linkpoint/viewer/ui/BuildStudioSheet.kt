@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -5044,23 +5045,12 @@ internal fun BuildStudioContentsTab(
                                                 true,
                                             )
                                         } else {
-                                            when (val outcome = copyResult.getOrThrow()) {
-                                                is TaskItemCopyResult.Verified -> {
-                                                    onStatus(resources.getString(R.string.world_build_studio_status_copied_to_inventory, item.name), false)
-                                                }
-
-                                                is TaskItemCopyResult.PermissionDenied -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Unconfirmed -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Error -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-                                            }
+                                            handleTaskItemCopyOutcome(
+                                                outcome = copyResult.getOrThrow(),
+                                                itemName = item.name,
+                                                context = context,
+                                                onStatus = onStatus,
+                                            )
                                         }
                                     }
                                 },
@@ -5100,109 +5090,134 @@ internal fun BuildStudioContentsTab(
         }
     }
 
-    val bulkAction = pendingBulkScriptAction
-    if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
-        BuildStudioBulkScriptActionDialog(
-            bulkAction = bulkAction,
-            scriptItems = scriptItems,
-            objId = objId,
-            boxName = boxName,
-            canModify = canModify,
-            readOnlyMsg = readOnlyMsg,
-            session = session,
-            disconnectedMsg = disconnectedMsg,
-            onStatus = onStatus,
-            onDismiss = { pendingBulkScriptAction = null },
-        )
-    }
+    BuildStudioBulkScriptConfirmDialog(
+        pendingBulkScriptAction = pendingBulkScriptAction,
+        onPendingBulkScriptActionChange = { pendingBulkScriptAction = it },
+        scriptItems = scriptItems,
+        objId = objId,
+        boxName = boxName,
+        canModify = canModify,
+        readOnlyMsg = readOnlyMsg,
+        session = session,
+        disconnectedMsg = disconnectedMsg,
+        onStatus = onStatus,
+    )
 }
 
 @Composable
-private fun BuildStudioBulkScriptActionDialog(
-    bulkAction: BulkScriptAction,
+private fun BuildStudioBulkScriptConfirmDialog(
+    pendingBulkScriptAction: BulkScriptAction?,
+    onPendingBulkScriptActionChange: (BulkScriptAction?) -> Unit,
     scriptItems: List<TaskInventoryItem>,
-    objId: UUID,
+    objId: UUID?,
     boxName: String,
     canModify: Boolean,
     readOnlyMsg: String,
     session: ViewerSession,
     disconnectedMsg: String,
     onStatus: (String, Boolean) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    val count = scriptItems.size
-    val title = when (bulkAction) {
-        BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all_confirm_title)
-        BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all_confirm_title)
-    }
-    val message = when (bulkAction) {
-        BulkScriptAction.RESET_ALL -> pluralStringResource(
-            R.plurals.world_build_studio_scripts_reset_all_confirm_message,
-            count,
-            count,
-            boxName,
-        )
+    val bulkAction = pendingBulkScriptAction
+    if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
+        val count = scriptItems.size
+        val title = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all_confirm_title)
+            BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all_confirm_title)
+        }
+        val message = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_reset_all_confirm_message,
+                count,
+                count,
+                boxName,
+            )
 
-        BulkScriptAction.STOP_ALL -> pluralStringResource(
-            R.plurals.world_build_studio_scripts_stop_all_confirm_message,
-            count,
-            count,
-            boxName,
-        )
-    }
-    val confirmLabel = when (bulkAction) {
-        BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all)
-        BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all)
-    }
-    val statusMsg = when (bulkAction) {
-        BulkScriptAction.RESET_ALL -> pluralStringResource(
-            R.plurals.world_build_studio_scripts_reset_all_status,
-            count,
-            count,
-            boxName,
-        )
+            BulkScriptAction.STOP_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_stop_all_confirm_message,
+                count,
+                count,
+                boxName,
+            )
+        }
+        val confirmLabel = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all)
+            BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all)
+        }
+        val statusMsg = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_reset_all_status,
+                count,
+                count,
+                boxName,
+            )
 
-        BulkScriptAction.STOP_ALL -> pluralStringResource(
-            R.plurals.world_build_studio_scripts_stop_all_status,
-            count,
-            count,
-            boxName,
-        )
-    }
-    ConfirmDestructiveDialog(
-        title = title,
-        message = message,
-        confirmLabel = confirmLabel,
-        onConfirm = {
-            onDismiss()
-            if (!canModify) {
-                onStatus(readOnlyMsg, true)
-            } else {
-                try {
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatus(it, true) },
-                        ) {
-                            for (script in scriptItems) {
-                                when (bulkAction) {
-                                    BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
-                                    BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+            BulkScriptAction.STOP_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_stop_all_status,
+                count,
+                count,
+                boxName,
+            )
+        }
+        ConfirmDestructiveDialog(
+            title = title,
+            message = message,
+            confirmLabel = confirmLabel,
+            onConfirm = {
+                onPendingBulkScriptActionChange(null)
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                for (script in scriptItems) {
+                                    when (bulkAction) {
+                                        BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
+                                        BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+                                    }
                                 }
                             }
+                        ) {
+                            onStatus(statusMsg, false)
                         }
-                    ) {
-                        onStatus(statusMsg, false)
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
                     }
-                } catch (e: IllegalArgumentException) {
-                    onStatus(e.message ?: readOnlyMsg, true)
                 }
-            }
-        },
-        onDismiss = onDismiss,
-        confirmTestTag = "contents_scripts_confirm_action",
-        dismissTestTag = "contents_scripts_dismiss_action",
-    )
+            },
+            onDismiss = { onPendingBulkScriptActionChange(null) },
+            confirmTestTag = "contents_scripts_confirm_action",
+            dismissTestTag = "contents_scripts_dismiss_action",
+        )
+    }
+}
+
+private fun handleTaskItemCopyOutcome(
+    outcome: TaskItemCopyResult,
+    itemName: String,
+    context: Context,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    when (outcome) {
+        is TaskItemCopyResult.Verified -> {
+            onStatus(context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName), false)
+        }
+
+        is TaskItemCopyResult.PermissionDenied -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Unconfirmed -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Error -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+    }
 }
 
 @Composable

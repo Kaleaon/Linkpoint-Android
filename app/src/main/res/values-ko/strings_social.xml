@@ -39,6 +39,7 @@
     <string name="chat_conference_roster">참가자</string>
     <string name="chat_conference_roster_empty">아직 나열된 참가자가 없습니다.</string>
     <string name="chat_conference_roster_title">회의 참가자</string>
+    <string name="chat_conference_session_ended">이 컨퍼런스 세션이 종료되었습니다.</string>
     <string name="chat_conference_tap_to_open">탭하여 회의 열기</string>
     <string name="chat_group_empty">그룹이 아직 없습니다. 그룹에 가입하거나 그룹 목록을 보내려면 그리드를 기다립니다.</string>
     <plurals name="chat_group_notice_count">

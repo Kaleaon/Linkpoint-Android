@@ -19,6 +19,8 @@
     <string name="auto_media_current_parcel">Current Parcel</string>
     <string name="auto_media_custom_stream">Custom Stream</string>
     <string name="auto_media_custom_stream_empty">No custom stream set</string>
+    <string name="auto_media_favorites">Favorites</string>
+    <string name="auto_media_favorites_empty">No saved streams</string>
     <string name="auto_media_parcel_media">Parcel Audio Media</string>
     <string name="auto_media_parcel_music">Parcel Music</string>
     <string name="auto_media_root_title">Linkpoint Audio</string>

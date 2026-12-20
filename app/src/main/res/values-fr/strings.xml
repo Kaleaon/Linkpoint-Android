@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Parcelle actuelle</string>
     <string name="auto_media_custom_stream">Flux personnalisé</string>
     <string name="auto_media_custom_stream_empty">Aucun flux personnalisé défini</string>
+    <string name="auto_media_favorites">Favoris</string>
+    <string name="auto_media_favorites_empty">Aucun flux enregistré</string>
     <string name="auto_media_parcel_media">Média audio de la parcelle</string>
     <string name="auto_media_parcel_music">Musique de la parcelle</string>
     <string name="auto_media_root_title">Audio Linkpoint</string>

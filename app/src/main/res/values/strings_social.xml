@@ -42,6 +42,7 @@
     <string name="chat_conference_roster">Participants</string>
     <string name="chat_conference_roster_empty">No participants listed yet.</string>
     <string name="chat_conference_roster_title">Conference Participants</string>
+    <string name="chat_conference_session_ended">This conference session has ended.</string>
     <string name="chat_conference_tap_to_open">Tap to open conference</string>
     <string name="chat_group_empty">No groups yet. Join a group or wait for the grid to send your group list.</string>
     <plurals name="chat_group_notice_count">

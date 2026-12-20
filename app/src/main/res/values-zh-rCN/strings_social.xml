@@ -39,6 +39,7 @@
     <string name="chat_conference_roster">参与者</string>
     <string name="chat_conference_roster_empty">尚未列出参与者。</string>
     <string name="chat_conference_roster_title">会议参与者</string>
+    <string name="chat_conference_session_ended">此会议会话已结束。</string>
     <string name="chat_conference_tap_to_open">点击打开会议</string>
     <string name="chat_group_empty">还没有组。 加入一个组或等待网格发送您的组列表 。</string>
     <plurals name="chat_group_notice_count">

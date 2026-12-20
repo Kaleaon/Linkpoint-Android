@@ -51,6 +51,7 @@
     <string name="chat_conference_roster">Участники</string>
     <string name="chat_conference_roster_empty">Участников пока нет.</string>
     <string name="chat_conference_roster_title">Участники конференции</string>
+    <string name="chat_conference_session_ended">Эта сессия конференции завершена.</string>
     <string name="chat_conference_tap_to_open">Нажмите, чтобы открыть конференцию</string>
     <string name="chat_group_empty">Групп пока нет. Вступите в группу или дождитесь списка групп от сети.</string>
     <plurals name="chat_group_notice_count">

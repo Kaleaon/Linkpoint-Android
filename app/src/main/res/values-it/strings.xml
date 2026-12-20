@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Lotto attuale</string>
     <string name="auto_media_custom_stream">Flusso personalizzato</string>
     <string name="auto_media_custom_stream_empty">Nessun flusso personalizzato impostato</string>
+    <string name="auto_media_favorites">Preferiti</string>
+    <string name="auto_media_favorites_empty">Nessun flusso salvato</string>
     <string name="auto_media_parcel_media">Media audio del lotto</string>
     <string name="auto_media_parcel_music">Musica del lotto</string>
     <string name="auto_media_root_title">Audio Linkpoint</string>
