@@ -109,6 +109,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|compose_stability\.conf$"
     r")"
 )
 
@@ -119,6 +120,7 @@ WEAR_RE = re.compile(
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-android-sdk/"
+    r"|compose_stability\.conf$"
     r")"
 )
 
@@ -148,6 +150,7 @@ APP_BUILD_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
+    r"|compose_stability\.conf$"
     r")"
 )
 
@@ -227,6 +230,7 @@ IMPORT_BUILD_RE = re.compile(
     r"|\.github/actions/setup-filament-matc/"
     r"|\.github/workflows/(ci|reusable-verify)\.yml$"
     r"|tools/ci/detect_ci_changes\.py$"
+    r"|compose_stability\.conf$"
     r")"
 )
 

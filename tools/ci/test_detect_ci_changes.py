@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import detect_ci_changes as detector  # noqa: E402
+import export_sync_branches  # noqa: E402
 
 
 class ClassifyChangedFilesTest(unittest.TestCase):
@@ -110,6 +111,40 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
         self.assertFalse(flags["opensim"])
+
+    def test_compose_stability_conf_triggers_app_wear_and_import_build_only(self) -> None:
+        flags = detector.classify_changed_files(["compose_stability.conf"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": False,
+                "spotless_full": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": True,
+                "wear": True,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": False,
+                "import_build": True,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+        for non_matching in ("nested/compose_stability.conf", "compose_stability.conf.bak"):
+            non_matching_flags = detector.classify_changed_files([non_matching])
+            self.assertEqual(
+                non_matching_flags,
+                {
+                    **detector.ALL_FALSE_FLAGS,
+                    "code": True,
+                },
+                f"Expected {non_matching!r} not to match compose_stability.conf routing rules",
+            )
 
     def test_opensim_flag_matches_expected_paths_only(self) -> None:
         opensim_paths = [
@@ -3097,6 +3132,65 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             any("app/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt" in item for item in uncovered),
             f"Expected NativeJ2kDecoder.kt to be reported as uncovered, got: {uncovered}",
         )
+
+
+class ConfigParityTest(unittest.TestCase):
+    REPO_ROOT = Path(__file__).resolve().parents[2]
+    _STABILITY_CONFIG_CALL_RE = re.compile(
+        r"stabilityConfigurationFiles\.(?:add|addAll|set)\s*\(((?:[^()]|\([^()]*\))*)\)"
+    )
+    _STABILITY_FILE_ARG_RE = re.compile(
+        r"(rootProject\.)?layout\.projectDirectory\.file\(\s*\"([^\"]+)\"\s*\)"
+    )
+
+    @classmethod
+    def _parse_stability_config_files(cls, gradle_file: Path) -> list[str]:
+        text = gradle_file.read_text(encoding="utf-8")
+        module_rel_dir = gradle_file.parent.relative_to(cls.REPO_ROOT).as_posix()
+        files: list[str] = []
+        for call_match in cls._STABILITY_CONFIG_CALL_RE.finditer(text):
+            call_body = call_match.group(1)
+            for file_match in cls._STABILITY_FILE_ARG_RE.finditer(call_body):
+                is_root = bool(file_match.group(1))
+                rel_name = file_match.group(2)
+                rel_path = rel_name if is_root else f"{module_rel_dir}/{rel_name}"
+                files.append(rel_path)
+        return files
+
+    def test_compose_stability_configuration_files_trigger_module_ci_flags(self) -> None:
+        module_expectations = (
+            (self.REPO_ROOT / "app/build.gradle.kts", ("app", "app_build")),
+            (self.REPO_ROOT / "wear/build.gradle.kts", ("wear",)),
+        )
+        for gradle_file, expected_flags in module_expectations:
+            stability_files = self._parse_stability_config_files(gradle_file)
+            self.assertTrue(
+                stability_files,
+                f"Expected at least one stabilityConfigurationFiles entry in {gradle_file}",
+            )
+            for rel_path in stability_files:
+                self.assertTrue(
+                    (self.REPO_ROOT / rel_path).is_file(),
+                    f"Stability configuration file {rel_path!r} referenced by {gradle_file} does not exist",
+                )
+                flags = detector.classify_changed_files([rel_path])
+                for flag_name in expected_flags:
+                    self.assertTrue(
+                        flags[flag_name],
+                        f"{rel_path!r} from {gradle_file} must trigger {flag_name}=True",
+                    )
+
+    def test_required_import_build_files_trigger_import_build(self) -> None:
+        self.assertTrue(
+            export_sync_branches.REQUIRED_IMPORT_BUILD_FILES,
+            "Expected REQUIRED_IMPORT_BUILD_FILES to be non-empty",
+        )
+        for rel_path in export_sync_branches.REQUIRED_IMPORT_BUILD_FILES:
+            flags = detector.classify_changed_files([rel_path])
+            self.assertTrue(
+                flags["import_build"],
+                f"Required import-build file {rel_path!r} must trigger import_build=True",
+            )
 
 
 if __name__ == "__main__":
