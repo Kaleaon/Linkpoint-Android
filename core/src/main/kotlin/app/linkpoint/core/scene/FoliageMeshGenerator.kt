@@ -378,16 +378,33 @@ object FoliageMeshGenerator {
     /**
      * Compute a cache key discriminator for terrain-conforming grass:
      * returns `0L` for trees or when [heightmap] is absent/unloaded at [obj]'s position (allowing
-     * full cross-object geometry sharing), and a non-zero key incorporating `obj.localId` and
-     * `heightmap.version` when the grass patch conforms to loaded terrain.
+     * full cross-object geometry sharing), and a non-zero key incorporating `obj.localId`,
+     * `heightmap.version`, `obj.position`, `obj.rotation`, and `obj.scale` when the grass patch
+     * conforms to loaded terrain.
      */
     fun terrainConformanceKey(obj: SimObject, heightmap: Heightmap?): Long {
         if (!PCode.isGrass(obj.pcode) || heightmap == null) return 0L
         if (heightmap.at(obj.position.x, obj.position.y) == null) return 0L
-        val versionBits = (heightmap.version.toLong() and 0xFFFF_FFFFL) shl 32
-        val idBits = obj.localId and 0xFFFF_FFFFL
-        val key = versionBits xor (idBits * 0x9E37_79B9L)
+        var key = mixTerrainKey(heightmap.version.toLong(), obj.localId)
+        key = mixTerrainKey(key, normalizedFloatBits(obj.position.x))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.position.y))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.position.z))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.x))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.y))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.z))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.w))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.scale.x))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.scale.y))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.scale.z))
         return if (key == 0L) 1L else key
+    }
+
+    private fun normalizedFloatBits(value: Float): Long = (if (value == 0f) 0f else value).toBits().toLong() and 0xFFFF_FFFFL
+
+    private fun mixTerrainKey(acc: Long, value: Long): Long {
+        var h = acc xor value
+        h *= 0x517cc1b727220a95L
+        return h xor (h ushr 32)
     }
 
     /**

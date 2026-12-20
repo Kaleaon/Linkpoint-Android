@@ -11,6 +11,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ParsedLandmarkAsset
+import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -408,6 +409,115 @@ class ViewerHostTeardownAndCacheClearTest {
         assertTrue(state.enabled)
         host.cancelLogin()
         assertVoiceLiveCaptionsClearedPreservingEnabled(host)
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearGridCacheAndClearAllGridCachesDeleteOutfitThumbnailsAndPreserveChatLogs() {
+        val host = createHost("clear_grid_lookbook_preserve_chat")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            val activeGrid = host.caches.activeGridKey()
+            val inactiveGrid = if (activeGrid == Grid.OSGRID.key) Grid.ADITI.key else Grid.OSGRID.key
+
+            val activeAccount = host.prefs.canonicalAccountScope(activeGrid, "Active Tester")
+            val inactiveAccount = host.prefs.canonicalAccountScope(inactiveGrid, "Inactive Tester")
+            val activeOutfitId = UUID.randomUUID()
+            val inactiveOutfitId = UUID.randomUUID()
+            val thumbBytes = ByteArray(1024) { 0x33 }
+
+            // Seed asset bucket, outfit thumbnails, and chat logs on both active and inactive grids.
+            host.caches.textures.putImmediate("active-tex", ByteArray(2048) { 0x1A })
+            assertTrue(host.outfitLookbookStore.saveThumbnailBytes(activeAccount, activeOutfitId, thumbBytes))
+            assertTrue(host.outfitLookbookStore.saveThumbnailBytes(inactiveAccount, inactiveOutfitId, thumbBytes))
+            host.chatLogStore.append(
+                accountKey = activeAccount,
+                record = ChatLogRecord(
+                    timestampMs = 1_700_000_000_000L,
+                    channelKey = "local",
+                    channelLabel = "Local Chat",
+                    senderName = "Active Tester",
+                    outgoing = true,
+                    message = "Preserved active grid chat log",
+                ),
+            )
+            host.chatLogStore.append(
+                accountKey = inactiveAccount,
+                record = ChatLogRecord(
+                    timestampMs = 1_700_000_001_000L,
+                    channelKey = "local",
+                    channelLabel = "Local Chat",
+                    senderName = "Inactive Tester",
+                    outgoing = true,
+                    message = "Preserved inactive grid chat log",
+                ),
+            )
+
+            val before = host.caches.overview()
+            assertTrue(before.activeGridReclaimableBytes >= 3072L)
+            assertTrue(before.activeGridPreservedBytes > 0L)
+            val inactiveBefore = before.gridEntries.first { it.gridKey == inactiveGrid }
+            assertEquals(1024L, inactiveBefore.reclaimableBytes)
+            assertTrue(inactiveBefore.preservedBytes > 0L)
+
+            // 1. Clear inactive grid -> deletes inactive lookbook thumbnail, preserves inactive chat logs and active grid data.
+            host.clearGridCache(inactiveGrid)
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.cacheOperationState.first {
+                        it is CacheOperationState.Succeeded || it is CacheOperationState.Failed
+                    }
+                }
+            }
+            assertFalse(host.outfitLookbookStore.hasThumbnail(inactiveAccount, inactiveOutfitId))
+            assertTrue(host.outfitLookbookStore.hasThumbnail(activeAccount, activeOutfitId))
+            assertTrue(host.chatLogStore.totalBytesOnDisk(inactiveAccount) > 0L)
+
+            val afterInactiveClear = host.caches.overview()
+            val inactiveAfter = afterInactiveClear.gridEntries.first { it.gridKey == inactiveGrid }
+            assertEquals(0L, inactiveAfter.reclaimableBytes)
+            assertTrue(inactiveAfter.preservedBytes > 0L)
+
+            // 2. Clear active grid -> deletes active lookbook thumbnail and buckets, reduces active reclaimable bytes to 0, preserves chat logs.
+            host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            host.clearAllCaches()
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.cacheOperationState.first {
+                        it is CacheOperationState.Succeeded || it is CacheOperationState.Failed
+                    }
+                }
+            }
+            assertFalse(host.outfitLookbookStore.hasThumbnail(activeAccount, activeOutfitId))
+            assertTrue(host.chatLogStore.totalBytesOnDisk(activeAccount) > 0L)
+
+            val afterActiveClear = host.caches.overview()
+            assertEquals(0L, afterActiveClear.activeGridReclaimableBytes)
+            assertTrue(afterActiveClear.activeGridPreservedBytes > 0L)
+
+            // 3. Re-seed both grids and clear all grids -> deletes all lookbook thumbnails while preserving all chat logs.
+            assertTrue(host.outfitLookbookStore.saveThumbnailBytes(activeAccount, activeOutfitId, thumbBytes))
+            assertTrue(host.outfitLookbookStore.saveThumbnailBytes(inactiveAccount, inactiveOutfitId, thumbBytes))
+            host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            host.clearAllGridCaches()
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.cacheOperationState.first {
+                        it is CacheOperationState.Succeeded || it is CacheOperationState.Failed
+                    }
+                }
+            }
+            assertEquals(0L, host.outfitLookbookStore.totalBytesOnDisk())
+            assertTrue(host.chatLogStore.totalBytesOnDisk(activeAccount) > 0L)
+            assertTrue(host.chatLogStore.totalBytesOnDisk(inactiveAccount) > 0L)
+
+            val afterAllClear = host.caches.overview()
+            assertEquals(0L, afterAllClear.allGridsReclaimableBytes)
+            assertTrue(afterAllClear.allGridsPreservedBytes > 0L)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
     }
 
     private fun seedTransientClipboardsAndTargets(host: ViewerHost) {

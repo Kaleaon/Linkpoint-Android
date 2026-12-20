@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import app.linkpoint.core.image.LocalTextureEntry
@@ -25,7 +26,7 @@ internal object LocalTextureBitmapHelper {
     /**
      * Center-crop [source] to a 1:1 square (after optional [rotationDegrees]) and scale to the
      * nearest power-of-two dimension capped at [maxDimension] (`<= 1024 px`) in a single
-     * [Bitmap.Config.ARGB_8888] allocation.
+     * [Bitmap.Config.ARGB_8888] destination bitmap allocation.
      */
     fun cropSquareAndScalePot(
         source: Bitmap,
@@ -40,20 +41,20 @@ internal object LocalTextureBitmapHelper {
             maxDimension = clampedCap,
             resizeToPowerOfTwo = true,
         )
-        val output = Bitmap.createBitmap(targetDim, targetDim, Bitmap.Config.ARGB_8888)
+        val scale = targetDim.toFloat() / side.toFloat()
         val matrix = Matrix().apply {
             val _ = postTranslate(-source.width / 2f, -source.height / 2f)
             val normalizedRotation = ((rotationDegrees % 360) + 360) % 360
             if (normalizedRotation != 0) {
                 val _ = postRotate(normalizedRotation.toFloat())
             }
-            val scale = targetDim.toFloat() / side.toFloat()
             val _ = postScale(scale, scale)
             val _ = postTranslate(targetDim / 2f, targetDim / 2f)
         }
+        val dst = createBitmap(targetDim, targetDim, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        Canvas(output).drawBitmap(source, matrix, paint)
-        return output
+        Canvas(dst).drawBitmap(source, matrix, paint)
+        return dst
     }
 
     /**

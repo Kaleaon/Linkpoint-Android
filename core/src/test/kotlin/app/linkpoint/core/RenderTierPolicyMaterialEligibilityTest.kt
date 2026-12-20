@@ -18,19 +18,21 @@ class RenderTierPolicyMaterialEligibilityTest {
 
     private val allStageableMaterials = allOptionalMaterials + listOf(
         RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+        RenderTierPolicy.MATERIAL_WATER_LIT,
         RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
         RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
         RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
     )
 
     @Test
-    fun `CONSTRAINED excludes aurora_sky, god_rays, probe_ggx_prefilter, prim_mirror, and disabled blend materials while retaining beacon and weather_precip`() {
+    fun `CONSTRAINED excludes aurora_sky, god_rays, probe_ggx_prefilter, prim_mirror, water_lit, and disabled blend materials while retaining beacon and weather_precip`() {
         val policy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
 
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AURORA_SKY))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_GOD_RAYS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_MIRROR))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS))
@@ -70,6 +72,7 @@ class RenderTierPolicyMaterialEligibilityTest {
             "terrain",
             "sky",
             "water",
+            RenderTierPolicy.MATERIAL_WATER_LIT,
             "clouds",
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,
         )
@@ -79,6 +82,7 @@ class RenderTierPolicyMaterialEligibilityTest {
             allowTwoPassBlend = true,
         )
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in constrainedTwoPassAllowed)
+        assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in constrainedTwoPassAllowed)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedTwoPassAllowed)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedTwoPassAllowed)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedTwoPassAllowed)
@@ -102,6 +106,7 @@ class RenderTierPolicyMaterialEligibilityTest {
             allowTwoPassBlend = false,
         )
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_MIRROR in standardTwoPassDisallowed)
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in standardTwoPassDisallowed)
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in standardTwoPassDisallowed)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in standardTwoPassDisallowed)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in standardTwoPassDisallowed)
@@ -121,6 +126,7 @@ class RenderTierPolicyMaterialEligibilityTest {
                 RenderTierPolicy.MATERIAL_GOD_RAYS,
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,

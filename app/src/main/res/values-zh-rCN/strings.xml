@@ -738,6 +738,8 @@
         <item quantity="other">%1$d 指数化项目</item>
     </plurals>
     <string name="inventory_indexing_progress">索引文件夹(%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">切换到网格视图</string>
+    <string name="inventory_layout_switch_to_list">切换到列表视图</string>
     <string name="inventory_load_failed">无法装入此文件夹</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
@@ -780,6 +782,8 @@
     <string name="inventory_properties_save_failed">无法保存项目属性 。</string>
     <string name="inventory_properties_saved">为\"%1$s\"保存属性.</string>
     <string name="inventory_properties_title">项目属性</string>
+    <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
+    <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_received_items">收到项目</string>
@@ -1237,7 +1241,14 @@
     <string name="qs_tile_voice_mic_live">麦克风开启</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 语音</string>
     <string name="qs_tile_voice_off">语音关闭</string>
+    <string name="quick_reply_channel_conference_im">会议</string>
+    <string name="quick_reply_channel_group_im">群组</string>
+    <string name="quick_reply_channel_private_im">私聊</string>
     <string name="quick_reply_dismiss">关闭</string>
+    <string name="quick_reply_error_missing_target">回复目标不可用。</string>
+    <string name="quick_reply_error_offline">离线 — 重新连接后即可发送。</string>
+    <string name="quick_reply_error_rlva_sendim">受 RLVa @sendim 限制而无法发送。</string>
+    <string name="quick_reply_error_transport">无法发送回复，请重试。</string>
     <string name="quick_reply_hint">回复…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="other">%1$d 条新消息</item>
@@ -1348,6 +1359,7 @@
     <string name="settings_local_region_clipboard_login_url_label">本地区域登录 URL</string>
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
+    <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>
     <string name="shortcut_teleport_home_short">传送回家</string>
@@ -1516,9 +1528,6 @@
     <string name="transactions_send_linden">发送 L$</string>
     <string name="transactions_session_inflow">本次会话收入</string>
     <string name="transactions_session_outflow">本次会话支出</string>
-    <string name="transactions_tab_all">全部</string>
-    <string name="transactions_tab_payments">付款</string>
-    <string name="transactions_tab_receipts">收款</string>
     <string name="upload_encoding_on_device">正在设备上编码 %1$s…</string>
     <string name="upload_failed_detail">资源上传失败：%1$s</string>
     <string name="upload_failed_generic">资源上传失败</string>

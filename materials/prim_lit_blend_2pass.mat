@@ -1,8 +1,8 @@
 // Second Life prim, mesh, and GPU-skinned avatar faces, TWO-PASS LIT BLEND
 // (Filament metallic-roughness, transparent blending, depthWrite : false,
 // transparency : twoPassesTwoSides, doubleSided : true).
-// Default vertexDomain : object; variantFilter strips only unused vsm and ste
-// variants so GPU skinning remains enabled. Renders double-sided translucent
+// Default vertexDomain : object; variantFilter strips only unused stereo
+// variants so GPU skinning and VSM/PCSS remain enabled. Renders double-sided translucent
 // PBR faces (hair, glass, foliage, clothing) back-faces before front-faces to
 // eliminate front-back self-sorting artifacts while preserving IBL reflections,
 // normal maps, metallic-roughness maps, TE uGlow, spot-light projector,
@@ -19,7 +19,7 @@ material {
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
-    variantFilter : [ vsm, stereo ],
+    variantFilter : [ stereo ],
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_lit_params.glsl

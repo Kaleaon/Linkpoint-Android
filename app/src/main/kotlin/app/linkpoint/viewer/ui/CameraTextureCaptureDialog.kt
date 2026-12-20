@@ -73,7 +73,41 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import android.util.Size as AndroidSize
 
-private const val CAMERA_CAPTURE_MAX_EDGE_PX = LocalTextureRegistry.MAX_DIMENSION * 2
+internal fun buildCameraCaptureResolutionSelector(
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+): ResolutionSelector {
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+    return ResolutionSelector.Builder()
+        .setResolutionStrategy(
+            ResolutionStrategy(
+                AndroidSize(clampedCap, clampedCap),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+            ),
+        )
+        .build()
+}
+
+internal fun decodeAndCropCapturedJpeg(
+    bytes: ByteArray,
+    rotationDegrees: Int,
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+): Bitmap {
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+    val raw = BoundedBitmapDecoder.decodeByteArray(
+        bytes = bytes,
+        maxEdgePx = clampedCap,
+        preserveMinimumResolution = true,
+    ) ?: error("Failed to decode captured frame")
+    return try {
+        LocalTextureBitmapHelper.cropSquareAndScalePot(
+            source = raw,
+            rotationDegrees = rotationDegrees,
+            maxDimension = clampedCap,
+        )
+    } finally {
+        if (!raw.isRecycled) raw.recycle()
+    }
+}
 
 internal interface CameraCaptureHandle {
     fun takePicture(
@@ -92,17 +126,40 @@ internal typealias CameraSessionBinder = (
     onError: (Throwable) -> Unit,
 ) -> () -> Unit
 
+private fun createDefaultCameraSessionBinder(maxDimension: Int): CameraSessionBinder = {
+        previewView,
+        lifecycleOwner,
+        useFrontCamera,
+        captureExecutor,
+        dialogDisposed,
+        onBound,
+        onError,
+    ->
+    defaultCameraSessionBinder(
+        previewView = previewView,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        captureExecutor = captureExecutor,
+        dialogDisposed = dialogDisposed,
+        maxDimension = maxDimension,
+        onBound = onBound,
+        onError = onError,
+    )
+}
+
 private fun defaultCameraSessionBinder(
     previewView: PreviewView,
     lifecycleOwner: LifecycleOwner,
     useFrontCamera: Boolean,
     captureExecutor: ExecutorService,
     dialogDisposed: AtomicBoolean,
+    maxDimension: Int,
     onBound: (CameraCaptureHandle) -> Unit,
     onError: (Throwable) -> Unit,
 ): () -> Unit {
     val ctx = previewView.context
     val mainExecutor = ContextCompat.getMainExecutor(ctx)
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
     var effectDisposed = false
     var resolvedProvider: ProcessCameraProvider? = null
     val providerFuture = ProcessCameraProvider.getInstance(ctx)
@@ -118,17 +175,9 @@ private fun defaultCameraSessionBinder(
                 val preview = Preview.Builder().build().apply {
                     surfaceProvider = previewView.surfaceProvider
                 }
-                val resolutionSelector = ResolutionSelector.Builder()
-                    .setResolutionStrategy(
-                        ResolutionStrategy(
-                            AndroidSize(CAMERA_CAPTURE_MAX_EDGE_PX, CAMERA_CAPTURE_MAX_EDGE_PX),
-                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
-                        ),
-                    )
-                    .build()
                 val capture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .setResolutionSelector(resolutionSelector)
+                    .setResolutionSelector(buildCameraCaptureResolutionSelector(clampedCap))
                     .build()
                 provider.unbindAll()
                 val preferred = if (useFrontCamera) {
@@ -167,18 +216,11 @@ private fun defaultCameraSessionBinder(
                                             val buffer = image.planes[0].buffer
                                             val bytes = ByteArray(buffer.remaining())
                                             val _ = buffer.get(bytes)
-                                            val raw = BoundedBitmapDecoder.decodeByteArray(
+                                            decodeAndCropCapturedJpeg(
                                                 bytes = bytes,
-                                                maxEdgePx = CAMERA_CAPTURE_MAX_EDGE_PX,
-                                            ) ?: error("Failed to decode captured frame")
-                                            try {
-                                                LocalTextureBitmapHelper.cropSquareAndScalePot(
-                                                    source = raw,
-                                                    rotationDegrees = rotation,
-                                                )
-                                            } finally {
-                                                if (!raw.isRecycled) raw.recycle()
-                                            }
+                                                rotationDegrees = rotation,
+                                                maxDimension = clampedCap,
+                                            )
                                         }
                                         image.close()
                                         mainExecutor.execute {
@@ -220,12 +262,14 @@ internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
     restoreFocusRequester: FocusRequester? = null,
-    cameraSessionBinder: CameraSessionBinder = ::defaultCameraSessionBinder,
+    cameraSessionBinder: CameraSessionBinder? = null,
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
     initialCapturedBitmap: Bitmap? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cs = MaterialTheme.colorScheme
+    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
     val dialogDisposed = remember { AtomicBoolean(false) }
     val transferredBitmap = remember { AtomicReference<Bitmap?>(null) }
@@ -254,13 +298,14 @@ internal fun CameraTextureCaptureDialog(
         }
     }
 
-    DisposableEffect(previewView, lifecycleOwner, useFrontCamera) {
+    DisposableEffect(previewView, lifecycleOwner, useFrontCamera, clampedCap, cameraSessionBinder) {
         val activePreviewView = previewView
         if (activePreviewView == null) {
             captureHandle = null
             onDispose {}
         } else {
-            val unbind = cameraSessionBinder(
+            val activeBinder = cameraSessionBinder ?: createDefaultCameraSessionBinder(clampedCap)
+            val unbind = activeBinder(
                 activePreviewView,
                 lifecycleOwner,
                 useFrontCamera,
