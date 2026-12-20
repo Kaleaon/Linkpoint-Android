@@ -23194,7 +23194,7 @@ class ViewerSession(
         val rawItems = inv.items[folderId].orEmpty()
         val unresolvedLinks = unresolvedFolderOutfitLinks(rawItems, inv)
         if (unresolvedLinks.isNotEmpty() && hasItemFetchCapability()) {
-            if (!wearablesSyncedFromServer) {
+            if (!wornWearablesStore.isSyncedFromServer) {
                 wearablesRequestSent.set(true)
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 val syncMsg = "Syncing current wearables from server; try again in a moment"
@@ -23218,7 +23218,7 @@ class ViewerSession(
                     folderId = folderId,
                     notifyUnsyncedWearables = false,
                 )
-                return if (result is OutfitActionResult.Success && result.itemCount == 0 && !wearablesSyncedFromServer) {
+                return if (result is OutfitActionResult.Success && result.itemCount == 0 && !wornWearablesStore.isSyncedFromServer) {
                     OutfitActionResult.Failed(syncMsg)
                 } else {
                     result
@@ -23671,6 +23671,7 @@ class ViewerSession(
                     folderId = folderId,
                     updatedWearables = prepared.updatedWearables,
                     appliedWearables = prepared.appliedWearables,
+                    appliedWearableSlots = prepared.appliedWearableEntries.mapTo(HashSet()) { it.first },
                     attachments = prepared.attachments,
                     replacedIds = prepared.replacedIds,
                     modifiedStackableSlots = prepared.modifiedStackableSlots,

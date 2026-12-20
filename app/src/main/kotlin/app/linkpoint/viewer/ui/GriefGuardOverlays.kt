@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -68,6 +69,7 @@ internal fun GriefGuardHudBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val latestIncident = griefGuardState.latestBannerIncident
     val showPanicMode = panicShield.active
 
@@ -81,13 +83,13 @@ internal fun GriefGuardHudBanner(
             .testTag("world_grief_guard_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = if (showPanicMode) Icons.Filled.Security else Icons.Filled.Shield,
@@ -97,7 +99,7 @@ internal fun GriefGuardHudBanner(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     if (showPanicMode) {
                         Text(
@@ -138,7 +140,7 @@ internal fun GriefGuardHudBanner(
                 }
             }
             ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
             ) {
                 if (!showPanicMode && latestIncident != null) {
                     ThemedButton(
@@ -219,13 +221,14 @@ internal fun GriefGuardQuarantineTraySheet(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 16.dp)
+            .padding(bottom = density.sectionSpacing)
             .testTag("grief_guard_quarantine_tray"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         ThemedCard(
             containerColor = if (panicShield.active) cs.errorContainer else cs.surfaceContainerHigh,
@@ -284,6 +287,7 @@ private fun GriefGuardIncidentCard(
     onReportAbuse: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val displayTitle = incident.objectName
         ?: incident.offenderName
         ?: incident.targetId.toString().take(8)
@@ -303,8 +307,8 @@ private fun GriefGuardIncidentCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = displayTitle,
@@ -334,7 +338,7 @@ private fun GriefGuardIncidentCard(
                 color = cs.onSurfaceVariant,
             )
             ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onRestore,
