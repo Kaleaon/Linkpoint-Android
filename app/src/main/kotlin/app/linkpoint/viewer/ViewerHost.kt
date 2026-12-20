@@ -1265,6 +1265,8 @@ class ViewerHost(
     /** Localized local-region start failure message. */
     private fun localRegionStartMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
+    private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
+
     /** Localized host-level label (notification titles, fallback names). */
     private fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
 
@@ -6095,8 +6097,9 @@ class ViewerHost(
                         backgroundStartMessage =
                         localRegionStartMessage(R.string.login_local_region_background_start),
                         startTimeoutMessage = { seconds ->
-                            localRegionStartMessage(
-                                R.string.login_local_region_start_timeout,
+                            localRegionStartQuantityMessage(
+                                R.plurals.login_local_region_start_timeout,
+                                seconds,
                                 seconds,
                             )
                         },
