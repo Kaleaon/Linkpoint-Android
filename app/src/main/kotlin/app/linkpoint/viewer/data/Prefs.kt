@@ -2529,8 +2529,12 @@ class Prefs(
         )
         set(v) = sp.edit { putString("display_name_format", v.key) }
 
-    private fun localizedDefaultString(@StringRes resId: Int, fallback: String): String {
-        val ctx = defaultContext ?: return fallback
+    private fun localizedDefaultString(
+        @StringRes resId: Int,
+        fallback: String,
+        contextOverride: Context? = null,
+    ): String {
+        val ctx = contextOverride ?: defaultContext ?: return fallback
         return runCatching { LocalizedContextProvider.wrap(ctx).getString(resId) }.getOrDefault(fallback)
     }
 
@@ -2538,10 +2542,11 @@ class Prefs(
         key: String,
         @StringRes defaultResId: Int,
         fallback: String,
+        contextOverride: Context? = null,
     ): String {
         val stored = sp.getString(key, null)
         if (!stored.isNullOrBlank()) return stored
-        return localizedDefaultString(defaultResId, fallback)
+        return localizedDefaultString(defaultResId, fallback, contextOverride)
     }
 
     private fun writePresenceMessage(
@@ -2673,6 +2678,46 @@ class Prefs(
             defaultResId = R.string.social_presence_default_auto_response_muted_message,
             fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
         )
+
+    /** Resolves [awayMessage] using [context] for localized default fallback when uncustomized. */
+    fun awayMessage(context: Context): String = readPresenceMessage(
+        key = "presence_away_message",
+        defaultResId = R.string.social_presence_default_away_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [busyMessage] using [context] for localized default fallback when uncustomized. */
+    fun busyMessage(context: Context): String = readPresenceMessage(
+        key = "presence_busy_message",
+        defaultResId = R.string.social_presence_default_busy_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_message",
+        defaultResId = R.string.social_presence_default_auto_response_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseNonFriendsMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseNonFriendsMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_non_friends_message",
+        defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMutedMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMutedMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_muted_message",
+        defaultResId = R.string.social_presence_default_auto_response_muted_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        contextOverride = context,
+    )
 
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(
