@@ -116,6 +116,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
             "core/src/main/kotlin/app/linkpoint/core/TransportRecoveryCoordinator.kt",
             "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt",
             "core/src/main/kotlin/app/linkpoint/core/chat/ChatManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/env/EnvironmentManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
@@ -128,6 +129,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "core/src/main/kotlin/app/linkpoint/core/parcel/ParcelManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
             "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
             "core/src/main/kotlin/app/linkpoint/core/util/ByteBufferExt.kt",
             "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
             "core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveTest.kt",
@@ -153,8 +155,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         non_opensim_paths = [
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
-            "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
-            "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt",
             "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
             "core/src/main/kotlin/app/linkpoint/core/diagnostics/CrashReport.kt",
             "core/src/main/kotlin/app/linkpoint/core/cache/DiskCache.kt",
@@ -2283,23 +2283,55 @@ class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
 class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
 
-    def _extract_opensim_preflight_script(self) -> str:
-        wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        match = re.search(r"python3 - <<'PY'\n(.*?)\n\s+PY", wf_text, re.DOTALL)
-        self.assertIsNotNone(match, "Expected inline python3 preflight script in opensim-live.yml")
-        return textwrap.dedent(match.group(1))
+    def _load_workflow(self, rel_path: str) -> dict[str, object]:
+        wf_path = self.REPO_ROOT / rel_path
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(ruby_extract.stdout)
 
-    def _run_preflight_script(self, env_overrides: dict[str, str]) -> dict[str, str]:
-        script = self._extract_opensim_preflight_script()
+    def _run_opensim_decision_step(
+        self,
+        env_overrides: dict[str, str],
+        *,
+        cwd: Path | None = None,
+    ) -> dict[str, str]:
+        workflow = self._load_workflow(".github/workflows/opensim-live.yml")
+        steps = workflow["jobs"]["opensim-live-gate"]["steps"]  # type: ignore[index]
+        decision_steps = [step for step in steps if step.get("id") == "decision"]
+        self.assertEqual(len(decision_steps), 1, "Expected exactly one decision step in opensim-live-gate")
+        script = str(decision_steps[0]["run"])
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         out_file = tmpdir / "github_output.txt"
         env = {
             "PATH": os.environ.get("PATH", ""),
             "GITHUB_OUTPUT": str(out_file),
+            "EVENT_NAME": "",
+            "INPUT_BIG_OAR": "",
+            "GITHUB_TOKEN": "",
+            "GITHUB_API_URL": "",
+            "GITHUB_REPOSITORY": "",
+            "PR_NUMBER": "",
+            "MERGE_GROUP_BASE_SHA": "",
             **env_overrides,
         }
         proc = subprocess.run(
-            [sys.executable, "-c", script],
+            ["bash", "-eo", "pipefail", "-c", script],
+            cwd=str(cwd or self.REPO_ROOT),
             env=env,
             capture_output=True,
             text=True,
@@ -2321,53 +2353,70 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("\n    paths:\n", wf_text)
         self.assertIn("pull-requests: read", wf_text)
 
-        # Keep inline DOC_ONLY_RE and OPENSIM_RE in sync with detect_ci_changes.py
-        script = self._extract_opensim_preflight_script()
-        ns: dict[str, object] = {}
-        # Compile just the regex declarations by executing up to MAX_PAGES
-        header_code = script.split("MAX_PAGES", 1)[0]
-        exec(header_code, ns)  # noqa: S102
-        self.assertEqual(ns["DOC_ONLY_RE"].pattern, detector.DOC_ONLY_RE.pattern)  # type: ignore[union-attr]
-        self.assertEqual(ns["OPENSIM_RE"].pattern, detector.OPENSIM_RE.pattern)  # type: ignore[union-attr]
+        # Workflow must delegate to detect_ci_changes.py rather than duplicating OPENSIM_RE inline
+        self.assertNotIn("OPENSIM_RE", wf_text)
+        self.assertNotIn("needs_fallback_detect", wf_text)
 
-    def test_opensim_preflight_inline_script_handles_api_skip_run_fallback_and_events(self) -> None:
+        workflow = self._load_workflow(".github/workflows/opensim-live.yml")
+        steps = workflow["jobs"]["opensim-live-gate"]["steps"]  # type: ignore[index]
+        checkout_steps = [
+            step for step in steps if str(step.get("uses") or "").startswith("actions/checkout@")
+        ]
+        self.assertEqual(len(checkout_steps), 1, "Expected a single actions/checkout step in opensim-live-gate")
+        self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 2)
+
+        decision_steps = [step for step in steps if step.get("id") == "decision"]
+        self.assertEqual(len(decision_steps), 1, "Expected a single decision step in opensim-live-gate")
+        decision_run = str(decision_steps[0].get("run") or "")
+        self.assertIn("tools/ci/detect_ci_changes.py", decision_run)
+        self.assertIn("--use-pr-files-api", decision_run)
+        self.assertIn("--merge-group-base-sha", decision_run)
+        self.assertIn("--job opensim-live", decision_run)
+
+    def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
         live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
         api_url, _ = self._start_pr_files_server(live_pages)
 
-        # App-only PR -> skip checkout and simulator
+        # App-only PR -> skip simulator
         live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/101/files?per_page=100"] = (
             200,
             [{"filename": "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"}],
             None,
         )
-        out = self._run_preflight_script({
+        out = self._run_opensim_decision_step({
             "EVENT_NAME": "pull_request",
             "GITHUB_API_URL": api_url,
             "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
             "PR_NUMBER": "101",
             "GITHUB_TOKEN": "tok",
         })
-        self.assertEqual(out, {"run_opensim": "false", "needs_fallback_detect": "false", "big_oar": "false"})
+        self.assertEqual(out, {"run_opensim": "false", "big_oar": "false"})
 
-        # Core PR -> run checkout and simulator
-        live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/102/files?per_page=100"] = (
-            200,
-            [{"filename": "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"}],
-            None,
-        )
-        out = self._run_preflight_script({
-            "EVENT_NAME": "pull_request",
-            "GITHUB_API_URL": api_url,
-            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
-            "PR_NUMBER": "102",
-            "GITHUB_TOKEN": "tok",
-        })
-        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+        # Core root, protocol, audio, and terrain PRs -> run simulator
+        for pr_num, filename in (
+            ("102", "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"),
+            ("105", "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt"),
+            ("108", "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt"),
+            ("109", "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt"),
+        ):
+            with self.subTest(opensim_pr=filename):
+                live_pages[f"/repos/Kaleaon/Linkpoint-Android/pulls/{pr_num}/files?per_page=100"] = (
+                    200,
+                    [{"filename": filename}],
+                    None,
+                )
+                out = self._run_opensim_decision_step({
+                    "EVENT_NAME": "pull_request",
+                    "GITHUB_API_URL": api_url,
+                    "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    "PR_NUMBER": pr_num,
+                    "GITHUB_TOKEN": "tok",
+                })
+                self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
-        # Non-protocol core PRs (mcp, terrain, wear, unit tests) -> skip checkout and simulator
+        # Non-protocol core PRs (mcp, wear, unit tests) -> skip simulator
         for pr_num, filename in (
             ("104", "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt"),
-            ("105", "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt"),
             ("106", "core/wear/src/main/kotlin/app/linkpoint/wear/WearSync.kt"),
             ("107", "core/src/test/kotlin/app/linkpoint/core/FooTest.kt"),
         ):
@@ -2377,61 +2426,74 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     [{"filename": filename}],
                     None,
                 )
-                out = self._run_preflight_script({
+                out = self._run_opensim_decision_step({
                     "EVENT_NAME": "pull_request",
                     "GITHUB_API_URL": api_url,
                     "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
                     "PR_NUMBER": pr_num,
                     "GITHUB_TOKEN": "tok",
                 })
-                self.assertEqual(
-                    out,
-                    {"run_opensim": "false", "needs_fallback_detect": "false", "big_oar": "false"},
-                )
+                self.assertEqual(out, {"run_opensim": "false", "big_oar": "false"})
 
-        # Protocol subpackage PR -> run checkout and simulator
-        live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/108/files?per_page=100"] = (
-            200,
-            [{"filename": "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt"}],
-            None,
-        )
-        out = self._run_preflight_script({
-            "EVENT_NAME": "pull_request",
-            "GITHUB_API_URL": api_url,
-            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
-            "PR_NUMBER": "108",
-            "GITHUB_TOKEN": "tok",
-        })
-        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+        # API error in a single-commit repo (no HEAD^1) -> fails open to run_opensim=true
+        single_commit_repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (single_commit_repo / "tools").symlink_to(self.REPO_ROOT / "tools")
+        (single_commit_repo / ".github").symlink_to(self.REPO_ROOT / ".github")
+        subprocess.run(["git", "init", "-q"], cwd=str(single_commit_repo), check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(single_commit_repo), check=True)
+        subprocess.run(["git", "config", "user.name", "Test"], cwd=str(single_commit_repo), check=True)
+        (single_commit_repo / "README.md").write_text("base\n", encoding="utf-8")
+        subprocess.run(["git", "add", "README.md"], cwd=str(single_commit_repo), check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=str(single_commit_repo), check=True)
 
-        # API error -> fallback to shallow checkout + detect_ci_changes.py
         live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/103/files?per_page=100"] = (
             503,
             {"message": "unavailable"},
             None,
         )
-        out = self._run_preflight_script({
-            "EVENT_NAME": "pull_request",
-            "GITHUB_API_URL": api_url,
-            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
-            "PR_NUMBER": "103",
-            "GITHUB_TOKEN": "tok",
-        })
-        self.assertEqual(out, {"run_opensim": "unknown", "needs_fallback_detect": "true", "big_oar": "false"})
+        out = self._run_opensim_decision_step(
+            {
+                "EVENT_NAME": "pull_request",
+                "GITHUB_API_URL": api_url,
+                "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                "PR_NUMBER": "103",
+                "GITHUB_TOKEN": "tok",
+            },
+            cwd=single_commit_repo,
+        )
+        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
-        # merge_group -> shallow checkout + detect_ci_changes.py
-        out = self._run_preflight_script({"EVENT_NAME": "merge_group"})
-        self.assertEqual(out, {"run_opensim": "unknown", "needs_fallback_detect": "true", "big_oar": "false"})
+        # merge_group -> diff against MERGE_GROUP_BASE_SHA
+        base_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(single_commit_repo),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        audio_file = single_commit_repo / "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt"
+        audio_file.parent.mkdir(parents=True, exist_ok=True)
+        audio_file.write_text("package app.linkpoint.core.audio\n", encoding="utf-8")
+        subprocess.run(["git", "add", str(audio_file.relative_to(single_commit_repo))], cwd=str(single_commit_repo), check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "touch audio"], cwd=str(single_commit_repo), check=True)
+        out = self._run_opensim_decision_step(
+            {
+                "EVENT_NAME": "merge_group",
+                "MERGE_GROUP_BASE_SHA": base_sha,
+            },
+            cwd=single_commit_repo,
+        )
+        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
-        # schedule -> run live gate without mandatory multi-GB big_oar download (nightly workload profiles run in matrix)
-        out = self._run_preflight_script({"EVENT_NAME": "schedule"})
-        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+        # schedule -> run live gate without mandatory multi-GB big_oar download
+        out = self._run_opensim_decision_step({"EVENT_NAME": "schedule"})
+        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
         # workflow_dispatch with big_oar=true and false
-        out_big = self._run_preflight_script({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "true"})
-        self.assertEqual(out_big, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "true"})
-        out_small = self._run_preflight_script({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "false"})
-        self.assertEqual(out_small, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+        out_big = self._run_opensim_decision_step({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "true"})
+        self.assertEqual(out_big, {"run_opensim": "true", "big_oar": "true"})
+        out_small = self._run_opensim_decision_step({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "false"})
+        self.assertEqual(out_small, {"run_opensim": "true", "big_oar": "false"})
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
