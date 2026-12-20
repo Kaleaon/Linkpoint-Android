@@ -6986,7 +6986,7 @@ class WorldRenderer(
                     val ent = EntityManager.get().create()
                     tm.create(ent)
                     RenderableManager.Builder(1)
-                        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
+                        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
                         .material(0, mi)
                         .boundingBox(Box(0f, 0f, 0f, 1f, 1f, 40f))
                         .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7127,7 +7127,7 @@ class WorldRenderer(
             val ent = EntityManager.get().create()
             tm.create(ent)
             RenderableManager.Builder(1)
-                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, gpuFace.indexOffset, gpuFace.indexCount)
                 .material(0, mi)
                 .boundingBox(gpuFace.bounds)
                 .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7233,7 +7233,7 @@ class WorldRenderer(
                 val ent = EntityManager.get().create()
                 tm.create(ent)
                 RenderableManager.Builder(1)
-                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
                     .material(0, mi)
                     .boundingBox(face.bounds)
                     .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7722,24 +7722,29 @@ class WorldRenderer(
             val existingPacked = entry.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
+                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
                 sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                 return uploaded
             }
-            val packed = entry.faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
             if (sharedPool.isBackendSwapPinned) {
+                val packed = entry.faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
                 sharedPool.attachFilamentPacked(sharedKey, entry.faces, packed)
+                val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
+                sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
+                return uploaded
             }
-            val uploaded = packed.map { Geometry.uploadPacked(engine, it) }
+            val uploaded = Geometry.uploadConsolidatedStatic(engine, entry.faces, sharedPool.geometryScratchPool)
             sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
             return uploaded
         }
         val faces = cpuFacesProvider() ?: return null
-        val packed = faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
         if (sharedPool.isBackendSwapPinned) {
+            val packed = faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
             sharedPool.putGeometry(sharedKey, faces, filamentPacked = packed)
+            return Geometry.uploadPacked(engine, packed, stagingPool = null)
         }
-        return packed.map { Geometry.uploadPacked(engine, it) }
+        return Geometry.uploadConsolidatedStatic(engine, faces, sharedPool.geometryScratchPool)
     }
 
     private fun uploadCachedMeshFaces(
@@ -7942,7 +7947,7 @@ class WorldRenderer(
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
             val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
-            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
             b.material(primIdx, mi)
         }
         b.boundingBox(d.localBoundingBox)
@@ -9410,7 +9415,7 @@ class WorldRenderer(
             val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 b.material(primIdx, materialInstances[faceIdx])
             }
             b.instances(count, instanceBuffer)
@@ -9436,7 +9441,7 @@ class WorldRenderer(
                 val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
-                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                     bb.material(primIdx, materialInstances[faceIdx])
                 }
                 bb.instances(count, bBuf)
@@ -9574,7 +9579,7 @@ class WorldRenderer(
         }
         for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
-            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
             b.material(primIdx, initialMaterials[faceIdx]!!)
         }
         b.boundingBox(localBoundingBox)
@@ -9602,7 +9607,7 @@ class WorldRenderer(
             }
             for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 bb.material(primIdx, initialMaterials[faceIdx]!!)
             }
             bb.boundingBox(localBoundingBox)
@@ -10743,7 +10748,7 @@ class WorldRenderer(
                 }
                 for ((primIndex, faceIndex) in visibleFaceIndices.withIndex()) {
                     val f = d.faces[faceIndex]
-                    b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                     b.material(primIndex, customMi)
                 }
                 b.boundingBox(Box(0f, 0f, 0f, 1.5f, 1.5f, 2.5f))
