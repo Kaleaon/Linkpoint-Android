@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,6 +124,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.launch
+import kotlin.io.encoding.Base64
 
 private const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
 
@@ -1696,7 +1696,11 @@ private fun BugReportCard(
                         val bmp = fromFile ?: report.snapshotThumbnailDataUri
                             ?.substringAfter("base64,", "")
                             ?.takeIf { it.isNotBlank() }
-                            ?.let { b64 -> runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() }
+                            ?.let { b64 ->
+                                runCatching {
+                                    Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(b64)
+                                }.getOrNull()
+                            }
                             ?.let { raw ->
                                 BoundedBitmapDecoder.decodeByteArray(
                                     bytes = raw,

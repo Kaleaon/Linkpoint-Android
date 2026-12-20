@@ -1277,6 +1277,7 @@
     <string name="social_voice_audio_paused_title">Audio vocal en pause</string>
     <string name="social_voice_audio_processing_title">Traitement audio</string>
     <string name="social_voice_badge_muted">Muet</string>
+    <string name="social_voice_badge_silent">Silencieux</string>
     <string name="social_voice_badge_speaking">Parle</string>
     <string name="social_voice_call_accept">Accepter</string>
     <string name="social_voice_call_decline">Refuser</string>

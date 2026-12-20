@@ -2819,8 +2819,8 @@ private fun PlacesDrawerModalOverlay(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(effectiveWidthFraction)
-                .then(if (isFullWidth) Modifier else Modifier.widthIn(max = 420.dp)),
+                .then(if (isFullWidth) Modifier else Modifier.widthIn(max = 420.dp))
+                .fillMaxWidth(effectiveWidthFraction),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
