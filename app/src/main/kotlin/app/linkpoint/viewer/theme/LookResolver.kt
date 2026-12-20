@@ -354,16 +354,17 @@ object LookResolver {
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
         NavChrome.BOTTOM_DOCK,
         NavChrome.LIQUID_GLASS,
-        NavChrome.MAC_AQUA,
         NavChrome.ORBITAL_HUD,
         NavChrome.PSP_XMB,
         -> SurfaceTreatment.FROSTED
 
         NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
         -> SurfaceTreatment.GLOSS
 
         NavChrome.SKEUOMORPH,
         NavChrome.WIN95_CLASSIC,
+        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.BEVEL
 
         NavChrome.BOTTOM_EDITORIAL,
@@ -378,7 +379,6 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
-        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.STANDARD
     }
 

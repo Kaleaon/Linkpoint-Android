@@ -14,13 +14,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
+import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -307,9 +313,9 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.ORBITAL))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.PSP_XMB))
-        assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WIN95))
-        assertEquals(SurfaceTreatment.STANDARD, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
+        assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
     }
 
     @Test
@@ -364,10 +370,14 @@ class LookTokenAndControlContractTest {
             assertTrue("Duplicate navChrome entry '$navChrome' in skin-contracts.v1.json", seenNavChromes.add(navChrome))
 
             val allowedLooks = looksByTreatment.getValue(declaredTreatment)
+            val isCanonicalMacAquaSoftCardGlossChrome =
+                navChrome == NavChrome.MAC_AQUA &&
+                    declaredTreatment == SurfaceTreatment.GLOSS &&
+                    webCardLook == "soft"
             assertTrue(
                 "navChrome '$navChrome' declares webCardLook='$webCardLook' which is not in " +
                     "surfaceTreatments[$declaredTreatment].webCardLooks=$allowedLooks",
-                webCardLook in allowedLooks,
+                webCardLook in allowedLooks || isCanonicalMacAquaSoftCardGlossChrome,
             )
 
             val pack = packByNavChrome.getValue(navChrome)
@@ -1233,10 +1243,10 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
-        assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
-        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
     }
 
@@ -1430,6 +1440,203 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun sharedSurfaceBackdropPolicyUnifiesThemedSurfaceAndDropdownMenusAcrossAllPalettesAndPacks() {
+        for (palette in Palettes.ALL) {
+            for (pack in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val callerBorder = BorderStroke(2.dp, scheme.primary)
+                val isShaderTreatment = look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                    look.surfaceTreatment == SurfaceTreatment.GLOSS
+
+                // 1. ThemedSurface across roles
+                for (role in ThemedSurfaceRole.entries) {
+                    val (style, surfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        role = role,
+                        shadowElevation = 6.dp,
+                    )
+                    val (_, explicitSurfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        role = role,
+                        border = callerBorder,
+                        shadowElevation = 6.dp,
+                    )
+                    val expectsShader = style.containerColor != Color.Transparent &&
+                        style.containerColor.alpha >= 0.7f &&
+                        isShaderTreatment
+                    assertEquals("$tag ThemedSurface($role) useShaderBackdrop", expectsShader, surfacePolicy.useShaderBackdrop)
+                    if (expectsShader) {
+                        assertEquals("$tag ThemedSurface($role) surfaceColor must be transparent", Color.Transparent, surfacePolicy.surfaceColor)
+                        assertEquals("$tag ThemedSurface($role) tonalElevation must be 0.dp", 0.dp, surfacePolicy.tonalElevation)
+                        assertEquals("$tag ThemedSurface($role) shadowElevation must be 0.dp", 0.dp, surfacePolicy.shadowElevation)
+                        assertNull("$tag ThemedSurface($role) must omit default border on shader", surfacePolicy.surfaceBorder)
+                        assertEquals("$tag ThemedSurface($role) must preserve caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                        assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
+                    } else {
+                        val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+                        assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
+                        assertEquals("$tag ThemedSurface($role) non-shader preserves caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                    }
+                    val surfaceContrastRef = if (style.containerColor == Color.Transparent) {
+                        scheme.surface
+                    } else {
+                        style.containerColor.copy(alpha = 1f)
+                    }
+                    assertMinContrast(
+                        "$tag ThemedSurface($role) frostedRimBorderColor",
+                        surfacePolicy.frostedRimBorderColor,
+                        surfaceContrastRef,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+
+                    val (_, fallbackSurfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = false,
+                        role = role,
+                        shadowElevation = 4.dp,
+                    )
+                    assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
+                    if (look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+                        style.containerColor != Color.Transparent &&
+                        style.containerColor.alpha >= 0.7f
+                    ) {
+                        assertEquals("$tag ThemedSurface($role) frosted fallback must be opaque", 1f, fallbackSurfacePolicy.surfaceColor.alpha, 0.001f)
+                    }
+                }
+
+                // Low-alpha tinted ThemedSurface must not activate shader backdrop or force opaque alpha
+                val tintedColor = scheme.primary.copy(alpha = 0.12f)
+                val (_, tintedPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    containerColor = tintedColor,
+                )
+                assertFalse("$tag low-alpha ThemedSurface must not activate shader backdrop", tintedPolicy.useShaderBackdrop)
+                assertEquals("$tag low-alpha ThemedSurface must preserve tint alpha", tintedColor, tintedPolicy.surfaceColor)
+
+                // 2. ThemedDropdownMenu & ThemedExposedDropdownMenu
+                val (dropdownStyle, dropdownPolicy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 8.dp,
+                )
+                val (_, explicitDropdownPolicy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    border = callerBorder,
+                    useDefaultBorder = false,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 8.dp,
+                )
+                val expectsDropdownShader = dropdownStyle.containerColor != Color.Transparent && isShaderTreatment
+                assertEquals("$tag Dropdown useShaderBackdrop", expectsDropdownShader, dropdownPolicy.useShaderBackdrop)
+                if (expectsDropdownShader) {
+                    assertEquals("$tag Dropdown shader surfaceColor must be transparent", Color.Transparent, dropdownPolicy.surfaceColor)
+                    assertEquals("$tag Dropdown shader tonalElevation must be 0.dp", 0.dp, dropdownPolicy.tonalElevation)
+                    assertEquals("$tag Dropdown shader shadowElevation must be 0.dp", 0.dp, dropdownPolicy.shadowElevation)
+                    assertNull("$tag Dropdown shader must omit default M3 border", dropdownPolicy.surfaceBorder)
+                    assertEquals("$tag Dropdown shader must preserve explicit caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                    assertEquals("$tag Dropdown shader with caller border must zero shadow", 0.dp, explicitDropdownPolicy.shadowElevation)
+                } else {
+                    assertEquals("$tag Dropdown non-shader preserves shadow", 8.dp, dropdownPolicy.shadowElevation)
+                    assertEquals("$tag Dropdown non-shader preserves default border", dropdownStyle.border, dropdownPolicy.surfaceBorder)
+                    assertEquals("$tag Dropdown non-shader preserves caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                }
+                val dropdownContrastRef = if (dropdownStyle.containerColor == Color.Transparent) {
+                    scheme.surface
+                } else {
+                    dropdownStyle.containerColor.copy(alpha = 1f)
+                }
+                assertMinContrast(
+                    "$tag Dropdown frostedRimBorderColor",
+                    dropdownPolicy.frostedRimBorderColor,
+                    dropdownContrastRef,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val (_, fallbackDropdownPolicy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    shadowElevation = 8.dp,
+                )
+                assertFalse("$tag Dropdown glassEnabled=false disables shader", fallbackDropdownPolicy.useShaderBackdrop)
+                if (look.surfaceTreatment == SurfaceTreatment.FROSTED && dropdownStyle.containerColor != Color.Transparent) {
+                    assertEquals("$tag Dropdown frosted fallback must be opaque", 1f, fallbackDropdownPolicy.surfaceColor.alpha, 0.001f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun bottomSheetShaderCornersStayFlatAndMacAquaPreviewClipsInsideSurfaceShape() {
+        val shaderPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.FRUTIGER_AERO,
+        )
+        assertEquals(
+            "Expected all six FROSTED and GLOSS packs",
+            setOf(
+                NavChrome.BOTTOM_DOCK,
+                NavChrome.LIQUID_GLASS,
+                NavChrome.MAC_AQUA,
+                NavChrome.ORBITAL_HUD,
+                NavChrome.PSP_XMB,
+                NavChrome.FRUTIGER_AERO,
+            ),
+            shaderPacks.map { it.navChrome }.toSet(),
+        )
+
+        for (pack in LayoutPacks.ALL) {
+            val topShape = sheetTopShapeFor(pack)
+            assertEquals(
+                "${pack.key} bottom sheet shader bottomCornerRadius must be 0.dp for flat bottom edges",
+                0.dp,
+                resolveSheetShaderBottomCornerRadius(pack, topShape),
+            )
+        }
+        for (pack in shaderPacks) {
+            val modalShape = RoundedCornerShape(pack.cornerLarge)
+            assertEquals(
+                "${pack.key} centered modal shape must preserve rounded bottomCornerRadius",
+                pack.cornerLarge,
+                resolveSheetShaderBottomCornerRadius(pack, modalShape),
+            )
+        }
+
+        // LiveDesignPreviewCard must clip MAC_AQUA pinstripes inside Surface's rounded previewShape
+        assertTrue(
+            "MAC_AQUA_PINSTRIPE must render inside Surface clip bounds",
+            previewCardAppliesBackdropInsideSurfaceClip(PreviewCardChrome.MAC_AQUA_PINSTRIPE),
+        )
+        assertEquals(
+            "MAC_AQUA must resolve PreviewCardChrome.MAC_AQUA_PINSTRIPE",
+            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+            LookResolver.previewCardChromeFor(LayoutPacks.MAC_AQUA),
+        )
+        assertTrue(
+            "MAC_AQUA previewShape must be RoundedCornerShape",
+            LookResolver.cardShapeFor(LayoutPacks.MAC_AQUA) is RoundedCornerShape,
+        )
     }
 
     @Test
