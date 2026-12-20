@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -118,8 +119,11 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
+import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -1287,23 +1291,31 @@ fun WorldMinimapOverlay(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(mapPalette.overlayScrim.copy(alpha = 0.42f)),
+                            .background(mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)),
                     )
 
                     val haloColor = cs.background
                     val friendColor = lp.ok
                     val blockedColor = cs.outlineVariant
                     val residentColor = cs.secondary
-                    val whisperRingColor = lp.ok.copy(alpha = 0.72f)
-                    val chatRingColor = cs.primary.copy(alpha = 0.76f)
-                    val shoutRingColor = cs.tertiary.copy(alpha = 0.68f)
-                    val propertyLineColor = cs.onSurface.copy(alpha = 0.62f)
+                    val radarColors = remember(cs, lp, mapPalette) {
+                        resolveMinimapRadarContrastColors(
+                            colorScheme = cs,
+                            extra = lp,
+                            mapPalette = mapPalette,
+                        )
+                    }
                     val forSaleFillColor = lp.warn.copy(alpha = 0.34f)
                     val auctionFillColor = cs.tertiary.copy(alpha = 0.34f)
-                    val objectDotColor = cs.onSurfaceVariant.copy(alpha = 0.72f)
                     val trackingColor = lp.warn
                     val shoutDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f) }
                     val whisperDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(3f, 3f), 0f) }
+                    val shoutHaloStroke = remember(shoutDashEffect) { Stroke(width = 3.25f, pathEffect = shoutDashEffect) }
+                    val shoutStroke = remember(shoutDashEffect) { Stroke(width = 1.25f, pathEffect = shoutDashEffect) }
+                    val chatHaloStroke = remember { Stroke(width = 3.4f) }
+                    val chatStroke = remember { Stroke(width = 1.4f) }
+                    val whisperHaloStroke = remember(whisperDashEffect) { Stroke(width = 3.25f, pathEffect = whisperDashEffect) }
+                    val whisperStroke = remember(whisperDashEffect) { Stroke(width = 1.25f, pathEffect = whisperDashEffect) }
                     val scratchForSaleQuadPath = remember { Path() }
                     val scratchConePath = remember { Path() }
                     val scratchPipHaloPath = remember { Path() }
@@ -1412,10 +1424,18 @@ fun WorldMinimapOverlay(
                                 ) {
                                     continue
                                 }
+                                val segStart = Offset(u1 * w, v1 * h)
+                                val segEnd = Offset(u2 * w, v2 * h)
                                 drawLine(
-                                    color = propertyLineColor,
-                                    start = Offset(u1 * w, v1 * h),
-                                    end = Offset(u2 * w, v2 * h),
+                                    color = radarColors.propertyLineHalo,
+                                    start = segStart,
+                                    end = segEnd,
+                                    strokeWidth = 3.4f,
+                                )
+                                drawLine(
+                                    color = radarColors.propertyLineColor,
+                                    start = segStart,
+                                    end = segEnd,
                                     strokeWidth = 1.4f,
                                 )
                             }
@@ -1434,7 +1454,9 @@ fun WorldMinimapOverlay(
                                     cameraYawRad = liveCameraYawRad,
                                 )
                                 if (ou !in 0.02f..0.98f || ov !in 0.02f..0.98f) continue
-                                drawCircle(color = objectDotColor, radius = 1.8f, center = Offset(ou * w, ov * h))
+                                val dotCenter = Offset(ou * w, ov * h)
+                                drawCircle(color = radarColors.objectDotHalo, radius = 3.0f, center = dotCenter)
+                                drawCircle(color = radarColors.objectDotColor, radius = 1.8f, center = dotCenter)
                             }
                         }
 
@@ -1449,10 +1471,16 @@ fun WorldMinimapOverlay(
                                 val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, state.zoom)
                                 if (shoutPx > 1f) {
                                     drawCircle(
-                                        color = shoutRingColor,
+                                        color = radarColors.shoutRingHalo,
                                         radius = shoutPx,
                                         center = selfPt,
-                                        style = Stroke(width = 1.25f, pathEffect = shoutDashEffect),
+                                        style = shoutHaloStroke,
+                                    )
+                                    drawCircle(
+                                        color = radarColors.shoutRingColor,
+                                        radius = shoutPx,
+                                        center = selfPt,
+                                        style = shoutStroke,
                                     )
                                 }
                             }
@@ -1460,10 +1488,16 @@ fun WorldMinimapOverlay(
                                 val chatPx = MiniMapNavigation.metersToPixels(chatRanges.sayMeters, canvasSpanPx, state.zoom)
                                 if (chatPx > 1f) {
                                     drawCircle(
-                                        color = chatRingColor,
+                                        color = radarColors.chatRingHalo,
                                         radius = chatPx,
                                         center = selfPt,
-                                        style = Stroke(width = 1.4f),
+                                        style = chatHaloStroke,
+                                    )
+                                    drawCircle(
+                                        color = radarColors.chatRingColor,
+                                        radius = chatPx,
+                                        center = selfPt,
+                                        style = chatStroke,
                                     )
                                 }
                             }
@@ -1471,10 +1505,16 @@ fun WorldMinimapOverlay(
                                 val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
                                 if (whisperPx > 1f) {
                                     drawCircle(
-                                        color = whisperRingColor,
+                                        color = radarColors.whisperRingHalo,
                                         radius = whisperPx,
                                         center = selfPt,
-                                        style = Stroke(width = 1.25f, pathEffect = whisperDashEffect),
+                                        style = whisperHaloStroke,
+                                    )
+                                    drawCircle(
+                                        color = radarColors.whisperRingColor,
+                                        radius = whisperPx,
+                                        center = selfPt,
+                                        style = whisperStroke,
                                     )
                                 }
                             }
@@ -2133,6 +2173,57 @@ private fun resolveMiniMapPipColor(
         MiniMapRelationshipKind.BLOCKED -> blockedColor
         MiniMapRelationshipKind.RESIDENT -> residentColor
     }
+}
+
+/** Resolved high-contrast foreground and halo pairs for the five [WorldMinimapOverlay] radar layers. */
+internal data class MinimapRadarContrastColors(
+    val propertyLineColor: Color,
+    val propertyLineHalo: Color,
+    val objectDotColor: Color,
+    val objectDotHalo: Color,
+    val shoutRingColor: Color,
+    val shoutRingHalo: Color,
+    val chatRingColor: Color,
+    val chatRingHalo: Color,
+    val whisperRingColor: Color,
+    val whisperRingHalo: Color,
+)
+
+/**
+ * Resolves opaque foregrounds and contrasting dual-layer halos for [WorldMinimapOverlay]
+ * property lines, object dots, and whisper/chat/shout range rings so every layer maintains
+ * >= 3.0:1 non-text contrast over both pure black and pure white terrain across all palettes.
+ */
+internal fun resolveMinimapRadarContrastColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    mapPalette: MapCartographicPalette,
+): MinimapRadarContrastColors {
+    fun haloFor(foreground: Color): Color = ColorContrast.bestOnColor(
+        container = foreground,
+        preferred = mapPalette.overlayScrim,
+        alternate = mapPalette.overlayInk,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+
+    val propertyLineColor = colorScheme.onSurface.copy(alpha = 1f)
+    val objectDotColor = colorScheme.onSurfaceVariant.copy(alpha = 1f)
+    val shoutRingColor = colorScheme.tertiary.copy(alpha = 1f)
+    val chatRingColor = colorScheme.primary.copy(alpha = 1f)
+    val whisperRingColor = extra.ok.copy(alpha = 1f)
+
+    return MinimapRadarContrastColors(
+        propertyLineColor = propertyLineColor,
+        propertyLineHalo = haloFor(propertyLineColor),
+        objectDotColor = objectDotColor,
+        objectDotHalo = haloFor(objectDotColor),
+        shoutRingColor = shoutRingColor,
+        shoutRingHalo = haloFor(shoutRingColor),
+        chatRingColor = chatRingColor,
+        chatRingHalo = haloFor(chatRingColor),
+        whisperRingColor = whisperRingColor,
+        whisperRingHalo = haloFor(whisperRingColor),
+    )
 }
 
 private fun DrawScope.drawMiniMapAvatarPips(

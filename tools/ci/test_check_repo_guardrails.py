@@ -3314,6 +3314,86 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
 
+    def test_validates_android_string_escaping_and_duplicate_keys(self) -> None:
+        with self.subTest(case="rejects_triple_backslash_apostrophe_in_app_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            fr_strings = fixture / "app/src/main/res/values-fr/strings_settings.xml"
+            fr_strings.parent.mkdir(parents=True, exist_ok=True)
+            fr_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="enum_mcp_audit_decision_killed">Tuer l\\\\\\\'interrupteur</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("app/src/main/res/values-fr/strings_settings.xml:3", result.stderr)
+            self.assertIn("redundant_backslash_apostrophe", result.stderr)
+
+        with self.subTest(case="rejects_unescaped_double_quote_in_unquoted_app_string"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            en_strings = fixture / "app/src/main/res/values/strings_commerce.xml"
+            en_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="commerce_upload_error_open_image_file">Could not open &quot;%1$s&quot;.</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("app/src/main/res/values/strings_commerce.xml:3", result.stderr)
+            self.assertIn("unescaped_double_quote", result.stderr)
+
+        with self.subTest(case="rejects_dangling_trailing_backslash_in_wear_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+            wear_strings = fixture / "wear/src/main/res/values/strings.xml"
+            wear_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="app_name">Linkpoint</string>\n'
+                '    <string name="dangling">Broken trailing \\</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+            self.assertIn("dangling_trailing_backslash", result.stderr)
+
+        with self.subTest(case="rejects_duplicate_key_across_split_files_in_same_locale"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            dup_a = fixture / "app/src/main/res/values-fr/strings_dup_a.xml"
+            dup_b = fixture / "app/src/main/res/values-fr/strings_dup_b.xml"
+            dup_a.parent.mkdir(parents=True, exist_ok=True)
+            dup_a.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="duplicate_probe_key">Première valeur</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            dup_b.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="duplicate_probe_key">Deuxième valeur</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("duplicate_resource_key", result.stderr)
+            self.assertIn("duplicate_probe_key", result.stderr)
+
     def test_fails_when_catalog_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
         catalog_path = fixture / "gradle/libs.versions.toml"
@@ -3431,6 +3511,89 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_docs_refresh_command_omits_settings_test_or_macrobenchmark_tasks(self) -> None:
         for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
             for task in (":core:settingsTest", ":macrobenchmark:assembleBenchmark"):
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture()
+                    doc_path = fixture / rel_path
+                    content = doc_path.read_text(encoding="utf-8")
+                    target = f" {task} "
+                    idx = content.index("--write-verification-metadata")
+                    line_start = content.rfind("\n", 0, idx) + 1
+                    line_end = content.find("\n", idx)
+                    if line_end == -1:
+                        line_end = len(content)
+                    refresh_line = content[line_start:line_end]
+                    self.assertIn(target, refresh_line)
+                    updated_line = refresh_line.replace(target, " ", 1)
+                    doc_path.write_text(
+                        content[:line_start] + updated_line + content[line_end:],
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"{rel_path}: local --write-verification-metadata command must include {task}",
+                        result.stderr,
+                    )
+
+    def test_fails_when_refresh_steps_omit_app_lint_release_or_wear_tasks(self) -> None:
+        tasks = (
+            ":app:lintRelease",
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+            ":wear:assembleDebug",
+            ":wear:assembleRelease",
+        )
+        for task in tasks:
+            with self.subTest(step="write", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"write-verification-metadata step must include {task}",
+                    result.stderr,
+                )
+
+            with self.subTest(step="strict", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                first_idx = content.index(target)
+                second_idx = content.index(target, first_idx + len(target))
+                updated = content[:second_idx] + content[second_idx + len(target) :]
+                workflow_path.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"strict re-verification step must include {task}",
+                    result.stderr,
+                )
+
+    def test_fails_when_docs_refresh_command_omits_app_lint_release_or_wear_tasks(self) -> None:
+        tasks = (
+            ":app:lintRelease",
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+            ":wear:assembleDebug",
+            ":wear:assembleRelease",
+        )
+        for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+            for task in tasks:
                 with self.subTest(file=rel_path, task=task):
                     fixture = self._create_repo_fixture()
                     doc_path = fixture / rel_path

@@ -42,7 +42,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/ExperiencesScreen.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt 35
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 7
@@ -59,9 +59,10 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 15
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 28
+app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 29
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 16
+app/src/main/kotlin/app/linkpoint/viewer/ui/MediaOverlayAudioBinder.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 7
@@ -71,6 +72,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSe
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineOutboxUi.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 24
@@ -97,7 +99,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundRadarOverlay.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 37
+app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 39
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 16
 app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportHoverTooltipOverlay.kt 1

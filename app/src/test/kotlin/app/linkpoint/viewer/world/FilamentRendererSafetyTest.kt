@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import com.google.android.filament.LightManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -635,5 +638,48 @@ class FilamentRendererSafetyTest {
         val reflectionsDestroyAt = destroyBody.indexOf("reflections.destroy(engine, scene)")
         assertTrue("scene.skybox = null precedes studioSkybox destruction", detachSkyboxAt in 0 until destroyStudioAt)
         assertTrue("studioSkybox destruction precedes reflections.destroy", destroyStudioAt in 0 until reflectionsDestroyAt)
+    }
+
+    @Test
+    fun `resolveStudioBackdropLinearColor decodes sRGB channels with DynamicSH srgbToLinear for every mode`() {
+        for (mode in StudioBackdropMode.entries) {
+            val linear = resolveStudioBackdropLinearColor(mode)
+            assertEquals("linear color must have 3 RGB channels for $mode", 3, linear.size)
+            assertEquals(
+                "red channel mismatch for $mode",
+                DynamicSH.srgbToLinear(mode.clearR.coerceIn(0f, 1f).toDouble()).toFloat(),
+                linear[0],
+                1e-6f,
+            )
+            assertEquals(
+                "green channel mismatch for $mode",
+                DynamicSH.srgbToLinear(mode.clearG.coerceIn(0f, 1f).toDouble()).toFloat(),
+                linear[1],
+                1e-6f,
+            )
+            assertEquals(
+                "blue channel mismatch for $mode",
+                DynamicSH.srgbToLinear(mode.clearB.coerceIn(0f, 1f).toDouble()).toFloat(),
+                linear[2],
+                1e-6f,
+            )
+        }
+    }
+
+    @Test
+    fun `resolveStudioBackdropLinearColor matches GLES linear HDR clear color for all studio backdrops`() {
+        val zeroSky = floatArrayOf(0f, 0f, 0f)
+        for (mode in StudioBackdropMode.entries) {
+            val filamentLinear = resolveStudioBackdropLinearColor(mode)
+            val glesLinear = resolveGlesClearColor(mode, zeroSky, linearOutput = true)
+            assertEquals("red parity with GLES linear HDR for $mode", glesLinear[0], filamentLinear[0], 1e-6f)
+            assertEquals("green parity with GLES linear HDR for $mode", glesLinear[1], filamentLinear[1], 1e-6f)
+            assertEquals("blue parity with GLES linear HDR for $mode", glesLinear[2], filamentLinear[2], 1e-6f)
+        }
+
+        val softSlate = resolveStudioBackdropLinearColor(StudioBackdropMode.SOFT_SLATE)
+        assertTrue("SOFT_SLATE linear R must be darker than raw sRGB", softSlate[0] < StudioBackdropMode.SOFT_SLATE.clearR)
+        assertTrue("SOFT_SLATE linear G must be darker than raw sRGB", softSlate[1] < StudioBackdropMode.SOFT_SLATE.clearG)
+        assertTrue("SOFT_SLATE linear B must be darker than raw sRGB", softSlate[2] < StudioBackdropMode.SOFT_SLATE.clearB)
     }
 }

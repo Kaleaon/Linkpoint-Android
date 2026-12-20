@@ -481,4 +481,140 @@ class GestureEditorLogicTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun buildAssetAndHasUnsavedEditsHandleHotkeyAssignmentClearingAndLegacyKeys() {
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = gesturesFolderId,
+            name = "Legacy Gesture",
+            assetType = 21,
+            invType = 20,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val legacyInitial = GestureAsset(
+            version = 2,
+            key = 113,
+            mask = app.linkpoint.core.tools.GestureEngine.MASK_CONTROL,
+            trigger = "/legacy",
+        )
+        val editMode = GestureEditMode.Edit(item = item, initialAsset = legacyInitial, initiallyActive = true)
+
+        // Untouched legacy key is not dirty and round-trips safely
+        assertFalse(
+            GestureEditorLogic.hasUnsavedEdits(
+                mode = editMode,
+                name = item.name,
+                description = "",
+                trigger = "/legacy",
+                replaceWith = "",
+                steps = emptyList(),
+                active = true,
+                key = 113,
+                mask = app.linkpoint.core.tools.GestureEngine.MASK_CONTROL,
+            ),
+        )
+        val preserved = GestureEditorLogic.buildAsset(
+            mode = editMode,
+            trigger = "/legacy",
+            replaceWith = "",
+            steps = emptyList(),
+            key = 113,
+            mask = app.linkpoint.core.tools.GestureEngine.MASK_CONTROL,
+        )
+        assertEquals(113, preserved.key)
+        assertEquals(app.linkpoint.core.tools.GestureEngine.MASK_CONTROL, preserved.mask)
+
+        // Updating hotkey marks dirty and writes new key/mask
+        assertTrue(
+            GestureEditorLogic.hasUnsavedEdits(
+                mode = editMode,
+                name = item.name,
+                description = "",
+                trigger = "/legacy",
+                replaceWith = "",
+                steps = emptyList(),
+                active = true,
+                key = app.linkpoint.core.tools.GestureEngine.KEY_F5,
+                mask = app.linkpoint.core.tools.GestureEngine.MASK_SHIFT,
+            ),
+        )
+        val updated = GestureEditorLogic.buildAsset(
+            mode = editMode,
+            trigger = "/legacy",
+            replaceWith = "",
+            steps = emptyList(),
+            key = app.linkpoint.core.tools.GestureEngine.KEY_F5,
+            mask = app.linkpoint.core.tools.GestureEngine.MASK_SHIFT,
+        )
+        assertEquals(app.linkpoint.core.tools.GestureEngine.KEY_F5, updated.key)
+        assertEquals(app.linkpoint.core.tools.GestureEngine.MASK_SHIFT, updated.mask)
+
+        // Clearing key forces mask to 0
+        val cleared = GestureEditorLogic.buildAsset(
+            mode = editMode,
+            trigger = "/legacy",
+            replaceWith = "",
+            steps = emptyList(),
+            key = app.linkpoint.core.tools.GestureEngine.KEY_NONE,
+            mask = app.linkpoint.core.tools.GestureEngine.MASK_SHIFT,
+        )
+        assertEquals(0, cleared.key)
+        assertEquals(0, cleared.mask)
+    }
+
+    @Test
+    fun findHotkeyConflictsDetectsOtherActiveGesturesAndWorldActionsWhileExcludingSelf() {
+        val selfId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val activeGestures = listOf(
+            app.linkpoint.core.tools.ActiveGesture(
+                itemId = selfId,
+                assetId = UUID.randomUUID(),
+                name = "Self Gesture",
+                loaded = true,
+                key = app.linkpoint.core.tools.GestureEngine.KEY_F5,
+                mask = app.linkpoint.core.tools.GestureEngine.MASK_SHIFT,
+            ),
+            app.linkpoint.core.tools.ActiveGesture(
+                itemId = otherId,
+                assetId = UUID.randomUUID(),
+                name = "Other Gesture",
+                loaded = true,
+                key = app.linkpoint.core.tools.GestureEngine.KEY_F5,
+                mask = app.linkpoint.core.tools.GestureEngine.MASK_SHIFT,
+            ),
+        )
+        val keyBindings = mapOf(
+            app.linkpoint.viewer.input.WorldAction.TOGGLE_FLY to listOf(
+                app.linkpoint.viewer.input.KeyChord(
+                    keyCode = android.view.KeyEvent.KEYCODE_F5,
+                    shift = true,
+                ),
+            ),
+        )
+
+        val conflicts = GestureEditorLogic.findHotkeyConflicts(
+            key = app.linkpoint.core.tools.GestureEngine.KEY_F5,
+            mask = app.linkpoint.core.tools.GestureEngine.MASK_SHIFT,
+            editingItemId = selfId,
+            activeGestures = activeGestures,
+            keyBindings = keyBindings,
+        )
+        assertEquals(2, conflicts.size)
+        assertTrue(conflicts.any { it is GestureHotkeyConflict.ActiveGestureConflict && it.gesture.itemId == otherId })
+        assertTrue(conflicts.any { it is GestureHotkeyConflict.WorldActionConflict && it.action == app.linkpoint.viewer.input.WorldAction.TOGGLE_FLY })
+
+        // Unbound or legacy keys produce no conflicts
+        assertTrue(
+            GestureEditorLogic.findHotkeyConflicts(
+                key = app.linkpoint.core.tools.GestureEngine.KEY_NONE,
+                mask = 0,
+                editingItemId = selfId,
+                activeGestures = activeGestures,
+                keyBindings = keyBindings,
+            ).isEmpty(),
+        )
+    }
 }

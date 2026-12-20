@@ -297,7 +297,42 @@ class OutboundChatQueueReconnectBehaviorTest {
             assertNull(host.activeDirectReplySessionScope())
             assertNull(host.enqueuePrivateIm(UUID.randomUUID(), "No prior session", "Alice"))
             assertNull(host.enqueueGroupChat(UUID.randomUUID(), "No prior session", "Builders"))
+            assertNull(host.enqueueConferenceChat(UUID.randomUUID(), "No prior session", "Ad-hoc"))
             assertNull(host.enqueueLocalChat("No prior session"))
+        } finally {
+            host.scope.cancel()
+        }
+    }
+
+    @Test
+    fun conferenceEnqueueDuringReconnectAndFlushFailsCleanlyWhenConferenceEnded() = runBlocking {
+        val host = createHost("conference_flush_ended")
+        val agentId = UUID.randomUUID()
+        val endedConfId = UUID.randomUUID()
+        try {
+            host.prefs.gridKey = "agni"
+            setAgentId(host, agentId)
+            sessionStateFlow(host).value = ConnectionState.CONNECTED
+
+            host.session.cancelConnection(preserveReconnectState = true)
+            sessionStateFlow(host).value = ConnectionState.RECONNECTING
+
+            val queued = host.enqueueConferenceChat(
+                sessionId = endedConfId,
+                text = "Are we still meeting?",
+                conferenceTitle = "Project Sync",
+            )
+            assertNotNull("enqueueConferenceChat must succeed during reconnect", queued)
+            assertEquals("agni", queued!!.gridKey)
+            assertEquals(agentId, queued.accountId)
+
+            // Reconnect completes, but the conference session is no longer in session.conferenceSessions.
+            setAgentId(host, agentId)
+            sessionStateFlow(host).value = ConnectionState.CONNECTED
+
+            val report = host.flushOutboundChatQueueOnConnect()
+            assertTrue("Ended conference message must not report as sent", report.sentIds.isEmpty())
+            assertEquals(listOf(queued.clientId), report.failedIds)
         } finally {
             host.scope.cancel()
         }

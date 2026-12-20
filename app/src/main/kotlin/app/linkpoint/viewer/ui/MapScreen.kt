@@ -147,11 +147,13 @@ import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -1413,6 +1415,27 @@ private fun WorldMapCanvasPanel(
         val latestViewport by rememberUpdatedState(effectiveViewport)
         val latestTileSpan by rememberUpdatedState(tileSpan)
         val latestApplyWorldZoom by rememberUpdatedState(applyWorldZoom)
+        val activeAccountScope = remember(host.prefs.gridKey, host.session.selfName) { host.activeAccountKey() }
+        val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
+        val photoMemoryPins by produceState<List<WorldMapPhotoMemoryPin>>(
+            initialValue = emptyList(),
+            key1 = activeAccountScope,
+            key2 = journalRevision,
+        ) {
+            value = withContext(Dispatchers.IO) {
+                WorldMapPhotoMemoryLogic.groupByRegion(
+                    host.snapshotJournalStore.loadGeoTaggedEntries(activeAccountScope),
+                )
+            }
+        }
+        var selectedPhotoMemoryPin by remember { mutableStateOf<WorldMapPhotoMemoryPin?>(null) }
+        val latestPhotoMemoryPins by rememberUpdatedState(photoMemoryPins)
+        val latestShowPhotoMemories by rememberUpdatedState(overlayLayers.showPhotoMemories)
+        val photoPinHitRadiusPx = with(LocalDensity.current) { 28.dp.toPx() }
+        val mapClipboard = LocalClipboard.current
+        val mapContext = LocalContext.current
+        val mapScope = rememberCoroutineScope()
+        val mapDisconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
         val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
         val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(effectiveViewport.tileSizePx)
         val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
@@ -1475,6 +1498,21 @@ private fun WorldMapCanvasPanel(
                 }
                 .pointerInput(r.handle) {
                     detectTapGestures { offset ->
+                        if (latestShowPhotoMemories) {
+                            val hitPin = WorldMapPhotoMemoryLogic.hitTestPin(
+                                tapX = offset.x,
+                                tapY = offset.y,
+                                widthPx = size.width.toFloat(),
+                                heightPx = size.height.toFloat(),
+                                viewport = latestViewport,
+                                pins = latestPhotoMemoryPins,
+                                hitRadiusPx = photoPinHitRadiusPx,
+                            )
+                            if (hitPin != null) {
+                                selectedPhotoMemoryPin = hitPin
+                                return@detectTapGestures
+                            }
+                        }
                         val curRegion = latestRegion
                         val hit = latestViewport.resolveTap(
                             tapX = offset.x,
@@ -1517,6 +1555,8 @@ private fun WorldMapCanvasPanel(
                 mapItems = mapItems,
                 displayTileSizePx = viewport.tileSizePx,
                 overlayLayers = overlayLayers,
+                photoMemoryPins = photoMemoryPins,
+                onSelectPhotoMemoryPin = { selectedPhotoMemoryPin = it },
             )
 
             // Live Friend Beacon Pin when a friend has been located via FindAgent
@@ -1802,6 +1842,55 @@ private fun WorldMapCanvasPanel(
                     onUpdateLayers = updateOverlayLayers,
                     onReset = { updateOverlayLayers { WorldMapOverlayLayers.DEFAULT } },
                     onDismiss = { showLegendSheet = false },
+                )
+            }
+            selectedPhotoMemoryPin?.let { pin ->
+                WorldMapPhotoMemorySheet(
+                    pin = pin,
+                    accountScope = activeAccountScope,
+                    journalStore = host.snapshotJournalStore,
+                    onTeleport = { entry ->
+                        val tx = (entry.x ?: pin.representativeX).toFloat()
+                        val ty = (entry.y ?: pin.representativeY).toFloat()
+                        val tz = (entry.z ?: pin.representativeZ).toFloat()
+                        val label = "${pin.regionName} (${tx.toInt()}, ${ty.toInt()}, ${tz.toInt()})"
+                        if (runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = mapDisconnectedMsg,
+                                onDisconnected = {},
+                            ) {
+                                host.session.teleportByRegionHandle(
+                                    regionHandle = pin.regionHandle,
+                                    x = tx,
+                                    y = ty,
+                                    z = tz,
+                                    destinationLabel = label,
+                                )
+                            }
+                        ) {
+                            selectedPhotoMemoryPin = null
+                        }
+                    },
+                    onCopySlurl = { slurl ->
+                        mapScope.launch {
+                            mapClipboard.setClipEntry(
+                                android.content.ClipData.newPlainText(
+                                    mapContext.getString(R.string.world_map_photo_memory_slurl_label),
+                                    slurl,
+                                ).toClipEntry(),
+                            )
+                        }
+                    },
+                    onRemoveEntry = { entry ->
+                        mapScope.launch {
+                            val _ = withContext(Dispatchers.IO) {
+                                host.snapshotJournalStore.removeEntry(activeAccountScope, entry.id)
+                            }
+                            val remaining = pin.entries.filterNot { it.id == entry.id }
+                            selectedPhotoMemoryPin = if (remaining.isEmpty()) null else pin.copy(entries = remaining)
+                        }
+                    },
+                    onDismiss = { selectedPhotoMemoryPin = null },
                 )
             }
 
@@ -3593,6 +3682,8 @@ internal fun WorldMapLiveOverlay(
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>> = emptyMap(),
     displayTileSizePx: Float = viewport.tileSizePx,
     overlayLayers: WorldMapOverlayLayers = WorldMapOverlayLayers.DEFAULT,
+    photoMemoryPins: List<WorldMapPhotoMemoryPin> = emptyList(),
+    onSelectPhotoMemoryPin: (WorldMapPhotoMemoryPin) -> Unit = {},
     onComposed: (() -> Unit)? = null,
     overlayContent: @Composable (
         agentPosState: State<Vec3?>,
@@ -3608,6 +3699,8 @@ internal fun WorldMapLiveOverlay(
             mapItems = mapItems,
             displayTileSizePx = displayTileSizePx,
             overlayLayers = overlayLayers,
+            photoMemoryPins = photoMemoryPins,
+            onSelectPhotoMemoryPin = onSelectPhotoMemoryPin,
         )
     },
 ) {
@@ -3628,6 +3721,8 @@ private fun WorldMapLiveOverlayContent(
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>>,
     displayTileSizePx: Float,
     overlayLayers: WorldMapOverlayLayers = WorldMapOverlayLayers.DEFAULT,
+    photoMemoryPins: List<WorldMapPhotoMemoryPin> = emptyList(),
+    onSelectPhotoMemoryPin: (WorldMapPhotoMemoryPin) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -3777,6 +3872,25 @@ private fun WorldMapLiveOverlayContent(
             }
         }
 
+        // Geo-tagged Photo Memories pins grouped per region
+        if (overlayLayers.showPhotoMemories && photoMemoryPins.isNotEmpty()) {
+            for (pin in photoMemoryPins) {
+                val pt = viewport.gridToScreen(
+                    pin.gridX + (pin.representativeX / 256f).coerceIn(0f, 1f),
+                    pin.gridY + (pin.representativeY / 256f).coerceIn(0f, 1f),
+                    cw,
+                    ch,
+                )
+                drawWorldMapPin(
+                    center = pt,
+                    shape = WorldMapPinShape.STAR,
+                    fillColor = pinPalette.photoMemory,
+                    haloColor = reticleHalo,
+                    radius = 6.2f,
+                )
+            }
+        }
+
         // Tracked friend live beacon ring
         val locatedFriend = trackedFriend?.takeIf { it.status == TrackedFriendLocation.Status.LOCATED }
         if (locatedFriend != null) {
@@ -3813,6 +3927,15 @@ private fun WorldMapLiveOverlayContent(
             drawLine(reticleHalo, start, end, strokeWidth = 3.5f, cap = StrokeCap.Round)
             drawLine(reticleInk, start, end, strokeWidth = 1.75f, cap = StrokeCap.Round)
         }
+    }
+
+    if (overlayLayers.showPhotoMemories && photoMemoryPins.isNotEmpty()) {
+        WorldMapPhotoMemoryPinTargets(
+            pins = photoMemoryPins,
+            viewport = viewport,
+            canvasSize = canvasSize,
+            onSelectPin = onSelectPhotoMemoryPin,
+        )
     }
 
     // "YOU" badge anchored below current avatar reticle; reads agentPosState in layout phase only
