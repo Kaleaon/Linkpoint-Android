@@ -1023,6 +1023,7 @@ class ViewerHost(
     private var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
+    private var notecardDraftStoreRef: NotecardDraftStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1149,6 +1150,12 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
                 },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                purgePriority = 7,
+                bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
             ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
@@ -2090,7 +2097,7 @@ class ViewerHost(
     /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
     val notecardDraftStore = NotecardDraftStore(
         rootDir = File(app.filesDir, "notecard_drafts"),
-    )
+    ).also { notecardDraftStoreRef = it }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
     )
@@ -5568,6 +5575,12 @@ class ViewerHost(
             promoteSyncJob?.join()
             val accepted = runCatching { session.acceptIncomingVoiceCall(normalizedCallId) }
                 .getOrDefault(false)
+            if (!accepted) {
+                voiceTelecomCoordinator.onIncomingCallAcceptFailed(normalizedCallId)
+                if (voiceTelecomCoordinator.isCallOnHold.value) {
+                    val _ = voiceTelecomCoordinator.requestResumeCall()
+                }
+            }
             if (backgroundTelecomPromotionPending) {
                 val voiceState = session.voice.state.value
                 if (
@@ -10657,6 +10670,7 @@ class ViewerHost(
                     refreshOutfitLookbookState()
                     chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                     lindenLedger.clearGrid(removedCacheKey)
+                    notecardDraftStore.clearGrid(removedCacheKey)
                     val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                     cacheOverview.value = caches.overview()
                 }
@@ -12464,6 +12478,7 @@ class ViewerHost(
         val _ = outfitLookbookStore.clearAccount(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        notecardDraftStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L

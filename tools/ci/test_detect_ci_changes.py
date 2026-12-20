@@ -2527,7 +2527,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn(":mockgrid:test", core_runs)
         self.assertNotIn("--no-configuration-cache", core_runs)
 
-        self.assertNotIn("ci-helper-tests", jobs, "ci-helper-tests must be consolidated into preflight")
+        self.assertIn(
+            "ci-helper-tests",
+            jobs,
+            "Expected dedicated parallel 'ci-helper-tests' job in reusable-verify.yml",
+        )
         self.assertNotIn(
             "sensitive-path-gate",
             jobs,
@@ -2537,16 +2541,26 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(preflight_job.get("name"), "Preflight & Repo Guardrails")
         self.assertNotIn("if", preflight_job)
         preflight_steps = preflight_job.get("steps", [])
-        helper_steps = [
+        preflight_helper_steps = [
             step
             for step in preflight_steps
+            if "unittest discover" in str(step.get("run") or "")
+        ]
+        self.assertEqual(preflight_helper_steps, [])
+
+        helper_job = jobs.get("ci-helper-tests", {})
+        self.assertEqual(helper_job.get("needs"), ["preflight"])
+        self.assertEqual(
+            helper_job.get("if"),
+            "needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
+        )
+        helper_steps = [
+            step
+            for step in helper_job.get("steps", [])
             if "unittest discover -s tools/ci" in str(step.get("run") or "")
         ]
         self.assertEqual(len(helper_steps), 1)
-        self.assertEqual(
-            helper_steps[0].get("if"),
-            "steps.changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
-        )
+        self.assertIn("unittest discover -s tools/opensim", str(helper_steps[0].get("run") or ""))
         sensitive_gate_wf = json.loads(
             subprocess.check_output(
                 [
@@ -2587,14 +2601,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn(":app:lintRelease", str(release_lint_step.get("run") or ""))
 
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
-        self.assertNotIn("ci-helper-tests", verify_gate_needs)
+        self.assertIn("ci-helper-tests", verify_gate_needs)
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
         self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
         self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
-        self.assertNotIn('check_job "ci-helper-tests"', verify_gate_runs)
+        self.assertIn('check_job "ci-helper-tests"', verify_gate_runs)
 
         self.assertEqual(len(junit_steps), 4, f"Expected 4 JUnit report steps in reusable-verify.yml, got {junit_steps}")
         for job_id, step_name, step_if in junit_steps:
