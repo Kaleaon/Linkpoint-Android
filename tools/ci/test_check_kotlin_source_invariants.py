@@ -205,6 +205,46 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(find_inverted_fill_max_before_width_in(commented_and_string), [])
 
+    def test_inverted_fill_max_before_width_in_inspects_then_chains(self) -> None:
+        inverted_then = (
+            "Modifier\n"
+            "    .align(Alignment.CenterEnd)\n"
+            "    .fillMaxHeight()\n"
+            "    .fillMaxWidth(effectiveWidthFraction)\n"
+            "    .then(if (isFullWidth) Modifier else Modifier.widthIn(max = 420.dp))\n"
+        )
+        violations = find_inverted_fill_max_before_width_in(inverted_then)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0][0], 4)
+
+        nested_parens_then = (
+            "Modifier\n"
+            "    .fillMaxWidth(if (compact) 0.9f else 0.8f)\n"
+            "    .padding(horizontal = 8.dp)\n"
+            "    .then(if (capEnabled && (width > 600.dp)) Modifier.widthIn(min = 280.dp, max = 420.dp) else Modifier)\n"
+        )
+        self.assertEqual(len(find_inverted_fill_max_before_width_in(nested_parens_then)), 1)
+
+        valid_reversed_then = (
+            "Modifier\n"
+            "    .align(Alignment.CenterEnd)\n"
+            "    .fillMaxHeight()\n"
+            "    .then(if (isFullWidth) Modifier else Modifier.widthIn(max = 420.dp))\n"
+            "    .fillMaxWidth(effectiveWidthFraction)\n"
+        )
+        self.assertEqual(find_inverted_fill_max_before_width_in(valid_reversed_then), [])
+
+        min_only_and_masked_then = (
+            "Modifier\n"
+            "    .fillMaxWidth()\n"
+            "    .then(if (minCap) Modifier.widthIn(min = 240.dp) else Modifier)\n"
+            "    .then(\n"
+            "        // Modifier.widthIn(max = 420.dp)\n"
+            '        Modifier.testTag("widthIn(max = 420.dp)")\n'
+            "    )\n"
+        )
+        self.assertEqual(find_inverted_fill_max_before_width_in(min_only_and_masked_then), [])
+
     # --- Invariant 5: Android 10 baseline Build.VERSION_CODES ---
 
     def test_android10_version_codes_rejects_o_omr1_p_q_and_allows_r_plus_and_comments(self) -> None:

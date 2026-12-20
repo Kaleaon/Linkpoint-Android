@@ -228,12 +228,23 @@ data class GlesDrawListBuckets<T>(
 
 /**
  * Pure-Kotlin draw-list planner modeled on Lumiya's `DrawList` pipeline:
- * - Opaque faces are sorted by shader path (`isRigged`, `skeletonGroupKey`, `fullbright`),
- *   front-to-back distance (early-Z efficiency), and bound texture ID to minimize GL state churn.
+ * - Opaque faces are sorted by resolved shader program ([resolveProgramId]), rigging/skeleton group
+ *   (`isRigged`, `skeletonGroupKey`), alpha-masking (`alphaCutoff > 0f`), coarse quantized depth
+ *   bucket ([quantizeOpaqueDepthBucket]) for early-Z efficiency, bound `textureGlId` for texture
+ *   batching within each depth band, and exact `distSq` as a front-to-back tie-breaker.
  * - Transparent faces are sorted strictly back-to-front (`distSq` descending) for accurate alpha blending.
  * - Up to [GlesShaderCatalog.MAX_POINT_LIGHTS] nearest active lights are selected per frame.
  */
 object GlesDrawListPlanner {
+    private const val DEPTH_BUCKET_0_MAX_DIST_SQ = 64f // < 8 m
+    private const val DEPTH_BUCKET_1_MAX_DIST_SQ = 256f // 8..16 m
+    private const val DEPTH_BUCKET_2_MAX_DIST_SQ = 1024f // 16..32 m
+    private const val DEPTH_BUCKET_3_MAX_DIST_SQ = 4096f // 32..64 m
+    private const val DEPTH_BUCKET_4_MAX_DIST_SQ = 16384f // 64..128 m
+    private const val DEPTH_BUCKET_5_MAX_DIST_SQ = 65536f // 128..256 m
+    private const val DEPTH_BUCKET_FAR = 6
+    private const val DEPTH_BUCKET_NAN = 7
+
     /**
      * Returns true when a fullbright face needs `PRIM_LIT` (with `uFullbright = 1.0`) instead of
      * `PRIM_UNLIT` so glTF 2.0 PBR KHR UV transforms and emissive maps/factors remain active.
@@ -253,6 +264,33 @@ object GlesDrawListPlanner {
         item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
         item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
         else -> GlesShaderProgramId.PRIM_LIT
+    }
+
+    /** Stable opaque pass ordering for resolved draw-item shader programs. */
+    private fun programSortOrder(programId: GlesShaderProgramId): Int = when (programId) {
+        GlesShaderProgramId.PRIM_LIT -> 0
+        GlesShaderProgramId.PRIM_UNLIT -> 1
+        GlesShaderProgramId.RIGGED_MESH -> 2
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> 3
+        else -> 4 + programId.ordinal
+    }
+
+    /**
+     * Quantizes squared camera distance into coarse power-of-2 depth bands (`<8m`, `8..16m`,
+     * `16..32m`, `32..64m`, `64..128m`, `128..256m`, `>=256m`, `NaN`).
+     *
+     * Coarse buckets preserve front-to-back early-Z rejection across depth bands while allowing
+     * items at different distances within the same band to batch shared textures.
+     */
+    internal fun quantizeOpaqueDepthBucket(distSq: Float): Int = when {
+        distSq.isNaN() -> DEPTH_BUCKET_NAN
+        distSq < DEPTH_BUCKET_0_MAX_DIST_SQ -> 0
+        distSq < DEPTH_BUCKET_1_MAX_DIST_SQ -> 1
+        distSq < DEPTH_BUCKET_2_MAX_DIST_SQ -> 2
+        distSq < DEPTH_BUCKET_3_MAX_DIST_SQ -> 3
+        distSq < DEPTH_BUCKET_4_MAX_DIST_SQ -> 4
+        distSq < DEPTH_BUCKET_5_MAX_DIST_SQ -> 5
+        else -> DEPTH_BUCKET_FAR
     }
 
     /** Resolve the diagnostic shader path label aligned with [resolveProgramId] and [requiresLitFullbright]. */
@@ -295,17 +333,19 @@ object GlesDrawListPlanner {
 
     private val OPAQUE_COMPARATOR =
         Comparator<GlesDrawItem<*>> { a, b ->
-            var cmp = a.isRigged.compareTo(b.isRigged)
+            var cmp = programSortOrder(resolveProgramId(a)).compareTo(programSortOrder(resolveProgramId(b)))
+            if (cmp != 0) return@Comparator cmp
+            cmp = a.isRigged.compareTo(b.isRigged)
             if (cmp != 0) return@Comparator cmp
             cmp = a.skeletonGroupKey.compareTo(b.skeletonGroupKey)
             if (cmp != 0) return@Comparator cmp
             cmp = (a.alphaCutoff > 0f).compareTo(b.alphaCutoff > 0f)
             if (cmp != 0) return@Comparator cmp
-            cmp = a.fullbright.compareTo(b.fullbright)
+            cmp = quantizeOpaqueDepthBucket(a.distSq).compareTo(quantizeOpaqueDepthBucket(b.distSq))
             if (cmp != 0) return@Comparator cmp
-            cmp = a.distSq.compareTo(b.distSq)
+            cmp = a.textureGlId.compareTo(b.textureGlId)
             if (cmp != 0) return@Comparator cmp
-            a.textureGlId.compareTo(b.textureGlId)
+            a.distSq.compareTo(b.distSq)
         }
 
     private val TRANSPARENT_COMPARATOR =

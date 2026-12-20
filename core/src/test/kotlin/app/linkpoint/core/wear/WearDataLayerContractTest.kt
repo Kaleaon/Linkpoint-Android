@@ -80,4 +80,68 @@ class WearDataLayerContractTest {
         assertNull(WearCommand.fromPathAndPayload("/unknown/path", ByteArray(0)))
         assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_SET_PRESENCE, ByteArray(0)))
     }
+
+    @Test
+    fun `snapshot round-trips KEY_APP_LANGUAGE_TAG and trims whitespace`() {
+        val original = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+            updatedAtMs = 99_000L,
+            appLanguageTag = "  ja  ",
+        )
+
+        val payload = original.toPayloadMap()
+        assertEquals("ja", payload[WearPresenceKeys.KEY_APP_LANGUAGE_TAG])
+
+        val decoded = WearPresenceSnapshot.fromPayloadMap(payload)
+        assertEquals("ja", decoded.appLanguageTag)
+        assertTrue(decoded.connected)
+        assertEquals("Ahern", decoded.regionName)
+    }
+
+    @Test
+    fun `offline snapshot preserves KEY_APP_LANGUAGE_TAG and blank tag clears override`() {
+        val offlineLocalized = WearPresenceSnapshot(
+            connected = false,
+            regionName = "ShouldBeCleared",
+            onlineFriendsCount = 5,
+            updatedAtMs = 55L,
+            appLanguageTag = "  pt-BR  ",
+        )
+
+        val payload = offlineLocalized.toPayloadMap()
+        assertEquals("pt-BR", payload[WearPresenceKeys.KEY_APP_LANGUAGE_TAG])
+
+        val decoded = WearPresenceSnapshot.fromPayloadMap(payload)
+        assertFalse(decoded.connected)
+        assertNull(decoded.regionName)
+        assertEquals(0, decoded.onlineFriendsCount)
+        assertEquals(55L, decoded.updatedAtMs)
+        assertEquals("pt-BR", decoded.appLanguageTag)
+
+        val systemDefault = WearPresenceSnapshot(connected = false, appLanguageTag = "   ")
+        val clearedPayload = systemDefault.toPayloadMap()
+        assertEquals("", clearedPayload[WearPresenceKeys.KEY_APP_LANGUAGE_TAG])
+        assertEquals("", WearPresenceSnapshot.fromPayloadMap(clearedPayload).appLanguageTag)
+    }
+
+    @Test
+    fun `legacy payload omitting KEY_APP_LANGUAGE_TAG decodes cleanly to empty string`() {
+        val legacyPayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.REGION_NAME to "Morris",
+            WearPresenceKeys.ONLINE_FRIENDS_COUNT to 2,
+            WearPresenceKeys.UNREAD_IM_COUNT to 1,
+            WearPresenceKeys.VOICE_ACTIVE to false,
+            WearPresenceKeys.VOICE_MUTED to false,
+            WearPresenceKeys.PRESENCE_STATUS to PresenceStatus.ONLINE.name,
+            WearPresenceKeys.UPDATED_AT_MS to 10L,
+        )
+
+        val decoded = WearPresenceSnapshot.fromPayloadMap(legacyPayload)
+        assertTrue(decoded.connected)
+        assertEquals("Morris", decoded.regionName)
+        assertEquals("", decoded.appLanguageTag)
+    }
 }
