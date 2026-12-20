@@ -2,29 +2,42 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -34,6 +47,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.IOException
+import java.security.KeyStoreException
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -207,6 +223,253 @@ class OfflineOutboxUiAndHostTest {
         }
         assertEquals(listOf("Approve Me"), sentTitles)
         assertEquals(item2.id, host.offlineOutboxStore.loadItems(aliceScope).single().id)
+    }
+
+    @Test
+    fun moreHubShowsPendingOutboxEntryAfterBannerDismissAndOpensReviewSheet() {
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceScope = host.activeAccountKey()
+
+        val item1 = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Note 1", "", "Body 1") as OfflineOutboxResult.Ok).value
+        val item2 = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Note 2", "", "Body 2") as OfflineOutboxResult.Ok).value
+        host.pendingOutboxItems.value = listOf(item1, item2)
+        host.outboxReviewBannerVisible.value = true
+        host.dismissOutboxReviewBanner()
+        assertFalse(host.outboxReviewBannerVisible.value)
+        assertFalse(host.outboxReviewSheetOpen.value)
+
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                MoreScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_item_offline_outbox"))
+        val _ = composeRule.onNodeWithTag("more_item_offline_outbox").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_item_offline_outbox_badge", useUnmergedTree = true)
+            .onChild()
+            .assertTextEquals("2")
+
+        val _ = composeRule.onNodeWithTag("more_item_offline_outbox").performClick()
+        assertTrue(host.outboxReviewSheetOpen.value)
+    }
+
+    @Test
+    fun offlineOutboxTabDiscardShowsUndoSnackbarAndRestoresExactItem() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val original = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Keep Me", "Desc", "Important text") as OfflineOutboxResult.Ok).value
+        val account = OfflineHubAccountOption(
+            gridKey = Grid.AGNI.key,
+            gridLabel = Grid.AGNI.label,
+            residentName = "Alice Resident",
+            canonicalScope = aliceScope,
+            legacyAccountKey = aliceScope,
+        )
+
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxTab(host = host, account = account)
+            }
+        }
+
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_outbox_discard_${original.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_${original.id}").performClick()
+
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).isEmpty() &&
+                composeRule.onAllNodesWithTag("undo_snackbar_action").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").performClick()
+
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).size == 1
+        }
+        val restored = host.offlineOutboxStore.loadItems(aliceScope).single()
+        assertEquals(original, restored)
+    }
+
+    @Test
+    fun reviewSheetDiscardRequiresConfirmDestructiveDialogBeforeDeleting() {
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceScope = host.activeAccountKey()
+
+        val item = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Protected Draft", "", "Body") as OfflineOutboxResult.Ok).value
+        host.pendingOutboxItems.value = listOf(item)
+
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxReviewSheet(
+                    host = host,
+                    items = listOf(item),
+                    syncing = false,
+                    syncNotice = null,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_${item.id}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_confirm_button").assertIsDisplayed()
+        assertEquals(1, host.offlineOutboxStore.loadItems(aliceScope).size)
+
+        // Cancel keeps the item intact.
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_cancel_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, host.offlineOutboxStore.loadItems(aliceScope).size)
+
+        // Confirm deletes the item.
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_${item.id}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_confirm_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).isEmpty()
+        }
+    }
+
+    @Test
+    fun reviewSheetPreservesDeselectionsAcrossStateRestoration() {
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceScope = host.activeAccountKey()
+
+        val item1 = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Send Me", "", "Body 1") as OfflineOutboxResult.Ok).value
+        val item2 = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Exclude Me", "", "Body 2") as OfflineOutboxResult.Ok).value
+        val items = listOf(item1, item2)
+
+        val restorationTester = StateRestorationTester(composeRule)
+        val palette = Palettes.byKey(host.palette.value)
+        restorationTester.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxReviewSheet(
+                    host = host,
+                    items = items,
+                    syncing = false,
+                    syncNotice = null,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_select_${item1.id}").assertIsOn()
+        val _ = composeRule.onNodeWithTag("offline_outbox_select_${item2.id}").assertIsOn()
+
+        // Deselect item2, then simulate configuration change / state restoration.
+        val _ = composeRule.onNodeWithTag("offline_outbox_select_${item2.id}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("offline_outbox_select_${item2.id}").assertIsOff()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_select_${item1.id}").assertIsOn()
+        val _ = composeRule.onNodeWithTag("offline_outbox_select_${item2.id}").assertIsOff()
+    }
+
+    @Test
+    fun offlineOutboxTabDisablesComposeWhenEncryptionUnavailable() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val brokenDir = File(app.cacheDir, "outbox_broken_${UUID.randomUUID()}")
+        val scopeDir = File(brokenDir, OfflineOutboxStore.sanitizeScope(aliceScope)).apply { mkdirs() }
+        File(scopeDir, "outbox.enc").writeBytes(ByteArray(32) { 1 })
+        val previousStore = host.offlineOutboxStore
+        host.offlineOutboxStore = OfflineOutboxStore(
+            rootDir = brokenDir,
+            keyProvider = { throw KeyStoreException("Keystore unavailable") },
+        )
+        try {
+            val account = OfflineHubAccountOption(
+                gridKey = Grid.AGNI.key,
+                gridLabel = Grid.AGNI.label,
+                residentName = "Alice Resident",
+                canonicalScope = aliceScope,
+                legacyAccountKey = aliceScope,
+            )
+            val palette = Palettes.byKey(host.palette.value)
+            composeRule.setContent {
+                LinkpointTheme(palette = palette) {
+                    OfflineOutboxTab(host = host, account = account)
+                }
+            }
+
+            awaitComposeCondition {
+                composeRule.onAllNodesWithTag("offline_outbox_encryption_error").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("offline_outbox_encryption_error").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_outbox_compose_notecard_button").assertIsNotEnabled()
+        } finally {
+            host.offlineOutboxStore = previousStore
+            val _ = brokenDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun syncNoticesUseLocalizedPluralsAndCardsRenderTypedErrorWithoutRawExceptionText() {
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceScope = host.activeAccountKey()
+
+        val okItem = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Succeeds", "", "Body 1") as OfflineOutboxResult.Ok).value
+        val failItem = (host.offlineOutboxStore.enqueueNotecardDraft(aliceScope, "Fails", "", "Body 2") as OfflineOutboxResult.Ok).value
+        host.pendingOutboxItems.value = listOf(okItem, failItem)
+
+        val rawExceptionText = "RAW_INTERNAL_SOCKET_ERROR_XYZ"
+        host.offlineOutboxGatewayOverride = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = aliceScope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) {
+                if (title == "Fails") {
+                    throw IOException(rawExceptionText)
+                }
+            }
+
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
+        }
+
+        host.syncApprovedOutboxItems(setOf(okItem.id, failItem.id))
+        awaitComposeCondition {
+            !host.outboxSyncing.value && host.outboxSyncNotice.value != null
+        }
+
+        val notice = host.outboxSyncNotice.value
+        assertNotNull(notice)
+        assertFalse("Sync notice must not contain '(s)' suffix: $notice", notice!!.contains("(s)"))
+        assertEquals("Synced 1 item; 1 failed and remains in outbox.", notice)
+
+        val failedRemaining = host.offlineOutboxStore.loadItems(aliceScope).single()
+        assertEquals(OfflineOutboxItemStatus.FAILED, failedRemaining.status)
+        assertEquals(OfflineOutboxSyncFailureCode.NETWORK_ERROR, failedRemaining.lastErrorCode)
+
+        val expectedLocalizedError = app.getString(R.string.offline_outbox_sync_error_network)
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxItemCard(
+                    item = failedRemaining,
+                    selectable = false,
+                    selected = false,
+                    enabled = true,
+                    onToggleSelected = null,
+                    onEdit = {},
+                    onDiscard = {},
+                    onRetry = null,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_${failedRemaining.id}")
+            .assertTextEquals(expectedLocalizedError)
+        assertTrue(composeRule.onAllNodesWithText(rawExceptionText, substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     private fun awaitComposeCondition(
