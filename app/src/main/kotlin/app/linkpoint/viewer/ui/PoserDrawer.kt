@@ -620,6 +620,8 @@ private fun PoserPublishAndCaptureSection(
             onDismiss = { showCaptureDialog.value = false },
             hasCameraHardwareOverride = hasCameraHardwareOverride,
             cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
+            hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
+            markCameraPermissionRequested = { host.markCameraPermissionRequested() },
             photoPoseDetector = photoPoseDetectorOverride,
             photoFaceDetector = photoFaceDetectorOverride,
             liveFaceFrameOverride = liveFaceFrameOverride,

@@ -8,7 +8,7 @@ import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.Ndef
 import android.nfc.tech.NdefFormatable
-import android.os.Build
+import androidx.core.content.IntentCompat
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlParser
 
@@ -120,12 +120,11 @@ object NfcPairingHelper {
     }
 
     private fun readNdefMessages(intent: Intent): List<NdefMessage> {
-        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, NdefMessage::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
-        } ?: return emptyList()
+        val raw = IntentCompat.getParcelableArrayExtra(
+            intent,
+            NfcAdapter.EXTRA_NDEF_MESSAGES,
+            NdefMessage::class.java,
+        ) ?: return emptyList()
         return raw.mapNotNull { it as? NdefMessage }
     }
 }
