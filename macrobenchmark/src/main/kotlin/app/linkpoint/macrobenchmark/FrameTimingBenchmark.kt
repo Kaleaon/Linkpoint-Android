@@ -1,8 +1,6 @@
 package app.linkpoint.macrobenchmark
 
 import androidx.benchmark.macro.CompilationMode
-import androidx.benchmark.macro.FrameTimingMetric
-import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -130,19 +128,23 @@ class FrameTimingBenchmark {
         var processResetForTest = false
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
-            metrics = listOf(FrameTimingMetric()),
+            metrics = listOf(CompatFrameTimingMetric()),
             compilationMode = compilationMode,
             iterations = iterations,
-            startupMode = StartupMode.WARM,
+            startupMode = null,
             setupBlock = {
                 BenchmarkConfig.grantNotificationPermission(device)
                 if (!processResetForTest) {
                     killProcess()
                     processResetForTest = true
-                }
-                pressHome()
-                startActivityAndWait { intent ->
-                    BenchmarkConfig.applyBenchmarkModeExtras(intent)
+                    pressHome()
+                    startActivityAndWait { intent ->
+                        BenchmarkConfig.applyBenchmarkModeExtras(intent)
+                    }
+                } else if (device.currentPackageName != BenchmarkConfig.TARGET_PACKAGE) {
+                    startActivityAndWait { intent ->
+                        BenchmarkConfig.applyBenchmarkModeExtras(intent)
+                    }
                 }
                 val loginReady = BenchmarkConfig.waitForLoginScreen(device)
                 if (!loginReady) {
@@ -155,6 +157,14 @@ class FrameTimingBenchmark {
             },
         ) {
             iterationIndex += 1
+            BenchmarkConfig.assertTargetAppInForeground(
+                device = device,
+                requiredTags = listOf(
+                    BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR,
+                    BenchmarkConfig.TAG_LOGIN_NAME_INPUT,
+                ),
+                context = "loginScreenFrameTiming iter=$iterationIndex",
+            )
             val gridSelector = device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
             if (gridSelector != null) {
                 gridSelector.click()
@@ -220,24 +230,33 @@ class FrameTimingBenchmark {
             var processResetForTest = false
             benchmarkRule.measureRepeated(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
-                metrics = listOf(FrameTimingMetric()),
+                metrics = listOf(CompatFrameTimingMetric()),
                 compilationMode = compilationMode,
                 iterations = iterations,
-                startupMode = StartupMode.WARM,
+                startupMode = null,
                 setupBlock = {
                     BenchmarkConfig.grantNotificationPermission(device)
                     if (!processResetForTest) {
                         killProcess()
                         processResetForTest = true
-                    }
-                    pressHome()
-                    startActivityAndWait { intent ->
-                        BenchmarkConfig.applyBenchmarkExtras(
-                            intent = intent,
-                            backend = backend,
-                            workload = workload,
-                            loginUrl = server?.loginUrl,
-                        )
+                        pressHome()
+                        startActivityAndWait { intent ->
+                            BenchmarkConfig.applyBenchmarkExtras(
+                                intent = intent,
+                                backend = backend,
+                                workload = workload,
+                                loginUrl = server?.loginUrl,
+                            )
+                        }
+                    } else if (device.currentPackageName != BenchmarkConfig.TARGET_PACKAGE) {
+                        startActivityAndWait { intent ->
+                            BenchmarkConfig.applyBenchmarkExtras(
+                                intent = intent,
+                                backend = backend,
+                                workload = workload,
+                                loginUrl = server?.loginUrl,
+                            )
+                        }
                     }
                     val ready = if (workload == BenchmarkWorkload.LOCAL) {
                         BenchmarkConfig.loginToMockGridAndWaitForViewport(device)
@@ -262,6 +281,11 @@ class FrameTimingBenchmark {
                     }
                 },
             ) {
+                BenchmarkConfig.assertTargetAppInForeground(
+                    device = device,
+                    requiredTags = listOf(BenchmarkConfig.TAG_WORLD_SURFACE_VIEW),
+                    context = "viewportFrameTiming backend=${backend.argValue} workload=${workload.argValue}",
+                )
                 if (workload == BenchmarkWorkload.TELEPORT_CHURN && server != null) {
                     teleportStep += 1
                     val nextRegion = server.regions[teleportStep % server.regions.size]
