@@ -7,12 +7,13 @@ import android.content.Context
  * foreground UI chime focus leases ([AppAudioFocusCoordinator]) for [LocalUiSounds].
  *
  * Keeps interface chimes decoupled from 3D spatial audio and prevents self-ducking parcel music:
- * - Suppresses chimes when volume is muted/near-zero, the app is backgrounded, in-app voice or
- *   incoming call ringing is active, Android is in call/communication/ringtone mode, ringer mode
- *   is silent/vibrate, or OS Do Not Disturb blocks alerts.
+ * - Suppresses chimes and interaction cues when volume is muted/near-zero, the app is
+ *   backgrounded, in-app voice, incoming call ringing, notification tone preview, or spoken
+ *   readout focus is active or transiently lost, Android is in call/communication/ringtone mode,
+ *   ringer mode is silent/vibrate, or OS Do Not Disturb blocks alerts.
  * - Gates passive UI interaction cues on Android's system sound-effects preference
  *   (`Settings.System.SOUND_EFFECTS_ENABLED`) while allowing explicit user-initiated previews and
- *   viewer event chimes to respect ringer/DND/call/foreground policy independently.
+ *   viewer event chimes to respect ringer/DND/call/foreground/focus policy independently.
  * - Routes focus leases through [AppAudioFocusCoordinator], which co-mixes with parcel media when
  *   `isMediaFocusHeld` is true (keeping parcel music at 100% volume) and requests external
  *   `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` only when parcel media is idle.
@@ -61,8 +62,8 @@ class UiAudioPolicyCoordinator internal constructor(
      * Evaluates in-app and Android OS policy gates for UI interaction cues (taps, toggles, slider
      * detents, drawer/layout cues). Passive cues additionally respect Android's system sound-effects
      * preference (`Settings.System.SOUND_EFFECTS_ENABLED`), whereas explicit [userInitiated]
-     * previews bypass the touch-sound toggle while still honoring foreground, voice/call/ringtone,
-     * ringer, and DND state.
+     * previews bypass the touch-sound toggle while still honoring foreground,
+     * voice/call/ringtone/tone-preview/spoken-readout focus, ringer, and DND state.
      */
     fun canPlayInteraction(
         volume: Float,
@@ -76,13 +77,7 @@ class UiAudioPolicyCoordinator internal constructor(
         if (volume <= MIN_VOLUME) return false
         if (!isAppInForeground()) return false
         if (isVoiceActive()) return false
-        if (
-            audioFocusCoordinator.isVoiceFocusActive ||
-            audioFocusCoordinator.isRingtoneFocusActive ||
-            audioFocusCoordinator.isTonePreviewFocusActive
-        ) {
-            return false
-        }
+        if (audioFocusCoordinator.hasHigherThanMediaFocus) return false
         return policyGate.allowsUiChime(respectSoundEffectsSetting = respectSoundEffectsSetting)
     }
 
