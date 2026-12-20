@@ -480,8 +480,9 @@ internal const val DOZE_EXIT_WAKE_LOCK_TIMEOUT_MS = 15_000L
 /**
  * Coordinates Doze-exit / maintenance-window recovery:
  * 1. Immediately wakes any stalled [app.linkpoint.core.net.AutoReconnectController] backoff delay.
- * 2. When a session is `CONNECTED` or `RECONNECTING`, runs a coalesced circuit liveness probe
- *    under a bounded [PowerAndWifiLockManager.withWakeLock] timeout.
+ * 2. When a session is `CONNECTED` or `RECONNECTING`, evicts idle HTTP connections, runs a
+ *    coalesced circuit liveness probe, and—when online—triggers voice handover and parcel audio
+ *    reconnect under a bounded [PowerAndWifiLockManager.withWakeLock] timeout.
  */
 internal class DozeExitRecoveryCoordinator(
     private val scope: CoroutineScope,
@@ -490,6 +491,10 @@ internal class DozeExitRecoveryCoordinator(
     private val withWakeLock: suspend (reason: String, timeoutMs: Long, block: suspend () -> Unit) -> Unit,
     private val probeSession: suspend () -> Unit,
     private val onDozeExitBreadcrumb: (ConnectionState) -> Unit = {},
+    private val isOnlineProvider: () -> Boolean = { true },
+    private val onEvictHttpConnections: () -> Unit = {},
+    private val onVoiceHandover: () -> Unit = {},
+    private val onParcelAudioReconnect: suspend () -> Unit = {},
 ) {
     private val probeLock = Any()
     private var activeProbeJob: kotlinx.coroutines.Job? = null
@@ -504,7 +509,12 @@ internal class DozeExitRecoveryCoordinator(
             activeProbeJob = scope.launch {
                 val _ = runCatching {
                     withWakeLock(DOZE_EXIT_WAKE_LOCK_REASON, DOZE_EXIT_WAKE_LOCK_TIMEOUT_MS) {
+                        onEvictHttpConnections()
                         probeSession()
+                        if (isOnlineProvider()) {
+                            onVoiceHandover()
+                            onParcelAudioReconnect()
+                        }
                     }
                 }
             }

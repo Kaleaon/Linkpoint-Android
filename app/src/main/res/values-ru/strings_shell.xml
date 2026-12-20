@@ -240,6 +240,12 @@
     <string name="mcp_bridge_notification_channel">Сервер MCP-агента</string>
     <string name="mcp_bridge_notification_title">MCP-сервер Linkpoint</string>
     <string name="mcp_bridge_relay_off">Выкл. (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">Ретранслятор закрыт (%1$d) · повтор через %2$d с</string>
+    <string name="mcp_bridge_relay_status_connected">Подключено через зашифрованный WSS-ретранслятор</string>
+    <string name="mcp_bridge_relay_status_connecting">Подключение к интернет-ретранслятору…</string>
+    <string name="mcp_bridge_relay_status_disconnected">Отключено</string>
+    <string name="mcp_bridge_relay_status_off">Выкл.</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">Переподключение (%1$s)… · повтор через %2$d с</string>
     <string name="mcp_bridge_scope_internet_relay">Интернет-ретранслятор WSS</string>
     <string name="mcp_bridge_scope_lan">Частная сеть Wi-Fi / LAN</string>
     <string name="mcp_bridge_scope_loopback">Только устройство (127.0.0.1)</string>
@@ -349,6 +355,25 @@
         <item quantity="other">Сохранено %1$d строки</item>
     </plurals>
     <string name="offline_hub_chat_you">Вы</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Очистить поиск в дневнике</string>
+    <string name="offline_hub_journal_empty">Для этой учётной записи ещё нет сохранённых снимков.</string>
+    <string name="offline_hub_journal_empty_search">Нет снимков, соответствующих поиску.</string>
+    <string name="offline_hub_journal_entry_removed">Удалено из дневника поездок.</string>
+    <string name="offline_hub_journal_file_missing">Исходное фото отсутствует в галерее. Показано кэшированное превью.</string>
+    <string name="offline_hub_journal_location_hidden">Местоположение скрыто при съёмке</string>
+    <string name="offline_hub_journal_location_hidden_group">Местоположение скрыто</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d фото</item>
+        <item quantity="few">%1$d фото</item>
+        <item quantity="many">%1$d фото</item>
+        <item quantity="other">%1$d фото</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Удалить из дневника</string>
+    <string name="offline_hub_journal_search_label">Поиск в дневнике</string>
+    <string name="offline_hub_journal_search_placeholder">Фильтр по региону или участку</string>
+    <string name="offline_hub_journal_share_slurl">Поделиться SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Очистить поиск закладок</string>
     <string name="offline_hub_landmarks_connect_teleport">Войти и телепортироваться</string>
     <string name="offline_hub_landmarks_copy_slurl">Копировать SLURL</string>
@@ -380,6 +405,7 @@
         <item quantity="other">Автономный режим · %1$d элементов в очереди на следующий вход</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Журналы чата</string>
+    <string name="offline_hub_tab_journal">Дневник поездок</string>
     <string name="offline_hub_tab_landmarks">Закладки</string>
     <string name="offline_hub_tab_outbox">Исходящие</string>
     <string name="offline_hub_tab_outbox_count">Исходящие (%1$d)</string>
@@ -604,13 +630,20 @@
     <string name="report_abuse_summary_placeholder">Краткая суть нарушения</string>
     <string name="report_abuse_target_section">Объект жалобы и местоположение</string>
     <string name="report_abuse_title">Пожаловаться на нарушение</string>
+    <string name="service_action_evacuate">Эвакуация</string>
     <string name="service_action_mute_audio">Отключить звук мира</string>
     <string name="service_action_unmute_audio">Включить звук мира</string>
+    <string name="service_live_update_chip_event">Событие</string>
+    <string name="service_live_update_chip_region_restart_mins">Сим %1$dм</string>
+    <string name="service_live_update_chip_region_restart_soon">Сим &lt;1м</string>
     <string name="service_live_update_chip_teleport">ТП…</string>
+    <string name="service_live_update_chip_unpack">Распак.</string>
+    <string name="service_live_update_chip_upload">Загруз.</string>
     <string name="service_live_update_chip_voice">Голос</string>
     <string name="service_live_update_chip_voice_connecting">Голос…</string>
     <string name="service_live_update_chip_voice_listen_only">Слушать</string>
     <string name="service_live_update_chip_voice_muted">Заглуш.</string>
+    <string name="service_region_restart_content">Перезапуск региона</string>
     <string name="service_status_audio_muted">Звук мира отключён</string>
     <string name="service_status_connected">Подключено</string>
     <string name="service_status_connecting_grid">Подключение к гриду…</string>
@@ -631,6 +664,12 @@
     <string name="service_title_disconnecting">%1$s · Отключение</string>
     <string name="service_title_reconnecting">%1$s · Переподключение</string>
     <string name="service_title_reconnecting_grid">%1$s · Переподключение (%2$s)</string>
+    <string name="service_unpack_stage_copy">Копирование в инвентарь</string>
+    <string name="service_unpack_stage_inspect">Проверка коробки</string>
+    <string name="service_unpack_stage_rez">Размещение коробки</string>
+    <string name="service_unpack_stage_verify">Проверка доставки</string>
+    <string name="service_upload_stage_preparing">Подготовка загрузки</string>
+    <string name="service_upload_stage_uploading">Загрузка ресурса</string>
     <string name="shell_action_copy_link">Копировать ссылку</string>
     <string name="shell_action_link_copied">Ссылка скопирована</string>
     <string name="shell_appearance_canonical_badge">Канонический</string>
@@ -1406,7 +1445,16 @@
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
+    <string name="shell_update_failed_check">Не удалось проверить обновления — GitHub не ответил. Проверьте подключение и повторите попытку.</string>
+    <string name="shell_update_failed_download">Не удалось загрузить обновление.</string>
+    <string name="shell_update_failed_download_detail">Не удалось загрузить обновление: %1$s</string>
+    <string name="shell_update_failed_file_missing">Загруженный файл обновления больше недоступен. Загрузите его снова.</string>
+    <string name="shell_update_failed_invalid_file_name">Недопустимое имя файла обновления.</string>
+    <string name="shell_update_failed_no_apk">В этом выпуске нет APK для установки.</string>
+    <string name="shell_update_failed_open_installer">Не удалось открыть установщик: %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">Загруженное обновление не подписано ключом Linkpoint, поэтому оно не было установлено.</string>
     <string name="shell_update_failed_title">Ошибка обновления</string>
+    <string name="shell_update_failed_unknown_error">неизвестная ошибка</string>
     <string name="shell_update_install">Установить</string>
     <string name="shell_update_later">Позже</string>
     <string name="shell_update_notification_body">Linkpoint %1$s загружен. Нажмите, чтобы установить.</string>

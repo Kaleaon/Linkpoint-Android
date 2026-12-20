@@ -1372,6 +1372,7 @@ fun AssetUploadScreen(
         uploadError = null
         uploading = true
         quoteState = UploadQuoteState.Uploading(quote)
+        host.reportAssetUploadQuoteState(UploadQuoteState.Uploading(quote))
         scope.launch {
             try {
                 val result = host.session.confirmAssetUpload(quote = quote, payload = payloadBytes)
@@ -1420,6 +1421,7 @@ fun AssetUploadScreen(
                 }
             } finally {
                 uploading = false
+                host.reportAssetUploadQuoteState(UploadQuoteState.Idle)
             }
         }
     }

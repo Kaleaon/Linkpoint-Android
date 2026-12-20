@@ -1099,29 +1099,40 @@ internal class GlesEnvironmentPasses(
         val texId = texIds[0]
         if (texId == 0) return false
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-        GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D,
-            0,
-            GLES30.GL_DEPTH_COMPONENT24,
-            targetSize,
-            targetSize,
-            0,
-            GLES20.GL_DEPTH_COMPONENT,
-            GLES20.GL_UNSIGNED_INT,
-            null,
+        val depthAllocated = allocateShadowDepthTextureWithFallback(
+            glNoError = GLES20.GL_NO_ERROR,
+            getError = GLES20::glGetError,
+            allocate24Bit = {
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    GLES30.GL_DEPTH_COMPONENT24,
+                    targetSize,
+                    targetSize,
+                    0,
+                    GLES20.GL_DEPTH_COMPONENT,
+                    GLES20.GL_UNSIGNED_INT,
+                    null,
+                )
+            },
+            allocate16Bit = {
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    GLES20.GL_DEPTH_COMPONENT16,
+                    targetSize,
+                    targetSize,
+                    0,
+                    GLES20.GL_DEPTH_COMPONENT,
+                    GLES20.GL_UNSIGNED_SHORT,
+                    null,
+                )
+            },
         )
-        if (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D,
-                0,
-                GLES20.GL_DEPTH_COMPONENT16,
-                targetSize,
-                targetSize,
-                0,
-                GLES20.GL_DEPTH_COMPONENT,
-                GLES20.GL_UNSIGNED_SHORT,
-                null,
-            )
+        if (!depthAllocated) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            return false
         }
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
@@ -3798,4 +3809,30 @@ internal fun resolveGlesSunShadowMapSize(
     ).coerceAtLeast(256)
     val baseDim = maxOf(viewportWidth, viewportHeight).coerceIn(minOf(512, maxSize), maxSize)
     return blurHappySize(baseDim, shadowResolutionScale).coerceIn(256, maxSize)
+}
+
+internal const val MAX_GL_ERROR_DRAIN_ITERATIONS: Int = 8
+
+/**
+ * Pure-Kotlin probe helper for allocating an ES 3.0 shadow depth texture:
+ * drains any pre-existing GL error state up to [maxDrainIterations] so a stale error cannot
+ * trigger a false 16-bit fallback (and a stuck/lost context cannot spin forever), probes
+ * 24-bit depth storage, and falls back to 16-bit only when the 24-bit probe reports a new error.
+ * Returns `true` if either 24-bit or 16-bit allocation succeeded without a GL error.
+ */
+internal fun allocateShadowDepthTextureWithFallback(
+    glNoError: Int = 0,
+    maxDrainIterations: Int = MAX_GL_ERROR_DRAIN_ITERATIONS,
+    getError: () -> Int,
+    allocate24Bit: () -> Unit,
+    allocate16Bit: () -> Unit,
+): Boolean {
+    var drained = 0
+    while (drained < maxDrainIterations && getError() != glNoError) {
+        drained++
+    }
+    allocate24Bit()
+    if (getError() == glNoError) return true
+    allocate16Bit()
+    return getError() == glNoError
 }
