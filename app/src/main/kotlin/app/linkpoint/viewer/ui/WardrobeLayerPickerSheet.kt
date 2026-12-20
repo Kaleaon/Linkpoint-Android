@@ -165,6 +165,11 @@ fun WardrobeLayerPickerSheet(
         }
     }
 
+    // Read candidates in the outer composition scope so this composable subscribes
+    // before LaunchedEffect runs; otherwise ModalBottomSheet's initial subcomposition
+    // can miss an async update that finishes before the dialog window first composes.
+    val currentCandidates = candidates
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -194,8 +199,8 @@ fun WardrobeLayerPickerSheet(
                     Text(
                         text = pluralStringResource(
                             R.plurals.bom_wardrobe_compatible_items,
-                            candidates.size,
-                            candidates.size,
+                            currentCandidates.size,
+                            currentCandidates.size,
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
@@ -336,7 +341,7 @@ fun WardrobeLayerPickerSheet(
                 )
             }
 
-            if (candidates.isEmpty()) {
+            if (currentCandidates.isEmpty()) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = cs.surfaceContainerLow,
@@ -361,7 +366,7 @@ fun WardrobeLayerPickerSheet(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(candidates, key = { "pick_${it.item.id}" }) { candidate ->
+                    items(currentCandidates, key = { "pick_${it.item.id}" }) { candidate ->
                         WardrobeCandidateRow(
                             candidate = candidate,
                             actionsEnabled = wearEnabled,
