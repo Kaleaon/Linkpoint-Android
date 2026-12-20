@@ -214,7 +214,6 @@ class UiSemanticTokenGuardrailTest {
         "EventReminderDialog.kt",
         "ExperiencesScreen.kt",
         "GestureEditorDialog.kt",
-        "GesturesScreen.kt",
         "GraphicsSettingsSection.kt",
         "GridSearchScreen.kt",
         "GridSplashPanel.kt",

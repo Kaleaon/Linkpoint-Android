@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -98,6 +99,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -2416,14 +2418,102 @@ fun ThemedFlowActionRow(
     horizontalSpacing: Dp = 8.dp,
     verticalSpacing: Dp = 6.dp,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    fillMaxWidth: Boolean = true,
     content: @Composable FlowRowScope.() -> Unit,
 ) {
     FlowRow(
-        modifier = modifier.fillMaxWidth(),
+        modifier = if (fillMaxWidth) modifier.fillMaxWidth() else modifier,
         horizontalArrangement = horizontalArrangement,
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         content = content,
     )
+}
+
+/**
+ * Shared adaptive selection action bar pairing a [summary] slot with a wrapping [actions] slot.
+ *
+ * Measures available bar width via [BoxWithConstraints] and switches between:
+ * - A single horizontal row on wide viewports (`maxWidth >= singleRowMinWidth` at standard font
+ *   scale) with the summary on the start (`weight(1f)`) and a bounded wrapping action strip on the
+ *   end (`fillMaxWidth = false`) so actions never starve the summary column.
+ * - A stacked two-tier layout on compact viewports or high font scales (`>= 1.5x`) with full-width
+ *   [summary] above a wrapping [ThemedFlowActionRow] so controls never collapse to zero width.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemedSelectionActionBar(
+    summary: @Composable () -> Unit,
+    actions: @Composable FlowRowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentPadding: PaddingValues? = null,
+    horizontalSpacing: Dp? = null,
+    verticalSpacing: Dp? = null,
+    singleRowMinWidth: Dp = 480.dp,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val resolvedContentPadding = contentPadding ?: PaddingValues(
+        horizontal = densityTokens.cardPadding,
+        vertical = densityTokens.rowVerticalPadding,
+    )
+    val resolvedHorizontalSpacing = horizontalSpacing ?: densityTokens.listSpacing
+    val resolvedVerticalSpacing = verticalSpacing ?: densityTokens.listSpacing
+    val fontScale = LocalDensity.current.fontScale
+
+    ThemedSurface(
+        role = role,
+        shape = shape,
+        containerColor = containerColor,
+        contentPadding = resolvedContentPadding,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val availableWidth = maxWidth
+            val useSingleRow = availableWidth >= singleRowMinWidth && fontScale < 1.5f
+            if (useSingleRow) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(resolvedHorizontalSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        summary()
+                    }
+                    ThemedFlowActionRow(
+                        modifier = Modifier.widthIn(max = availableWidth * 0.6f),
+                        horizontalSpacing = resolvedHorizontalSpacing,
+                        verticalSpacing = resolvedVerticalSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(resolvedHorizontalSpacing, Alignment.End),
+                        fillMaxWidth = false,
+                        content = actions,
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(resolvedVerticalSpacing),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        summary()
+                    }
+                    ThemedFlowActionRow(
+                        horizontalSpacing = resolvedHorizontalSpacing,
+                        verticalSpacing = resolvedVerticalSpacing,
+                        fillMaxWidth = true,
+                        content = actions,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**

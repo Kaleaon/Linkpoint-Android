@@ -202,6 +202,7 @@ data class ResolvedDensityTokens(
     val densityProfile: DensityProfile,
     val controlHorizontalPadding: Dp,
     val controlVerticalPadding: Dp,
+    val textButtonHorizontalPadding: Dp,
     val menuItemHorizontalPadding: Dp,
     val menuItemVerticalPadding: Dp,
     val rowVerticalPadding: Dp,
@@ -214,6 +215,12 @@ data class ResolvedDensityTokens(
     val buttonContentPadding: PaddingValues
         get() = PaddingValues(
             horizontal = controlHorizontalPadding,
+            vertical = controlVerticalPadding,
+        )
+
+    val textButtonContentPadding: PaddingValues
+        get() = PaddingValues(
+            horizontal = textButtonHorizontalPadding,
             vertical = controlVerticalPadding,
         )
 
@@ -436,6 +443,7 @@ object LookResolver {
             densityProfile = DensityProfile.COMPACT,
             controlHorizontalPadding = 12.dp,
             controlVerticalPadding = 6.dp,
+            textButtonHorizontalPadding = 6.dp,
             menuItemHorizontalPadding = 10.dp,
             menuItemVerticalPadding = 6.dp,
             rowVerticalPadding = 6.dp,
@@ -450,6 +458,7 @@ object LookResolver {
             densityProfile = DensityProfile.STANDARD,
             controlHorizontalPadding = 18.dp,
             controlVerticalPadding = 10.dp,
+            textButtonHorizontalPadding = 8.dp,
             menuItemHorizontalPadding = 14.dp,
             menuItemVerticalPadding = 8.dp,
             rowVerticalPadding = 10.dp,
@@ -464,6 +473,7 @@ object LookResolver {
             densityProfile = DensityProfile.COMFORTABLE,
             controlHorizontalPadding = 24.dp,
             controlVerticalPadding = 12.dp,
+            textButtonHorizontalPadding = 10.dp,
             menuItemHorizontalPadding = 18.dp,
             menuItemVerticalPadding = 12.dp,
             rowVerticalPadding = 14.dp,
