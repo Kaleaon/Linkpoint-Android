@@ -418,4 +418,163 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = pbrSwitch.assertIsEnabled()
         val _ = pbrSwitch.assertIsOn()
     }
+
+    @Test
+    fun predictivePreloadAndShadowDetailGatesFollowBackendTierAndBatterySaverWithoutMutatingPrefs() {
+        val host = createHostForTier("graphics_preload_shadow_gating", DeviceTier.CONSTRAINED)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setPredictiveTexturePreloading(true)
+        host.setShadowDetail(2)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        // Filament CONSTRAINED: Predictive Texture Preloading is gated off with Constrained tier badge.
+        val preloadToggle = composeRule.onNodeWithTag("settings_predictive_preload_toggle")
+        val _ = preloadToggle.performScrollTo()
+        val _ = preloadToggle.assertIsOff()
+        val _ = preloadToggle.assertIsNotEnabled()
+        val _ = preloadToggle.assertTextContains("Constrained tier", substring = true)
+
+        // Switch to Lighting tab: Filament CONSTRAINED keeps Sun / Moon enabled and selected (clamped from 2 -> 1),
+        // disables Sun / Moon + Projectors with Constrained tier badge, and keeps Shadow Scale slider visible.
+        val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
+        val _ = lightingTab.performScrollTo()
+        val _ = lightingTab.performClick()
+        composeRule.waitForIdle()
+
+        val shadowNone = composeRule.onNodeWithTag("settings_shadow_detail_0")
+        val shadowSunMoon = composeRule.onNodeWithTag("settings_shadow_detail_1")
+        val shadowProjectors = composeRule.onNodeWithTag("settings_shadow_detail_2")
+
+        val _ = shadowSunMoon.performScrollTo()
+        val _ = shadowSunMoon.assertIsEnabled()
+        val _ = shadowSunMoon.assertIsSelected()
+        val _ = shadowProjectors.performScrollTo()
+        val _ = shadowProjectors.assertIsNotEnabled()
+        val _ = shadowProjectors.assertTextContains("Constrained tier", substring = true)
+        val _ = composeRule.onNodeWithTag("settings_shadow_scale_slider").performScrollTo().assertExists()
+
+        // Enable Battery Saver on Filament CONSTRAINED: Battery Saver takes precedence over Constrained tier on Projectors,
+        // while Sun / Moon stays enabled and Shadow Scale slider remains visible.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(true)
+        }
+        composeRule.waitForIdle()
+
+        val _ = shadowSunMoon.performScrollTo()
+        val _ = shadowSunMoon.assertIsEnabled()
+        val _ = shadowSunMoon.assertIsSelected()
+        val _ = shadowProjectors.performScrollTo()
+        val _ = shadowProjectors.assertIsNotEnabled()
+        val _ = shadowProjectors.assertTextContains("Battery Saver", substring = true)
+        val _ = composeRule.onNodeWithTag("settings_shadow_scale_slider").performScrollTo().assertExists()
+
+        // Switch to OpenGL ES 3.0 under Battery Saver + CONSTRAINED:
+        // Sun / Moon is disabled with Battery Saver badge, Projectors shows Filament only, None is selected, slider hidden.
+        composeRule.runOnUiThread {
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = shadowNone.performScrollTo()
+        val _ = shadowNone.assertIsSelected()
+        val _ = shadowSunMoon.performScrollTo()
+        val _ = shadowSunMoon.assertIsNotEnabled()
+        val _ = shadowSunMoon.assertTextContains("Battery Saver", substring = true)
+        val _ = shadowProjectors.performScrollTo()
+        val _ = shadowProjectors.assertIsNotEnabled()
+        val _ = shadowProjectors.assertTextContains("Filament only", substring = true)
+        composeRule.onNodeWithTag("settings_shadow_scale_slider").assertDoesNotExist()
+
+        // Switch to OpenGL ES 2.0 under Battery Saver + CONSTRAINED: ES 3.0+ takes precedence over Battery Saver on Sun / Moon.
+        composeRule.runOnUiThread {
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = shadowSunMoon.performScrollTo()
+        val _ = shadowSunMoon.assertIsNotEnabled()
+        val _ = shadowSunMoon.assertTextContains("ES 3.0+", substring = true)
+        val _ = shadowProjectors.performScrollTo()
+        val _ = shadowProjectors.assertIsNotEnabled()
+        val _ = shadowProjectors.assertTextContains("Filament only", substring = true)
+        composeRule.onNodeWithTag("settings_shadow_scale_slider").assertDoesNotExist()
+
+        // Stored preferences remain unmutated throughout all gating transitions.
+        assertTrue(host.predictiveTexturePreloading.value)
+        assertEquals(2, host.shadowDetail.value)
+    }
+
+    @Test
+    fun batterySaverRestoresPredictivePreloadAndShadowDetailCleanlyOnStandardFilament() {
+        val host = createHostForTier("graphics_battery_saver_restore", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setPredictiveTexturePreloading(true)
+        host.setShadowDetail(2)
+        host.setBatterySaverEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val preloadToggle = composeRule.onNodeWithTag("settings_predictive_preload_toggle")
+        val _ = preloadToggle.performScrollTo()
+        val _ = preloadToggle.assertIsOff()
+        val _ = preloadToggle.assertIsNotEnabled()
+        val _ = preloadToggle.assertTextContains("Battery Saver", substring = true)
+
+        // Turning Battery Saver off restores Predictive Texture Preloading and Sun / Moon + Projectors cleanly.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(false)
+        }
+        composeRule.waitForIdle()
+
+        val _ = preloadToggle.performScrollTo()
+        val _ = preloadToggle.assertIsEnabled()
+        val _ = preloadToggle.assertIsOn()
+
+        val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
+        val _ = lightingTab.performScrollTo()
+        val _ = lightingTab.performClick()
+        composeRule.waitForIdle()
+
+        val shadowProjectors = composeRule.onNodeWithTag("settings_shadow_detail_2")
+        val _ = shadowProjectors.performScrollTo()
+        val _ = shadowProjectors.assertIsEnabled()
+        val _ = shadowProjectors.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("settings_shadow_scale_slider").performScrollTo().assertExists()
+
+        assertTrue(host.predictiveTexturePreloading.value)
+        assertEquals(2, host.shadowDetail.value)
+    }
 }
