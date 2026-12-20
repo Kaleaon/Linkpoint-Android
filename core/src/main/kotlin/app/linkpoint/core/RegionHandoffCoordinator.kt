@@ -84,6 +84,9 @@ internal class RegionHandoffExecution internal constructor(
  *   reliable packet is acked and deduped by sequence, so it is never redelivered).
  * - Failed or cancelled handoffs clear only their own in-flight slot so a later retry to the
  *   same destination can proceed cleanly.
+ * - Only the current handoff generation may update the active destination or clear the in-flight
+ *   slot on completion; a superseded handoff never overwrites the active destination even if its
+ *   block returns `true`.
  */
 internal class RegionHandoffCoordinator {
     private val lock = Any()
@@ -115,7 +118,9 @@ internal class RegionHandoffCoordinator {
      * [block] must return `true` if the simulator entry succeeded, or `false` if it failed
      * (e.g. caught a handshake timeout/exception internally). Throwing an exception or
      * [kotlinx.coroutines.CancellationException] is also treated as an unsuccessful handoff and
-     * clears the in-flight slot.
+     * clears the in-flight slot. Only the current generation updates the active destination or
+     * clears the in-flight slot on completion; superseded handoffs never update the active
+     * destination even if [block] returns `true`.
      */
     fun submit(
         scope: CoroutineScope,
@@ -159,10 +164,10 @@ internal class RegionHandoffCoordinator {
                     succeeded = block(execution)
                 } finally {
                     synchronized(lock) {
-                        if (succeeded && resetGeneration == myResetGeneration) {
-                            activeTarget = target
-                        }
                         if (inFlightGeneration == myGeneration) {
+                            if (succeeded && resetGeneration == myResetGeneration) {
+                                activeTarget = target
+                            }
                             inFlightTarget = null
                             inFlightJob = null
                         }
