@@ -2910,6 +2910,11 @@ class WorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    private fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+        userMaxDrawnObjects = maxDrawnObjects,
+        drawnObjectsScale = currentBudget.drawnObjectsScale,
+    )
+
     private fun currentGraphicsQualitySnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
         drawDistanceMeters = drawDistanceMeters,
         maxDrawnObjects = maxDrawnObjects,
@@ -5438,7 +5443,7 @@ class WorldRenderer(
         var failed = 0
         var skippedSculpts = 0
         val culler = frustumCuller
-        val maxObjects = maxDrawnObjects
+        val maxObjects = effectiveMaxDrawnObjects()
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
         val blacklist = assetBlacklist
