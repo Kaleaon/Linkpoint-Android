@@ -67,7 +67,7 @@ EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH = (
 
 EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
     "core-and-mockgrid": (
-        "gradle-config-cache-v1-${{ runner.os }}-core-and-mockgrid-"
+        "gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-"
         "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-"
         "spotless-${{ needs.preflight.outputs.spotless }}-"
         "core-${{ needs.preflight.outputs.core }}-"
@@ -76,7 +76,7 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
         f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
     ),
     "wear-test-and-lint": (
-        "gradle-config-cache-v1-${{ runner.os }}-wear-test-and-lint-"
+        "gradle-config-cache-v2-${{ runner.os }}-wear-test-and-lint-"
         "${{ github.event_name != 'pull_request' && inputs.assemble_apks && 'release' || 'debug' }}-"
         f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
     ),
@@ -189,21 +189,31 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 expected_config_key = EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS.get(
                     job_id,
-                    f"gradle-config-cache-v1-${{{{ runner.os }}}}-{job_id}-${{{{ {expected_config_hash} }}}}",
+                    f"gradle-config-cache-v2-${{{{ runner.os }}}}-{job_id}-${{{{ {expected_config_hash} }}}}",
                 )
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
                 self.assertEqual(config_saves[0]["with"]["key"], expected_config_key)
 
                 config_save_if = str(config_saves[0].get("if") or "")
-                self.assertIn("always()", config_save_if)
-                self.assertIn("!cancelled()", config_save_if)
+                self.assertIn(
+                    "success()",
+                    config_save_if,
+                    f"{job_id}: config cache save must be gated on success()",
+                )
+                self.assertNotIn(
+                    "always()",
+                    config_save_if,
+                    f"{job_id}: config cache save must not use always()",
+                )
                 if job_id in EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS:
                     self.assertNotIn("github.event_name != 'pull_request'", config_save_if)
                 else:
                     self.assertIn("github.event_name != 'pull_request'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
+                if job_id == "app-test-and-lint":
+                    self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
 
     def test_benchmark_baseline_refresh_uses_split_build_and_config_caches(self) -> None:
         wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
@@ -283,7 +293,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         config_restore_idx, config_restore = config_restores[0]
         config_save_idx, config_save = config_saves[0]
         expected_config_key = (
-            "gradle-config-cache-v1-${{ runner.os }}-benchmarks-"
+            "gradle-config-cache-v2-${{ runner.os }}-benchmarks-"
             f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
         )
         self.assertEqual(config_restore.get("id"), "restore-config-cache")
@@ -291,8 +301,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(config_save["with"]["key"], expected_config_key)
 
         config_save_if = str(config_save.get("if") or "")
-        self.assertIn("always()", config_save_if)
-        self.assertIn("!cancelled()", config_save_if)
+        self.assertIn(
+            "success()",
+            config_save_if,
+            "refresh-baseline: config cache save must be gated on success()",
+        )
+        self.assertNotIn(
+            "always()",
+            config_save_if,
+            "refresh-baseline: config cache save must not use always()",
+        )
         self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
         self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
 
@@ -438,6 +456,71 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             notes_steps[0].get("env", {}).get("INSTRUMENTATION_OUTCOME"),
             "${{ needs.verify.outputs.instrumentation_outcome }}",
         )
+
+    def test_benchmarks_job_and_verify_gate_use_preflight_benchmarks_output(self) -> None:
+        preflight_outputs = self._jobs["preflight"]["outputs"]
+        self.assertEqual(
+            preflight_outputs.get("benchmarks"),
+            "${{ steps.changes.outputs.benchmarks }}",
+        )
+
+        benchmarks_job = self._jobs["benchmarks"]
+        self.assertEqual(
+            benchmarks_job.get("if"),
+            "needs.preflight.outputs.benchmarks == 'true'",
+        )
+
+        verify_gate_steps = self._jobs["verify-gate"]["steps"]
+        gate_envs = [
+            step.get("env", {})
+            for step in verify_gate_steps
+            if isinstance(step, dict) and isinstance(step.get("env"), dict)
+        ]
+        self.assertTrue(gate_envs, "verify-gate must define an env block")
+        self.assertEqual(
+            gate_envs[0].get("RUN_BENCHMARKS"),
+            "${{ needs.preflight.outputs.benchmarks == 'true' }}",
+        )
+
+    def test_app_instrumentation_runs_macrobenchmark_iterations_and_baseline_gate(self) -> None:
+        steps = self._jobs["app-instrumentation"]["steps"]
+        by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
+
+        self.assertIn("app-instrumentation-tests", by_id)
+        self.assertIn("macrobenchmark-report", by_id)
+        tests_idx, tests_step = by_id["app-instrumentation-tests"]
+        report_idx, report_step = by_id["macrobenchmark-report"]
+        self.assertLess(tests_idx, report_idx, "macrobenchmark-report must run after app-instrumentation-tests")
+
+        tests_run = str(tests_step.get("run") or "")
+        self.assertIn("linkpoint.benchmark.iterations=${{ github.event_name == 'pull_request' && '3' || '5' }}", tests_run)
+        self.assertIn("linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}", tests_run)
+        self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
+        self.assertIn("--dependency-verification=strict", tests_run)
+
+        report_run = str(report_step.get("run") or "")
+        self.assertIn("tools/ci/report_benchmarks.py", report_run)
+        self.assertIn("tools/ci/macrobenchmark_baseline.json", report_run)
+        self.assertEqual(
+            report_step.get("continue-on-error"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
+
+    def test_app_instrumentation_publishes_pss_soak_summary_after_upload(self) -> None:
+        steps = self._jobs["app-instrumentation"]["steps"]
+        upload_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name") == "Upload multi-teleport PSS soak and trim summary reports"
+        )
+        summary_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and "report_pss_soak.py" in str(s.get("run") or "")
+        )
+        self.assertEqual(summary_idx, upload_idx + 1)
+        self.assertEqual(steps[summary_idx].get("if"), steps[upload_idx].get("if"))
+        self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
 
 
 if __name__ == "__main__":
