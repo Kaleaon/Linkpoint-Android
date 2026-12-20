@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Пока нечего показать.</string>
     <string name="async_state_error_default">Что-то пошло не так. Попробуйте снова.</string>
     <string name="async_state_timeout_default">Время ожидания запроса истекло. Попробуйте снова.</string>
+    <string name="auto_media_current_parcel">Текущий участок</string>
+    <string name="auto_media_custom_stream">Пользовательский поток</string>
+    <string name="auto_media_custom_stream_empty">Пользовательский поток не задан</string>
+    <string name="auto_media_parcel_media">Аудиомедиа участка</string>
+    <string name="auto_media_parcel_music">Музыка участка</string>
+    <string name="auto_media_root_title">Аудио Linkpoint</string>
     <string name="autopilot_following_status">Следование за %1$s · %2$s</string>
     <string name="autopilot_walking_status">Переход к %1$s · %2$s</string>
     <string name="camera_mode_follow">Следование</string>
@@ -786,6 +792,12 @@
         <item quantity="few">Вставлено ссылок на объекты: %1$d в %2$s.</item>
         <item quantity="many">Вставлено ссылок на объекты: %1$d в %2$s.</item>
         <item quantity="other">Вставлено ссылок на объекты: %1$d в %2$s.</item>
+    </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">Вставлена %1$d ссылка в %3$s (ошибок: %2$d).</item>
+        <item quantity="few">Вставлено %1$d ссылки в %3$s (ошибок: %2$d).</item>
+        <item quantity="many">Вставлено %1$d ссылок в %3$s (ошибок: %2$d).</item>
+        <item quantity="other">Вставлено %1$d ссылок в %3$s (ошибок: %2$d).</item>
     </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">Вставлен объект: %1$d в %2$s.</item>
@@ -1757,6 +1769,9 @@
     <string name="uri_parcel_inspector_no_description">Нет описания.</string>
     <string name="uri_parcel_inspector_title">Инфо участка</string>
     <string name="uri_parcel_inspector_unavailable">Не удалось загрузить сведения об участке.</string>
+    <string name="voice_action_busy_calling">Подключение голосового вызова…</string>
+    <string name="voice_action_busy_moderating">Обновление модерации голоса…</string>
+    <string name="voice_action_busy_switching">Обновление голосового канала…</string>
     <string name="voice_action_call_back">Перезвонить</string>
     <string name="voice_action_earpiece">Разговорный динамик</string>
     <string name="voice_action_mute">Выкл. микрофон</string>
@@ -1764,7 +1779,18 @@
     <string name="voice_action_unmute">Вкл. микрофон</string>
     <string name="voice_active_call_default_title">Голосовой вызов активен</string>
     <string name="voice_active_channel">Активные голосовые вызовы</string>
+    <string name="voice_call_accept_failed">Не удалось принять голосовой вызов. Попробуйте снова.</string>
+    <string name="voice_call_decline_failed">Не удалось отклонить голосовой вызов. Попробуйте снова.</string>
     <string name="voice_call_start_failed">Не удалось начать голосовой вызов. Попробуйте снова.</string>
+    <string name="voice_error_listen_only_fallback">Захват микрофона недоступен, поэтому голос остался в режиме только прослушивания. Проверьте разрешение микрофона или аудиоприложения и попробуйте снова.</string>
+    <string name="voice_error_missing_call_capability">Голосовые вызовы не поддерживаются в этом регионе. Перейдите в регион с поддержкой голоса и попробуйте снова.</string>
+    <string name="voice_error_missing_engine">Голосовой движок недоступен на этом устройстве. Перезапустите приложение или проверьте настройки звука и попробуйте снова.</string>
+    <string name="voice_error_missing_moderation_capability">Пространственная модерация голоса не поддерживается в этом регионе. Попробуйте снова в регионе с модерацией голоса.</string>
+    <string name="voice_error_missing_voice_capability">Голос не поддерживается в этом регионе. Перейдите в регион с поддержкой голоса и попробуйте снова.</string>
+    <string name="voice_error_no_active_call">Нет активного голосового вызова. Начните или примите вызов и попробуйте снова.</string>
+    <string name="voice_error_no_active_session">Нет подключённого голосового канала. Сначала присоединитесь к голосовому каналу и попробуйте снова.</string>
+    <string name="voice_error_signaling_http">Ошибка сигнализации голоса (HTTP %1$d). Подождите немного и попробуйте снова.</string>
+    <string name="voice_error_signaling_network">Ошибка сигнализации голоса. Проверьте подключение и попробуйте снова.</string>
     <string name="voice_incoming_call_title">Входящий голосовой вызов</string>
     <string name="voice_incoming_channel">Входящие голосовые вызовы</string>
     <string name="voice_incoming_group_call_title">Входящий групповой голосовой вызов</string>
@@ -1772,6 +1798,7 @@
     <string name="voice_missed_channel">Пропущенные голосовые вызовы</string>
     <string name="voice_missed_group_call_title">Пропущенный групповой вызов</string>
     <string name="voice_moderation_mute_all_failed">Не удалось заглушить всех участников в этом канале.</string>
+    <string name="voice_moderation_speaker_failed">Не удалось обновить модерацию участника. Попробуйте снова.</string>
     <string name="voice_moderation_unmute_all_failed">Не удалось включить звук всем участникам в этом канале.</string>
     <string name="voice_status_connected">Подключено</string>
     <string name="voice_status_connecting">Подключение…</string>
