@@ -28,6 +28,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.CacheLocationChangeResult
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
@@ -6328,45 +6329,64 @@ class ViewerHost(
             failureFallback = "Could not move cache storage location.",
         ) {
             gridCacheMutex.withLock {
-                val newRoot = resolveCacheRootPath(effectiveExternal)
-                if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
-                    val _ = caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = false)
-                    prefs.cacheLocationExternal = effectiveExternal
-                    val _ = runCatching { cacheOverview.value = caches.overview() }
-                    return@withLock alreadyActiveMessage
+                val result = applyCacheLocationLocked(effectiveExternal)
+                if (!result.changed) {
+                    alreadyActiveMessage
+                } else if (result.cleanupWarnings.isEmpty()) {
+                    successMessage
+                } else {
+                    "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
                 }
-                withStreamingCacheResetLocked(resetStreamingCache = true) {
-                    try {
-                        backgroundCache.resetPendingWrites()
-                        val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
-                        val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
-                        val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
-                        val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
-                        val result = caches.configureLocation(
-                            newRootDir = newRoot,
-                            isExternal = effectiveExternal,
-                            clearOldLocation = true,
-                            onBeforeDeleteOldRoot = { nextGridRoot ->
-                                inventorySoundPreview.stop()
-                                soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
-                                streamingCache.reconfigure(
-                                    newRootDir = nextGridRoot,
-                                    newStreamingLimitBytes = streamingLimitBytes,
-                                    newDownloadsLimitBytes = downloadsLimitBytes,
-                                    newStreamingEnabled = streamingEnabled,
-                                    newDownloadsEnabled = downloadsEnabled,
-                                )
-                            },
+            }
+        }
+    }
+
+    internal suspend fun applyCacheLocationLocked(
+        requestedExternal: Boolean,
+        updateOverview: Boolean = true,
+    ): CacheLocationChangeResult {
+        val effectiveExternal = requestedExternal && hasExternalCacheDir
+        val newRoot = resolveCacheRootPath(effectiveExternal)
+        if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
+            val result = caches.configureLocation(
+                newRootDir = newRoot,
+                isExternal = effectiveExternal,
+                clearOldLocation = false,
+            )
+            prefs.cacheLocationExternal = effectiveExternal
+            if (updateOverview) {
+                val _ = runCatching { cacheOverview.value = caches.overview() }
+            }
+            return result
+        }
+        return withStreamingCacheResetLocked(resetStreamingCache = true) {
+            try {
+                backgroundCache.resetPendingWrites()
+                val streamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING)
+                val downloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS)
+                val streamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING)
+                val downloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS)
+                val result = caches.configureLocation(
+                    newRootDir = newRoot,
+                    isExternal = effectiveExternal,
+                    clearOldLocation = true,
+                    onBeforeDeleteOldRoot = { nextGridRoot ->
+                        inventorySoundPreview.stop()
+                        soundController.switchCacheDirectory(File(nextGridRoot, "sound_stage"))
+                        streamingCache.reconfigure(
+                            newRootDir = nextGridRoot,
+                            newStreamingLimitBytes = streamingLimitBytes,
+                            newDownloadsLimitBytes = downloadsLimitBytes,
+                            newStreamingEnabled = streamingEnabled,
+                            newDownloadsEnabled = downloadsEnabled,
                         )
-                        prefs.cacheLocationExternal = effectiveExternal
-                        if (result.cleanupWarnings.isEmpty()) {
-                            successMessage
-                        } else {
-                            "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
-                        }
-                    } finally {
-                        val _ = runCatching { cacheOverview.value = caches.overview() }
-                    }
+                    },
+                )
+                prefs.cacheLocationExternal = effectiveExternal
+                result
+            } finally {
+                if (updateOverview) {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                 }
             }
         }
