@@ -1116,6 +1116,95 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
 
+    def test_fails_when_publish_build_wear_violates_gating_or_artifact_alignment(self) -> None:
+        cases = (
+            (
+                "wrong_environment",
+                "  build-wear:\n"
+                "    name: Build Wear OS Release APK\n"
+                "    needs: [verify]\n"
+                "    if: github.ref == 'refs/heads/main'\n"
+                "    concurrency:\n"
+                "      group: publish-build-wear-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n"
+                "    environment: production-release\n",
+                "  build-wear:\n"
+                "    name: Build Wear OS Release APK\n"
+                "    needs: [verify]\n"
+                "    if: github.ref == 'refs/heads/main'\n"
+                "    concurrency:\n"
+                "      group: publish-build-wear-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n"
+                "    environment: staging\n",
+                "publish.yml (job build-wear): must target environment: production-release",
+            ),
+            (
+                "shared_concurrency_group",
+                "      group: publish-build-wear-${{ github.ref }}\n",
+                "      group: publish-build-${{ github.ref }}\n",
+                "publish.yml: jobs build and build-wear must use distinct concurrency.group values",
+            ),
+            (
+                "missing_release_need",
+                "    needs: [verify, build, build-wear]\n",
+                "    needs: [verify, build]\n",
+                "publish.yml (job release): must declare needs including build-wear",
+            ),
+            (
+                "mismatched_wear_download_name",
+                "        with:\n"
+                "          name: release-wear-apk-${{ github.run_number }}\n"
+                "          path: release-assets\n",
+                "        with:\n"
+                "          name: release-wear-wrong-${{ github.run_number }}\n"
+                "          path: release-assets\n",
+                "must match jobs.build release upload name or jobs.build-wear release upload name",
+            ),
+            (
+                "missing_setup_android_sdk",
+                "      - name: Set up Android SDK 37\n"
+                "        id: android-sdk\n"
+                "        uses: ./.github/actions/setup-android-sdk\n"
+                "\n"
+                "      - name: Compute version for this publish\n"
+                "        id: version\n"
+                "        env:\n"
+                "          RUN_NUMBER: ${{ github.run_number }}\n"
+                "          COMMIT_SHA: ${{ github.sha }}\n"
+                "        run: |\n"
+                "          CODE=$((1000 + RUN_NUMBER))\n"
+                "          N=$((RUN_NUMBER - 102))\n"
+                "          NAME=\"2.$((N / 1000)).$((N % 1000))\"\n"
+                "          echo \"code=${CODE}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"name=${NAME}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}\"\n",
+                "      - name: Compute version for this publish\n"
+                "        id: version\n"
+                "        env:\n"
+                "          RUN_NUMBER: ${{ github.run_number }}\n"
+                "          COMMIT_SHA: ${{ github.sha }}\n"
+                "        run: |\n"
+                "          CODE=$((1000 + RUN_NUMBER))\n"
+                "          N=$((RUN_NUMBER - 102))\n"
+                "          NAME=\"2.$((N / 1000)).$((N % 1000))\"\n"
+                "          echo \"code=${CODE}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"name=${NAME}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}\"\n",
+                "publish.yml (job build-wear): must use ./.github/actions/setup-android-sdk",
+            ),
+        )
+        for case_name, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
