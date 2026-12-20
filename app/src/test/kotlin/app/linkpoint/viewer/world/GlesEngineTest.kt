@@ -1709,6 +1709,12 @@ class GlesEngineTest {
             assertTrue("$label VS must read aParticleParams", "aParticleParams" in pair.vertexSource)
             assertTrue("$label VS must pass vParticleParams", "vParticleParams" in pair.vertexSource)
             assertTrue("$label FS must evaluate directional & ambient lighting", "uAmbientColor" in pair.fragmentSource && "uLightColor" in pair.fragmentSource && "uLightDir" in pair.fragmentSource)
+            assertFalse("$label FS must not call unguarded normalize(uLightDir)", "normalize(uLightDir)" in pair.fragmentSource)
+            assertTrue(
+                "$label FS must guard length(uLightDir) against zero before dividing",
+                "length(uLightDir)" in pair.fragmentSource && "lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0" in pair.fragmentSource,
+            )
+            assertTrue("$label FS must skip directional/point-light evaluation when emissive >= 0.999", "if (emissive < 0.999)" in pair.fragmentSource)
             assertTrue("$label FS must bypass lighting for emissive particles", "mix(outCol.rgb * sceneLight, outCol.rgb, emissive)" in pair.fragmentSource)
             assertTrue("$label FS must apply uBloomStrength-aligned glow multiplier", "uBloomStrength" in pair.fragmentSource && "glow *" in pair.fragmentSource)
         }

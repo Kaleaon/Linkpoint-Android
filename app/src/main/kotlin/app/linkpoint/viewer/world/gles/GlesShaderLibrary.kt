@@ -1285,7 +1285,7 @@ object GlesShaderCatalog {
                         }
                     }
                     """,
-                    "                    ",
+                    "                        ",
                 )
             } else {
                 ""
@@ -1333,11 +1333,16 @@ object GlesShaderCatalog {
                     vec4 outCol = tex * vColor;
                     if (outCol.a < 0.02) discard;
                     $linearDecode
-                    float dirFactor = 0.35 + 0.35 * clamp(normalize(uLightDir).z, 0.0, 1.0);
-                    vec3 sceneLight = max(uAmbientColor + uLightColor * dirFactor, vec3(0.08));
-                    $pointLightsBlock
                     float emissive = clamp(vParticleParams.y, 0.0, 1.0);
-                    vec3 litRgb = mix(outCol.rgb * sceneLight, outCol.rgb, emissive);
+                    vec3 litRgb = outCol.rgb;
+                    if (emissive < 0.999) {
+                        float lightLen = length(uLightDir);
+                        float lightZ = lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0;
+                        float dirFactor = 0.35 + 0.35 * clamp(lightZ, 0.0, 1.0);
+                        vec3 sceneLight = max(uAmbientColor + uLightColor * dirFactor, vec3(0.08));
+                        $pointLightsBlock
+                        litRgb = mix(outCol.rgb * sceneLight, outCol.rgb, emissive);
+                    }
                     float glow = clamp(vParticleParams.x, 0.0, 1.0);
                     outCol.rgb = litRgb * (1.0 + glow * (0.85 + max(uBloomStrength, 0.0) * 0.55));
                     ${d.outAssign} = outCol;
