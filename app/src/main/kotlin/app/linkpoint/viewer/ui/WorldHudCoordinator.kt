@@ -418,6 +418,7 @@ enum class TopCenterBannerKind {
     DIAGNOSTIC_PICK,
     MCP_APPROVAL,
     LOVENSE_CONSENT,
+    GRIEF_GUARD,
     RENDER_FALLBACK,
     AUTOPILOT,
     CAPTURE_STATUS,
@@ -432,6 +433,7 @@ object WorldHudBannerQueue {
         diagnosticPickActive: Boolean = false,
         mcpApprovalPending: Boolean = false,
         lovenseConsentPending: Boolean = false,
+        griefGuardBannerVisible: Boolean = false,
         renderFallbackVisible: Boolean = false,
         autopilotActive: Boolean = false,
         captureStatusVisible: Boolean = false,
@@ -442,6 +444,7 @@ object WorldHudBannerQueue {
         diagnosticPickActive -> TopCenterBannerKind.DIAGNOSTIC_PICK
         mcpApprovalPending -> TopCenterBannerKind.MCP_APPROVAL
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
+        griefGuardBannerVisible -> TopCenterBannerKind.GRIEF_GUARD
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         autopilotActive -> TopCenterBannerKind.AUTOPILOT
         captureStatusVisible -> TopCenterBannerKind.CAPTURE_STATUS
