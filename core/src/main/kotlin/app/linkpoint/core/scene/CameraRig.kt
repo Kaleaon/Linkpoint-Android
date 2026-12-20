@@ -1304,6 +1304,20 @@ class CameraRig {
     }
 
     /**
+     * Apply an avatar locomotion yaw delta in coupled camera modes ([CameraMode.ORBIT],
+     * [CameraMode.MOUSELOOK]) without suspending active scripted cameras (FollowCam or prim sit
+     * offsets). Keeps [gyroAnchorYaw] synchronized when [gyroViewfinderActive] is true.
+     */
+    fun applyLocomotionTurn(deltaYaw: Float) {
+        if (!mode.couplesAvatarHeading) return
+        if (!deltaYaw.isFinite() || deltaYaw == 0f) return
+        yaw = wrapAngle(yaw + deltaYaw)
+        if (gyroViewfinderActive) {
+            gyroAnchorYaw = wrapAngle(gyroAnchorYaw + deltaYaw)
+        }
+    }
+
+    /**
      * Apply incremental handheld gyroscope yaw and pitch deltas (in radians) to the camera rig.
      * Ignored while Phototools [gyroViewfinderActive] or a scripted sit camera ([sitEyeOffset] /
      * [sitAtOffset]) is active so queued callbacks never fight the viewfinder or clear sit poses.
