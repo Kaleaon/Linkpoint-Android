@@ -342,15 +342,16 @@ fun SoundScreen(host: ViewerHost) {
                 val parcelMusic = parcel?.musicUrl?.takeIf { it.isNotBlank() }
                 val activeUrl = audio.activeMusicUrl
                 val meta = audio.musicMeta
+                val musicStatus = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
                 ThemedToolPanel(
                     title = stringResource(R.string.world_sound_parcel_music_title),
                     subtitle = buildString {
-                        append(statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn))
+                        append(musicStatus)
                         meta.bitrateKbps?.let { append(" · $it kbps") }
                     },
                     accentColor = MaterialTheme.colorScheme.secondary,
                 ) {
-                    val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
+                    val musicStatusLabel = musicStatus
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1162,17 +1163,18 @@ private fun isLikelyVideoUrl(
         u.endsWith(".mp4") || u.endsWith(".webm") || u.endsWith(".m3u8") || u.endsWith(".mov") || u.endsWith(".mkv")
 }
 
+@Composable
 private fun statusText(
     s: StreamStatus,
     message: String?,
     enabled: Boolean,
 ) = when {
-    !enabled -> "Off / Muted"
-    s == StreamStatus.ERROR -> message ?: "Could not play"
-    s == StreamStatus.PREPARING -> message ?: "Connecting…"
-    s == StreamStatus.PLAYING -> "Playing"
-    s == StreamStatus.PAUSED -> "Paused"
-    else -> "Idle"
+    !enabled -> stringResource(R.string.world_sound_stream_status_off_muted)
+    s == StreamStatus.ERROR -> message ?: stringResource(R.string.world_sound_stream_status_could_not_play)
+    s == StreamStatus.PREPARING -> message ?: stringResource(R.string.world_sound_stream_status_connecting)
+    s == StreamStatus.PLAYING -> stringResource(R.string.world_sound_stream_status_playing)
+    s == StreamStatus.PAUSED -> stringResource(R.string.world_sound_stream_status_paused)
+    else -> stringResource(R.string.world_sound_stream_status_idle)
 }
 
 private data class NotificationCategoryRowSpec(
