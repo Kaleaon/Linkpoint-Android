@@ -157,6 +157,7 @@
     <string name="core_notice_editable_no_modify">No tienes permiso para modificar este elemento.</string>
     <string name="core_notice_event_queue_error">Error en la cola de eventos: %1$s</string>
     <string name="core_notice_event_queue_gone">La cola de eventos de la región ya no está disponible</string>
+    <string name="core_notice_gestures_disabled">Los gestos están desactivados. Actívalos en Gestos para reproducirlos.</string>
     <string name="core_notice_group_ban_failed">No se pudo actualizar la lista de expulsados del grupo.</string>
     <string name="core_notice_group_ban_failed_detail">No se pudo actualizar la lista de expulsados del grupo: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Error en la solicitud de expulsión del grupo (HTTP %1$d).</string>
@@ -657,7 +658,11 @@
     <string name="inventory_action_cleanup_broken_links">Limpiar enlaces rotos…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspeccionar y eliminar enlaces colgantes de atuendos o del inventario</string>
     <string name="inventory_action_copy">Copiar</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">Guardar en el portapapeles para pegar como enlace</string>
+    <string name="inventory_action_copy_clipboard_subtitle">Guardar en el portapapeles para pegar en cualquier carpeta</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Elegir una carpeta de destino ahora</string>
     <string name="inventory_action_copy_to_my_inventory">Copiar a Mi inventario…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Elegir una carpeta en Mi inventario ahora</string>
     <string name="inventory_action_find_all_links">Buscar todos los enlaces</string>
     <string name="inventory_action_find_all_links_subtitle">Listar cada atuendo y carpeta que enlaza a este elemento</string>
     <string name="inventory_action_find_original">Buscar original</string>
@@ -727,7 +732,16 @@
     <string name="inventory_bulk_verb_sharing">Compartir</string>
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
+    <string name="inventory_clipboard_bar_item">Portapapeles: %1$s</string>
+    <string name="inventory_clipboard_clear">Vaciar</string>
+    <string name="inventory_clipboard_clear_cd">Vaciar portapapeles del inventario</string>
     <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_copied_link_only">«%1$s» copiado: abre una carpeta y elige Pegar como enlace.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">%1$d elemento copiado: abre una carpeta y elige Pegar como enlace.</item>
+        <item quantity="many">%1$d elementos copiados: abre una carpeta y elige Pegar como enlace.</item>
+        <item quantity="other">%1$d elementos copiados: abre una carpeta y elige Pegar como enlace.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">%1$d elemento copiados: abre una carpeta y elige Pegar.</item>
         <item quantity="many">%1$d elementos copiados: abre una carpeta y elige Pegar.</item>
@@ -738,6 +752,8 @@
         <item quantity="many">%1$d elementos</item>
         <item quantity="other">%1$d elementos</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">Pegar %1$s en %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">Pegar enlace a %1$s en %2$s</string>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -755,6 +771,7 @@
         <item quantity="many">%1$d elementos pegados en %2$s.</item>
         <item quantity="other">%1$d elementos pegados en %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">Esta carpeta no admite pegado</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
@@ -1447,6 +1464,10 @@
     <string name="snapshot_preview_close_cd">Cerrar vista previa de instantáneas</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmar Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirmar Upload (libre)</string>
+    <string name="snapshot_preview_cutout_label">Recorte transparente</string>
+    <string name="snapshot_preview_cutout_summary">Elimina el fondo verde croma y reduce el halo verde en los bordes</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Sensibilidad de croma</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Bájala para conservar ojos verdes o detalles del atuendo</string>
     <string name="snapshot_preview_default_folder">Álbum de fotos</string>
     <string name="snapshot_preview_description_label">Descripción</string>
     <string name="snapshot_preview_destination">Destino: %1$s</string>
@@ -1479,6 +1500,10 @@
     <string name="snapshot_preview_share_chooser_title">Compartir instantánea</string>
     <string name="snapshot_preview_share_failed">No se pudo preparar la instantánea para compartir.</string>
     <string name="snapshot_preview_sharing">Compartiendo…</string>
+    <string name="snapshot_preview_sticker_webp_failed">No se pudo exportar el sticker WebP transparente</string>
+    <string name="snapshot_preview_sticker_webp_format">Pegatina WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Pegatina WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Exporta un sticker WebP transparente de 512×512 para apps de chat</string>
     <string name="snapshot_preview_title">Vista previa de la instantánea</string>
     <string name="snapshot_preview_unavailable_disconnected">Inicie sesión en una región para subir instantáneas.</string>
     <string name="snapshot_preview_unavailable_region">Carga de activos de rejilla indisponible en esta región.</string>

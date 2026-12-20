@@ -157,6 +157,7 @@
     <string name="core_notice_editable_no_modify">Non hai i permessi per modificare questo elemento.</string>
     <string name="core_notice_event_queue_error">Errore della coda eventi: %1$s</string>
     <string name="core_notice_event_queue_gone">La coda eventi della regione non è più disponibile</string>
+    <string name="core_notice_gestures_disabled">I gesti sono attualmente disattivati. Attivali in Gesti per riprodurli.</string>
     <string name="core_notice_group_ban_failed">Impossibile aggiornare l\'elenco dei ban del gruppo.</string>
     <string name="core_notice_group_ban_failed_detail">Impossibile aggiornare l\'elenco dei ban del gruppo: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Richiesta di ban del gruppo non riuscita (HTTP %1$d).</string>
@@ -657,7 +658,11 @@
     <string name="inventory_action_cleanup_broken_links">Pulisci collegamenti interrotti…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Ispeziona e rimuovi collegamenti orfani di outfit o inventario</string>
     <string name="inventory_action_copy">Copia</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">Tieni negli appunti per incollare come collegamento</string>
+    <string name="inventory_action_copy_clipboard_subtitle">Tieni negli appunti per incollare in qualsiasi cartella</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Scegli subito una cartella di destinazione</string>
     <string name="inventory_action_copy_to_my_inventory">Copia nel mio inventario…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Scegli subito una cartella in Il mio inventario</string>
     <string name="inventory_action_find_all_links">Trova tutti i collegamenti</string>
     <string name="inventory_action_find_all_links_subtitle">Elenca ogni outfit e cartella che rimanda a questo elemento</string>
     <string name="inventory_action_find_original">Trova originale</string>
@@ -727,7 +732,16 @@
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
+    <string name="inventory_clipboard_bar_item">Appunti: %1$s</string>
+    <string name="inventory_clipboard_clear">Svuota</string>
+    <string name="inventory_clipboard_clear_cd">Svuota appunti inventario</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_copied_link_only">\"%1$s\" copiato: apri una cartella e scegli Incolla come collegamento.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">%1$d elemento copiato: apri una cartella e scegli Incolla come collegamento.</item>
+        <item quantity="many">%1$d elementi copiati: apri una cartella e scegli Incolla come collegamento.</item>
+        <item quantity="other">%1$d elementi copiati: apri una cartella e scegli Incolla come collegamento.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">%1$d elemento copiati: apri una cartella e scegli Incolla.</item>
         <item quantity="many">%1$d elementi copiati: apri una cartella e scegli Incolla.</item>
@@ -738,6 +752,8 @@
         <item quantity="many">%1$d elementi</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">Incolla %1$s in %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">Incolla collegamento a %1$s in %2$s</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -755,6 +771,7 @@
         <item quantity="many">%1$d elementi incollati in %2$s.</item>
         <item quantity="other">%1$d elementi incollati in %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">Impossibile incollare in questa cartella</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
@@ -1447,6 +1464,10 @@
     <string name="snapshot_preview_close_cd">Chiudi anteprima istantanea</string>
     <string name="snapshot_preview_confirm_upload_fee">Conferma caricamento (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Conferma caricamento (Gratis)</string>
+    <string name="snapshot_preview_cutout_label">Ritaglio trasparente</string>
+    <string name="snapshot_preview_cutout_summary">Rimuove lo sfondo verde chroma e riduce l’alone verde sui bordi</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Sensibilità chroma</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Abbassa per preservare occhi verdi o dettagli dell’outfit</string>
     <string name="snapshot_preview_default_folder">Album foto</string>
     <string name="snapshot_preview_description_label">Descrizione</string>
     <string name="snapshot_preview_destination">Destinazione: %1$s</string>
@@ -1479,6 +1500,10 @@
     <string name="snapshot_preview_share_chooser_title">Condividi istantanea</string>
     <string name="snapshot_preview_share_failed">Impossibile preparare l\'istantanea per la condivisione.</string>
     <string name="snapshot_preview_sharing">Condivisione…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Impossibile esportare lo sticker WebP trasparente</string>
+    <string name="snapshot_preview_sticker_webp_format">Adesivo WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Adesivo WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Esporta uno sticker WebP trasparente 512×512 per le app di chat</string>
     <string name="snapshot_preview_title">Anteprima istantanea</string>
     <string name="snapshot_preview_unavailable_disconnected">Accedi a una regione per caricare istantanee.</string>
     <string name="snapshot_preview_unavailable_region">Caricamento risorse grid non disponibile in questa regione.</string>
