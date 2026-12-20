@@ -3,7 +3,10 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.os.SystemClock
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
+import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.sunShadowsEnabled
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -2836,12 +2839,74 @@ internal class GlesUniformBuffers {
 }
 
 /**
+ * Pure-Kotlin eligibility policy determining which deferred OpenGL ES shader programs should be
+ * warmed up for the active ES capability, [RenderTierPolicy], and [shadowDetail] setting.
+ *
+ * Mirrors [RenderTierPolicy.filterWarmupMaterialNames] and Filament's
+ * `Materials.selectCoreWarmupMaterialNames` with zero Android GL dependencies so host JVM unit
+ * tests can verify every tier, ES version, and shadow configuration matrix.
+ */
+internal data class GlesShaderWarmupPolicy(
+    val preferEs3: Boolean,
+    val tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+    val shadowDetail: Int = 1,
+) {
+    /** True when directional sun shadow shaders can run on the active GL context, tier, and setting. */
+    val shadowsEligible: Boolean
+        get() = preferEs3 && sunShadowsEnabled(shadowDetail) && tierPolicy.maxSunShadowCascades > 0
+
+    /** True when optional post-FX passes (bloom, god rays, weather precipitation) are permitted on this tier. */
+    val optionalPostFxEligible: Boolean
+        get() = !tierPolicy.capOptionalPostFx && tierPolicy.tier != DeviceTier.CONSTRAINED
+
+    /** True when offscreen bloom/composite can run (requires ES 3.0 and optional post-FX eligibility). */
+    val postBloomEligible: Boolean
+        get() = preferEs3 && optionalPostFxEligible
+
+    /** Returns whether [id] should be warmed up by [GlesShaderLibrary.warmUpNext]. */
+    fun isEligibleForWarmup(id: GlesShaderProgramId): Boolean = when (id) {
+        GlesShaderProgramId.SHADOW_DEPTH,
+        GlesShaderProgramId.SHADOW_RIGGED,
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED,
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED,
+        -> shadowsEligible
+
+        GlesShaderProgramId.POST_BLOOM -> postBloomEligible
+
+        GlesShaderProgramId.GOD_RAYS,
+        GlesShaderProgramId.WEATHER_PRECIP,
+        -> optionalPostFxEligible
+
+        else -> true
+    }
+
+    /** Returns the ordered subset of [programs] eligible for deferred warmup under this policy. */
+    fun selectDeferredWarmupPrograms(
+        programs: List<GlesShaderProgramId> = GlesShaderLibrary.DEFERRED_PROGRAMS,
+    ): List<GlesShaderProgramId> = programs.filter(::isEligibleForWarmup)
+
+    companion object {
+        fun resolve(
+            preferEs3: Boolean,
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+            shadowDetail: Int = 1,
+        ): GlesShaderWarmupPolicy = GlesShaderWarmupPolicy(
+            preferEs3 = preferEs3,
+            tierPolicy = RenderTierPolicy.forTier(deviceTier),
+            shadowDetail = shadowDetail,
+        )
+    }
+}
+
+/**
  * Compiles, links, and caches all OpenGL ES shader programs with automatic ES 3.0 -> ES 2.0
  * per-program fallback, canonical attribute slot binding, ES 3.0 UBO binding, staged core vs.
  * deferred compilation, and [MaterialCompileRecord] diagnostics tracking.
  */
 internal class GlesShaderLibrary(
     private val preferEs3: Boolean,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    shadowDetail: Int = 1,
     private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
 ) {
     private val programs = HashMap<GlesShaderProgramId, GlesProgram>()
@@ -2850,9 +2915,45 @@ internal class GlesShaderLibrary(
     private var frameCompileBudget: Int = Int.MAX_VALUE
     private var compilesThisFrame: Int = 0
 
-    /** True while any deferred shader program has not yet been compiled or attempted. */
+    /** Current deferred shader warmup eligibility policy for this GL context. */
+    var warmupPolicy: GlesShaderWarmupPolicy =
+        GlesShaderWarmupPolicy.resolve(
+            preferEs3 = preferEs3,
+            deviceTier = deviceTier,
+            shadowDetail = shadowDetail,
+        )
+        private set
+
+    /** True while any currently eligible deferred shader program has not yet been compiled or attempted. */
     val hasPendingDeferredPrograms: Boolean
-        get() = DEFERRED_PROGRAMS.any { it !in attempted }
+        get() = DEFERRED_PROGRAMS.any { it !in attempted && warmupPolicy.isEligibleForWarmup(it) }
+
+    /**
+     * Re-evaluate deferred warmup eligibility when [deviceTier] or [shadowDetail] changes at runtime.
+     * Avoids heap allocation when the effective policy is unchanged.
+     */
+    fun updateWarmupPolicy(
+        deviceTier: DeviceTier,
+        shadowDetail: Int,
+    ) {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (warmupPolicy.tierPolicy == tierPolicy && warmupPolicy.shadowDetail == shadowDetail) {
+            return
+        }
+        warmupPolicy = GlesShaderWarmupPolicy(
+            preferEs3 = preferEs3,
+            tierPolicy = tierPolicy,
+            shadowDetail = shadowDetail,
+        )
+    }
+
+    /** Re-evaluate deferred warmup eligibility using an explicit [GlesShaderWarmupPolicy]. */
+    fun updateWarmupPolicy(policy: GlesShaderWarmupPolicy) {
+        val normalized = if (policy.preferEs3 == preferEs3) policy else policy.copy(preferEs3 = preferEs3)
+        if (normalized != warmupPolicy) {
+            warmupPolicy = normalized
+        }
+    }
 
     /**
      * Compile only the 4 core first-frame shaders (`SKY`, `TERRAIN`, `PRIM_LIT`, `PRIM_UNLIT`)
@@ -2886,7 +2987,7 @@ internal class GlesShaderLibrary(
     }
 
     /**
-     * Compile up to [maxPrograms] unattempted deferred shaders within the current frame's
+     * Compile up to [maxPrograms] unattempted eligible deferred shaders within the current frame's
      * compile budget. Returns the number of programs compiled in this call.
      */
     fun warmUpNext(maxPrograms: Int = DEFAULT_WARMUP_PER_FRAME): Int {
@@ -2897,7 +2998,7 @@ internal class GlesShaderLibrary(
         var compiled = 0
         for (id in DEFERRED_PROGRAMS) {
             if (compiled >= limit) break
-            if (id !in attempted) {
+            if (id !in attempted && warmupPolicy.isEligibleForWarmup(id)) {
                 compileProgram(id)
                 compilesThisFrame++
                 compiled++
