@@ -316,11 +316,6 @@ android {
 
     fun escapeBuildConfigString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-    fun normalizeBugReportKey(raw: String?): String {
-        val trimmed = raw?.trim().orEmpty()
-        return if (trimmed == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else trimmed
-    }
-
     val dotEnvText =
         providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
             ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
@@ -456,18 +451,12 @@ android {
         debug {
             // Debug / AI Studio builds carry the ingest key when it is
             // explicitly configured (-PdebugBugReportKey, BUG_REPORT_KEY env,
-            // or .env) so emulator bug reports actually upload instead of
-            // queueing forever (Joe, Dec 14, 2026). CI verify never passes
-            // the secret, so CI-built debug artifacts stay blank, and
-            // AutoBugReporter's test-runtime guard blocks remote uploads
-            // from unit tests even when a key is configured locally.
-            val debugBugReportKey =
-                normalizeBugReportKey(
-                    providers.gradleProperty("debugBugReportKey").orNull?.takeIf { it.isNotBlank() }
-                        ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                        ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
-                )
-            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
+            // or .env) via post-compile manifest metadata (androidComponents
+            // below) so emulator bug reports upload without mutating
+            // BuildConfig or invalidating compilation caches. CI verify never
+            // passes the secret, so CI-built debug artifacts stay blank, and
+            // AutoBugReporter's test-runtime guard blocks remote uploads from
+            // unit tests even when a key is configured locally.
             isPseudoLocalesEnabled = true
             if (debugAbis.isNotEmpty()) {
                 ndk {
@@ -482,13 +471,9 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            val releaseBugReportKey =
-                normalizeBugReportKey(
-                    providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
-                        ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                        ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
-                )
-            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
+            // BUG_REPORT_KEY is stamped post-compile into merged manifest
+            // metadata via androidComponents below so release BuildConfig and
+            // Kotlin compilation outputs hit FROM-CACHE across verify/publish.
             // Joe's directive (Dec 15, 2026): do NOT minify the shipped
             // app. R8 kept stripping components the app needs at startup
             // (#577 Room WorkDatabase_Impl; 2.0.484 ML Kit registrars),
@@ -511,7 +496,6 @@ android {
         if (!isImportBuild) {
             create("benchmark") {
                 initWith(getByName("release"))
-                buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
                 signingConfig = signingConfigs.getByName("debug")
                 matchingFallbacks += listOf("release")
                 isDebuggable = false
@@ -808,6 +792,105 @@ abstract class StampReleaseManifestTask : DefaultTask() {
     }
 }
 
+@org.gradle.work.DisableCachingByDefault(
+    because = "Stamps optional BUG_REPORT_KEY secret into the merged manifest; outputs must not enter shared Gradle build caches.",
+)
+abstract class StampManifestBugReportKeyTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mergedManifest: RegularFileProperty
+
+    @get:OutputFile
+    abstract val updatedManifest: RegularFileProperty
+
+    @get:Input
+    abstract val bugReportKey: Property<String>
+
+    @TaskAction
+    fun stamp() {
+        val key = normalizeBugReportKey(bugReportKey.get())
+        var manifest = mergedManifest.get().asFile.readText(Charsets.UTF_8)
+        manifest =
+            manifest.replace(
+                Regex(
+                    """\s*<meta-data\b[^>]*android:name="app\.linkpoint\.viewer\.BUG_REPORT_KEY"[^>]*/>""",
+                ),
+                "",
+            )
+        if (key.isNotEmpty()) {
+            val closingTag = "</application>"
+            val insertIdx = manifest.lastIndexOf(closingTag)
+            check(insertIdx >= 0) {
+                "Merged manifest is missing $closingTag closing tag"
+            }
+            val escapedKey = escapeXmlAttribute(key)
+            val metaDataElement =
+                "\n        <meta-data\n" +
+                    "            android:name=\"app.linkpoint.viewer.BUG_REPORT_KEY\"\n" +
+                    "            android:value=\"$escapedKey\" />\n    "
+            manifest =
+                buildString(manifest.length + metaDataElement.length) {
+                    append(manifest, 0, insertIdx)
+                    append(metaDataElement)
+                    append(manifest, insertIdx, manifest.length)
+                }
+        }
+        val outFile = updatedManifest.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(manifest, Charsets.UTF_8)
+    }
+
+    companion object {
+        fun readDotEnvValue(
+            dotEnvText: String?,
+            key: String,
+        ): String? {
+            if (dotEnvText.isNullOrEmpty()) return null
+            return dotEnvText
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .mapNotNull { line ->
+                    val idx = line.indexOf('=')
+                    if (idx <= 0) {
+                        null
+                    } else {
+                        val k = line.substring(0, idx).trim()
+                        val v =
+                            line
+                                .substring(idx + 1)
+                                .trim()
+                                .removeSurrounding("\"")
+                                .removeSurrounding("'")
+                        k to v
+                    }
+                }.firstOrNull { it.first == key }
+                ?.second
+        }
+
+        fun normalizeBugReportKey(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else trimmed
+        }
+
+        fun escapeXmlAttribute(value: String): String = buildString(value.length) {
+            for (ch in value) {
+                when (ch) {
+                    '&' -> append("&amp;")
+                    '<' -> append("&lt;")
+                    '>' -> append("&gt;")
+                    '"' -> append("&quot;")
+                    '\'' -> append("&apos;")
+                    '\r' -> append("&#13;")
+                    '\n' -> append("&#10;")
+                    '\t' -> append("&#9;")
+                    else -> append(ch)
+                }
+            }
+        }
+    }
+}
+
 val releaseVersionCode =
     providers
         .environmentVariable("LINKPOINT_VERSION_CODE")
@@ -819,6 +902,29 @@ val releaseVersionName =
         .environmentVariable("LINKPOINT_VERSION_NAME")
         .orElse(providers.gradleProperty("linkpointVersionName"))
         .orElse("2.0.0")
+val dotEnvBugReportKey =
+    providers
+        .fileContents(rootProject.layout.projectDirectory.file(".env"))
+        .asText
+        .orElse(providers.fileContents(layout.projectDirectory.file(".env")).asText)
+        .map { StampManifestBugReportKeyTask.readDotEnvValue(it, "BUG_REPORT_KEY").orEmpty() }
+        .filter { it.isNotBlank() }
+val debugBugReportKeyProvider =
+    providers
+        .gradleProperty("debugBugReportKey")
+        .filter { it.isNotBlank() }
+        .orElse(providers.environmentVariable("BUG_REPORT_KEY").filter { it.isNotBlank() })
+        .orElse(dotEnvBugReportKey)
+        .orElse("")
+        .map(StampManifestBugReportKeyTask::normalizeBugReportKey)
+val releaseBugReportKeyProvider =
+    providers
+        .gradleProperty("bugReportKey")
+        .filter { it.isNotBlank() }
+        .orElse(providers.environmentVariable("BUG_REPORT_KEY").filter { it.isNotBlank() })
+        .orElse(dotEnvBugReportKey)
+        .orElse("")
+        .map(StampManifestBugReportKeyTask::normalizeBugReportKey)
 
 androidComponents {
     onVariants { variant ->
@@ -851,6 +957,19 @@ androidComponents {
             )
         }
     }
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val keyTaskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestBugReportKey"
+        val keyTask =
+            tasks.register<StampManifestBugReportKeyTask>(keyTaskName) {
+                bugReportKey.set(debugBugReportKeyProvider)
+            }
+        variant.artifacts
+            .use(keyTask)
+            .wiredWithFiles(
+                StampManifestBugReportKeyTask::mergedManifest,
+                StampManifestBugReportKeyTask::updatedManifest,
+            ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         // Release ships ARM ABIs only (see release abiFilters above), but
         // abiFilters alone can retain prebuilt x86/x86_64 .so files from
@@ -876,6 +995,17 @@ androidComponents {
             .wiredWithFiles(
                 StampReleaseManifestTask::mergedManifest,
                 StampReleaseManifestTask::updatedManifest,
+            ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        val keyTaskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestBugReportKey"
+        val keyTask =
+            tasks.register<StampManifestBugReportKeyTask>(keyTaskName) {
+                bugReportKey.set(releaseBugReportKeyProvider)
+            }
+        variant.artifacts
+            .use(keyTask)
+            .wiredWithFiles(
+                StampManifestBugReportKeyTask::mergedManifest,
+                StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
 }
