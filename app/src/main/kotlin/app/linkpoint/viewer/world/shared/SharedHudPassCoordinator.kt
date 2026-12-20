@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
@@ -860,7 +861,11 @@ class SharedHudPassCoordinator(
             requestMesh(s.assetId)
             return peekMesh(s.assetId, selectMeshLodName(o))?.faces
         }
-        return PrimVolume.build(o.params).faces
+        return PlanarUvProjector.applyIfNeeded(
+            PrimVolume.build(o.params).faces,
+            o.scale,
+            o.textures,
+        )
     }
 
     /** Fingerprint of a HUD linkset including attachment point and each member's backend geometry signature and transform. */
