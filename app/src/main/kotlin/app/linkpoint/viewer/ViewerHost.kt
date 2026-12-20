@@ -6099,7 +6099,7 @@ class ViewerHost(
                         startTimeoutMessage = { seconds ->
                             localRegionStartQuantityMessage(
                                 R.plurals.login_local_region_start_timeout,
-                                seconds,
+                                seconds.toInt(),
                                 seconds,
                             )
                         },
