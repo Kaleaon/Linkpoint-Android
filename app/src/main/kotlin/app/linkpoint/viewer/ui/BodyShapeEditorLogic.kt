@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
@@ -83,6 +84,17 @@ object BodyShapeEditorLogic {
             else -> slotSliders.groupBy { it.category }
         }
     }
+
+    /**
+     * Resolve the normalized `0f..1f` slider value for [spec] from [activeWearable], falling back
+     * to [VisualParams.readSlider] on [params] when [activeWearable] is null or omits
+     * [ShapeSliderSpec.wearableParamId].
+     */
+    fun resolveSliderNormalized(
+        activeWearable: LLWearable?,
+        params: ByteArray,
+        spec: ShapeSliderSpec,
+    ): Float = activeWearable?.readSliderNormalizedOrNull(spec) ?: VisualParams.readSlider(params, spec)
 
     /** True when the Appearance editor's in-place Save button should be enabled (blocks on load failure). */
     internal fun canSaveWearableInPlace(
