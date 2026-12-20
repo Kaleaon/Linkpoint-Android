@@ -2810,6 +2810,7 @@ internal fun TopOverlayStack(
             controller = host.quickReplyToasts,
             onSend = host::sendQuickReply,
             onOpen = host::openQuickReply,
+            applyTopInsetPadding = false,
         )
         if (showScreenshotBanner) {
             PrivacyShieldScreenshotBanner(
