@@ -184,10 +184,15 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
+/**
+ * Declutter slice 2a (#2444): the voice bar is a permanent row duplicating the shell header
+ * voice pill, so it only shows while voice is connecting, connected, failed, or PTT is active.
+ * Voice join stays discoverable via the shell header voice pill when idle/closed.
+ */
 internal fun shouldShowChatVoiceBar(
-    isThreadOpen: Boolean,
     voiceState: VoiceSessionState,
-): Boolean = !isThreadOpen ||
+    pttActive: Boolean = false,
+): Boolean = pttActive ||
     voiceState == VoiceSessionState.CONNECTING ||
     voiceState == VoiceSessionState.CONNECTED ||
     voiceState == VoiceSessionState.FAILED
@@ -250,6 +255,7 @@ fun ChatScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val voiceState by host.session.voice.state.collectAsState()
+    val voicePttActive by host.session.voice.pttActive.collectAsState()
     val chat by host.session.chat.collectAsState()
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
@@ -557,7 +563,7 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
-            if (shouldShowChatVoiceBar(isThreadOpen = isThreadOpen, voiceState = voiceState)) {
+            if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 ChatVoiceBar(
                     host = host,
                     activeSubView = activeSubView,
@@ -4974,12 +4980,21 @@ private fun Composer(
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice, host.spokenReadout, testHooks) {
+    val dictationController = remember(
+        context,
+        host.session.voice,
+        host.spokenReadout,
+        host.audioFocusCoordinator,
+        host.systemAudioPolicyGate,
+        testHooks,
+    ) {
         testHooks?.controllerFactory?.invoke()
             ?: ChatVoiceDictationController(
                 context = context,
                 voiceController = host.session.voice,
                 onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+                audioFocusCoordinator = host.audioFocusCoordinator,
+                systemAudioPolicyGate = host.systemAudioPolicyGate,
             )
     }
     val dictationState by dictationController.state.collectAsState()
@@ -5189,6 +5204,7 @@ private fun Composer(
                                 )
                             }
                         },
+                        playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(
                                 minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

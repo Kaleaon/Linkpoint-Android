@@ -46,6 +46,17 @@ internal class WindowFrameMetricsBridge(
                 safeMetric(frameMetrics, FrameMetrics.COMMAND_ISSUE_DURATION) +
                 safeMetric(frameMetrics, FrameMetrics.SWAP_BUFFERS_DURATION)
 
+        val rawGpuDurationNs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            frameMetrics.getMetric(FrameMetrics.GPU_DURATION)
+        } else {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        }
+        val gpuDurationNs = sanitizeGpuDurationNanos(rawGpuDurationNs)
+        val cpuDurationNs = deriveCpuDurationNanos(
+            totalDurationNanos = totalDurationNs,
+            gpuDurationNanos = gpuDurationNs,
+        )
+
         val deadlineNs = resolveDeadlineNanos(frameMetrics)
         val isJank = totalDurationNs > deadlineNs
         telemetry.recordFrameMetricsSample(
@@ -53,6 +64,8 @@ internal class WindowFrameMetricsBridge(
             uiToSwapNanos = uiToSwapNs,
             jank = isJank,
             sampleTimestampNanos = System.nanoTime(),
+            cpuDurationNanos = cpuDurationNs,
+            gpuDurationNanos = gpuDurationNs,
         )
     }
 
@@ -121,6 +134,21 @@ internal class WindowFrameMetricsBridge(
 
     companion object {
         private fun safeMetric(frameMetrics: FrameMetrics, id: Int): Long = frameMetrics.getMetric(id).coerceAtLeast(0L)
+
+        internal fun sanitizeGpuDurationNanos(rawGpuDurationNanos: Long): Long = if (rawGpuDurationNanos >= 0L) {
+            rawGpuDurationNanos
+        } else {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        }
+
+        internal fun deriveCpuDurationNanos(
+            totalDurationNanos: Long,
+            gpuDurationNanos: Long,
+        ): Long = if (gpuDurationNanos >= 0L) {
+            (totalDurationNanos - gpuDurationNanos).coerceAtLeast(0L)
+        } else {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        }
 
         internal fun resolveWindow(context: Context?): Window? {
             var current = context

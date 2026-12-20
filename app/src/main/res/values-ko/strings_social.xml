@@ -384,6 +384,7 @@
     <string name="social_calendar_error_minutes_required">분 단위로 길이를 입력하세요.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 형식을 사용하세요.</string>
     <string name="social_calendar_error_title_required">이벤트 제목을 입력하세요.</string>
+    <string name="social_calendar_save_event_chooser_title">이벤트 저장</string>
     <string name="social_chat_accept">수락</string>
     <string name="social_chat_announce_incoming_conference_message_from">%1$s님의 회의 메시지 수신: %2$s</string>
     <string name="social_chat_announce_incoming_from">%1$s님으로부터 수신: %2$s</string>

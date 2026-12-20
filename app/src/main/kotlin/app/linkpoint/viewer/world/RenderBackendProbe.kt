@@ -39,6 +39,18 @@ sealed interface RenderFallbackReason {
 }
 
 /**
+ * Structured reason explaining why [FilamentGraphicsApi.AUTO] selected OpenGL ES instead of Vulkan.
+ * Formatted into localized user-facing text by Compose UI via [stringResource].
+ */
+sealed interface VulkanAutoSelectionReason {
+    data class VulkanUnsupported(val major: Int, val minor: Int) : VulkanAutoSelectionReason
+    data class SdkTooOld(val sdkInt: Int, val minSdkInt: Int = RenderBackendProbe.MIN_VULKAN_AUTO_SDK_INT) : VulkanAutoSelectionReason
+    data class DriverDenylisted(val driverLabel: String) : VulkanAutoSelectionReason
+    data object GpuRendererUnverified : VulkanAutoSelectionReason
+    data object RuntimeCrashLatched : VulkanAutoSelectionReason
+}
+
+/**
  * Detected Android Vulkan hardware capability metadata queried via [PackageManager]
  * without opening a Vulkan instance or native graphics context.
  */
@@ -89,6 +101,8 @@ data class RenderBackendStatus(
     val requestedFilamentApi: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
     val activeFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     val vulkanCapability: VulkanCapabilityInfo = VulkanCapabilityInfo(),
+    val autoSelectionReason: VulkanAutoSelectionReason? = null,
+    val crashRecoveryReverted: Boolean = false,
 ) {
     /** Human-readable GPU capability badge (e.g., `OpenGL ES 3.2`, `OpenGL ES 2.0`). */
     val detectedGlesLabel: String
@@ -102,12 +116,25 @@ data class RenderBackendStatus(
             detectedGlesLabel
         }
 
+    /** Human-readable requested graphics API label (e.g., `Filament (Vulkan)`, `Filament (Auto)`, `OpenGL ES`). */
+    val requestedGraphicsApiLabel: String
+        get() = when (requestedBackend) {
+            RenderEngineBackend.FILAMENT -> "${requestedBackend.shortLabel} (${requestedFilamentApi.shortLabel})"
+            RenderEngineBackend.OPENGL_ES -> requestedBackend.shortLabel
+        }
+
     /** Human-readable active graphics API label (e.g., `Filament (Vulkan)`, `Filament (OpenGL ES)`). */
     val activeGraphicsApiLabel: String
         get() = when (activeBackend) {
             RenderEngineBackend.FILAMENT -> activeFilamentApi.engineLabel
             RenderEngineBackend.OPENGL_ES -> activeBackend.shortLabel
         }
+
+    /** True when the active backend or explicit Filament API differs from what was requested. */
+    val isRequestedDifferentFromActive: Boolean
+        get() = requestedBackend != activeBackend ||
+            (requestedBackend == RenderEngineBackend.FILAMENT && requestedFilamentApi == FilamentGraphicsApi.VULKAN && activeFilamentApi != FilamentBackendApi.VULKAN) ||
+            (requestedBackend == RenderEngineBackend.FILAMENT && requestedFilamentApi == FilamentGraphicsApi.OPENGL_ES && activeFilamentApi != FilamentBackendApi.OPENGL_ES)
 
     /** True when the in-viewport auto-fallback banner should be visible to the user. */
     val showFallbackBanner: Boolean
@@ -714,6 +741,13 @@ object RenderBackendProbe {
         }
     }
 
+    /** Clear any latched Auto-mode Vulkan -> OpenGL ES fallback when the user explicitly retries Vulkan. */
+    fun clearVulkanAutoFallback(prefs: Prefs) {
+        if (prefs.vulkanAutoFallbackFingerprint.isNotEmpty()) {
+            prefs.vulkanAutoFallbackFingerprint = ""
+        }
+    }
+
     /**
      * Pure-Kotlin pre-flight decision for whether [requested] can proceed directly or must fall
      * back to [RenderEngineBackend.OPENGL_ES] before touching native Filament APIs, and which
@@ -784,10 +818,27 @@ object RenderBackendProbe {
             )
 
             FilamentGraphicsApi.AUTO -> {
-                val eligibleAutoVulkan = vulkanHardwareEligible &&
-                    vulkanCapability.sdkInt >= MIN_VULKAN_AUTO_SDK_INT &&
-                    vulkanCapability.gpuRenderer.isNotBlank() &&
-                    !isVulkanDriverDenylisted(vulkanCapability)
+                val autoDowngradeReason: VulkanAutoSelectionReason? = when {
+                    !vulkanHardwareEligible -> VulkanAutoSelectionReason.VulkanUnsupported(
+                        major = vulkanCapability.major,
+                        minor = vulkanCapability.minor,
+                    )
+
+                    vulkanCapability.sdkInt < MIN_VULKAN_AUTO_SDK_INT -> VulkanAutoSelectionReason.SdkTooOld(
+                        sdkInt = vulkanCapability.sdkInt,
+                    )
+
+                    isVulkanDriverDenylisted(vulkanCapability) -> VulkanAutoSelectionReason.DriverDenylisted(
+                        driverLabel = vulkanCapability.gpuRenderer.trim()
+                            .ifEmpty { vulkanCapability.deviceModel.trim() }
+                            .ifEmpty { vulkanCapability.board.trim() },
+                    )
+
+                    vulkanCapability.gpuRenderer.isBlank() -> VulkanAutoSelectionReason.GpuRendererUnverified
+
+                    else -> null
+                }
+                val eligibleAutoVulkan = autoDowngradeReason == null
                 if (eligibleAutoVulkan && vulkanRuntimeFallbackActive) {
                     RenderBackendStatus(
                         requestedBackend = requested,
@@ -800,6 +851,7 @@ object RenderBackendProbe {
                         requestedFilamentApi = filamentApiPreference,
                         activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                         vulkanCapability = vulkanCapability,
+                        autoSelectionReason = VulkanAutoSelectionReason.RuntimeCrashLatched,
                     )
                 } else {
                     RenderBackendStatus(
@@ -813,6 +865,7 @@ object RenderBackendProbe {
                         requestedFilamentApi = filamentApiPreference,
                         activeFilamentApi = if (eligibleAutoVulkan) FilamentBackendApi.VULKAN else FilamentBackendApi.OPENGL_ES,
                         vulkanCapability = vulkanCapability,
+                        autoSelectionReason = autoDowngradeReason,
                     )
                 }
             }
@@ -901,6 +954,33 @@ object RenderBackendProbe {
     /** Encode a crash-recovery marker for an in-flight Filament attempt. */
     fun encodeRenderAttemptMarker(apiPreference: FilamentGraphicsApi): String = "${RenderEngineBackend.FILAMENT.key}:${apiPreference.key}"
 
+    /** Encode a persistent crash-recovery notice for a reverted Filament attempt. */
+    fun encodeCrashRecoveryNotice(apiPreference: FilamentGraphicsApi): String = encodeRenderAttemptMarker(apiPreference)
+
+    /** Decode a persisted crash-recovery notice back to the interrupted [FilamentGraphicsApi], or null if none. */
+    fun decodeCrashRecoveryNotice(notice: String?): FilamentGraphicsApi? {
+        val parts = notice?.trim()?.split(":") ?: return null
+        if (parts.size != 2) return null
+        if (RenderEngineBackend.byKey(parts[0]) != RenderEngineBackend.FILAMENT) return null
+        return FilamentGraphicsApi.byKey(parts[1])
+    }
+
+    /** Short diagnostic detail describing an interrupted Filament startup for [apiPreference]. */
+    fun crashRecoveryDetail(apiPreference: FilamentGraphicsApi): String = "previous Filament (${apiPreference.shortLabel}) start did not finish"
+
+    /**
+     * Parse the interrupted [FilamentGraphicsApi] from a leftover render-attempt [marker] when
+     * [persistedBackend] is still [RenderEngineBackend.FILAMENT], or return null if no recovery
+     * is needed.
+     */
+    fun interruptedRenderAttemptApi(
+        marker: String?,
+        persistedBackend: RenderEngineBackend,
+    ): FilamentGraphicsApi? {
+        if (persistedBackend != RenderEngineBackend.FILAMENT) return null
+        return decodeCrashRecoveryNotice(marker)
+    }
+
     /**
      * Decide whether a leftover render-attempt [marker] from a previous process
      * means that attempt died before an engine was ready (native crash / process
@@ -913,13 +993,24 @@ object RenderBackendProbe {
         marker: String?,
         persistedBackend: RenderEngineBackend,
     ): String? {
-        val parts = marker?.trim()?.split(":") ?: return null
-        if (parts.size != 2) return null
-        if (RenderEngineBackend.byKey(parts[0]) != RenderEngineBackend.FILAMENT) return null
-        if (persistedBackend != RenderEngineBackend.FILAMENT) return null
-        val api = FilamentGraphicsApi.byKey(parts[1])
-        return "previous Filament (${api.shortLabel}) start did not finish"
+        val api = interruptedRenderAttemptApi(marker = marker, persistedBackend = persistedBackend) ?: return null
+        return crashRecoveryDetail(api)
     }
+
+    /** Build a fallback status representing a persisted crash-recovery revert to OpenGL ES. */
+    fun buildCrashRecoveryFallback(
+        apiPreference: FilamentGraphicsApi,
+        glesMajor: Int,
+        glesMinor: Int,
+        vulkanCapability: VulkanCapabilityInfo = VulkanCapabilityInfo(),
+    ): RenderBackendStatus = buildInitFailureFallback(
+        requested = RenderEngineBackend.FILAMENT,
+        glesMajor = glesMajor,
+        glesMinor = glesMinor,
+        error = IllegalStateException(crashRecoveryDetail(apiPreference)),
+        filamentApiPreference = apiPreference,
+        vulkanCapability = vulkanCapability,
+    ).copy(crashRecoveryReverted = true)
 
     /**
      * Merge an [incoming] renderer status reported by `WorldScreen` into [current].

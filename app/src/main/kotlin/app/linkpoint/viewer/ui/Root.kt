@@ -1071,11 +1071,13 @@ private fun Main(
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
+                        val parcelAudioState by host.parcelAudio.state.collectAsState()
                         Column(Modifier.fillMaxSize()) {
                             if (
                                 ParcelAudioBarLogic.shouldShowParcelAudioBar(
                                     imeVisible = imeVisible,
                                     availableHeightDp = shellHeight,
+                                    audioState = parcelAudioState,
                                 )
                             ) {
                                 ParcelAudioBar(
@@ -1108,7 +1110,14 @@ private fun Main(
             AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
         }
         if (!isInPictureInPictureMode && showBalanceDialog) {
-            BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
+            BalanceAndPaymentsDialog(
+                host = host,
+                onDismiss = { showBalanceDialog = false },
+                onOpenTransactions = {
+                    showBalanceDialog = false
+                    handleSelectDestination(NavDestination.TRANSACTIONS)
+                },
+            )
         }
         if (!isInPictureInPictureMode) {
             RootModalDialogs(
@@ -1174,6 +1183,7 @@ private fun RootModalDialogs(
     ExternalLocalRegionPairingDialog(host)
     CrossGridReminderTeleportConfirmDialog(host)
     UriChatCommandConfirmDialog(host)
+    UriRoutineTriggerConfirmDialog(host)
     UriGroupInspectorDialog(host)
     UriParcelInspectorDialog(host)
 }
@@ -1621,6 +1631,98 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurface,
                 modifier = Modifier.padding(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
+    val pending by host.pendingRoutineTrigger.collectAsState()
+    val trigger = pending ?: return
+    val cs = MaterialTheme.colorScheme
+    val isKnownRoutine = !trigger.routineName.isNullOrBlank()
+    val displayName = trigger.routineName?.takeIf { it.isNotBlank() } ?: trigger.routineId
+
+    ThemedDialog(
+        title = stringResource(R.string.uri_routine_confirm_title),
+        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, trigger.sourceLabel),
+        accentColor = cs.primary,
+        onDismissRequest = host::dismissPendingRoutineTrigger,
+        modifier = Modifier.testTag("uri_routine_trigger_confirm_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = host::dismissPendingRoutineTrigger,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_cancel"),
+            ) {
+                Text(stringResource(R.string.shell_login_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = host::confirmPendingRoutineTrigger,
+                enabled = isKnownRoutine,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_confirm"),
+            ) {
+                Text(stringResource(R.string.uri_routine_confirm_run))
+            }
+        },
+    ) {
+        if (isKnownRoutine) {
+            Text(
+                text = stringResource(R.string.uri_routine_confirm_body, trigger.sourceLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            Surface(
+                shape = LocalLinkpointLook.current.cardShape,
+                color = cs.surfaceContainerLowest,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                    )
+                    trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    if (trigger.stepSummaries.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.uri_routine_confirm_steps_header, trigger.stepSummaries.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        trigger.stepSummaries.forEachIndexed { index, stepLabel ->
+                            Text(
+                                text = "${index + 1}. $stepLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(
+                text = stringResource(
+                    R.string.uri_routine_confirm_unknown_body,
+                    trigger.routineId,
+                    trigger.sourceLabel,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
             )
         }
     }

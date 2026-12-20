@@ -348,9 +348,7 @@ class BubbleChatActivity : ComponentActivity() {
         screenCaptureHost = null
     }
 
-    private fun resolveApplicationHost(): ViewerHost? = (application as? LinkpointApp)?.let { app ->
-        runCatching { app.host }.getOrNull()
-    }
+    private fun resolveApplicationHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull
 
     private fun openInMainApp(deepLink: NotificationDeepLink?) {
         val launchIntent = Intent(this, MainActivity::class.java).apply {

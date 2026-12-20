@@ -167,12 +167,58 @@ internal class ViewerSessionInventoryFetchHandler(
         else -> null
     }
 
+    private fun firstPresentLlsdUuid(map: Map<String, Any?>, vararg keys: String): UUID? {
+        for (key in keys) {
+            val candidate = parseLlsdUuid(map[key])
+            if (candidate != null) return candidate
+        }
+        return null
+    }
+
     private fun firstNonNilLlsdUuid(map: Map<String, Any?>, vararg keys: String): UUID? {
         for (key in keys) {
             val candidate = parseLlsdUuid(map[key])?.takeUnless { it == Llsd.NIL_UUID }
             if (candidate != null) return candidate
         }
         return null
+    }
+
+    private enum class DispositionSeverity {
+        BENIGN,
+        REPAIRED,
+        DROPPED,
+    }
+
+    private enum class RecordDisposition(
+        val key: String,
+        val severity: DispositionSeverity,
+    ) {
+        // Known-benign shapes handled quietly without data loss
+        BENIGN_FOLDER_NIL_PLACEHOLDER("folder_nil_placeholder", DispositionSeverity.BENIGN),
+        BENIGN_CATEGORY_NIL_PLACEHOLDER("category_nil_placeholder", DispositionSeverity.BENIGN),
+        BENIGN_CATEGORY_SELF_ECHO("category_self_echo", DispositionSeverity.BENIGN),
+        BENIGN_CATEGORY_ROOT_RECORD("category_root_record", DispositionSeverity.BENIGN),
+        BENIGN_ITEM_NIL_PLACEHOLDER("item_nil_placeholder", DispositionSeverity.BENIGN),
+        BENIGN_ITEM_OTHER_KNOWN_PARENT("item_other_known_parent", DispositionSeverity.BENIGN),
+
+        // Real user records repaired and loaded into the inventory model
+        REPAIRED_CATEGORY_NIL_PARENT("category_nil_parent_reparented", DispositionSeverity.REPAIRED),
+        REPAIRED_CATEGORY_SELF_PARENT("category_self_parent_reparented", DispositionSeverity.REPAIRED),
+        REPAIRED_CATEGORY_KNOWN_PARENT("category_known_parent_preserved", DispositionSeverity.REPAIRED),
+        REPAIRED_CATEGORY_UNKNOWN_PARENT("category_unknown_parent_reparented", DispositionSeverity.REPAIRED),
+        REPAIRED_ITEM_NIL_PARENT("item_nil_parent_reparented", DispositionSeverity.REPAIRED),
+
+        // Malformed / unusable records dropped (potential data loss)
+        DROPPED_FOLDER_NOT_MAP("folder_not_map", DispositionSeverity.DROPPED),
+        DROPPED_FOLDER_MISSING_ID("folder_missing_id", DispositionSeverity.DROPPED),
+        DROPPED_FOLDER_NIL_ID("folder_nil_id", DispositionSeverity.DROPPED),
+        DROPPED_CATEGORY_NOT_MAP("category_not_map", DispositionSeverity.DROPPED),
+        DROPPED_CATEGORY_MISSING_ID("category_missing_id", DispositionSeverity.DROPPED),
+        DROPPED_CATEGORY_NIL_ID("category_nil_id", DispositionSeverity.DROPPED),
+        DROPPED_ITEM_NOT_MAP("item_not_map", DispositionSeverity.DROPPED),
+        DROPPED_ITEM_MISSING_ID("item_missing_id", DispositionSeverity.DROPPED),
+        DROPPED_ITEM_NIL_ID("item_nil_id", DispositionSeverity.DROPPED),
+        DROPPED_ITEM_PARENT_MISMATCH("item_parent_mismatch", DispositionSeverity.DROPPED),
     }
 
     internal fun inventoryAssetId(item: Map<String, Any?>): UUID? {
@@ -202,9 +248,9 @@ internal class ViewerSessionInventoryFetchHandler(
             val itemId = firstNonNilLlsdUuid(im, "item_id", "id")
                 ?: fallbackItemId?.takeUnless { it == Llsd.NIL_UUID }
                 ?: return null
-            val itemParentId = parseLlsdUuid(im["parent_id"])
+            val itemParentId = parseLlsdUuid(im["parent_id"])?.takeUnless { it == Llsd.NIL_UUID }
                 ?: requiredParentId
-                ?: parseLlsdUuid(im["category_id"])
+                ?: parseLlsdUuid(im["category_id"])?.takeUnless { it == Llsd.NIL_UUID }
                 ?: _inventory.value.rootId
                 ?: Messages.NULL_UUID
             if (requiredParentId != null && itemParentId != requiredParentId) {
@@ -1259,15 +1305,44 @@ internal class ViewerSessionInventoryFetchHandler(
             val newItems = HashMap<UUID, List<InventoryItem>>()
             val fetchedFolderMeta = HashMap<UUID, FetchedFolderMeta>()
             // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
-            // 5f65089e…: a single item without an ID threw out of the folder load). Skip and
-            // telemetry-log bad records; the rest of the inventory still lands. Missing requested
-            // folders are handled by the caller (individual retry on batch partial response, or error).
-            var skippedRecords = 0
+            // 5f65089e…: a single item without an ID threw out of the folder load). Classify every
+            // non-standard record as benign, repaired, or dropped so known-benign shapes (self-echo,
+            // root records, empty nil placeholders) do not trigger false-alarm skips, real records
+            // with nil/stale parents are repaired into the inventory model, and genuine drops emit
+            // a privacy-safe breakdown by reason/record type.
+            val dispositionCounts = java.util.EnumMap<RecordDisposition, Int>(RecordDisposition::class.java)
+            fun recordDisposition(disposition: RecordDisposition) {
+                dispositionCounts[disposition] = (dispositionCounts[disposition] ?: 0) + 1
+            }
+            val batchFolderIds = HashSet<UUID>(folderRecords.size)
+            for (record in folderRecords) {
+                val candidateId = record.asLlsdMap()?.let { firstNonNilLlsdUuid(it, "folder_id", "category_id", "id") }
+                if (candidateId != null && candidateId !in badFolderErrors) {
+                    val _ = batchFolderIds.add(candidateId)
+                }
+            }
+            val rootFolderIds = setOfNotNull(inv.rootId, inv.libraryRootId)
             for (record in folderRecords) {
                 val fm = record.asLlsdMap()
-                val fid = fm?.let { firstNonNilLlsdUuid(it, "folder_id", "category_id", "id") }
-                if (fm == null || fid == null) {
-                    skippedRecords++
+                if (fm == null) {
+                    recordDisposition(RecordDisposition.DROPPED_FOLDER_NOT_MAP)
+                    continue
+                }
+                val fid = firstNonNilLlsdUuid(fm, "folder_id", "category_id", "id")
+                if (fid == null) {
+                    val rawId = firstPresentLlsdUuid(fm, "folder_id", "category_id", "id")
+                    val hasChildRecords = fm["categories"].asLlsdList().orEmpty().isNotEmpty() ||
+                        fm["items"].asLlsdList().orEmpty().isNotEmpty()
+                    when {
+                        rawId == Llsd.NIL_UUID && !hasChildRecords ->
+                            recordDisposition(RecordDisposition.BENIGN_FOLDER_NIL_PLACEHOLDER)
+
+                        rawId == Llsd.NIL_UUID ->
+                            recordDisposition(RecordDisposition.DROPPED_FOLDER_NIL_ID)
+
+                        else ->
+                            recordDisposition(RecordDisposition.DROPPED_FOLDER_MISSING_ID)
+                    }
                     continue
                 }
                 if (fid in badFolderErrors) continue
@@ -1279,15 +1354,59 @@ internal class ViewerSessionInventoryFetchHandler(
                 var validCategoriesForFid = 0
                 for (category in categories) {
                     val cm = category.asLlsdMap()
-                    val categoryId = cm?.let { firstNonNilLlsdUuid(it, "category_id", "folder_id", "id") }
-                    if (cm == null || categoryId == null) {
-                        skippedRecords++
+                    if (cm == null) {
+                        recordDisposition(RecordDisposition.DROPPED_CATEGORY_NOT_MAP)
                         continue
                     }
-                    val categoryParentId = parseLlsdUuid(cm["parent_id"]) ?: fid
-                    if (categoryParentId != fid) {
-                        skippedRecords++
+                    val categoryId = firstNonNilLlsdUuid(cm, "category_id", "folder_id", "id")
+                    if (categoryId == null) {
+                        val rawId = firstPresentLlsdUuid(cm, "category_id", "folder_id", "id")
+                        val hasName = cm["name"]?.toString()?.isNotBlank() == true
+                        when {
+                            rawId == Llsd.NIL_UUID && !hasName ->
+                                recordDisposition(RecordDisposition.BENIGN_CATEGORY_NIL_PLACEHOLDER)
+
+                            rawId == Llsd.NIL_UUID ->
+                                recordDisposition(RecordDisposition.DROPPED_CATEGORY_NIL_ID)
+
+                            else ->
+                                recordDisposition(RecordDisposition.DROPPED_CATEGORY_MISSING_ID)
+                        }
                         continue
+                    }
+                    if (categoryId == fid) {
+                        recordDisposition(RecordDisposition.BENIGN_CATEGORY_SELF_ECHO)
+                        continue
+                    }
+                    val rawParentId = parseLlsdUuid(cm["parent_id"])
+                    if (categoryId in rootFolderIds && (rawParentId == null || rawParentId == Llsd.NIL_UUID)) {
+                        recordDisposition(RecordDisposition.BENIGN_CATEGORY_ROOT_RECORD)
+                        continue
+                    }
+                    val categoryParentId: UUID = when {
+                        rawParentId == null -> fid
+
+                        rawParentId == Llsd.NIL_UUID -> {
+                            recordDisposition(RecordDisposition.REPAIRED_CATEGORY_NIL_PARENT)
+                            fid
+                        }
+
+                        rawParentId == fid -> fid
+
+                        rawParentId == categoryId -> {
+                            recordDisposition(RecordDisposition.REPAIRED_CATEGORY_SELF_PARENT)
+                            fid
+                        }
+
+                        rawParentId in inv.folders || rawParentId in batchFolderIds -> {
+                            recordDisposition(RecordDisposition.REPAIRED_CATEGORY_KNOWN_PARENT)
+                            rawParentId
+                        }
+
+                        else -> {
+                            recordDisposition(RecordDisposition.REPAIRED_CATEGORY_UNKNOWN_PARENT)
+                            fid
+                        }
                     }
                     val typeValue = if ("type_default" in cm) cm["type_default"] else cm["preferred_type"]
                     val childVersion = (cm["version"] as? Number)?.toInt()
@@ -1306,13 +1425,45 @@ internal class ViewerSessionInventoryFetchHandler(
                         descendents = (cm["descendents"] as? Number)?.toInt() ?: -1,
                         thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(cm["thumbnail"]),
                     )
-                    validCategoriesForFid++
+                    if (categoryParentId == fid) {
+                        validCategoriesForFid++
+                    }
                 }
                 val parsedItems = items.mapNotNull { item ->
                     val im = item.asLlsdMap()
-                    val parsed = im?.let { parseLlsdInventoryItem(it, requiredParentId = fid) }
+                    if (im == null) {
+                        recordDisposition(RecordDisposition.DROPPED_ITEM_NOT_MAP)
+                        return@mapNotNull null
+                    }
+                    val itemId = firstNonNilLlsdUuid(im, "item_id", "id")
+                    if (itemId == null) {
+                        val rawId = firstPresentLlsdUuid(im, "item_id", "id")
+                        val hasName = im["name"]?.toString()?.isNotBlank() == true
+                        val hasAsset = inventoryAssetId(im) != null
+                        when {
+                            rawId == Llsd.NIL_UUID && !hasName && !hasAsset ->
+                                recordDisposition(RecordDisposition.BENIGN_ITEM_NIL_PLACEHOLDER)
+
+                            rawId == Llsd.NIL_UUID ->
+                                recordDisposition(RecordDisposition.DROPPED_ITEM_NIL_ID)
+
+                            else ->
+                                recordDisposition(RecordDisposition.DROPPED_ITEM_MISSING_ID)
+                        }
+                        return@mapNotNull null
+                    }
+                    val rawParentId = parseLlsdUuid(im["parent_id"])
+                    val parsed = parseLlsdInventoryItem(im, requiredParentId = fid)
                     if (parsed == null) {
-                        skippedRecords++
+                        if (rawParentId != null && (rawParentId in inv.folders || rawParentId in batchFolderIds)) {
+                            recordDisposition(RecordDisposition.BENIGN_ITEM_OTHER_KNOWN_PARENT)
+                        } else {
+                            recordDisposition(RecordDisposition.DROPPED_ITEM_PARENT_MISMATCH)
+                        }
+                        return@mapNotNull null
+                    }
+                    if (rawParentId == Llsd.NIL_UUID) {
+                        recordDisposition(RecordDisposition.REPAIRED_ITEM_NIL_PARENT)
                     }
                     parsed
                 }.sortedWith(itemNameCaseInsensitiveComparator)
@@ -1325,13 +1476,54 @@ internal class ViewerSessionInventoryFetchHandler(
                     thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(fm["thumbnail"]),
                 )
             }
-            if (skippedRecords > 0) {
+            val droppedTotal = dispositionCounts.entries
+                .filter { it.key.severity == DispositionSeverity.DROPPED }
+                .sumOf { it.value }
+            val repairedTotal = dispositionCounts.entries
+                .filter { it.key.severity == DispositionSeverity.REPAIRED }
+                .sumOf { it.value }
+            val benignTotal = dispositionCounts.entries
+                .filter { it.key.severity == DispositionSeverity.BENIGN }
+                .sumOf { it.value }
+            fun formatBreakdown(severity: DispositionSeverity): String = dispositionCounts.entries
+                .filter { it.key.severity == severity && it.value > 0 }
+                .sortedBy { it.key.ordinal }
+                .joinToString(", ") { "${it.key.key}=${it.value}" }
+            fun buildDispositionDetails(): Map<String, Any?> = buildMap {
+                put("dropped_total", droppedTotal)
+                put("repaired_total", repairedTotal)
+                put("benign_total", benignTotal)
+                for ((disposition, count) in dispositionCounts.entries.sortedBy { it.key.ordinal }) {
+                    if (count > 0) {
+                        put("${disposition.severity.name.lowercase()}.${disposition.key}", count)
+                    }
+                }
+            }
+            if (droppedTotal > 0) {
+                val parts = buildList {
+                    add("dropped: ${formatBreakdown(DispositionSeverity.DROPPED)}")
+                    if (repairedTotal > 0) add("repaired: $repairedTotal (${formatBreakdown(DispositionSeverity.REPAIRED)})")
+                    if (benignTotal > 0) add("benign: $benignTotal (${formatBreakdown(DispositionSeverity.BENIGN)})")
+                }
                 errorRecoveryManager?.logTelemetry(
                     "inventory",
                     "INVENTORY_RECORD_SKIPPED",
-                    "Skipped $skippedRecords malformed inventory record(s) without a usable ID/parent",
+                    "Skipped $droppedTotal malformed inventory record(s) [${parts.joinToString("; ")}]",
+                    details = buildDispositionDetails(),
+                )
+            } else if (repairedTotal > 0) {
+                val parts = buildList {
+                    add("repaired: ${formatBreakdown(DispositionSeverity.REPAIRED)}")
+                    if (benignTotal > 0) add("benign: $benignTotal (${formatBreakdown(DispositionSeverity.BENIGN)})")
+                }
+                errorRecoveryManager?.logTelemetry(
+                    "inventory",
+                    "INVENTORY_RECORD_REPAIRED",
+                    "Repaired $repairedTotal inventory record(s) [${parts.joinToString("; ")}]",
+                    details = buildDispositionDetails(),
                 )
             }
+            val skippedRecords = droppedTotal
             val returnedIds = newItems.keys.toSet()
             val badFolderIds = badFolderErrors.keys.toSet()
             if (requestedIds.none { it in returnedIds }) {
